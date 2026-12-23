@@ -145,6 +145,7 @@ public sealed class HeavyWalker : ILocomotion
         _q.Input.Gait = Input.Gait;
         _q.Input.SitUp = Input.SitUp;
         _q.Input.RearUp = Input.RearUp;
+        _q.Input.Force = Input.Force;
         Keep();
         _q.Step();
     }

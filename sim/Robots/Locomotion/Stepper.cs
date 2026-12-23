@@ -231,7 +231,7 @@ public sealed class Stepper : ChassisBody
         if (l > _p.Speed) v *= _p.Speed / l;
         var want = new Vec2(c * v.X - s * v.Y, s * v.X + c * v.Y);
         Stalled = false;
-        if (l > 1e-3 && Blocked(want * (1 / Math.Max(1e-9, want.Length))))
+        if (l > 1e-3 && !Input.Force && Blocked(want * (1 / Math.Max(1e-9, want.Length))))
         {
             Stalled = true;
             want = new Vec2(0, 0);

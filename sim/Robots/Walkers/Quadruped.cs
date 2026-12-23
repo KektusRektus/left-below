@@ -18,6 +18,9 @@ public sealed class WalkerInput
     /// <summary>Rear up: put the front feet up on what is right ahead (on top of a low box, or against a wall or a
     /// tall box) and raise the front; no walking meanwhile.</summary>
     public bool RearUp;
+    /// <summary>Force the way: the firmware's checks of what is ahead (gaps, steps, drops, footholds) are off and it
+    /// pushes on where it is told. It can fall or get stuck doing it.</summary>
+    public bool Force;
 }
 
 /// <summary>Crawl: one leg in the air at a time, the body always over the other three (statically stable, slow, for
@@ -107,6 +110,7 @@ public sealed partial class Quadruped : ILocomotion
         PassageState.Tucking => "tucking in",
         PassageState.Through => "squeezing through",
         PassageState.TooTight => "gap too tight",
+        _ when Input.Force => Stalled ? "forced: no ground ahead" : "forced walk",
         _ => Stalled ? "no foothold ahead" : $"{Gait.ToString().ToLowerInvariant()}  mix {GaitMix:F2}  steps {Steps}",
     };
     public IFootholds Footholds { get; set; }

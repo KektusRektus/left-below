@@ -56,7 +56,7 @@ public sealed partial class Quadruped
         if (ReplaceFreeLegs() && _gaitLeg < 0 && _trotPair < 0) return;
         // the gait changes only between steps; rearing is done in the crawl
         bool between = _gaitLeg < 0 && _trotPair < 0;
-        if (between) Gait = Input.RearUp || _rearing || Passing is not PassageState.Clear ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
+        if (between) Gait = Input.RearUp || Input.Force || _rearing || Passing is not PassageState.Clear ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
         if (Input.RearUp && !_rearing && between && _pitch <= 0) StartRear();
         if (!Input.RearUp) _rearing = false;
         // sitting up: only between steps, and no walking until it is back on its feet (rearing with nothing ahead
@@ -441,8 +441,9 @@ public sealed partial class Quadruped
                 foreach (int i in Pairs[_trotPair])
                     if (Legs[i].Phase == LegPhase.Swing && !Legs[i].Replacing) Touchdown(Legs[i], Legs[i].SwingTo);
                 _trotPair = -1;
-                // (all four down: the mixer may hand over to the crawl here, so the next pair stays down)
-                bool toCrawl = Input.Gait == WalkerGait.Auto && MixedGait() == WalkerGait.Crawl;
+                // (all four down: the crawl may take over here (a gap to line up with, the operator, the mixer), so the next pair stays down)
+                bool toCrawl = Passing is not PassageState.Clear || Input.Force || Input.RearUp || Input.Gait == WalkerGait.Crawl
+                    || (Input.Gait == WalkerGait.Auto && MixedGait() == WalkerGait.Crawl);
                 if (go && !toCrawl) LiftPair(next, vx, vy, wz, lead);
             }
         }
@@ -692,6 +693,10 @@ public sealed partial class Quadruped
                 double a = k * Math.PI / 4;
                 if (ChooseFoothold(want + new Vec2(Math.Cos(a) * r, Math.Sin(a) * r), from) is Vec3 w && Reachable(leg, w, null)) return w;
             }
+        // the operator insists: a poor spot (a brink, a leaning lump) is better than none
+        if (Input.Force)
+            for (double f = 1; f > 0.2; f -= 0.25)
+                if (Footholds.ChooseAny(back + (want - back) * f, from) is Vec3 any && Reachable(leg, any, null)) return any;
         return null;
     }
 

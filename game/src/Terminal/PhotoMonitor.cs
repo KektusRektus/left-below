@@ -48,7 +48,7 @@ public partial class PhotoMonitor : VBoxContainer
         frame.AddChild(_wait);
         _caption = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         AddChild(_caption);
-        _strip = new HBoxContainer { CustomMinimumSize = new Vector2(0, 36) };
+        _strip = new HBoxContainer { CustomMinimumSize = new Vector2(0, 46) };
         _strip.AddThemeConstantOverride("separation", 4);
         AddChild(_strip);
         for (int i = 0; i < StripLength; i++)

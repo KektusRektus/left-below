@@ -12,7 +12,7 @@ using Saltopto.Sim.Robots.Walkers;
 namespace Saltopto.Game.Terminal;
 
 /// <summary>
-/// The operator's field terminal, in the Cassette Terminal design system (docs/UI.md): brand header with live
+/// The operator's field terminal, in the Cassette Terminal design system (docs/UI.md): a slim header with live
 /// readouts, the base station's map (the point cloud in the neutral workspace palette, rendered at half resolution),
 /// the camera's stills, telemetry, the module ribbon with the robot's settings, and a status bar. The robot is driven
 /// as in the debug view (WASD, Space, Q/E, right click on the map). F1 shows the true level (debug), F2 cycles the
@@ -48,7 +48,6 @@ public partial class TerminalView : Control
     private InstrumentPanel? _instruments;
     private string? _warned;
     private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
-    private ColorRect _cursor = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
     private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
     private readonly Dictionary<string, Label> _rowNames = new();
@@ -92,9 +91,15 @@ public partial class TerminalView : Control
         body.AddThemeConstantOverride("separation", 10);
         column.AddChild(body);
 
-        var map = new TerminalPanel("Map · base station", workspace: true, scanlines: false)
-        { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.1f };
-        body.AddChild(map);
+        // left: the map, under it the mission and the numbers; right, from top to bottom: camera and instruments
+        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.1f };
+        left.AddThemeConstantOverride("separation", 10);
+        body.AddChild(left);
+        var map = new TerminalPanel("Map · base station", workspace: true, scanlines: false) { SizeFlagsVertical = SizeFlags.ExpandFill };
+        left.AddChild(map);
+        var under = new HBoxContainer();
+        under.AddThemeConstantOverride("separation", 10);
+        left.AddChild(under);
         var mapArea = new Control { ClipContents = true };
         map.Content.AddChild(mapArea);
         var container = new SubViewportContainer { Stretch = true, StretchShrink = 2, TextureFilter = TextureFilterEnum.Nearest };
@@ -128,13 +133,13 @@ public partial class TerminalView : Control
         right.AddThemeConstantOverride("separation", 10);
         body.AddChild(right);
         var cam = new TerminalPanel("CAM", workspace: true, scanlines: false)
-        { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.2f };
+        { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(cam);
         _photos = new PhotoMonitor();
         _photos.NewPhoto += () => _camFlash = 0.25;
         cam.Content.AddChild(Padded(_photos, 8));
-        var mission = new TerminalPanel("Mission");
-        right.AddChild(mission);
+        var mission = new TerminalPanel("Mission") { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        under.AddChild(mission);
         _mission = new MissionPanel();
         mission.Content.AddChild(_mission);
         if (Setup.Anybody(o => o.Loadout.Instruments.Count > 0))
@@ -145,8 +150,8 @@ public partial class TerminalView : Control
             _instruments = new InstrumentPanel();
             ins.Content.AddChild(_instruments);
         }
-        var tele = new TerminalPanel("Telemetry") { SizeFlagsVertical = SizeFlags.ExpandFill };
-        right.AddChild(tele);
+        var tele = new TerminalPanel("Telemetry") { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.2f };
+        under.AddChild(tele);
         tele.Content.AddChild(BuildTelemetry());
 
         _bay = new ModuleBay();
@@ -163,31 +168,19 @@ public partial class TerminalView : Control
         return m;
     }
 
-    /// <summary>Brand header (ct-brand): wordmark with an accent span and the blinking block cursor, a sub line, then
-    /// the status dots and live readouts (KPI).</summary>
+    /// <summary>Header (ct-brand without the wordmark, to leave the room to the panels): which unit, then the status
+    /// dots and live readouts (KPI) on one line.</summary>
     private Control BuildBrand()
     {
         var brand = new PanelContainer();
-        brand.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 10, 8));
+        brand.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 10, 4));
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 16);
         brand.AddChild(row);
 
-        var mark = new VBoxContainer();
-        mark.AddThemeConstantOverride("separation", 3);
-        var title = new HBoxContainer();
-        title.AddThemeConstantOverride("separation", 0);
-        title.AddChild(TerminalStyle.Text("SALTOPTO ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
-        title.AddChild(TerminalStyle.Text("FT-2", TerminalStyle.Type.Title, TerminalStyle.Acc, glow: true));
-        title.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) });
-        var cursorBox = new CenterContainer();
-        _cursor = new ColorRect { Color = TerminalStyle.Acc, CustomMinimumSize = new Vector2(10, 17) };
-        cursorBox.AddChild(_cursor);
-        title.AddChild(cursorBox);
-        mark.AddChild(title);
-        _unitName = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.Muted);
-        mark.AddChild(_unitName);
-        row.AddChild(mark);
+        _unitName = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Acc);
+        _unitName.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(_unitName);
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
         foreach (string d in new[] { "LINK", "DTOF", "CAM", "FALL" })
@@ -208,17 +201,17 @@ public partial class TerminalView : Control
         return brand;
     }
 
-    /// <summary>A KPI block: micro label over a glowing tabular value, a 2 px rule on the left.</summary>
+    /// <summary>A KPI: micro label beside a glowing tabular value, a 2 px rule on the left.</summary>
     private static Label Kpi(HBoxContainer row, string label)
     {
-        var p = new PanelContainer { CustomMinimumSize = new Vector2(104, 0) };
+        var p = new PanelContainer { CustomMinimumSize = new Vector2(140, 0) };
         StyleBoxFlat rule = TerminalStyle.Box(Colors.Transparent);
         rule.BorderWidthLeft = 2;
         rule.BorderColor = TerminalStyle.Line2;
         rule.ContentMarginLeft = 8;
         p.AddThemeStyleboxOverride("panel", rule);
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 0);
+        var v = new HBoxContainer();
+        v.AddThemeConstantOverride("separation", 8);
         v.AddChild(TerminalStyle.Text(label.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
         Label value = TerminalStyle.Text("--", TerminalStyle.Type.Kpi, TerminalStyle.Ink, glow: true);
         v.AddChild(value);
@@ -269,27 +262,41 @@ public partial class TerminalView : Control
 
     private Control BuildTelemetry()
     {
-        var grid = new GridContainer { Columns = 2 };
-        grid.AddThemeConstantOverride("h_separation", 10);
-        grid.AddThemeConstantOverride("v_separation", _instruments is null ? 4 : 1);
-        void Row(string key, bool bar)
+        // two columns of rows side by side: power, radio and map; the unit and what it carries
+        var both = new HBoxContainer();
+        both.AddThemeConstantOverride("separation", 18);
+        GridContainer Column()
+        {
+            var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            g.AddThemeConstantOverride("h_separation", 10);
+            g.AddThemeConstantOverride("v_separation", 3);
+            both.AddChild(g);
+            return g;
+        }
+        void Row(GridContainer grid, string key, bool bar)
         {
             Label l = TerminalStyle.Text(key, TerminalStyle.Type.Label, TerminalStyle.Muted);
             l.CustomMinimumSize = new Vector2(44, 0);
-            l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            l.SizeFlagsVertical = SizeFlags.ShrinkBegin;
             grid.AddChild(l);
             _rowNames[key] = l;
             var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 10);
             DashBar? b = null;
-            if (bar) { b = new DashBar { SizeFlagsVertical = SizeFlags.ShrinkCenter }; cell.AddChild(b); }
+            if (bar) { b = new DashBar { SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(70, 10) }; cell.AddChild(b); }
             Label v = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
+            v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            // a long value never pushes the panels about: it wraps, or beside a bar it is cut
+            if (bar) { v.ClipText = true; v.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; }
+            else v.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             cell.AddChild(v);
             grid.AddChild(cell);
             _rows[key] = (v, b);
         }
-        foreach (string k in new[] { "BATT", "LINK" }) Row(k, true);
-        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "LASR", "STRB", "LOAD" }) Row(k, false);
+        GridContainer one = Column(), two = Column();
+        foreach (string k in new[] { "BATT", "LINK" }) Row(one, k, true);
+        foreach (string k in new[] { "AIR", "MAP", "CORR", "DTOF" }) Row(one, k, false);
+        foreach (string k in new[] { "UNIT", "GOTO", "LASR", "STRB", "LOAD", "CAM" }) Row(two, k, false);
         // room for the instruments: the frame counters are the least useful rows
         if (_instruments is not null)
             foreach (string k in new[] { "DTOF", "CAM" })
@@ -297,7 +304,7 @@ public partial class TerminalView : Control
                 _rowNames[k].Visible = false;
                 ((Control)_rows[k].Value.GetParent()).Visible = false;
             }
-        return grid;
+        return both;
     }
 
     /// <summary>Status bar (ct-status): the latest report after a ">" prompt, keyboard hints in kbd frames.</summary>
@@ -327,6 +334,7 @@ public partial class TerminalView : Control
         if (unit.Outfit is { } o)
         {
             keys.AddRange(new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") });
+            if (o.Chassis is QuadrupedParams or HeavyParams or Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("CTRL", "force"));
             // what the same keys do differs with the undercarriage
             if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
@@ -364,7 +372,7 @@ public partial class TerminalView : Control
         h.PutDown -= _audio.PutDown;
         h.PutDown += _audio.PutDown;
         var team = _level.Run.Team;
-        _unitName.Text = $"FIELD TERMINAL · UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
+        _unitName.Text = $"UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
                          + (_level.Run.Floors > 1 ? $" · LEVEL {h.Site.Floor + 1}" : "");
         if (_instrumentPanel is not null) _instrumentPanel.Visible = h.Walker is { Params.Loadout.Instruments.Count: > 0 };
         _keys?.QueueFree();
@@ -434,7 +442,6 @@ public partial class TerminalView : Control
     public override void _Process(double delta)
     {
         _elapsed += delta;
-        _cursor.Visible = (_elapsed % 1.1) < 0.55;
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
         if (_pause is null) UpdateTension(h);

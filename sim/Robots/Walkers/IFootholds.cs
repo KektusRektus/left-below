@@ -11,6 +11,8 @@ public interface IFootholds
     Vec3? Choose(Vec2 wanted, Vec3 from);
     /// <summary>The same in a tight gap, where feet have to go right next to the walls.</summary>
     Vec3? ChooseTight(Vec2 wanted, Vec3 from) => Choose(wanted, from);
+    /// <summary>The operator forces the way: whatever ground is there, however poor.</summary>
+    Vec3? ChooseAny(Vec2 wanted, Vec3 from) => Choose(wanted, from);
 }
 
 /// <summary>
@@ -48,6 +50,8 @@ public sealed class TerrainFootholds : IFootholds
         }
         return z;
     }
+
+    public Vec3? ChooseAny(Vec2 wanted, Vec3 from) => new Vec3(wanted.X, wanted.Y, Top(wanted.X, wanted.Y, from.Z));
 
     private Vec3? Choose(Vec2 wanted, Vec3 from, double margin, double step)
     {

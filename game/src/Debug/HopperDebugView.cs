@@ -735,6 +735,7 @@ public partial class HopperDebugView : Node3D
     {
         if (Member.Ride is not null) { if (w.Pilot is { Steering: true } onLift) onLift.Release(); w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
         WalkerInput input = w.Input;
+        input.Force = false;
         ChassisParams p = w.Params.Chassis;
         if (w.Pilot is not { Steering: true }) { input.Gait = _walkerGait; input.SitUp = _sitUp; }
         if (_world.Time < _spinUntil)
@@ -777,6 +778,7 @@ public partial class HopperDebugView : Node3D
         input.Velocity = new Vec2(fwd * v * k, left * v * k);
         input.TurnRate = turn * (slow ? p.CarefulTurn : p.TopTurn);
         input.RearUp = Input.IsKeyPressed(Key.Space);
+        input.Force = Input.IsKeyPressed(Key.Ctrl); // the operator insists
     }
 
     private void BuildVisuals()

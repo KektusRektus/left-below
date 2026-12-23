@@ -122,4 +122,110 @@ public class PassageTests
         q.Input.Velocity = new Vec2(0.1, 0);
         for (int i = 0; i < 50; i++) { q.Run(0.1); Assert.Equal(PassageState.Clear, q.Passing); }
     }
+
+    /// <summary>Found in play: it met the gap in the middle of a trotting step and stood there with two feet in the
+    /// air for good.</summary>
+    [Fact]
+    public void It_ducks_under_a_low_beam_out_of_a_trot()
+    {
+        int trotted = 0;
+        for (int k = 0; k < 8; k++)
+        {
+            Terrain t = Wall(3, 0.245, 0.1);
+            var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(-1.1 - 0.02 * k, 0));
+            q.Input.Gait = WalkerGait.Auto;
+            q.Run(0.5);
+            q.Input.Velocity = new Vec2(0.4, 0);
+            bool trot = false;
+            while (q.Time < 60 && q.Position.X < 0.6 && !q.Fallen)
+            {
+                PassageState before = q.Passing;
+                WalkerGait gait = q.Gait;
+                q.Run(0.02);
+                trot |= before == PassageState.Clear && q.Passing == PassageState.Aligning && gait == WalkerGait.Trot;
+            }
+            if (trot) trotted++;
+            Assert.True(q.Position.X >= 0.6, $"start {k}: x {q.Position.X:F2} after {q.Time:F0} s, {q.Passing}, fallen {q.Fallen}");
+        }
+        Assert.True(trotted > 0, "never met it trotting");
+    }
+
+    private static Terrain Posts(params (double X, double Y)[] at)
+    {
+        var t = new Terrain(10, 0.05);
+        foreach (var (x, y) in at) t.AddAabb(x - 0.025, y - 0.025, 0, x + 0.025, y + 0.025, 0.7, Materials.Wood, "table");
+        t.BuildGrid();
+        return t;
+    }
+
+    /// <summary>Two table legs close together beside the way: the gap between them is no reason to stop.</summary>
+    [Fact]
+    public void Table_legs_beside_the_way_do_not_stop_it()
+    {
+        foreach (double y in new[] { 0.118, 0.09, -0.12 })
+        {
+            Quadruped q = Walk(Posts((0, y), (0, y + Math.Sign(y) * 0.12)), 0, 0, 40, out _, out _);
+            Assert.False(q.Fallen, $"fell with a leg at {y}");
+            Assert.True(q.Position.X > 0.6, $"leg at {y}: stopped at x = {q.Position.X:F2}");
+        }
+    }
+
+    [Fact]
+    public void Told_to_crawl_or_forced_it_stops_trotting()
+    {
+        foreach (bool force in new[] { false, true })
+        {
+            var t = new Terrain(10, 0.05);
+            t.BuildGrid();
+            var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(-2, 0));
+            q.Input.Gait = WalkerGait.Auto;
+            q.Input.Velocity = new Vec2(0.4, 0);
+            q.Run(3);
+            Assert.Equal(WalkerGait.Trot, q.Gait);
+            if (force) q.Input.Force = true; else q.Input.Gait = WalkerGait.Crawl;
+            q.Run(1);
+            Assert.Equal(WalkerGait.Crawl, q.Gait);
+        }
+    }
+
+    /// <summary>Forced, it does not hold back in front of a gap it takes for too tight.</summary>
+    [Fact]
+    public void Forced_it_pushes_on_where_it_would_stop()
+    {
+        double Reach(bool force)
+        {
+            Terrain t = Wall(0.155, 1.5);
+            var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(-0.7, 0));
+            q.Input.Force = force;
+            q.Run(0.5);
+            q.Input.Velocity = new Vec2(0.2, 0);
+            q.Run(20);
+            Assert.False(q.Fallen);
+            return q.Position.X;
+        }
+        double held = Reach(false), forced = Reach(true);
+        _out.WriteLine($"> held {held:F3}, forced {forced:F3}");
+        Assert.True(forced > held + 0.03);
+    }
+
+    /// <summary>The six-legged unit stops before a drop it cannot climb down; forced, it goes over.</summary>
+    [Fact]
+    public void Forced_a_stepping_unit_goes_over_a_drop()
+    {
+        double Reach(bool force)
+        {
+            var t = new Terrain(10, 0.05);
+            t.AddAabb(-3, -2, 0, 0, 2, 0.25, Materials.Concrete, "ledge");
+            t.BuildGrid();
+            var s = new Saltopto.Sim.Robots.Locomotion.Stepper(Saltopto.Sim.Robots.Locomotion.StepperParams.Hexapod, t, new Vec2(-0.8, 0), 0);
+            s.Input.Force = force;
+            s.Input.Velocity = new Vec2(0.2, 0);
+            for (int i = 0; i < 12000; i++) s.Step();
+            return s.Position.X;
+        }
+        double held = Reach(false), forced = Reach(true);
+        _out.WriteLine($"> held {held:F2}, forced {forced:F2}");
+        Assert.True(held < 0);
+        Assert.True(forced > held + 0.1);
+    }
 }

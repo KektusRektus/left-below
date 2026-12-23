@@ -16,7 +16,7 @@ artifact, "Cassette Terminal"; first built for Anten-O-Matic 3.1). The UI is in 
 - **Terminal type.** One monospaced family (Cascadia Mono, Consolas, DejaVu Sans Mono). Labels, legends, keys
   uppercase with tracking; values and sentences in sentence case. Type scale in `TerminalStyle.Type`.
 - **Instrument details.** Accent corner tick on panels, `▌` before legends, `>` before status messages, blinking
-  block cursor after the wordmark, dashed progress fill (`DashBar`), scanline overlay on the chrome panels (F3).
+  block cursor after the wordmark (menu only), dashed progress fill (`DashBar`), scanline overlay on the chrome panels (F3).
 - **Solid fills mean "on".** In the settings ribbon a solid key is what runs on the robot now; a staged key (not
   yet uploaded) is an accent outline with a 16 % fill.
 - **Voice.** Terse, present tense, no exclamation marks: "Still 0012 received: apex, gain 0.25", "Upload failed: no
@@ -25,13 +25,16 @@ artifact, "Cassette Terminal"; first built for Anten-O-Matic 3.1). The UI is in 
 ## Components (game/src/Terminal)
 | System | Here |
 | --- | --- |
-| ct-brand, ct-title, ct-cur, ct-kpi, ct-dot | `TerminalView.BuildBrand`, `StatusDot` |
+| ct-brand (no wordmark: one line with the unit), ct-kpi, ct-dot | `TerminalView.BuildBrand`, `StatusDot` |
 | ct-panel (legend, corner tick), ct-scan | `TerminalPanel` |
 | ct-view, ct-fpanel | map and camera panels (`workspace: true`), map legend |
 | ct-bar | `DashBar` |
 | ct-ribbon, ct-rg, ct-rb | `ModuleBay`, `RibbonKey` |
 | ct-main | `MainButton` (UPLOAD SETTINGS) |
 | ct-status, ct-msg, ct-kbd | `TerminalView.BuildStatusBar`, `TerminalStyle.Kbd` |
+
+Layout: the map with mission and telemetry under it on the left; camera and instruments, as big as the window allows,
+on the right.
 
 Not used yet: ct-tape (moving-scale indicator; a candidate for altitude or RSSI), tabs, menus, console log.
 

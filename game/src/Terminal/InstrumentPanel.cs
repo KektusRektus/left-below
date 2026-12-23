@@ -11,9 +11,10 @@ namespace Saltopto.Game.Terminal;
 /// The small instruments of the unit on one panel: a scope (what the radar, the sonar and the microphones say about
 /// what is around the unit, nose up), the thermal picture, and a line of numbers. Only what the base station received.
 /// </summary>
-public partial class InstrumentPanel : HBoxContainer
+public partial class InstrumentPanel : VBoxContainer
 {
     private readonly Scope _scope = new();
+    private readonly HBoxContainer _pictures;
     private readonly TextureRect _heat;
     private readonly Label _text;
     private readonly Label _warn;
@@ -21,19 +22,21 @@ public partial class InstrumentPanel : HBoxContainer
 
     public InstrumentPanel()
     {
-        AddThemeConstantOverride("separation", 10);
-        AddChild(_scope);
+        AddThemeConstantOverride("separation", 8);
+        _pictures = new HBoxContainer { CustomMinimumSize = new Vector2(0, 190) };
+        _pictures.AddThemeConstantOverride("separation", 10);
+        AddChild(_pictures);
+        _pictures.AddChild(_scope);
         _heat = new TextureRect
         {
-            CustomMinimumSize = new Vector2(104, 78), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            CustomMinimumSize = new Vector2(200, 150), SizeFlagsHorizontal = SizeFlags.ExpandFill, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.Nearest,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        AddChild(_heat);
+        _pictures.AddChild(_heat);
         var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         v.AddThemeConstantOverride("separation", 2);
-        _text = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
-        _warn = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
+        _text = TerminalStyle.Text("", TerminalStyle.Type.Kpi, TerminalStyle.Ink);
+        _warn = TerminalStyle.Text("", TerminalStyle.Type.Button, TerminalStyle.Bad);
         v.AddChild(_text);
         v.AddChild(_warn);
         AddChild(v);
@@ -48,6 +51,7 @@ public partial class InstrumentPanel : HBoxContainer
         _scope.Set(log, l, now);
         _scope.Visible = l.Has(InstrumentKind.Sonar) || l.Has(InstrumentKind.Radar) || l.Has(InstrumentKind.Microphone);
         _heat.Visible = l.Has(InstrumentKind.Thermal);
+        _pictures.Visible = _scope.Visible || _heat.Visible;
         if (log.Thermal is { } t && !ReferenceEquals(t, _heatSeen))
         {
             _heatSeen = t;
@@ -94,7 +98,11 @@ public partial class InstrumentPanel : HBoxContainer
         private Loadout? _load;
         private double _now;
 
-        public Scope() => CustomMinimumSize = new Vector2(84, 84);
+        public Scope()
+        {
+            CustomMinimumSize = new Vector2(190, 190);
+            SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        }
 
         public void Set(InstrumentLog log, Loadout load, double now)
         {
