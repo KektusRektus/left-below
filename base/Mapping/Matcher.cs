@@ -57,6 +57,8 @@ public sealed class Matcher
     private readonly BaseStationParams _p;
     private readonly MapBounds _bounds;
     private MatchResult? _pendingLoop;
+    private Vec3 _triedAt;
+    private int _triedHere;
     private Vec3? _lastPos;
     private double _coolS = -1e9;
 
@@ -393,6 +395,12 @@ public sealed class Matcher
         }
         if (best < 0) return null;
         LoopCandidatePath = Path;
+        if (_p.LidarMatch)
+        {
+            // standing still it would only find the same again
+            if ((now - _triedAt).Length > 0.1) (_triedAt, _triedHere) = (now, 0);
+            if (++_triedHere > 3) return null;
+        }
         LoopTries++;
         // a small map of that old stretch only (in its current placement)
         int i0 = Keys[Math.Max(0, best - 2)].I, i1 = best + 3 < Keys.Count ? Keys[best + 3].I : Log.Count;

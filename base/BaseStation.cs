@@ -53,22 +53,37 @@ public sealed class BaseStation
     public event Action? MapRebuilt;
 
     /// <summary>The latest display point cloud (see <see cref="BaseStationParams.DisplayEveryBatches"/>).</summary>
-    public PointCloud? DisplayPoints { get; private set; }
+    public PointCloud? DisplayPoints
+    {
+        get
+        {
+            // made only when somebody wants to see it: it is the whole map, however little is new
+            if (DisplaySerial != _displayed) (_display, _displayed) = (_shown ? Map.View(m => m.BuildPointCloud()) : null, DisplaySerial);
+            return _display;
+        }
+    }
+    private PointCloud? _display;
+    private int _displayed;
+    private bool _shown;
     /// <summary>Increments with every display snapshot.</summary>
     public int DisplaySerial { get; private set; }
-    private readonly SortedDictionary<int, ChunkMesh> _chunkUpdates = new();
+    private readonly SortedSet<int> _chunkUpdates = new();
     private bool _clearChunks;
     private int _batchesSinceDisplay;
 
-    /// <summary>Chunk meshes prepared since the last call (sorted by chunk); <paramref name="clearAll"/>: the map was
-    /// replaced, drop every chunk drawn so far first.</summary>
-    public List<(int Chunk, ChunkMesh Mesh)> TakeChunkUpdates(out bool clearAll)
+    /// <summary>Meshes of the chunks that changed and were not taken yet (sorted by chunk), at most <paramref name="most"/>; the
+    /// rest next time. <paramref name="clearAll"/>: the map was replaced, drop every chunk drawn so far first.</summary>
+    public List<(int Chunk, ChunkMesh Mesh)> TakeChunkUpdates(out bool clearAll, int most = int.MaxValue)
     {
         clearAll = _clearChunks;
         _clearChunks = false;
-        var list = new List<(int, ChunkMesh)>(_chunkUpdates.Count);
-        foreach (var kv in _chunkUpdates) list.Add((kv.Key, kv.Value));
-        _chunkUpdates.Clear();
+        var list = new List<(int, ChunkMesh)>();
+        while (_chunkUpdates.Count > 0 && list.Count < most)
+        {
+            int c = _chunkUpdates.Min;
+            _chunkUpdates.Remove(c);
+            list.Add((c, Map.View(m => m.MeshChunk(c))));
+        }
         return list;
     }
 
@@ -77,10 +92,11 @@ public sealed class BaseStation
         if (rebuilt) { _clearChunks = true; _chunkUpdates.Clear(); _batchesSinceDisplay = int.MaxValue - 1; }
         if (_p.DisplayEveryBatches <= 0 || ++_batchesSinceDisplay < _p.DisplayEveryBatches) return;
         _batchesSinceDisplay = 0;
-        DisplayPoints = Map.BuildPointCloud();
+        Map.FitNew();
+        _shown = true;
         int[] dirty = rebuilt ? System.Linq.Enumerable.ToArray(Map.Chunks) : Map.TakeDirtyChunks();
         if (rebuilt) Map.TakeDirtyChunks();
-        foreach (int c in dirty) _chunkUpdates[c] = Map.MeshChunk(c);
+        foreach (int c in dirty) _chunkUpdates.Add(c);
         DisplaySerial++;
     }
 
@@ -108,7 +124,7 @@ public sealed class BaseStation
         _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
         MapGeneration++;
-        _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
+        _clearChunks = true; _chunkUpdates.Clear(); _shown = false; DisplaySerial++;
     }
 
     // ---- the other units on the floor

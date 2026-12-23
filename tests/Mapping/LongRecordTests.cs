@@ -93,4 +93,25 @@ public class LongRecordTests
         Assert.Equal(runs[0].Points, runs[1].Points);
         Assert.True(runs[0].Result.Far < runs[2].Result.Far + 0.05, "worse than made at once");
     }
+
+    /// <summary>The cloud and the surfaces are made when somebody looks. Looking often or never, the map is the same.</summary>
+    [Fact]
+    public void Looking_at_the_map_changes_nothing()
+    {
+        (int Count, MapCorrection At, double Sum) Go(bool look)
+        {
+            BaseStation[] all = null!;
+            TeamMapScenario.Run(3, 2, 20, (m, st) => { all = System.Linq.Enumerable.ToArray(st); foreach (var b in st) m.Join(b); },
+                during: (_, _) => { if (look) foreach (BaseStation b in all) { _ = b.DisplayPoints; b.TakeChunkUpdates(out _, 5); } },
+                kinds: new[] { Saltopto.Sim.Play.UnitKind.Scout, Saltopto.Sim.Play.UnitKind.Rover });
+            Mapper map = all[1].Map;
+            double sum = 0;
+            for (int i = 0; i < map.Count; i++) sum += map.LogOdds(i) * map.Position(i).X;
+            return (map.Count, all[1].Correction, sum);
+        }
+        var a = default((int, MapCorrection, double));
+        var b = a;
+        System.Threading.Tasks.Parallel.Invoke(() => a = Go(true), () => b = Go(false));
+        Assert.Equal(a, b);
+    }
 }

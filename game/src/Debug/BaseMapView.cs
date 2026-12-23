@@ -248,11 +248,14 @@ public partial class BaseMapView : Node3D
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
             if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
         }
-        if (_waiting.Count > 0 && Shown is Mode.Surface or Mode.Both) DrawChunks();
+        if (Shown is Mode.Surface or Mode.Both)
+        {
+            UpdateSurface();
+            if (_waiting.Count > 0) DrawChunks();
+        }
         if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;
         using var _ = Perf.Of("surface");
-        UpdateSurface();
         UpdatePending();
     }
 
@@ -305,7 +308,7 @@ public partial class BaseMapView : Node3D
 
     private void UpdateSurface()
     {
-        List<(int Chunk, ChunkMesh Mesh)> updates = _station.TakeChunkUpdates(out bool clearAll);
+        List<(int Chunk, ChunkMesh Mesh)> updates = _station.TakeChunkUpdates(out bool clearAll, 4); // (a few in every picture)
         if (clearAll)
         {
             foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();

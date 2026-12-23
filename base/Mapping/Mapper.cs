@@ -395,9 +395,35 @@ public sealed class Mapper
 
     private PlaneFit? Fit(int s)
     {
-        if (_nrmCache.TryGetValue(s, out var pc)) return pc;
+        if (Fitted(s, out var pc)) return pc;
         NormalAt(s);
-        return _nrmCache.TryGetValue(s, out pc) ? pc : null;
+        return Fitted(s, out pc) ? pc : null;
+    }
+
+    // What is worked out only to be looked at is kept apart: the matcher uses the fits too, and when somebody looks must change
+    // nothing in a run.
+    private readonly Dictionary<int, PlaneFit> _viewFits = new();
+    private readonly Dictionary<int, (int Frame, bool Value)> _viewNms = new();
+    private bool _viewing;
+
+    private bool Fitted(int s, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlaneFit? fit) =>
+        _nrmCache.TryGetValue(s, out fit) || (_viewing && _viewFits.TryGetValue(s, out fit) && Frames - fit.Frame < 90);
+
+    /// <summary>Fits a plane to every cell that is new on the map. So early most have too few neighbours for one, and as a fit
+    /// is kept for a while, the matcher holds on to what has been there for some seconds, not to what it has just drawn itself:
+    /// far better than asking for a fit when it is needed (docs/LOCALIZATION.md).</summary>
+    public void FitNew()
+    {
+        for (int s = 0; s < Count; s++)
+            if (_l[s] > Iso && !_nrmCache.ContainsKey(s)) NormalAt(s);
+    }
+
+    /// <summary>Runs <paramref name="look"/> (<see cref="BuildPointCloud"/>, <see cref="MeshChunk"/>) without a trace in the map.</summary>
+    public T View<T>(Func<Mapper, T> look)
+    {
+        _viewing = true;
+        try { return look(this); }
+        finally { _viewing = false; }
     }
 
     /// <summary>The cached plane fit of a cell, if any (no new fit). Reference: <c>nrmCache.get(s)</c>.</summary>
@@ -436,7 +462,8 @@ public sealed class Mapper
     public bool Shadowed(int s)
     {
         if (Fine) return false;
-        if (_nmsCache.TryGetValue(s, out var hc) && Frames - hc.Frame < 45) return hc.Value;
+        Dictionary<int, (int Frame, bool Value)> nms = _viewing ? _viewNms : _nmsCache;
+        if (nms.TryGetValue(s, out var hc) && Frames - hc.Frame < 45) return hc.Value;
         bool v = false;
         PlaneFit? pc = Fit(s);
         if (pc?.Normal is Vec3 n)
@@ -457,12 +484,12 @@ public sealed class Mapper
                             if (Math.Abs(along) < 0.025 || Math.Abs(along) > 0.14) continue;
                             double lat = MathUtil.Hypot(dx - along * n.X, dy - along * n.Y, dz - along * n.Z);
                             if (lat > 0.06) continue;
-                            if (_nrmCache.TryGetValue(u, out var pu) && pu.Normal is Vec3 nu && Math.Abs(nu.X * n.X + nu.Y * n.Y + nu.Z * n.Z) < 0.8) continue;
+                            if (Fitted(u, out var pu) && pu.Normal is Vec3 nu && Math.Abs(nu.X * n.X + nu.Y * n.Y + nu.Z * n.Z) < 0.8) continue;
                             if (_cnt[u] * Confidence(u) > me * 1.5) { v = true; break; }
                         }
                     }
         }
-        _nmsCache[s] = (Frames, v);
+        nms[s] = (Frames, v);
         return v;
     }
 
@@ -486,7 +513,7 @@ public sealed class Mapper
         if (single) p = new Vec3((float)p.X, (float)p.Y, (float)p.Z);
         MapRefinement? r = Refine;
         if (r is null || !r.Smooth) return p;
-        if (!_nrmCache.TryGetValue(s, out var pc) || pc.Normal is not Vec3 n || pc.Mean is not Vec3 m || pc.Planarity < 0.8 || pc.Neighbours < 6) return p;
+        if (!Fitted(s, out var pc) || pc.Normal is not Vec3 n || pc.Mean is not Vec3 m || pc.Planarity < 0.8 || pc.Neighbours < 6) return p;
         double d = (p.X - m.X) * n.X + (p.Y - m.Y) * n.Y + (p.Z - m.Z) * n.Z;
         p = new Vec3(p.X - d * n.X, p.Y - d * n.Y, p.Z - d * n.Z);
         if (single) p = new Vec3((float)p.X, (float)p.Y, (float)p.Z);
@@ -621,7 +648,7 @@ public sealed class Mapper
         if (Fine)
         {
             PlaneFit r = MomentNormal(q.X, q.Y, q.Z);
-            _nrmCache[s] = r;
+            (_viewing ? _viewFits : _nrmCache)[s] = r;
             return r.Normal;
         }
         var c = CoarseIjk(q);
@@ -658,7 +685,7 @@ public sealed class Mapper
             if (val[0] < 0.15 * val[1] && val[1] > 1e-5) n = vec[0];
             sd = Math.Sqrt(Math.Max(0, val[0]) / pts.Count);
         }
-        _nrmCache[s] = new PlaneFit { Frame = Frames, Normal = n, Planarity = plan, Mean = mean, Neighbours = pts.Count, Sigma = sd };
+        (_viewing ? _viewFits : _nrmCache)[s] = new PlaneFit { Frame = Frames, Normal = n, Planarity = plan, Mean = mean, Neighbours = pts.Count, Sigma = sd };
         return n;
     }
 
