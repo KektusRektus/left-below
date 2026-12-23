@@ -68,6 +68,17 @@ public sealed class RadioLink
         RelayVersion++;
         return true;
     }
+    private Vec3[] _shared = [];
+    /// <summary>Relays the other units dropped: one network, so they carry this unit too.</summary>
+    public IReadOnlyList<Vec3> SharedRelays => _shared;
+    /// <summary>What carries the signal now, for the terminal: "R3", or "R2 of another unit".</summary>
+    public bool ViaShared => Via > Relays.Count && Via <= Relays.Count + _shared.Length;
+    internal void SetShared(List<Vec3> relays)
+    {
+        if (relays.Count == _shared.Length) return; // they are only ever added
+        _shared = relays.ToArray();
+        RelayVersion++;
+    }
     /// <summary>The unit hangs on a fibre back to the base: nothing gets in the way of that.</summary>
     public bool Wired { get; internal set; }
     /// <summary>Antenna of another unit that hangs on a fibre (null: none): as good as the base station itself.</summary>
@@ -79,7 +90,7 @@ public sealed class RadioLink
         RelayVersion++;
     }
     /// <summary>The signal goes through the other unit's fibre.</summary>
-    public bool ViaWired => WiredNode is not null && Via == Relays.Count + 1;
+    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + 1;
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
     /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
@@ -123,6 +134,8 @@ public sealed class RadioLink
         return new HopLoss(_p.TxPower + 2 + 2 - (40 + 10 * _p.PathLossExponent * Math.Log10(d)) - obs, obs, d);
     }
 
+    private double Clear(double d) => _p.TxPower + 4 - (40 + 10 * _p.PathLossExponent * Math.Log10(Math.Max(0.3, d)));
+
     /// <summary>New channel state for the robot at <paramref name="robotPosition"/> (truth: physics decides).
     /// Reference: <c>Link.updateChannel</c> (every 50 ms).</summary>
     public void UpdateChannel(double time, Vec3 robotPosition)
@@ -134,6 +147,7 @@ public sealed class RadioLink
             _relayVersionSeen = RelayVersion;
             var nodes = new List<Vec3> { new(BasePosition.X, BasePosition.Y, _terrain.Height(BasePosition.X, BasePosition.Y) + _p.BaseAntennaHeight) };
             nodes.AddRange(Relays);
+            nodes.AddRange(_shared);
             if (WiredNode is { } wired) nodes.Add(wired);
             int m = nodes.Count;
             var best = new double[m];
@@ -156,6 +170,8 @@ public sealed class RadioLink
         HopLoss h0 = default;
         for (int i = 0; i < _nodes.Length; i++)
         {
+            // even with nothing in the way it could not beat what there is: no need to trace the walls
+            if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) <= bestR) continue;
             HopLoss h = Hop(a, _nodes[i], ground);
             double v = Math.Min(h.Rssi, _nodeBest[i]);
             if (i == 0) h0 = h;

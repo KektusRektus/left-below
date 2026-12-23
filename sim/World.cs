@@ -92,6 +92,7 @@ public sealed partial class World
     public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
     {
         w.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        _links.Add(w.Radio);
         return w.Radio;
     }
 
@@ -101,6 +102,7 @@ public sealed partial class World
     {
         h.Radio = new RadioLink(p, Terrain, rng, basePosition);
         if (h.Params.RetraceOnLinkLoss) h.Recovery = new Firmware.LinkRecovery(h);
+        _links.Add(h.Radio);
         return h.Radio;
     }
 

@@ -38,8 +38,10 @@ public partial class Depot : Control
     private readonly Settlement? _bill;
     private Career _career = new();
     private readonly List<UnitKind> _kinds = new();
-    private int _contract, _first, _second = -1;
-    private Kit _kit = Kit.Bare, _secondKit = Kit.Bare;
+    private int _contract;
+    /// <summary>Who goes in: places in <see cref="Career.Units"/> and what each takes along.</summary>
+    private readonly List<(int Unit, Kit Kit)> _team = new();
+    private int _slot;
     private Control? _content;
     private string _said = "";
 
@@ -55,8 +57,9 @@ public partial class Depot : Control
         _kinds.AddRange(UnitKind.All);
         foreach (RobotDesign d in DesignStore.All()) if (DesignBuilder.Build(d).Kind is { } k && !_kinds.Exists(o => o.Name == k.Name)) _kinds.Add(k);
         // the best kit there is, to begin with
-        foreach (Kit k in Kit.All) if (_career.Has(k)) _kit = k;
-        _first = Math.Max(0, IndexOfWalker());
+        Kit best = Kit.Bare;
+        foreach (Kit k in Kit.All) if (_career.Has(k)) best = k;
+        _team.Add((IndexOfWalker(), best));
     }
 
     public Depot() : this(new Career(), null) { }
@@ -65,6 +68,13 @@ public partial class Depot : Control
     {
         for (int i = 0; i < _career.Units.Count; i++) if (KindOf(_career.Units[i]) is { Walker: true }) return i;
         return 0;
+    }
+
+    /// <summary>A unit nobody has chosen yet (-1: none).</summary>
+    private int Spare()
+    {
+        for (int i = 0; i < _career.Units.Count; i++) if (KindOf(_career.Units[i]) is not null && !_team.Exists(t => t.Unit == i)) return i;
+        return -1;
     }
 
     /// <summary>Null: a unit from the workshop whose design is gone.</summary>
@@ -200,35 +210,40 @@ public partial class Depot : Control
 
     private void Team(VBoxContainer v)
     {
-        void Units(string title, int chosen, Action<int> set, bool none)
+        v.AddChild(Small("TEAM · ONE RADIO NETWORK, ONE MAP · TAB SWITCHES"));
+        HFlowContainer slots = Flow(v);
+        for (int i = 0; i < _team.Count; i++)
         {
-            v.AddChild(Small(title));
-            HFlowContainer f = Flow(v);
-            if (none) Key(f, "nobody", chosen < 0, () => Pick(() => set(-1)));
-            for (int i = 0; i < _career.Units.Count; i++)
-            {
-                int n = i;
-                Owned o = _career.Units[i];
-                if (KindOf(o) is not { } kind) continue;
-                Key(f, o.Condition < 1 ? $"{o.Unit} {o.Condition * 100:F0} %" : o.Unit, chosen == i, () => Pick(() => set(n)), kind.Note);
-            }
+            int n = i;
+            Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Unit}", i == _slot, () => Pick(() => _slot = n));
         }
-        void Kits(string title, UnitKind? unit, Kit chosen, Action<Kit> set)
+        int free = Spare();
+        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, Kit.Bare)); _slot = _team.Count - 1; }), "Another unit goes in as well");
+        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "This unit stays here");
+
+        v.AddChild(Small("UNIT"));
+        HFlowContainer units = Flow(v);
+        for (int i = 0; i < _career.Units.Count; i++)
         {
-            v.AddChild(Small(title));
-            if (unit is not { Walker: true, AsBuilt: false }) { v.AddChild(TerminalStyle.Text(unit is null ? "-" : unit.AsBuilt ? "goes in as built" : "no mounts", TerminalStyle.Type.Control, TerminalStyle.Muted)); return; }
+            int n = i;
+            Owned o = _career.Units[i];
+            if (KindOf(o) is not { } k) continue;
+            int taken = _team.FindIndex(t => t.Unit == n);
+            RibbonKey key = Key(units, o.Condition < 1 ? $"{o.Unit} {o.Condition * 100:F0} %" : o.Unit, taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, _team[_slot].Kit)); }, k.Note);
+            if (taken >= 0 && taken != _slot) key.Modulate = new Color(1, 1, 1, 0.45f); // goes in as somebody else
+        }
+        v.AddChild(Small("ITS KIT"));
+        UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
+        Kit chosen = _team[_slot].Kit;
+        if (unit is not { Walker: true, AsBuilt: false }) v.AddChild(TerminalStyle.Text(unit is null ? "-" : unit.AsBuilt ? "goes in as built" : "no mounts", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        else
+        {
             HFlowContainer f = Flow(v);
-            foreach (Kit k in Kit.All) if (_career.Has(k)) Key(f, k.Name, chosen == k, () => Pick(() => set(k)), k.Note);
+            foreach (Kit k in Kit.All) if (_career.Has(k)) Key(f, k.Name, chosen == k, () => Pick(() => _team[_slot] = (_team[_slot].Unit, k)), k.Note);
             Label note = TerminalStyle.Text(MainMenu.KitText(unit, _career.Improve(chosen.Fit(unit.Design!)), chosen), TerminalStyle.Type.Control, TerminalStyle.MutedStrong);
             note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             v.AddChild(note);
         }
-        UnitKind? a = KindOf(_career.Units[_first]), b = _second >= 0 ? KindOf(_career.Units[_second]) : null;
-        Units("UNIT", _first, i => { _first = i; if (_second == i) _second = -1; }, false);
-        Kits("ITS KIT", a, _kit, k => _kit = k);
-        v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-        Units("SECOND UNIT (TAB SWITCHES)", _second, i => { if (i != _first) _second = i; }, true);
-        Kits("ITS KIT", b, _secondKit, k => _secondKit = k);
         v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         for (int i = 0; i < _career.Units.Count; i++)
         {
@@ -276,11 +291,17 @@ public partial class Depot : Control
     private void Go()
     {
         Contract c = _career.Offers()[_contract];
-        if (KindOf(_career.Units[_first]) is not { } a) { _said = "That unit's design is gone from the workshop"; Draw_(); return; }
-        UnitKind? b = _second >= 0 ? KindOf(_career.Units[_second]) : null;
-        PlaySetup s = _career.Go(c, a, _career.Units[_first].Condition, _kit, b, b is null ? 1 : _career.Units[_second].Condition, _secondKit);
+        var crew = new List<Crew>();
+        var used = new List<int>();
+        foreach (var (at, kit) in _team)
+        {
+            if (KindOf(_career.Units[at]) is not { } k) { _said = "That unit's design is gone from the workshop"; Draw_(); return; }
+            crew.Add(new Crew(k, kit) { Condition = _career.Units[at].Condition });
+            used.Add(at);
+        }
+        PlaySetup s = _career.Go(c, crew.ToArray());
         _sounds?.Play("ui_confirm");
-        Deploy?.Invoke(new Job(c, s, b is null ? new[] { _first } : new[] { _first, _second }));
+        Deploy?.Invoke(new Job(c, s, used.ToArray()));
     }
 
     public override void _UnhandledInput(InputEvent e)

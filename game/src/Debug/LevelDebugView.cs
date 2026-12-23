@@ -33,6 +33,8 @@ public partial class LevelDebugView : Node3D
         /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
         public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
         public double Accumulator;
+        /// <summary>The one map of the floor, from every unit on it.</summary>
+        public readonly SiteMapView Cloud = new(new Saltopto.Base.SiteMap());
     }
 
     private const int MaxStepsPerFrame = 4000;
@@ -114,6 +116,7 @@ public partial class LevelDebugView : Node3D
                 if (_run.Result != was) Paused = true;
             }
         }
+        if (_hopper is { Station.LastFrame: { } seen }) CloudOf(_hopper.Site).Centre = seen.Position;
         foreach (HopperDebugView v in _views.Values) if (v.Present || v.IsVisibleInTree()) v.UpdateVisuals();
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
@@ -125,8 +128,7 @@ public partial class LevelDebugView : Node3D
     {
         var on = new List<HopperDebugView>();
         foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) on.Add(v);
-        double area = 0;
-        foreach (HopperDebugView v in on) area = System.Math.Max(area, v.Station.Map.FloorArea());
+        double area = CloudOf(site).Map.FloorArea();
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; });
     }
@@ -169,6 +171,9 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) return f;
         return BuildStorey(site);
     }
+
+    /// <summary>The map of a floor.</summary>
+    public SiteMapView CloudOf(Saltopto.Sim.Play.Site site) => StoreyOf(site).Cloud;
 
     private HopperDebugView ViewOf(Saltopto.Sim.Play.TeamUnit u)
     {
@@ -265,6 +270,7 @@ public partial class LevelDebugView : Node3D
         var f = new Storey { Site = site, Root = new Node3D { Name = "Floor" + site.Floor } };
         _storeys.Add(f);
         _levelRoot!.AddChild(f.Root);
+        f.Root.AddChild(f.Cloud);
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
         f.Root.AddChild(field);

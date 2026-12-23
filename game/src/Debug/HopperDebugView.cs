@@ -28,8 +28,8 @@ namespace Saltopto.Game.Debug;
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
-    private readonly LaserCloudView _laserView = new();
-    public LaserCloudView LaserView => _laserView;
+    private readonly EchoView _echoView = new();
+    private int _echoSeen;
     private MultiMeshInstance3D _movers = null!;
     /// <summary>Returns from moving things on the map (base station's motion detector).</summary>
     public static readonly Color MovingColour = new("#ff1f3d");
@@ -200,7 +200,7 @@ public partial class HopperDebugView : Node3D
     {
         Connect();
         BuildVisuals();
-        _mapView = new BaseMapView(_station) { Design = _walker?.Params.Chassis };
+        _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis };
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
@@ -226,6 +226,7 @@ public partial class HopperDebugView : Node3D
         _mission = Site.Mission;
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true },
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
+        _host.CloudOf(Site).Map.Join(_station);
         // the live dToF points are what reached the base (placed with its correction): no link, no points
         _link.Delivered = (p, t) =>
         {
@@ -243,7 +244,6 @@ public partial class HopperDebugView : Node3D
             foreach (string a in OS.GetCmdlineUserArgs())
                 if (a.StartsWith("--meet=") && System.Array.Find(Saltopto.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
                     _world.AddPack(_level, new Rng(5), new Saltopto.Sim.Creatures.ThingParams { Breed = kind }, new Vec2(_unit.Position.X, _unit.Position.Y + 1.4));
-        _laserView.Attach(_station);
         _marksView.Attach(_station);
 
         _link.CorrectionSource = () => _station.Correction;
@@ -471,12 +471,33 @@ public partial class HopperDebugView : Node3D
         CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
     }
 
+    private ulong _echoClock;
+
+    /// <summary>The echoes of the last chirp arrive on the map.</summary>
+    private void UpdateEcho()
+    {
+        ulong now = Time.GetTicksMsec();
+        _echoView.Step(System.Math.Min(0.1, (now - _echoClock) / 1000.0));
+        _echoClock = now;
+        if (_station.LastEcho is not { } e || e.Serial == _echoSeen) return;
+        _echoSeen = e.Serial;
+        _echoView.Show(e, _station.Map.FloorZ ?? 0);
+        double near = 99, far = 0;
+        foreach (Vec3 p in e.Points)
+        {
+            double d = MathUtil.Hypot(p.X - e.From.X, p.Y - e.From.Y);
+            near = System.Math.Min(near, d);
+            far = System.Math.Max(far, d);
+        }
+        CommandReport = $"Sounder: {e.Points.Count} echoes added to the map, nearest {near:F1} m, farthest {far:F1} m";
+    }
+
     /// <summary>8: the sounder, one loud chirp.</summary>
     public void Chirp()
     {
         if (_walker is not { Params.Loadout.Sounder: not null } w) { CommandReport = "No sounder fitted"; return; }
         if (!_link.SendCommand()) { CommandReport = "Sounder command lost: no link"; return; }
-        CommandReport = _world.Chirp(w) is int n ? $"Chirp: {n} echoes. Everything near heard it" : $"Sounder charging, {System.Math.Max(0, w.SounderReadyAt - _world.Time):F0} s";
+        CommandReport = _world.Chirp(w) is int n ? n > 0 ? "Chirp out. Everything near heard it" : "Chirp: nothing answered" : $"Sounder charging, {System.Math.Max(0, w.SounderReadyAt - _world.Time):F0} s";
     }
 
     /// <summary>9: a flashbang ahead.</summary>
@@ -627,10 +648,9 @@ public partial class HopperDebugView : Node3D
     /// <summary>First occupied map cell along the ray (marching 2 cm steps, read-only queries).</summary>
     private Vec3? PickOnMap(Vec3 from, Vec3 dir)
     {
-        Mapper map = _station.Map;
-        if (map.Count == 0) return null;
+        SiteMap map = _host.CloudOf(Site).Map;
         for (double t = 0.05; t < 30; t += 0.02)
-            if (map.Nearest(from + dir * t, 0.04, out Vec3 at) >= 0) return at;
+            if (map.Nearest(from + dir * t, 0.04) is { } at) return at;
         return null;
     }
 
@@ -985,7 +1005,7 @@ public partial class HopperDebugView : Node3D
         _truthNodes.Add(_foot);
     }
 
-    /// <summary>What both units share: the dToF cloud, the laser cloud, moving returns, the go-to target.</summary>
+    /// <summary>What both units share: the dToF cloud, the sounder's echoes, moving returns, the go-to target.</summary>
     private void BuildOverlays()
     {
         // the way in is known: a frame on the floor
@@ -1014,7 +1034,7 @@ public partial class HopperDebugView : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_cloud);
-        AddChild(_laserView);
+        AddChild(_echoView);
         AddChild(_marksView);
         _movers = new MultiMeshInstance3D
         {
@@ -1043,6 +1063,7 @@ public partial class HopperDebugView : Node3D
         UpdateTarget();
         if (_primary) { UpdateThing(); UpdateThrown(); }
         UpdateFibre();
+        UpdateEcho();
         UpdateMovers();
         if (_cabinetView is not null) _cabinetView.Visible = SharedShown;
         if (_walker is { } w)

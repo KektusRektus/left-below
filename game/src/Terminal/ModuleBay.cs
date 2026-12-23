@@ -154,7 +154,7 @@ public partial class ModuleBay : PanelContainer
         LocalRow(disp, "Map", new[] { "Pts", "Surf", "Both", "Off" },
             () => (int)(_session?.MapView?.Shown ?? BaseMapView.Mode.Points), i => _session?.MapView?.SetMode((BaseMapView.Mode)i));
         LocalRow(disp, "Pts max", new[] { "25k", "50k", "100k", "All" },
-            () => System.Array.IndexOf(LaserBudgets, _laserBudget), i => _laserBudget = LaserBudgets[i]);
+            () => System.Array.IndexOf(Budgets, _budget), i => _budget = Budgets[i]);
 
         VBoxContainer up = Group("Uplink", out _state, last: true);
         var upPanel = (Control)up.GetParent();
@@ -259,10 +259,10 @@ public partial class ModuleBay : PanelContainer
         return keys;
     }
 
-    /// <summary>Most points drawn per cloud, map and laser (0 = all): far ones are thinned first. Kept across robot
+    /// <summary>Most points of the map drawn (0 = all): far ones are thinned first. Kept across robot
     /// resets and levels.</summary>
-    private static readonly int[] LaserBudgets = { 25_000, 50_000, 100_000, 0 };
-    private int _laserBudget = 50_000;
+    private static readonly int[] Budgets = { 25_000, 50_000, 100_000, 0 };
+    private int _budget = 50_000;
 
     /// <summary>Which modules a settings record has (the ribbon is rebuilt when it changes).</summary>
     private static string Shape(ModuleSettings m, bool hopper) =>
@@ -273,8 +273,7 @@ public partial class ModuleBay : PanelContainer
     public void Attach(HopperDebugView session)
     {
         _session = session;
-        if (session.LaserView.Budget != _laserBudget) session.LaserView.Budget = _laserBudget;
-        if (session.MapView is { } mv) mv.PointBudget = _laserBudget;
+        if (session.MapView is { } mv) mv.Cloud.Budget = _budget;
         IRobot unit = session.Unit;
         if (ReferenceEquals(unit, _robot)) return;
         bool first = _robot is null;

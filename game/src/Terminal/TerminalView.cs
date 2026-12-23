@@ -137,7 +137,7 @@ public partial class TerminalView : Control
         right.AddChild(mission);
         _mission = new MissionPanel();
         mission.Content.AddChild(_mission);
-        if (Setup.Outfit is { Loadout.Instruments.Count: > 0 } || Setup.SecondOutfit is { Loadout.Instruments.Count: > 0 })
+        if (Setup.Anybody(o => o.Loadout.Instruments.Count > 0))
         {
             var ins = new TerminalPanel("Instruments");
             right.AddChild(ins);
@@ -244,12 +244,12 @@ public partial class TerminalView : Control
         for (int i = 0; i < names.Length; i++) v.AddChild(Swatch(BaseMapView.WorkspaceBands[i], names[i]));
         v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
         v.AddChild(Swatch(HopperDebugView.MovingColour, "moving"));
-        v.AddChild(Swatch(LaserCloudView.Colour, "laser"));
+        v.AddChild(Swatch(EchoView.Colour, "sounder echo"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Sound), "sound from"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
-        if ((Setup.Outfit?.Loadout.Arm ?? Setup.SecondOutfit?.Loadout.Arm) is not null)
+        if (Setup.Anybody(o => o.Loadout.Arm is not null))
         {
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Salvage), "salvage"));
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Door), "door (bars: how shut)"));
@@ -547,7 +547,7 @@ public partial class TerminalView : Control
         _clock.Text = $"T+{now:F1}";
         _kpiBatt.Text = $"{r.Battery.Soc * 100:F0} %";
         _kpiLink.Text = $"{l.Rssi:F0}";
-        _kpiCells.Text = $"{b.Map.Count}";
+        _kpiCells.Text = $"{h.MapView?.Cloud.Map.Count ?? 0}";
 
         _dots["LINK"].Shown = linked ? StatusDot.State.Live : StatusDot.State.Dead;
         _dots["DTOF"].Shown = now - b.LastReceiveTime < 0.5 ? StatusDot.State.Steady : StatusDot.State.Off;
@@ -556,7 +556,7 @@ public partial class TerminalView : Control
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via the tied unit" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via the tied unit" : l.ViaShared ? "  via another unit's relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {

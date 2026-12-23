@@ -73,7 +73,7 @@ public class CareerTests
     {
         var c = new Career { Scrap = 0, Upgrades = new() { ["plating"] = 1 } };
         Contract job = c.Offers()[0];
-        PlaySetup go = c.Go(job, UnitKind.Rover, 0.8, Kit.Bare, UnitKind.Hopper);
+        PlaySetup go = c.Go(job, new Crew(UnitKind.Rover, Kit.Bare) { Condition = 0.8 }, new Crew(UnitKind.Hopper, Kit.Bare));
         var x = new Expedition(go);
         Assert.Equal(0.8, x.Team[0].Robot.Integrity, 6);
         Assert.Equal(1.25, ((WalkerRobot)x.Team[0].Robot).Params.Toughness);
@@ -94,7 +94,7 @@ public class CareerTests
         Assert.Equal(1, next.Lost);
 
         // everything lost: there is still something to go on with
-        var y = new Expedition(next.Go(next.Offers()[0], UnitKind.Rover, 0.8, Kit.Bare));
+        var y = new Expedition(next.Go(next.Offers()[0], new Crew(UnitKind.Rover, Kit.Bare) { Condition = 0.8 }));
         y.Team[0].Robot.Hurt(5);
         y.Check(_ => new MissionEvidence(0, (_, _) => 0));
         var (poor, _) = next.Settle(next.Offers()[0], y, new[] { 0 }, 0);

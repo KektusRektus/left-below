@@ -126,12 +126,7 @@ public sealed record Career
     }
 
     /// <summary>The run a contract makes with these units, with everything the depot has improved.</summary>
-    public PlaySetup Go(Contract c, UnitKind unit, double condition, Kit kit, UnitKind? second = null, double secondCondition = 1, Kit? secondKit = null) =>
-        c.Where with
-        {
-            Unit = unit, Kit = kit, Second = second, SecondKit = secondKit ?? Kit.Bare, Improve = Improve, ExtraRelays = 2 * StepOf(Upgrade.Relays),
-            Condition = condition, SecondCondition = secondCondition,
-        };
+    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(team) with { Improve = Improve, ExtraRelays = 2 * StepOf(Upgrade.Relays) };
 
     /// <summary>A unit with the depot's upgrades on it.</summary>
     public WalkerParams Improve(WalkerParams p)

@@ -126,7 +126,7 @@ public class ExpeditionTests
     [Fact]
     public void A_unit_on_a_fibre_is_a_base_station_for_the_other()
     {
-        PlaySetup s = Setup(7, 1) with { Difficulty = Difficulty.Calm, Second = UnitKind.Quadruped, SecondKit = Kit.Tether };
+        PlaySetup s = Setup(7, 1) with { Difficulty = Difficulty.Calm, Mates = new[] { new Crew(UnitKind.Quadruped, Kit.Tether) } };
         var x = new Expedition(s);
         Assert.Equal(2, x.Team.Count);
         TeamUnit a = x.Team[0], b = x.Team[1];
@@ -185,7 +185,7 @@ public class ExpeditionTests
     [Fact]
     public void One_unit_lost_does_not_end_the_run_and_both_do()
     {
-        var x = new Expedition(Setup(5, 1) with { Second = UnitKind.Tracks, SecondKit = Kit.Bare });
+        var x = new Expedition(Setup(5, 1) with { Mates = new[] { new Crew(UnitKind.Tracks, Kit.Bare) } });
         x.Team[0].Robot.Hurt(2);
         x.Check(Nothing);
         Assert.Equal(MissionResult.Running, x.Result);

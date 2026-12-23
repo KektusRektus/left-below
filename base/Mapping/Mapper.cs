@@ -147,8 +147,15 @@ public sealed class Mapper
 
     public double FloorArea(double cell = 0.25)
     {
-        if (FloorZ is not double fz) return 0;
         var squares = new HashSet<long>();
+        FloorSquares(squares, cell);
+        return squares.Count * cell * cell;
+    }
+
+    /// <summary>Adds the squares <see cref="FloorArea"/> counts.</summary>
+    public void FloorSquares(HashSet<long> squares, double cell)
+    {
+        if (FloorZ is not double fz) return;
         for (int s = 0; s < Count; s++)
         {
             if (!Occupied(s)) continue;
@@ -156,8 +163,10 @@ public sealed class Mapper
             if (p.Z > fz + 0.1) continue;
             squares.Add((long)Math.Floor(p.X / cell) * 1_000_003L + (long)Math.Floor(p.Y / cell));
         }
-        return squares.Count * cell * cell;
     }
+
+    /// <summary>The cell at <paramref name="p"/> was seen and turned out to be empty.</summary>
+    public bool KnownFree(Vec3 p) => Vox(p, out int i, out int j, out int k) && _map.TryGetValue(Id(i, j, k), out int s) && _l[s] <= Iso;
 
     public double LogOdds(int s) => _l[s];
     public bool Occupied(int s) => _l[s] > Iso;

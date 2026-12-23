@@ -52,8 +52,17 @@ public partial class Main : Node
                 foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
             else if (a.StartsWith("--kit=")) // --kit=assault
                 foreach (Kit k in Kit.All) { if (k.Name.Equals(a["--kit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Kit = k }; }
-            else if (a.StartsWith("--second=")) // --second=walker
-                foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--second=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Second = u }; }
+            else if (a.StartsWith("--mates=")) // --mates=walker,scout:pathfinder
+            {
+                var mates = new System.Collections.Generic.List<Crew>();
+                foreach (string m in a["--mates=".Length..].Split(','))
+                {
+                    string[] w = m.Split(':');
+                    Kit kit = System.Array.Find(Kit.All, k => w.Length > 1 && k.Name.Equals(w[1], System.StringComparison.OrdinalIgnoreCase)) ?? Kit.Bare;
+                    if (System.Array.Find(UnitKind.All, u => u.Name.Equals(w[0], System.StringComparison.OrdinalIgnoreCase)) is { } unit) mates.Add(new Crew(unit, kit));
+                }
+                _setup = _setup with { Mates = mates };
+            }
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }

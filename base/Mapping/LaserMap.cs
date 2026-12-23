@@ -27,7 +27,8 @@ public sealed class LaserMap
     /// <summary>Bumped on every change (views redraw when it moves).</summary>
     public int Version { get; private set; }
 
-    public void Add(Vec3 p)
+    /// <param name="hits">How many hits this one counts for.</param>
+    public void Add(Vec3 p, int hits = 1)
     {
         long i = (long)Math.Floor(p.X / Resolution) + 1_000_000, j = (long)Math.Floor(p.Y / Resolution) + 1_000_000,
             k = (long)Math.Floor((p.Z + 1) / Resolution);
@@ -39,13 +40,15 @@ public sealed class LaserMap
             _sum.Add(Vec3.Zero);
             _count.Add(0);
         }
-        _sum[s] += p;
-        _count[s]++;
+        _sum[s] += p * hits;
+        _count[s] += hits;
         Version++;
     }
 
     /// <summary>Mean position of cell <paramref name="s"/> (cells in the order they appeared).</summary>
     public Vec3 this[int s] => _sum[s] * (1.0 / _count[s]);
+
+    public int Hits(int s) => _count[s];
 
     /// <summary>Cells whose mean lies inside the box (<paramref name="min"/>, <paramref name="max"/>).</summary>
     public int CountIn(Vec3 min, Vec3 max)

@@ -71,13 +71,10 @@ public partial class MainMenu : Control
         }
         VBoxContainer team = Side("Play · who goes in"), rows = Side("Play · where to");
 
-        Choice(team, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u }, wrap: true);
+        Slots(team);
+        Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
         Built(team);
-        Choice(team, "Kit", Kit.All, k => k.Name, () => _setup.Kit, k => _setup = _setup with { Kit = k }, wrap: true);
-        var others = new List<Other> { Other.None };
-        foreach (UnitKind u in UnitKind.All) others.Add(new Other(u.Name, u));
-        Choice(team, "Second unit (Tab switches)", others.ToArray(), o => o.Name, () => others.Find(o => ReferenceEquals(o.Unit, _setup.Second)) ?? Other.None, o => _setup = _setup with { Second = o.Unit }, wrap: true);
-        Choice(team, "Its kit", Kit.All, k => k.Name, () => _setup.SecondKit, k => _setup = _setup with { SecondKit = k }, wrap: true);
+        Choice(team, "Its kit", Kit.All, k => k.Name, () => Chosen.Kit, k => Change(Chosen with { Kit = k }), wrap: true);
 
         Choice(rows, "Levels, one under another", Depth.All, d => d.Name, () => System.Array.Find(Depth.All, d => d.Floors == _setup.Floors) ?? Depth.All[0],
             d => _setup = _setup with { Floors = d.Floors, Return = _setup.Return || d.Floors > 1 });
@@ -131,7 +128,60 @@ public partial class MainMenu : Control
         Refresh();
     }
 
-    private sealed record Other(string Name, UnitKind? Unit) { public static readonly Other None = new("None", null); }
+    // ---------------------------------------------------------------- the team: up to four, one of them being chosen
+
+    private int _slot;
+    private Crew Chosen => _setup.Team[_slot];
+
+    /// <summary>The chosen place gets this unit and kit.</summary>
+    private void Change(Crew c)
+    {
+        var l = new List<Crew>(_setup.Team) { [_slot] = c };
+        _setup = _setup.With(l);
+    }
+
+    /// <summary>One key per place in the team; the lit one is what the rows below are about.</summary>
+    private void Slots(VBoxContainer rows)
+    {
+        rows.AddChild(TerminalStyle.Text("TEAM · ONE RADIO NETWORK, ONE MAP · TAB SWITCHES UNITS IN THE FIELD", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        var row = new HFlowContainer();
+        foreach (string s in new[] { "h_separation", "v_separation" }) row.AddThemeConstantOverride(s, 4);
+        rows.AddChild(row);
+        for (int i = 0; i < PlaySetup.MaxTeam; i++)
+        {
+            int at = i;
+            var key = new RibbonKey("") { CustomMinimumSize = new Vector2(128, 0) };
+            key.Pressed += () =>
+            {
+                if (at >= _setup.Team.Count) _setup = _setup.With(new List<Crew>(_setup.Team) { new(UnitKind.Scout, Kit.Bare) });
+                _slot = at;
+                _sounds?.Play("ui_move");
+                Refresh();
+            };
+            row.AddChild(key);
+            _refresh.Add(() =>
+            {
+                int count = _setup.Team.Count;
+                key.Visible = at <= count;
+                key.Text = at < count ? $"{at + 1} {_setup.Team[at].Unit.Name}".ToUpperInvariant() : "+ ADD UNIT";
+                key.Shown = at == _slot ? RibbonKey.State.On : RibbonKey.State.Off;
+            });
+        }
+        var remove = new RibbonKey("remove") { TooltipText = "This unit stays at home" };
+        remove.Pressed += () =>
+        {
+            if (_setup.Team.Count < 2) return;
+            var l = new List<Crew>(_setup.Team);
+            l.RemoveAt(_slot);
+            _setup = _setup.With(l);
+            _slot = Math.Min(_slot, l.Count - 1);
+            _sounds?.Play("ui_move");
+            Refresh();
+        };
+        row.AddChild(remove);
+        _refresh.Add(() => remove.Visible = _setup.Team.Count > 1);
+    }
+
     private sealed record Depth(string Name, int Floors) { public static readonly Depth[] All = { new("One", 1), new("Two", 2), new("Three", 3), new("Five", 5) }; }
     private sealed record Ending(string Name, bool Return) { public static readonly Ending[] All = { new("At the target", false), new("Back outside", true) }; }
 
@@ -144,10 +194,12 @@ public partial class MainMenu : Control
             if (DesignBuilder.Build(d).Kind is not { } k) continue;
             units.Add(k);
             // chosen before: the same unit, built again from its file
-            if (_setup.Unit.AsBuilt && _setup.Unit.Name == k.Name) _setup = _setup with { Unit = k };
+            var l = new List<Crew>();
+            foreach (Crew c in _setup.Team) l.Add(c.Unit.AsBuilt && c.Unit.Name == k.Name ? c with { Unit = k } : c);
+            _setup = _setup.With(l);
         }
-        if (_setup.Unit.AsBuilt && !units.Contains(_setup.Unit)) units.Insert(0, _setup.Unit);
-        if (units.Count > 0) Choice(rows, "From the workshop", units.ToArray(), u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u }, wrap: true);
+        foreach (Crew c in _setup.Team) if (c.Unit.AsBuilt && !units.Contains(c.Unit)) units.Insert(0, c.Unit);
+        if (units.Count > 0) Choice(rows, "From the workshop", units.ToArray(), u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
     }
 
     /// <summary>One setting: a label and a ribbon key per option, the chosen one lit.</summary>
@@ -184,8 +236,9 @@ public partial class MainMenu : Control
         _seed.Text = $"  {_setup.Seed:D5}";
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
-        string second = _setup.Second is { } two ? $"{two.Name}: {two.Note}. {KitText(two, _setup.SecondOutfit, _setup.SecondKit)}\n" : "";
-        _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}. {KitText(_setup.Unit, _setup.Outfit, _setup.Kit)}\n{second}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
+        string team = "";
+        foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note}. {KitText(c.Unit, _setup.OutfitOf(c), c.Kit)}\n";
+        _summary.Text = $"{team}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
                         $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
     }
 

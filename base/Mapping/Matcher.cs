@@ -182,6 +182,9 @@ public sealed class Matcher
     public MatchResult? LastLoopTry { get; private set; }
     public List<LogEntry> Log { get; } = new();
     public List<Keyframe> Keys { get; } = new();
+    /// <summary>The maps of the other units on the same site: a unit that comes where only they have been fits itself to
+    /// what they drew. Empty for a unit alone (as in the reference).</summary>
+    public List<Func<Mapper>> Mates { get; } = new();
 
     /// <summary>Starts over (new map). Like the reference's <c>reset()</c> this keeps the last position, a pending
     /// loop fit and the reset count.</summary>
@@ -349,14 +352,21 @@ public sealed class Matcher
 
     /// <summary>ICP of frames against a map: degeneracy-aware 4-DOF point-to-plane (x, y, z, yaw about the
     /// centroid). Reference: <c>solve(mapper, frames, P, o)</c>.</summary>
-    internal MatchResult Solve(Mapper mapper, List<PlacedFrame> frames, double[] radii, double maxT, double maxTh, double gain, int minUsed, double maxRms, int minFrame)
+    /// <param name="mates">Where the other units' maps know a place better, they count (<see cref="Mates"/>).</param>
+    internal MatchResult Solve(Mapper mapper, List<PlacedFrame> frames, double[] radii, double maxT, double maxTh, double gain, int minUsed, double maxRms, int minFrame, bool mates = false)
     {
+        List<Mapper>? others = null;
+        if (mates && Mates.Count > 0)
+        {
+            others = new List<Mapper>();
+            foreach (Func<Mapper> m in Mates) if (m() is { Count: >= 200 } o) others.Add(o);
+        }
         var pts = new List<Vec3>();
         foreach (PlacedFrame f in frames)
             foreach (var (pt, r) in Mapper.FramePoints(f.Packet, f.Position, f.Attitude))
                 if (r < 3.0) pts.Add(pt);
         var res = new MatchResult { Points = pts.Count };
-        if (pts.Count < 40 || mapper.Count < 200) return res;
+        if (pts.Count < 40 || (mapper.Count < 200 && others is not { Count: > 0 })) return res;
         double cx = 0, cy = 0, cz = 0;
         foreach (Vec3 p in pts) { cx += p.X; cy += p.Y; cz += p.Z; }
         cx /= pts.Count; cy /= pts.Count; cz /= pts.Count;
@@ -366,20 +376,29 @@ public sealed class Matcher
         var b = new double[4];
         var a = new double[4];
         Span<double> h3 = stackalloc double[9];
-        int used = 0;
+        int used = 0, borrowed = 0;
         double rss = 0, cond = 0;
         foreach (double rmax in radii)
         {
             double c = Math.Cos(x[3]), s = Math.Sin(x[3]);
             Array.Clear(h); Array.Clear(b);
-            used = 0; rss = 0;
+            used = 0; borrowed = 0; rss = 0;
             foreach (Vec3 p0 in pts)
             {
                 double dx0 = p0.X - cen.X, dy0 = p0.Y - cen.Y;
                 var p = new Vec3(cen.X + c * dx0 - s * dy0 + x[0], cen.Y + s * dx0 + c * dy0 + x[1], p0.Z + x[2]);
+                Mapper from = mapper;
                 int sl = mapper.Nearest(p, rmax, out Vec3 q, minFrame);
+                bool own = sl >= 0;
+                if (others is not null)
+                    foreach (Mapper o in others)
+                    {
+                        // whoever has seen the place more often is right about it
+                        int so = o.Nearest(p, rmax, out Vec3 qo);
+                        if (so >= 0 && (sl < 0 || o.HitCount(so) > from.HitCount(sl))) (from, sl, q) = (o, so, qo);
+                    }
                 if (sl < 0) continue;
-                if (mapper.NormalAt(sl) is not Vec3 n) continue;
+                if (from.NormalAt(sl) is not Vec3 n) continue;
                 double r = n.X * (p.X - q.X) + n.Y * (p.Y - q.Y) + n.Z * (p.Z - q.Z);
                 double w = Math.Abs(r) < 0.03 ? 1 : 0.03 / Math.Abs(r);
                 a[0] = n.X; a[1] = n.Y; a[2] = n.Z; a[3] = n.X * -(p.Y - cen.Y - x[1]) + n.Y * (p.X - cen.X - x[0]);
@@ -389,6 +408,7 @@ public sealed class Matcher
                     for (int j = 0; j < 4; j++) h[i, j] += w * a[i] * a[j];
                 }
                 used++; rss += r * r;
+                if (!own) borrowed++;
             }
             if (used < minUsed) { res.Used = used; return res; }
             // degeneracy-aware: only move along directions the geometry pins down
@@ -419,6 +439,8 @@ public sealed class Matcher
         res.Rms = Math.Sqrt(rss / Math.Max(1, used));
         res.Centroid = cen;
         if (MathUtil.Hypot(x[0], x[1], x[2]) > maxT || Math.Abs(x[3]) > maxTh || res.Rms > maxRms) { res.Rejected = true; return res; }
+        // mostly on somebody else's map: go all the way at once, or the first cells drawn here would hold the rest of the error
+        if (borrowed > used / 2) gain = 1;
         for (int i = 0; i < 4; i++) x[i] *= gain;
         res.Ok = true; res.Dt = new Vec3(x[0], x[1], x[2]); res.Dth = x[3]; res.Information = cond;
         return res;
@@ -448,7 +470,7 @@ public sealed class Matcher
     internal List<PlacedFrame> Register(Mapper mapper, List<PlacedFrame> frames)
     {
         Runs++;
-        MatchResult res = Solve(mapper, frames, new[] { 0.30, 0.24, 0.18, 0.14, 0.11, 0.09, 0.08, 0.07 }, 0.12, 4 * MathUtil.Deg, _p.Gain, 30, 0.05, -1);
+        MatchResult res = Solve(mapper, frames, new[] { 0.30, 0.24, 0.18, 0.14, 0.11, 0.09, 0.08, 0.07 }, 0.12, 4 * MathUtil.Deg, _p.Gain, 30, 0.05, -1, mates: true);
         Last = res;
         if (!res.Ok) return frames;
         Accepted++;

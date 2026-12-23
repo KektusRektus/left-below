@@ -169,6 +169,12 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     }
 }
 
+/// <summary>One of the team: which unit, what it takes along, how whole it is.</summary>
+public sealed record Crew(UnitKind Unit, Kit Kit)
+{
+    public double Condition { get; init; } = 1;
+}
+
 /// <summary>Rooms per side of the bunker grid.</summary>
 public sealed record BunkerSize(string Name, int Rooms)
 {
@@ -211,14 +217,13 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>What it takes along (the hopper has no mounts for it).</summary>
     public Kit Kit { get; init; } = Kit.Recon;
     /// <summary>The unit with its kit on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? Outfit => Unit.Design is { } d ? Better(Unit.AsBuilt ? d : Kit.Fit(d)) : null;
+    public WalkerParams? Outfit => OutfitOf(new Crew(Unit, Kit));
     /// <summary>What the depot does to every unit (null: nothing).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }
     private WalkerParams Better(WalkerParams p) => Improve?.Invoke(p) ?? p;
     public int ExtraRelays { get; init; }
     /// <summary>How whole each unit is when it goes in.</summary>
     public double Condition { get; init; } = 1;
-    public double SecondCondition { get; init; } = 1;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
@@ -226,10 +231,35 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public int Floors { get; init; } = 1;
     /// <summary>The unit has to come back out with what it found (false: the target ends the run).</summary>
     public bool Return { get; init; }
-    /// <summary>A second unit on the same radio (null: one goes alone), and what it takes along.</summary>
-    public UnitKind? Second { get; init; }
-    public Kit SecondKit { get; init; } = Kit.Tether;
-    public WalkerParams? SecondOutfit => Second?.Design is { } d ? Better(Second.AsBuilt ? d : SecondKit.Fit(d)) : null;
+    /// <summary>Units in one run, at most.</summary>
+    public const int MaxTeam = 4;
+    /// <summary>The other units on the same radio network, up to three.</summary>
+    public IReadOnlyList<Crew> Mates { get; init; } = Array.Empty<Crew>();
+    /// <summary>Everybody who goes in, the first one first.</summary>
+    public IReadOnlyList<Crew> Team
+    {
+        get
+        {
+            var l = new List<Crew> { new(Unit, Kit) { Condition = Condition } };
+            foreach (Crew c in Mates) if (l.Count < MaxTeam) l.Add(c);
+            return l;
+        }
+    }
+    /// <summary>The same run with these units.</summary>
+    public PlaySetup With(IReadOnlyList<Crew> team)
+    {
+        var rest = new List<Crew>();
+        for (int i = 1; i < team.Count; i++) rest.Add(team[i]);
+        return this with { Unit = team[0].Unit, Kit = team[0].Kit, Condition = team[0].Condition, Mates = rest };
+    }
+    /// <summary>A unit with its kit on, as it is sent in (null: the hopper).</summary>
+    public WalkerParams? OutfitOf(Crew c) => c.Unit.Design is { } d ? Better(c.Unit.AsBuilt ? d : c.Kit.Fit(d)) : null;
+    /// <summary>Whether anybody's outfit is like that.</summary>
+    public bool Anybody(Func<WalkerParams, bool> what)
+    {
+        foreach (Crew c in Team) if (OutfitOf(c) is { } o && what(o)) return true;
+        return false;
+    }
 
     public BunkerOptions Bunker => BunkerAt(0);
 

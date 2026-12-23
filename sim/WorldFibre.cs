@@ -4,6 +4,7 @@ using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Hazards;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Radio;
 using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Walkers;
 
@@ -73,6 +74,9 @@ public sealed partial class World
         Report(new WorldEvent(Time, "fibre", w.Position));
     }
 
+    /// <summary>Every radio that was ever on this floor (a relay stays when its unit is gone).</summary>
+    private readonly List<RadioLink> _links = new();
+
     private void StepFibres(double dt)
     {
         foreach (WalkerRobot w in _walkers)
@@ -94,6 +98,14 @@ public sealed partial class World
             foreach (WalkerRobot w in _walkers)
                 if (!ReferenceEquals(w, r) && w.Armed && w.Fibre is { Whole: true }) { node = w.Position + new Vec3(0, 0, 0.12); break; }
             link.SetWiredNode(node);
+        }
+        // and every relay carries every unit
+        if (_links.Count < 2) return;
+        foreach (RadioLink l in _links)
+        {
+            var others = new List<Vec3>();
+            foreach (RadioLink o in _links) if (!ReferenceEquals(o, l)) others.AddRange(o.Relays);
+            l.SetShared(others);
         }
     }
 }

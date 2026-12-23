@@ -6,6 +6,9 @@ using Saltopto.Sim.Protocol;
 
 namespace Saltopto.Base;
 
+/// <summary>One chirp's echoes on the map: where the unit stood and the points that answered.</summary>
+public sealed record EchoSounding(Vec3 From, IReadOnlyList<Vec3> Points, int Serial);
+
 /// <summary>
 /// The operator's base station for one robot: everything it knows comes from received packets. dToF frames are
 /// corrected with the current scan-matching transform, collected into batches, registered to the map, pinned to the
@@ -99,7 +102,7 @@ public sealed class BaseStation
         Matcher.Reset();
         _spin.Clear(); _spinFix.Clear();
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
-        _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear();
+        _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -185,8 +188,24 @@ public sealed class BaseStation
         LidarPointsReceived += d.Count;
         var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
         Vec3[] pts = d.Place(p, q);
-        foreach (Vec3 v in pts) Laser.Add(v);
+        Sweep(d, pts);
         LaserPoints?.Invoke(pts);
+        if (d.Echo) LastEcho = new EchoSounding(p + Mat3.FromQuat(q) * d.MountPosition, pts, ++_echoes);
+    }
+
+    /// <summary>The far-seeing sensors (lidar, sounder) in 5 cm cells, for the site's one map (<see cref="SiteMap"/>).</summary>
+    public LaserMap Sweeps { get; } = new(SiteMap.Cell);
+    /// <summary>What the sounder's last chirp brought back.</summary>
+    public EchoSounding? LastEcho { get; private set; }
+    private int _echoes;
+
+    private void Sweep(LidarPacket d, Vec3[] pts)
+    {
+        foreach (Vec3 v in pts)
+        {
+            Laser.Add(v);
+            Sweeps.Add(v, d.Echo ? 2 : 1); // a lone lidar hit may be anything; an echo is all there will be
+        }
     }
 
     /// <summary>After the map moved: every laser frame again with the current correction (the reference places each
@@ -194,6 +213,7 @@ public sealed class BaseStation
     private void RebuildLaser()
     {
         Laser.Clear();
+        Sweeps.Clear();
         foreach (LaserPacket l in _laserLog)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
@@ -202,7 +222,7 @@ public sealed class BaseStation
         foreach (LidarPacket d in _lidarLog)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
-            foreach (Vec3 v in d.Place(p, q)) Laser.Add(v);
+            Sweep(d, d.Place(p, q));
         }
     }
 

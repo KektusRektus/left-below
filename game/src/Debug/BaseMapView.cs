@@ -7,9 +7,9 @@ using Saltopto.Sim.Numerics;
 namespace Saltopto.Game.Debug;
 
 /// <summary>
-/// The base station's map as the operator would see it: built only from received packets. Points (cell means,
-/// coloured by height) and the surface triangles from the 8x8 zone grids, both from the snapshots the base station
-/// prepares (<see cref="BaseStation.DisplayPoints"/>, <see cref="BaseStation.TakeChunkUpdates"/>), and the robot
+/// One unit on the map as the operator would see it: built only from received packets. The surface triangles from its
+/// 8x8 zone grids (<see cref="BaseStation.TakeChunkUpdates"/>; the points of all units together are drawn by
+/// <see cref="SiteMapView"/>), and the robot
 /// where the base station believes it is (the pose of the last received frame, corrected by scan matching). That
 /// pose and the map share one frame; the true robot does not (reference: <c>robotM</c> at <c>sim.lastRx</c>).
 /// </summary>
@@ -19,7 +19,6 @@ public partial class BaseMapView : Node3D
 
     private BaseStation _station;
     private int _serial = -1;
-    private readonly MeshInstance3D _points;
     private readonly MeshInstance3D _pending;
     private readonly Node3D _surfaceRoot;
     private readonly Node3D _ghost;
@@ -33,10 +32,9 @@ public partial class BaseMapView : Node3D
         VertexColorUseAsAlbedo = true, Roughness = 0.9f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
     };
 
-    public Mode Shown { get; private set; } = Mode.Points;
-    /// <summary>Most map points drawn (0 = all), far ones thinned first (see <see cref="CloudThinning"/>).</summary>
-    public int PointBudget { get => _budget; set { if (value != _budget) { _budget = value; _serial = -1; } } }
-    private int _budget = 50_000;
+    /// <summary>The site's cloud, shared by the units on the floor: what is shown of it holds for all of them.</summary>
+    public SiteMapView Cloud { get; }
+    public Mode Shown => Cloud.Shown;
 
     /// <summary>Lidar: smooth blue-to-yellow by height. Workspace: hard height bands in the terminal's neutral
     /// workspace colours (Cassette Terminal <c>ws-*</c>, docs/UI.md).</summary>
@@ -48,6 +46,7 @@ public partial class BaseMapView : Node3D
         set
         {
             _palette = value;
+            Cloud.Colours = value;
             _serial = -1; // redraw the points (surface chunks take the new colours as they are updated)
             _ghostMaterial.AlbedoColor = value == Palette.Workspace ? WorkspaceRobot : new Color(0.3f, 0.95f, 1f);
         }
@@ -66,20 +65,22 @@ public partial class BaseMapView : Node3D
     public static readonly Color WorkspaceRobot = new("#ffd400");
     public static readonly Color WorkspacePending = new("#9ad8ff");
 
-    private Color ColourOf(float z, float floor)
+    private Color ColourOf(float z, float floor) => ColourOf(_palette, z, floor);
+
+    public static Color ColourOf(Palette palette, float z, float floor)
     {
-        if (_palette == Palette.Lidar) return HeightColor(z, floor);
+        if (palette == Palette.Lidar) return HeightColor(z, floor);
         float h = z - floor;
         for (int i = 0; i < WorkspaceLimits.Length; i++)
             if (h < WorkspaceLimits[i]) return WorkspaceBands[i];
         return WorkspaceBands[^1];
     }
 
-    public BaseMapView(BaseStation station)
+    public BaseMapView(BaseStation station, SiteMapView cloud)
     {
+        Cloud = cloud;
         _station = station;
         Name = "BaseMap";
-        _points = new MeshInstance3D { Name = "Points", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _surfaceRoot = new Node3D { Name = "Surface" };
         _pending = new MeshInstance3D { Name = "PendingSpin", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _ghost = BuildGhost();
@@ -185,11 +186,10 @@ public partial class BaseMapView : Node3D
         _wireMesh.SurfaceEnd();
     }
 
-    public BaseMapView() : this(null!) { }
+    public BaseMapView() : this(null!, new SiteMapView()) { }
 
     public override void _Ready()
     {
-        AddChild(_points);
         AddChild(_surfaceRoot);
         AddChild(_pending);
         AddChild(_ghost);
@@ -205,7 +205,6 @@ public partial class BaseMapView : Node3D
         _serial = -1;
         foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
         _chunks.Clear();
-        _points.Mesh = null;
         _pending.Mesh = null;
         _ghost.Visible = false;
         _wireMesh.ClearSurfaces();
@@ -213,19 +212,18 @@ public partial class BaseMapView : Node3D
 
     public void SetMode(Mode mode)
     {
-        Shown = mode;
+        Cloud.Shown = mode;
         ApplyMode();
     }
 
     public void NextMode()
     {
-        Shown = (Mode)(((int)Shown + 1) % 4);
+        Cloud.Shown = (Mode)(((int)Shown + 1) % 4);
         ApplyMode();
     }
 
     private void ApplyMode()
     {
-        _points.Visible = Shown is Mode.Points or Mode.Both;
         _surfaceRoot.Visible = Shown is Mode.Surface or Mode.Both;
         _pending.Visible = Shown != Mode.Off;
     }
@@ -240,6 +238,7 @@ public partial class BaseMapView : Node3D
     public override void _Process(double delta)
     {
         if (_station is null) return;
+        ApplyMode(); // another unit's keys may have changed it
         if (_station.LastFrame is PlacedFrame f)
         {
             _ghost.Visible = true;
@@ -249,7 +248,6 @@ public partial class BaseMapView : Node3D
         if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;
         float floor = (float)(_station.Map.FloorZ ?? 0);
-        UpdatePoints(floor);
         UpdateSurface(floor);
         UpdatePending();
     }
@@ -273,29 +271,6 @@ public partial class BaseMapView : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Points, arrays);
         _pending.Mesh = mesh;
-    }
-
-    private void UpdatePoints(float floor)
-    {
-        PointCloud? pc = _station.DisplayPoints;
-        if (pc is null || pc.Count == 0) { _points.Mesh = null; return; }
-        float[] p = pc.Positions;
-        Vec3 centre = _station.LastFrame is PlacedFrame f ? f.Position : Vec3.Zero;
-        var verts = new List<Vector3>(System.Math.Min(pc.Count, _budget > 0 ? _budget + 64 : pc.Count));
-        var colors = new List<Color>(verts.Capacity);
-        foreach (int i in CloudThinning.Select(pc.Count, k => new Vec3(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]), centre, _budget))
-        {
-            // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
-            verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));
-            colors.Add(ColourOf(p[i * 3 + 2], floor));
-        }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Points, arrays);
-        _points.Mesh = mesh;
     }
 
     private void UpdateSurface(float floor)

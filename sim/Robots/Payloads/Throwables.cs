@@ -6,8 +6,8 @@ public sealed record SounderParams
 {
     public double Range { get; init; } = 14;
     /// <summary>Beams round the unit and rings of them one over the other.</summary>
-    public int Around { get; init; } = 72;
-    public int Rings { get; init; } = 5;
+    public int Around { get; init; } = 144;
+    public int Rings { get; init; } = 6;
     /// <summary>Range noise [m] and share of the range.</summary>
     public double Noise { get; init; } = 0.03;
     /// <summary>Time to charge up again [s].</summary>

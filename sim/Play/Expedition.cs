@@ -48,6 +48,8 @@ public sealed class TeamUnit
     public required UnitKind Kind { get; init; }
     public WalkerParams? Outfit { get; init; }
     public required int Index { get; init; }
+    /// <summary>How whole it went in.</summary>
+    public double Condition { get; init; } = 1;
     public required Site Site { get; set; }
     public IRobot Robot => Bodies[Site.Floor];
     public RadioLink Link => Robot.Radio!;
@@ -62,7 +64,7 @@ public sealed class TeamUnit
 public enum LiftUse { None, Down, Up, Out }
 
 /// <summary>
-/// One run into a bunker with one or two units: its floors (made when first reached), rides between them, what was
+/// One run into a bunker with up to four units: its floors (made when first reached), rides between them, what was
 /// brought out, and how it ended. No engine, no operator's view: the game asks and shows.
 /// </summary>
 public sealed class Expedition
@@ -79,8 +81,7 @@ public sealed class Expedition
     {
         Setup = setup;
         _sites = new Site?[Math.Max(1, setup.Floors)];
-        _team.Add(new TeamUnit { Kind = setup.Unit, Outfit = setup.Outfit, Index = 0, Site = At(0) });
-        if (setup.Second is { } second) _team.Add(new TeamUnit { Kind = second, Outfit = setup.SecondOutfit, Index = 1, Site = At(0) });
+        foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Condition = c.Condition, Index = _team.Count, Site = At(0) });
         foreach (TeamUnit u in _team) Enter(u, At(0));
     }
 
@@ -98,7 +99,8 @@ public sealed class Expedition
     public MissionResult Result { get; private set; }
     public string? FailReason { get; private set; }
 
-    private bool Laser => Setup.Unit.Design is null || Setup.Unit.Lidar || Setup.Second is { Lidar: true };
+    /// <summary>Somebody can sweep the cabinet with a laser or a lidar.</summary>
+    private bool Laser { get { foreach (Crew c in Setup.Team) if (c.Unit.Design is null || c.Unit.Lidar) return true; return false; } }
 
     public Site At(int floor) => _sites[floor] ??= new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
 
@@ -112,7 +114,7 @@ public sealed class Expedition
         if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
         else
         {
-            // two units and several floors: streams of their own
+            // several units and floors: streams of their own
             int k = 1009 * u.Index + 101 * site.Floor;
             Vec2 at = u.Index == 0 ? level.Spawn : Beside(site);
             if (u.Outfit is { } design)
@@ -132,7 +134,7 @@ public sealed class Expedition
             }
             if (before is null)
             {
-                double whole = u.Index == 0 ? Setup.Condition : Setup.SecondCondition;
+                double whole = u.Condition;
                 if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : 1));
             }
             u.Bodies[site.Floor] = body;
@@ -140,17 +142,18 @@ public sealed class Expedition
         if (before is not null && !ReferenceEquals(before, body)) Carry(before, body);
     }
 
-    /// <summary>A free spot next to the way in for the second unit.</summary>
+    /// <summary>A free spot next to the way in for the units after the first.</summary>
     private static Vec2 Beside(Site site)
     {
         Vec2 c = site.Level.Spawn;
         Terrain t = site.Level.Terrain;
-        for (double r = 0.65; r < 1.6; r += 0.12)
+        for (double r = 0.65; r < 2.8; r += 0.12)
             for (int k = 0; k < 16; k++)
             {
                 double a = k * Math.Tau / 16;
                 var p = new Vec2(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a));
                 bool free = true;
+                foreach (IRobot o in site.World.Units) free &= MathUtil.Hypot(o.Position.X - p.X, o.Position.Y - p.Y) > 0.62;
                 for (double x = -0.27; x < 0.28 && free; x += 0.09)
                     for (double y = -0.27; y < 0.28 && free; y += 0.09)
                         free = Math.Abs(t.Height(p.X + x, p.Y + y)) < 0.04 && !t.SolidAt(new Vec3(p.X + x, p.Y + y, 0.07)) && !t.SolidAt(new Vec3(p.X + x, p.Y + y, 0.25));

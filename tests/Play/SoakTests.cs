@@ -57,7 +57,7 @@ public class SoakTests
         var x = new Expedition(PlaySetup.Default(seed) with
         {
             Difficulty = Difficulty.Dread, Hazards = HazardLevel.Cursed, Debris = DebrisLevel.Heavy, Pits = PitLevel.Many, Floors = 2, Return = true,
-            Unit = Kind(first), Kit = Kit.Bare, Improve = p => p with { Loadout = Everything, Shotgun = ShotgunParams.Autoloader }, Second = Kind(second), SecondKit = Kit.Recon,
+            Unit = Kind(first), Kit = Kit.Bare, Improve = p => p with { Loadout = Everything, Shotgun = ShotgunParams.Autoloader }, Mates = new[] { new Crew(Kind(second), Kit.Recon) },
         });
         var rng = new Rng(seed * 17 + 1);
         BaseStation Listen(TeamUnit u)
