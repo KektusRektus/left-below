@@ -16,6 +16,10 @@ public static class DesignTemplates
     public static readonly RobotDesign Walker = Make("Strider", UndercarriageKind.Quadruped, "300", "160", "80", "180", true, "cell_3000", 1,
         Part("microphone", "Microphone", "-20", "30", "height / 2 + 10"), Part(PartCatalogue.Decoy, "Decoy", "-length / 2 + 60", "0", "height / 2 + 15"));
 
+    public static readonly RobotDesign Heavy = Make("Percheron", UndercarriageKind.Heavy, "480", "256", "128", "288", true, "cell_5000", 4,
+        Part(PartCatalogue.SalvageArm, "Salvage arm", "length / 2 - 70", "-50", "height / 2 + 35"), Part(PartCatalogue.Turret, "Turret", "-90", "0", "height / 2 + 45"),
+        Part(PartCatalogue.Sounder, "Sounder", "20", "80", "height / 2 + 15"), Part("microphone", "Microphone", "-20", "70", "height / 2 + 10"));
+
     public static readonly RobotDesign Hexapod = Make("Beetle", UndercarriageKind.Hexapod, "360", "150", "75", "130", true, "cell_5000", 2,
         Part(PartCatalogue.Turret, "Turret", "-20", "0", "height / 2 + 45"), Part("geiger", "Geiger", "length / 2 - 20", "50", "height / 2 + 10"));
 
@@ -34,7 +38,7 @@ public static class DesignTemplates
         },
     };
 
-    public static readonly IReadOnlyList<RobotDesign> All = new[] { Rover, Tracks, Walker, Hexapod, Biped, Rotors };
+    public static readonly IReadOnlyList<RobotDesign> All = new[] { Rover, Tracks, Walker, Heavy, Hexapod, Biped, Rotors };
 
     private static ComponentFeature Part(string part, string name, string x, string y, string z) =>
         new() { Part = part, Name = name == "0" ? PartCatalogue.Find(part)!.Name : name, X = x, Y = y, Z = z };

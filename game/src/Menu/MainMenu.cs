@@ -201,6 +201,10 @@ public partial class MainMenu : Control
         if (l.Fibre is { } f) s.Add($"fibre {f.Length:F0} m");
         if (l.Decoys > 0) s.Add($"{l.Decoys} decoy{(l.Decoys > 1 ? "s" : "")}");
         if (l.Mines > 0) s.Add($"{l.Mines} mine{(l.Mines > 1 ? "s" : "")}");
+        if (l.Sounder is not null) s.Add("sounder");
+        if (l.Launcher is not null) s.Add("grenade launcher");
+        if (l.Flashbangs > 0) s.Add($"{l.Flashbangs} flashbang{(l.Flashbangs > 1 ? "s" : "")}");
+        if (l.Utility is not null) s.Add("utility pack");
         if (l.Siren is not null) s.Add("siren");
         if (l.Flamer is not null) s.Add("flamethrower");
         if (l.Turret is not null) s.Add("turret");

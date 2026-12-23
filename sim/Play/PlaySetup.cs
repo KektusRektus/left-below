@@ -68,7 +68,8 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "always on three legs, carries much; wide and slow") { Price = 380 };
     public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "tall, narrow, looks over things; easily knocked over") { Price = 230 };
     public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "flies over everything, about ten minutes; everything hears it") { Price = 190 };
-    public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 10, 0.07), 10, true, "a big four-legged one: strides over rubble, carries everything; loud, wide, dear") { Price = 640 };
+    public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
     /// over the middle of the body near the front.</summary>
@@ -101,6 +102,10 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public ArmParams? Arm { get; init; }
     public int Charges { get; init; }
     public FibreParams? Fibre { get; init; }
+    public int Flashbangs { get; init; }
+    public bool Launcher { get; init; }
+    public bool Sounder { get; init; }
+    public bool Utility { get; init; }
 
     public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
     public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Price = 50, Decoys = 1 };
@@ -110,7 +115,9 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Price = 150, Arm = ArmParams.Utility, Charges = 3 };
     public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Price = 90, Arm = ArmParams.Salvage, Charges = 1 };
     public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre to the way in: a perfect link, and a base station for the other unit") { Price = 130, Fibre = new FibreParams(), Decoys = 1 };
-    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether };
+    public static readonly Kit Pathfinder = new("Pathfinder", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "sounder: one loud chirp maps a room in the dark; a utility pack and a flashbang") { Price = 160, Sounder = true, Utility = true, Flashbangs = 1 };
+    public static readonly Kit Grenadier = new("Grenadier", new[] { InstrumentKind.Thermal }, "grenade launcher and flashbangs; keep your distance") { Price = 320, Launcher = true, Flashbangs = 3 };
+    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether, Pathfinder, Grenadier };
 
     /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
     public WalkerParams Fit(WalkerParams unit)
@@ -124,6 +131,14 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
         }
         ArmParams? arm = Arm is null ? null : Take(Arm.Mass) ? Arm : Take(ArmParams.Utility.Mass) ? ArmParams.Utility : null;
         FibreParams? fibre = Fibre is { } line && Take(line.Mass) ? line : null;
+        SounderParams sounder = new();
+        UtilityParams utility = new();
+        LauncherParams launcher = new();
+        SounderParams? ears = Sounder && Take(sounder.Mass) ? sounder : null;
+        LauncherParams? tube = Launcher && Take(launcher.Mass) ? launcher : null;
+        int flash = 0;
+        for (int i = 0; i < Flashbangs; i++) if (Take(Loadout.FlashbangMass)) flash++;
+        UtilityParams? pack = Utility && Take(utility.Mass) ? utility : null;
         var fitted = new List<InstrumentKind>();
         foreach (InstrumentKind k in Instruments) if (Take(InstrumentParams.Of(k).Mass)) fitted.Add(k);
         int decoys = 0, mines = 0, charges = 0;
@@ -136,7 +151,7 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
         ShotgunParams auto = ShotgunParams.Autoloader;
         var load = new Loadout
         {
-            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre,
+            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Sounder = ears, Launcher = tube, Flashbangs = flash, Utility = pack,
             Siren = Siren && Take(siren.Mass) ? siren : null,
             Flamer = Flamer && Take(flamer.Mass) ? flamer : null,
             Turret = Turret && Take(turret.Mass) ? turret : null,

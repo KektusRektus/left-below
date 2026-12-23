@@ -274,9 +274,13 @@ public partial class HopperDebugView : Node3D
             case Key.Key4 when _walker is not null: SwitchSiren(); break;
             case Key.Key5 when _walker is not null: SwitchTurret(); break;
             case Key.Key7 when _walker is not null: ReleaseFibre(); break;
+            case Key.Key8 when _walker is not null: Chirp(); break;
+            case Key.Key9 when _walker is not null: ThrowFlashbang(); break;
+            case Key.Key0 when _walker is not null: FireLauncher(); break;
+            case Key.J when _walker is not null: Patch(); break;
             case Key.Key6 when _walker is not null: SetCharge(); break;
             case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
-            case Key.G when _walker?.Quad is not null:
+            case Key.G when _walker?.Drive is Quadruped or HeavyWalker:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
                 break;
@@ -460,6 +464,49 @@ public partial class HopperDebugView : Node3D
         Mark("Charge", new Color("#ff5823"), 0.05f);
         PutDown?.Invoke(false);
         CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
+    }
+
+    /// <summary>8: the sounder, one loud chirp.</summary>
+    public void Chirp()
+    {
+        if (_walker is not { Params.Loadout.Sounder: not null } w) { CommandReport = "No sounder fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Sounder command lost: no link"; return; }
+        CommandReport = _world.Chirp(w) is int n ? $"Chirp: {n} echoes. Everything near heard it" : $"Sounder charging, {System.Math.Max(0, w.SounderReadyAt - _world.Time):F0} s";
+    }
+
+    /// <summary>9: a flashbang ahead.</summary>
+    public void ThrowFlashbang()
+    {
+        if (_walker is not { FlashbangsLeft: > 0 } w) { CommandReport = "No flashbangs on the unit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Throw command lost: no link"; return; }
+        CommandReport = _world.ThrowFlashbang(w) ? $"Flashbang out. {w.FlashbangsLeft} left" : "Not thrown: the unit must stand";
+    }
+
+    private double _launchArmedUntil = -1;
+
+    /// <summary>0 twice: one grenade.</summary>
+    public void FireLauncher()
+    {
+        if (_walker is not { Params.Loadout.Launcher: { } l } w) { CommandReport = "No launcher fitted"; return; }
+        if (w.GrenadesLeft <= 0) { CommandReport = "Launcher empty"; return; }
+        if (_world.Time > _launchArmedUntil)
+        {
+            _launchArmedUntil = _world.Time + 3;
+            CommandReport = $"Launcher armed: 0 again within 3 s. Not under {l.ArmsAfter:F0} m";
+            return;
+        }
+        _launchArmedUntil = -1;
+        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link"; return; }
+        CommandReport = _world.FireLauncher(w) ? $"Grenade away. {w.GrenadesLeft} left" : "Launcher not ready";
+    }
+
+    /// <summary>J: the utility pack.</summary>
+    public void Patch()
+    {
+        if (_walker is not { Params.Loadout.Utility: { } u } w) { CommandReport = "No utility pack fitted"; return; }
+        if (w.UtilitySpent) { CommandReport = "Utility pack: used up"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Repair command lost: no link"; return; }
+        CommandReport = _world.StartPatch(w) ? $"Repairing: stand still for {u.Time:F0} s" : "The unit must stand for that";
     }
 
     /// <summary>U: the freight lift, or the way in.</summary>
@@ -781,10 +828,67 @@ public partial class HopperDebugView : Node3D
     }
 
     private Node3D? _turret;
+    private readonly MeshInstance3D[] _armRods = new MeshInstance3D[2];
+    private Vec3 _hand;
+    private readonly List<MeshInstance3D> _flying = new();
+
+    /// <summary>The manipulator: folded over the deck, or stretched out to its work (the true view only).</summary>
+    private void UpdateArm(WalkerRobot w)
+    {
+        if (w.Params.Loadout.Arm is not { } arm) return;
+        Vec3 s = w.Params.Chassis.BodySize;
+        var shoulder = new Vec3(s.X / 2 - 0.05, 0.035, s.Z / 2 + 0.02);
+        Vec3 folded = shoulder + new Vec3(-0.6 * arm.Reach, 0, 0.03), goal = folded;
+        if (w.ArmJob is { } j)
+        {
+            double busy = 0.02 * System.Math.Sin(9 * _world.Time);
+            goal = shoulder + new Vec3(0.75 * arm.Reach + busy, 0.02 + busy, j.Task == Saltopto.Sim.ArmTask.PickUp ? 0.04 - w.Params.Chassis.RideHeight : 0.05);
+        }
+        if (_armRods[0] is null)
+        {
+            _hand = folded;
+            for (int i = 0; i < 2; i++)
+            {
+                _armRods[i] = new MeshInstance3D { Mesh = PartMesh(BodyPart.Rod(Vec3.Zero, Vec3.UnitX, i == 0 ? 0.013 : 0.010)), MaterialOverride = LimbMaterial };
+                _body.AddChild(_armRods[i]);
+            }
+            if (arm.Basket > 1)
+                _body.AddChild(new MeshInstance3D
+                {
+                    Name = "Basket", Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.12, 0.8 * s.Y, 0.05)).Abs() }, MaterialOverride = LimbMaterial,
+                    Position = SimConvert.ToGodot(new Vec3(-s.X / 2 + 0.07, 0, s.Z / 2 + 0.03)),
+                });
+        }
+        _hand += (goal - _hand) * 0.08;
+        // two equal links, the elbow up
+        Vec3 d = _hand - shoulder;
+        double half = d.Length / 2, link = 0.55 * arm.Reach;
+        Vec3 elbow = shoulder + d * 0.5 + new Vec3(0, 0, System.Math.Sqrt(System.Math.Max(0.0004, link * link - half * half)));
+        PlacePart(_armRods[0], BodyPart.Rod(shoulder, elbow, 0.013));
+        PlacePart(_armRods[1], BodyPart.Rod(elbow, _hand, 0.010));
+    }
+
+    /// <summary>What is in the air (the true view only).</summary>
+    private void UpdateThrown()
+    {
+        for (int i = 0; i < System.Math.Max(_flying.Count, _world.Thrown.Count); i++)
+        {
+            if (i >= _flying.Count)
+            {
+                var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.03f, Height = 0.06f, RadialSegments = 10, Rings = 6 }, MaterialOverride = LimbMaterial };
+                AddChild(m);
+                _flying.Add(m);
+            }
+            _flying[i].Visible = SharedShown && i < _world.Thrown.Count;
+            if (i < _world.Thrown.Count) _flying[i].Position = SimConvert.ToGodot(_world.Thrown[i].At);
+        }
+    }
+
     private void UpdateWalker(WalkerRobot w)
     {
         if (_turret is not null && w.Turret is { } tu) _turret.Rotation = new Vector3(0, (float)tu.Bearing, 0);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
+        UpdateArm(w);
         Mat3 r = Mat3.FromQuat(w.Attitude);
         if (w.Quad is not { } q)
         {
@@ -929,7 +1033,7 @@ public partial class HopperDebugView : Node3D
         if (_body == null) return;
         UpdateCloud();
         UpdateTarget();
-        if (_primary) UpdateThing();
+        if (_primary) { UpdateThing(); UpdateThrown(); }
         UpdateFibre();
         UpdateMovers();
         if (_cabinetView is not null) _cabinetView.Visible = SharedShown;

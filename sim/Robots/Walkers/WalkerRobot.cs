@@ -44,6 +44,8 @@ public sealed class WalkerRobot : IRobot
         DecoysLeft = p.Loadout.Decoys;
         MinesLeft = p.Loadout.Mines;
         ChargesLeft = p.Loadout.Charges;
+        FlashbangsLeft = p.Loadout.Flashbangs;
+        GrenadesLeft = p.Loadout.Launcher?.Rounds ?? 0;
         Estimator = new WalkerEstimator(p.Electronics.G, p.Electronics.GyroNoise, p.Electronics.AccNoise, p.OdometryDrift, p.OdometryYawDrift);
         Reset(spawn, yaw);
     }
@@ -74,6 +76,17 @@ public sealed class WalkerRobot : IRobot
     public int DecoysLeft { get; internal set; }
     public int MinesLeft { get; internal set; }
     public int ChargesLeft { get; internal set; }
+    public int FlashbangsLeft { get; internal set; }
+    public int GrenadesLeft { get; internal set; }
+    public double LauncherReadyAt { get; internal set; }
+    /// <summary>The sounder: when it can chirp again, how often it did.</summary>
+    public double SounderReadyAt { get; internal set; }
+    public int Chirps { get; internal set; }
+    /// <summary>The utility pack: used up, when the work will be done (null: not at it).</summary>
+    public bool UtilitySpent { get; internal set; }
+    public double? PatchDone { get; internal set; }
+    internal Vec3 PatchFrom;
+    internal void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
     /// <summary>What the arm is doing (null: nothing), what it last said (the terminal shows it once and clears it), and
     /// what is in its basket.</summary>
     public ArmJob? ArmJob { get; internal set; }
@@ -89,6 +102,8 @@ public sealed class WalkerRobot : IRobot
     {
         Integrity = o.Integrity;
         (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (o.DecoysLeft, o.MinesLeft, o.ChargesLeft, o.FlamerSpent);
+        (FlashbangsLeft, GrenadesLeft, UtilitySpent) = (o.FlashbangsLeft, o.GrenadesLeft, o.UtilitySpent);
+        o.PatchDone = null;
         if (Gun is { } g && o.Gun is { } og) g.Shells = og.Shells;
         if (Turret is { } t && o.Turret is { } ot) t.Rounds = ot.Rounds;
         Basket.Clear();
@@ -306,7 +321,7 @@ public sealed class WalkerRobot : IRobot
             cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Params.Loadout.Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
-            + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
+            + (Params.Loadout.Sounder?.Power ?? 0) + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
         double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

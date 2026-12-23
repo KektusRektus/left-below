@@ -91,7 +91,8 @@ public sealed partial class World
         StepDoors();
         StepCharges();
         StepFibres(dt);
-        foreach (WalkerRobot w in _walkers) StepArm(w);
+        StepThrown(dt);
+        foreach (WalkerRobot w in _walkers) { StepArm(w); StepPatch(w); }
         for (int i = _decoys.Count - 1; i >= 0; i--)
         {
             Decoy d = _decoys[i];

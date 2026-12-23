@@ -47,7 +47,7 @@ public sealed record BuiltRobot
     public WalkerParams? Unit { get; init; }
     /// <summary>Where the simulation's body frame has its origin in the design: the middle of mass, on four legs the
     /// middle of the body.</summary>
-    public Vec3 BodyOrigin => Type?.Kind == UndercarriageKind.Quadruped ? Vec3.Zero : CentreOfMass;
+    public Vec3 BodyOrigin => Type?.Kind is UndercarriageKind.Quadruped or UndercarriageKind.Heavy ? Vec3.Zero : CentreOfMass;
     public int Relays { get; init; }
     public bool Lidar { get; init; }
 
@@ -208,6 +208,10 @@ public static class DesignBuilder
         int decoys = 0, mines = 0, relays = 0, charges = 0;
         ArmParams? arm = null;
         FibreParams? fibre = null;
+        int flash = 0;
+        LauncherParams? launcher = null;
+        SounderParams? sounder = null;
+        UtilityParams? utility = null;
         SirenParams? siren = null;
         FlamerParams? flamer = null;
         TurretParams? turret = null;
@@ -238,6 +242,10 @@ public static class DesignBuilder
                     break;
                 case PartCatalogue.Relay: relays = mounted.Count; break;
                 case PartCatalogue.Siren: siren = new(); break;
+                case PartCatalogue.Flashbang: flash = mounted.Count; break;
+                case PartCatalogue.Launcher: launcher = new(); break;
+                case PartCatalogue.Sounder: sounder = new(); break;
+                case PartCatalogue.Utility: utility = new(); break;
                 case PartCatalogue.Flamer: flamer = new(); break;
                 case PartCatalogue.Turret: turret = new(); break;
             }
@@ -254,6 +262,7 @@ public static class DesignBuilder
                 foreach (Wheel w in r.Wheels) if (w.Position.Z - w.Radius < -r.RideHeight + 0.004) ahead = Math.Max(ahead, w.Position.X);
                 break;
             case QuadrupedParams q: side = q.Hip.Y + q.Splay; ahead = q.Hip.X; break;
+            case HeavyParams h: side = (h.Small.Hip.Y + h.Small.Splay) * h.Scale; ahead = h.Small.Hip.X * h.Scale; break;
             case StepperParams s:
                 foreach (StepLeg l in s.Legs) { side = Math.Max(side, l.Home.Y + s.Sole.Y); ahead = Math.Max(ahead, l.Home.X + s.Sole.X); }
                 break;
@@ -261,7 +270,7 @@ public static class DesignBuilder
         }
         double tipSide = Math.Atan2(side - Math.Abs(com.Y), down), tipAhead = Math.Atan2(ahead - Math.Abs(com.X), down);
         // legs and rotors are balanced by firmware that expects the weight near the middle
-        double slack = under.Kind switch { UndercarriageKind.Quadruped => 0.015, UndercarriageKind.Biped => 0.010, UndercarriageKind.Rotors => 0.006, UndercarriageKind.Hexapod => 0.04, _ => 1 };
+        double slack = under.Kind switch { UndercarriageKind.Quadruped => 0.015, UndercarriageKind.Heavy => 0.024, UndercarriageKind.Biped => 0.010, UndercarriageKind.Rotors => 0.006, UndercarriageKind.Hexapod => 0.04, _ => 1 };
         double off = MathUtil.Hypot(com.X, com.Y);
         if (off > slack) problems.Add(new(0, $"the weight is {off * 1000:F0} mm off the middle; this undercarriage balances {slack * 1000:F0} mm", true));
         else if (off > 0.6 * slack) problems.Add(new(0, $"the weight is {off * 1000:F0} mm off the middle", false));
@@ -289,7 +298,7 @@ public static class DesignBuilder
         };
         if (head is null || capacity <= 0) return built;
 
-        Vec3 origin = under.Kind == UndercarriageKind.Quadruped ? Vec3.Zero : com; // the walker's body frame stays in its middle
+        Vec3 origin = under.Kind is UndercarriageKind.Quadruped or UndercarriageKind.Heavy ? Vec3.Zero : com; // the walker's body frame stays in its middle
         chassis = chassis with { Fittings = Fittings(solids, parts, origin) };
         ShotgunParams? weapon = gun is null ? null
             : (gun.Part.Id == PartCatalogue.Autoloader ? ShotgunParams.Autoloader : new ShotgunParams()) with { Muzzle = gun.At - origin + new Vec3(gun.Part.Size.X / 2, 0, 0) };
@@ -302,7 +311,7 @@ public static class DesignBuilder
             Tof = new TofParams { Position = head.At - origin + new Vec3(head.Part.Size.X / 2, 0, 0), Depression = head.Tilt },
             Lidar = new LidarParams { Position = lidar is null ? new Vec3(0, 0, 0.1) : lidar.At - origin },
             Shotgun = weapon,
-            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Siren = siren, Flamer = flamer, Turret = turret },
+            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Flashbangs = flash, Launcher = launcher, Sounder = sounder, Utility = utility, Siren = siren, Flamer = flamer, Turret = turret },
         };
         if (chassis is QuadrupedParams quad) unit = unit with { Body = quad };
         return built with { Chassis = chassis, Unit = unit };

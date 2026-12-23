@@ -26,6 +26,7 @@ public class UnitInBunkerTests
     [InlineData("Hexapod")]
     [InlineData("Biped")]
     [InlineData("Scout")]
+    [InlineData("Heavy")]
     public void Drives_about_and_the_base_keeps_track(string name)
     {
         UnitKind kind = Array.Find(UnitKind.All, u => u.Name == name)!;

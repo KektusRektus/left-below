@@ -25,6 +25,8 @@ public sealed record UndercarriageType(UndercarriageKind Kind, string Name, stri
             2.036, RoverParams.TrackedUnit, "climbs rubble, carries much; slow and loud"),
         new(UndercarriageKind.Quadruped, "Four legs", "Standing height", new(0.28, 0.30, 0.36), new(0.15, 0.16, 0.19), new(0.06, 0.08, 0.10), new(0.17, 0.18, 0.19),
             0.952, new QuadrupedParams(), "steps over things, squeezes through holes; slow"),
+        new(UndercarriageKind.Heavy, "Four legs, large", "Standing height", new(0.45, 0.48, 0.576), new(0.24, 0.256, 0.304), new(0.096, 0.128, 0.16), new(0.272, 0.288, 0.304),
+            4.9, HeavyParams.Standard, "a big walker: strides over rubble, carries much; loud and wide"),
         new(UndercarriageKind.Hexapod, "Six legs", "Standing height", new(0.30, 0.34, 0.44), new(0.12, 0.14, 0.20), new(0.05, 0.07, 0.11), new(0.11, 0.13, 0.15),
             2.236, StepperParams.Hexapod, "always on three legs, carries much; wide and slow"),
         new(UndercarriageKind.Biped, "Two legs", "Standing height", new(0.12, 0.14, 0.17), new(0.12, 0.13, 0.15), new(0.10, 0.13, 0.17), new(0.27, 0.30, 0.31),
@@ -77,6 +79,12 @@ public sealed record UndercarriageType(UndercarriageKind Kind, string Name, stri
             }
             case QuadrupedParams q:
                 return q with { BodyMass = mass, BodySize = body, Hip = new Vec3(length / 2 - 0.03, width / 2, -height / 2 + 0.01), StandHeight = size, Payload = PayloadAt(size) };
+            case HeavyParams h:
+            {
+                double k = 1 / h.Scale;
+                QuadrupedParams small = h.Small with { BodySize = body * k, Hip = new Vec3(length * k / 2 - 0.03, width * k / 2, -height * k / 2 + 0.01), StandHeight = size * k };
+                return h with { Small = small, BodyMass = mass, BodySize = body, Payload = PayloadAt(size), PowerHold = h.PowerHold * load, PowerMove = h.PowerMove * load };
+            }
             case StepperParams { Balancing: false } s:
             {
                 double kx = length / 0.34, out_ = (width - 0.14) / 2;

@@ -327,7 +327,7 @@ public partial class TerminalView : Control
         {
             keys.AddRange(new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") });
             // what the same keys do differs with the undercarriage
-            if (o.Chassis is QuadrupedParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
+            if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "sit up"));
             keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") });
@@ -598,6 +598,11 @@ public partial class TerminalView : Control
         if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
         if (l.Charges > 0) s.Add($"6 charge {w.ChargesLeft}");
         if (l.Fibre is not null) s.Add(w.Fibre is { Whole: true } line ? $"7 fibre {line.Left:F0} m" : "fibre gone");
+        double now = _level.Hopper!.World.Time;
+        if (l.Sounder is not null) s.Add(now < w.SounderReadyAt ? $"8 sounder {w.SounderReadyAt - now:F0} s" : "8 sounder");
+        if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");
+        if (l.Launcher is not null) s.Add($"0 grenade {w.GrenadesLeft}");
+        if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "pack used" : "J repair");
         if (l.Arm is { } arm) s.Add(w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }

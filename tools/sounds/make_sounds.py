@@ -277,6 +277,47 @@ def decoy(s, v):
     return out
 
 
+@sound("robot", "chirp", db=-1)
+def chirp(s, v):
+    """The sounder: a short falling sweep, then the room answering."""
+    n = 1.4
+    out = np.zeros(int(n * SR))
+    m = int(.045 * SR)
+    t = np.arange(m) / SR
+    p = np.cumsum(TAU * (7800 * np.exp(-t / .03) + 1500) / SR)
+    c = np.sin(p) * np.sin(np.pi * t / .045) ** .4
+    add(out, c, 0, 1.0)
+    for i in range(40):
+        at = .03 + s.rng.gamma(1.6, .12)
+        if at < n - .05:
+            add(out, c, at, .22 * np.exp(-at / .28) * s.rng.uniform(.3, 1))
+    return fade_out(out, .3)
+
+
+@sound("robot", "launch", variants=2, db=-2)
+def launch(s, v):
+    """A low hollow thump out of a tube."""
+    n = .6
+    out = 1.0 * s.modes(n, [(118 + 6 * v, 1, .05), (236, .5, .03), (410, .3, .02)]) + .6 * s.burst(n, pink(80, 1800), .001, .03)
+    add(out, s.modes(.2, s.plate(1300, 5, 4, .015)), .05, .12)
+    return fade_out(out, .2)
+
+
+@sound("robot", "flashbang", db=-0.3)
+def flashbang(s, v):
+    """A crack, then ears that ring."""
+    n = 3.2
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    out = explosion(s, n, 120, 11000, 1.6)
+    return fade_out(out + .10 * np.sin(TAU * 4100 * t) * np.exp(-t / .9) * (1 - np.exp(-t / .02)), 1.0)
+
+
+@sound("robot", "clank", variants=3, db=-5)
+def clank(s, v):
+    return s.modes(.25, s.plate(1700 + 260 * v, 6, 6, .02, .4)) + .4 * s.burst(.25, band(900, 9000), .0003, .004)
+
+
 @sound("robot", "strobe_fire", db=-1)
 def strobe(s, v):
     n = 1.1

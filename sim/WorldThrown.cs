@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Creatures;
+using Saltopto.Sim.Hazards;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Protocol;
+using Saltopto.Sim.Robots.Payloads;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Sim;
+
+public enum ThrownKind { Flashbang, Grenade }
+
+/// <summary>Something in the air or rolling on the floor that will go off.</summary>
+public sealed class Thrown
+{
+    public required ThrownKind Kind { get; init; }
+    public Vec3 At { get; internal set; }
+    public Vec3 Velocity { get; internal set; }
+    /// <summary>Gone off, or a dud.</summary>
+    public bool Spent { get; internal set; }
+    internal Vec3 From;
+    internal double FiresAt, ArmsAfter, Size;
+}
+
+/// <summary>Flashbangs, the grenade launcher, the sounder and the utility pack.</summary>
+public sealed partial class World
+{
+    public const double FlashFuse = 1.6, FlashRange = 7;
+
+    private readonly List<Thrown> _thrown = new();
+    public IReadOnlyList<Thrown> Thrown => _thrown;
+
+    /// <summary>A flashbang lobbed ahead: about 3.5 m, or until something is in the way.</summary>
+    public bool ThrowFlashbang(WalkerRobot w)
+    {
+        if (w.FlashbangsLeft <= 0 || !w.Armed || w.Fallen) return false;
+        w.FlashbangsLeft--;
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        Vec3 fwd = r * Vec3.UnitX, size = w.Params.Chassis.BodySize;
+        Vec3 from = w.Position + r * new Vec3(size.X / 2 + 0.02, 0, size.Z / 2 + 0.03);
+        _thrown.Add(new Thrown { Kind = ThrownKind.Flashbang, At = from, From = from, Velocity = w.Velocity + fwd * 4.0 + new Vec3(0, 0, 2.6), FiresAt = Time + FlashFuse });
+        return true;
+    }
+
+    /// <summary>One grenade out of the launcher.</summary>
+    public bool FireLauncher(WalkerRobot w)
+    {
+        if (w.Params.Loadout.Launcher is not { } l || w.GrenadesLeft <= 0 || Time < w.LauncherReadyAt || !w.Armed || w.Fallen) return false;
+        w.GrenadesLeft--;
+        w.LauncherReadyAt = Time + l.Reload;
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        Vec3 dir = r * new Vec3(Math.Cos(l.Elevation), 0, Math.Sin(l.Elevation)), size = w.Params.Chassis.BodySize;
+        Vec3 from = w.Position + r * new Vec3(size.X / 2, 0.04, size.Z / 2 + 0.03);
+        _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Size = l.Size });
+        w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
+        Report(new WorldEvent(Time, "launch", from));
+        foreach (Thing th in _things) th.Hear(from, Time, 12);
+        _hazards?.Ignite(from, this);
+        return true;
+    }
+
+    private void StepThrown(double dt)
+    {
+        const double h = 0.005;
+        foreach (Thrown t in _thrown)
+        {
+            if (t.Spent) continue;
+            for (double s = 0; s < dt - 1e-9 && !t.Spent; s += h)
+            {
+                t.Velocity += new Vec3(0, 0, -9.81 * h);
+                Vec3 step = t.Velocity * h;
+                double l = step.Length;
+                if (l < 1e-9) break;
+                if (Terrain.RayAll(t.At, step * (1 / l), l + 0.015, null) is not { } hit) { t.At += step; continue; }
+                if (t.Kind == ThrownKind.Grenade)
+                {
+                    if ((t.At - t.From).Length >= t.ArmsAfter) { GoOff(t); break; }
+                    t.ArmsAfter = double.PositiveInfinity; // it hit before it was armed: a dud
+                    if (t.Velocity.Length < 1) { t.Spent = true; break; }
+                }
+                // bounces: loses most of it
+                double vn = Vec3.Dot(t.Velocity, hit.Normal);
+                if (vn > 0) { t.At += step; continue; }
+                Vec3 along = t.Velocity - hit.Normal * vn;
+                if (vn < -0.8) Report(new WorldEvent(Time, "clank", t.At));
+                t.Velocity = along * 0.55 - hit.Normal * (vn * 0.35);
+                if (t.Velocity.Length < 0.15) t.Velocity = Vec3.Zero;
+            }
+            if (!t.Spent && Time >= t.FiresAt) { if (t.Kind == ThrownKind.Flashbang) GoOff(t); else t.Spent = true; }
+        }
+        _thrown.RemoveAll(t => t.Spent);
+    }
+
+    private void GoOff(Thrown t)
+    {
+        t.Spent = true;
+        Vec3 at = t.At + new Vec3(0, 0, 0.05);
+        if (t.Kind == ThrownKind.Grenade) { Blast(at, t.Size); return; }
+        Report(new WorldEvent(Time, "flashbang", at));
+        foreach (Thing th in _things)
+            if (!th.Flash(at, FlashRange, Time)) { th.Hear(at, Time, 20); th.Light(at, 15, Time); }
+        foreach (Robots.IRobot r in _units) r.Camera?.Rush();
+        _hazards?.Ignite(at, this);
+    }
+
+    /// <summary>The sounder chirps (the operator's command must already have arrived): what comes back goes out as points,
+    /// like the lidar's. Returns how many echoes there were; null while it charges or none is fitted.</summary>
+    public int? Chirp(WalkerRobot w)
+    {
+        if (w.Params.Loadout.Sounder is not { } s || !w.Armed || Time < w.SounderReadyAt) return null;
+        w.SounderReadyAt = Time + s.Recharge;
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        var mount = new Vec3(0, 0, w.Params.Chassis.BodySize.Z / 2 + 0.05);
+        Vec3 o = w.Position + r * mount;
+        var head = new List<float>();
+        var fast = new List<float>();
+        var range = new List<float>();
+        for (int k = 0; k < s.Rings; k++)
+        {
+            double el = (-20 + 15 * k) * MathUtil.Deg;
+            for (int i = 0; i < s.Around; i++)
+            {
+                double az = 2 * Math.PI * (i + _payloadRng.NextDouble()) / s.Around;
+                Vec3 d = r * LidarGeometry.Direction(az, -el, 0);
+                if (Terrain.RayAll(o, d, s.Range, null) is not { } hit || hit.T < 0.15) continue;
+                // a smooth face sends the sound on its way unless it stands nearly square to it; rough things scatter it
+                double square = Math.Abs(Vec3.Dot(d, hit.Normal));
+                bool soft = hit.Leaf || hit.Material == Materials.Unknown;
+                double back = soft ? 0.7 : Math.Clamp(0.12 + 1.1 * square * square, 0, 1) * Math.Clamp(1.6 - hit.T / s.Range, 0, 1);
+                if (_payloadRng.NextDouble() > back) continue;
+                if (hit.Material == Materials.Unknown) ThingSeen(o + d * hit.T);
+                head.Add((float)az);
+                fast.Add((float)-el);
+                range.Add((float)(hit.T + s.Noise * (1 + 0.1 * hit.T) * _payloadRng.NextGaussian()));
+            }
+        }
+        Report(new WorldEvent(Time, "chirp", o));
+        foreach (Thing th in _things) th.Hear(o, Time, s.HeardRange);
+        w.Chirps++;
+        if (range.Count > 0)
+            w.Radio?.Push(new LidarPacket
+            {
+                Time = Time, Sequence = w.Chirps, Age = new float[range.Count], Head = head.ToArray(), Fast = fast.ToArray(), Range = range.ToArray(),
+                MountPosition = mount, Tilt = 0, EstimatedPosition = w.Estimator.Position, EstimatedAttitude = w.Estimator.Attitude,
+                EstimatedVelocity = w.Estimator.Velocity, Gyro = w.Estimator.Gyro, ResetCount = w.ResetCount, AppliedCorrection = w.AppliedCorrection,
+            });
+        return range.Count;
+    }
+
+    /// <summary>The unit stops to patch itself up with the utility pack. Moving off before it is done puts it away again.</summary>
+    public bool StartPatch(WalkerRobot w)
+    {
+        if (w.Params.Loadout.Utility is not { } u || w.UtilitySpent || w.PatchDone is not null || !w.Armed || w.Fallen || w.Airborne) return false;
+        w.PatchDone = Time + u.Time;
+        w.PatchFrom = w.Position;
+        return true;
+    }
+
+    private void StepPatch(WalkerRobot w)
+    {
+        if (w.PatchDone is not double done) return;
+        if (!w.Armed || w.Fallen || MathUtil.Hypot(w.Position.X - w.PatchFrom.X, w.Position.Y - w.PatchFrom.Y) > 0.15) { w.PatchDone = null; return; }
+        if (Time < done) return;
+        UtilityParams u = w.Params.Loadout.Utility!;
+        w.PatchDone = null;
+        w.UtilitySpent = true;
+        w.Mend(u.Repair);
+        w.Battery.Set(Math.Min(1, w.Battery.Soc + u.Charge));
+        Report(new WorldEvent(Time, "patched", w.Position));
+    }
+}

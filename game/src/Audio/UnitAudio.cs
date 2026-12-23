@@ -273,6 +273,11 @@ public partial class UnitAudio : Node
             case "tripwire": At(h, "tripwire", e.At, 0); break;
             case "lift": At(h, "lift", e.At, 2); break;
             case "fibre": Own("snip", -8); break;
+            case "chirp": At(h, "chirp", e.At, 2); break;
+            case "launch": At(h, "launch", e.At, 0); break;
+            case "flashbang": At(h, "flashbang", e.At, 4); break;
+            case "clank": At(h, "clank", e.At, -6); break;
+            case "patched": Own("mine_armed", -8); break;
             case "beep": At(h, "charge_beep", e.At, -6); break;
             case "creak": At(h, "door_creak", e.At, -2); break;
             case "door": At(h, "door_open", e.At, 0); break;

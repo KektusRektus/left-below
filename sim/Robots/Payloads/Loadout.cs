@@ -108,15 +108,20 @@ public sealed record Loadout
     public int Charges { get; init; }
     public ArmParams? Arm { get; init; }
     public FibreParams? Fibre { get; init; }
+    /// <summary>Flashbangs to throw ahead.</summary>
+    public int Flashbangs { get; init; }
+    public LauncherParams? Launcher { get; init; }
+    public SounderParams? Sounder { get; init; }
+    public UtilityParams? Utility { get; init; }
 
-    public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.25;
+    public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.25, FlashbangMass = 0.09;
 
     /// <summary>Everything here together [kg].</summary>
     public double Mass
     {
         get
         {
-            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + Flashbangs * FlashbangMass + (Launcher?.Mass ?? 0) + (Sounder?.Mass ?? 0) + (Utility?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
             foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
             return m;
         }

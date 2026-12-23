@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Saltopto.Sim.Design;
 
-public enum UndercarriageKind { Wheels, Tracks, Quadruped, Hexapod, Biped, Rotors }
+public enum UndercarriageKind { Wheels, Tracks, Quadruped, Hexapod, Biped, Rotors, Heavy }
 /// <summary>Where a sketch lies: seen from above, from the front (nose) or from the left side.</summary>
 public enum SketchPlane { Top, Front, Side }
 public enum ProfileKind { Rectangle, Circle, Polygon }

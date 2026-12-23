@@ -19,7 +19,7 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", UtilityArm = "arm_utility", SalvageArm = "arm_salvage", Fibre = "fibre";
+        Charge = "charge", UtilityArm = "arm_utility", SalvageArm = "arm_salvage", Fibre = "fibre", Flashbang = "flashbang", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
 
@@ -45,6 +45,10 @@ public static class PartCatalogue
         l.Add(new(UtilityArm, "Payload", "Utility arm", ArmParams.Utility.Mass, 0.4, new Vec3(0.09, 0.05, 0.05), "opens doors, cuts trip wires, a pocket for small finds; at the front"));
         l.Add(new(SalvageArm, "Payload", "Salvage arm", ArmParams.Salvage.Mass, 0.4, new Vec3(0.12, 0.09, 0.07), "long reach and a basket for 2.5 kg; at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "paid out behind the unit: a perfect link, and a base station for a second unit"));
+        l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, 1.6 s; blinds what sees it", 6));
+        l.Add(new(Sounder, "Payload", "Sounder", new SounderParams().Mass, 0.4, new Vec3(0.05, 0.05, 0.03), "one loud chirp maps the room round the unit, in the dark and in smoke; everything hears it"));
+        l.Add(new(Utility, "Payload", "Utility pack", new UtilityParams().Mass, 0, new Vec3(0.08, 0.06, 0.05), "a spare cell and patches: one repair while the unit stands"));
+        l.Add(new(Launcher, "Weapons", "Grenade launcher", new LauncherParams().Mass, 0, new Vec3(0.16, 0.05, 0.06), "three grenades; they arm after 2 m"));
         l.Add(new(Shotgun, "Weapons", "Shotgun, one shell", new ShotgunParams().Mass, 0, new Vec3(0.14, 0.022, 0.022), "aimed with the whole unit; kicks"));
         l.Add(new(Autoloader, "Weapons", "Shotgun, five shells", ShotgunParams.Autoloader.Mass, 0, new Vec3(0.18, 0.05, 0.045), "1.6 s between shots"));
         l.Add(new(Flamer, "Weapons", "Flamethrower", new FlamerParams().Mass, 0, new Vec3(0.12, 0.05, 0.05), "one burn of 2.5 s; not in gas"));
