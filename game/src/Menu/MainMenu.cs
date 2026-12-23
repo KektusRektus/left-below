@@ -2,15 +2,17 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Saltopto.Game.Audio;
+using Saltopto.Game.Editor;
 using Saltopto.Game.Terminal;
+using Saltopto.Sim.Design;
 using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Menu;
 
 /// <summary>
 /// The main menu in the Cassette Terminal look. For now only Play: three independent settings (difficulty, debris,
-/// bunker size) plus the bunker seed, then DEPLOY. The editor is announced but not built yet.
-/// Keys: Enter deploys, ←/→ change the seed, Esc quits.
+/// bunker size) plus the bunker seed, then DEPLOY. Units built in the workshop have a row of their own.
+/// Keys: Enter deploys, ←/→ change the seed, W the workshop, Esc quits.
 /// </summary>
 public partial class MainMenu : Control
 {
@@ -21,6 +23,8 @@ public partial class MainMenu : Control
 
     /// <summary>The operator chose a run.</summary>
     public event Action<PlaySetup>? Deploy;
+    /// <summary>To the robot editor.</summary>
+    public event Action? OpenEditor;
 
     public MainMenu() : this(PlaySetup.Default(), null) { }
 
@@ -59,6 +63,7 @@ public partial class MainMenu : Control
         play.Content.AddChild(rows);
 
         Choice(rows, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u });
+        Built(rows);
         Choice(rows, "Kit", Kit.All, k => k.Name, () => _setup.Kit, k => _setup = _setup with { Kit = k });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
@@ -89,7 +94,8 @@ public partial class MainMenu : Control
         var deploy = new MainButton("Deploy ▸");
         deploy.Pressed += DoDeploy;
         actions.AddChild(deploy);
-        var editor = new RibbonKey("editor · later") { Disabled = true, TooltipText = "The level editor is not built yet." };
+        var editor = new RibbonKey("workshop · build a unit") { TooltipText = "The robot editor: undercarriage, bodies, components" };
+        editor.Pressed += () => OpenEditor?.Invoke();
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -99,16 +105,31 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · W workshop · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
+    /// <summary>The units built in the workshop that can go in (the newest list from disk), if there are any.</summary>
+    private void Built(VBoxContainer rows)
+    {
+        var units = new List<UnitKind>();
+        foreach (RobotDesign d in DesignStore.All())
+        {
+            if (DesignBuilder.Build(d).Kind is not { } k) continue;
+            units.Add(k);
+            // chosen before: the same unit, built again from its file
+            if (_setup.Unit.AsBuilt && _setup.Unit.Name == k.Name) _setup = _setup with { Unit = k };
+        }
+        if (_setup.Unit.AsBuilt && !units.Contains(_setup.Unit)) units.Insert(0, _setup.Unit);
+        if (units.Count > 0) Choice(rows, "From the workshop", units.ToArray(), u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u }, wrap: true);
+    }
+
     /// <summary>One setting: a label and a ribbon key per option, the chosen one lit.</summary>
-    private void Choice<T>(VBoxContainer rows, string name, T[] options, Func<T, string> label, Func<T> get, Action<T> set) where T : class
+    private void Choice<T>(VBoxContainer rows, string name, T[] options, Func<T, string> label, Func<T> get, Action<T> set, bool wrap = false) where T : class
     {
         rows.AddChild(TerminalStyle.Text(name.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 4);
+        Container row = wrap ? new HFlowContainer() : new HBoxContainer();
+        foreach (string s in new[] { "separation", "h_separation", "v_separation" }) row.AddThemeConstantOverride(s, 4);
         rows.AddChild(row);
         foreach (T o in options)
         {
@@ -145,6 +166,7 @@ public partial class MainMenu : Control
     private string KitText()
     {
         if (_setup.Outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
+        if (_setup.Unit.AsBuilt) return "Kit: goes in with what was built onto it";
         var l = o.Loadout;
         var s = new List<string>();
         foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
@@ -172,6 +194,7 @@ public partial class MainMenu : Control
             case Key.Enter or Key.KpEnter when !key.Echo: DoDeploy(); break;
             case Key.Left: Seed(_setup.Seed - 1); break;
             case Key.Right: Seed(_setup.Seed + 1); break;
+            case Key.W when !key.Echo: OpenEditor?.Invoke(); break;
             case Key.Escape when !key.Echo: GetTree().Quit(); break;
             default: return;
         }

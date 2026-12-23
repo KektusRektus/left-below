@@ -1,8 +1,10 @@
 using Godot;
 using Saltopto.Game.Audio;
+using Saltopto.Game.Editor;
 using Saltopto.Game.Intro;
 using Saltopto.Game.Menu;
 using Saltopto.Game.Terminal;
+using Saltopto.Sim.Design;
 using Saltopto.Sim.Play;
 
 namespace Saltopto.Game;
@@ -12,7 +14,8 @@ namespace Saltopto.Game;
 /// hands it and the chosen <see cref="PlaySetup"/> to each screen explicitly; one screen exists at a time.
 /// Command line (after <c>--</c>): <c>--play</c> skips straight to the terminal, <c>--intro</c> starts at the
 /// cutscene, <c>--shot=path.png [--shot-at=6]</c> saves a screenshot and quits (implies --play unless --intro or
-/// --menu is given), <c>--debug</c> / <c>--laser</c> are read by the terminal.
+/// --menu is given), <c>--editor [--design=file.json or a template's name] [--edit=step or page]</c> opens the robot
+/// editor, <c>--designs=folder</c> keeps its designs elsewhere, <c>--debug</c> / <c>--laser</c> are read by the terminal.
 /// </summary>
 public partial class Main : Node
 {
@@ -34,12 +37,15 @@ public partial class Main : Node
         _music = new MusicDirector { Name = "Music" };
         AddChild(_music);
 
-        string start = "menu";
+        string start = "menu", edit = "";
         bool explicitStart = false;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
-            if (a is "--play" or "--intro" or "--menu") { start = a[2..]; explicitStart = true; }
+            if (a is "--play" or "--intro" or "--menu" or "--editor") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
+            else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
+            else if (a.StartsWith("--edit=")) edit = a["--edit=".Length..];
+            else if (a.StartsWith("--design=")) LoadDesign(a["--design=".Length..]);
             else if (a == "--walker") _setup = _setup with { Unit = UnitKind.Quadruped }; // straight in with the walker
             else if (a.StartsWith("--unit=")) // --unit=tracks
                 foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
@@ -52,6 +58,7 @@ public partial class Main : Node
         {
             case "play": ShowTerminal(); break;
             case "intro": ShowIntro(); break;
+            case "editor": ShowEditor(edit); break;
             default: ShowMenu(); break;
         }
     }
@@ -76,7 +83,36 @@ public partial class Main : Node
             _setup = s;
             CallDeferred(MethodName.ShowIntro);
         };
+        menu.OpenEditor += () => CallDeferred(MethodName.OpenEditor);
         Show(menu);
+    }
+
+    private RobotDesign _design = DesignTemplates.Rover;
+
+    /// <summary>A template's name or a file; with --play that unit goes straight in.</summary>
+    private void LoadDesign(string what)
+    {
+        RobotDesign? d = null;
+        foreach (RobotDesign t in DesignTemplates.All) if (t.Name.Equals(what, System.StringComparison.OrdinalIgnoreCase)) d = t;
+        d ??= DesignFile.Read(FileAccess.GetFileAsString(what), out _);
+        if (d is null) { GD.PushError($"no design: {what}"); return; }
+        _design = d;
+        if (DesignBuilder.Build(d).Kind is { } unit) _setup = _setup with { Unit = unit };
+    }
+
+    private void OpenEditor() => ShowEditor("");
+
+    private void ShowEditor(string demo)
+    {
+        _music.Play(MusicDirector.Editor);
+        var editor = new RobotEditor(_design, _sounds);
+        editor.Left += unit =>
+        {
+            if (unit is not null) _setup = _setup with { Unit = unit };
+            CallDeferred(MethodName.ShowMenu);
+        };
+        Show(editor);
+        if (demo.Length > 0) editor.Demo(demo);
     }
 
     private void ShowIntro()

@@ -53,7 +53,7 @@ in .gitignore) and must be replaced by licensed music before anything is publish
 | `main_menu.mp3` | main menu (loop); also one of the in-game ambiences, never the first |
 | `intro_sounds.mp3` | with the intro cutscene (fades out when the terminal fills the window) |
 | `ambience_1.mp3` … `ambience_4.mp3` | in the game, random one after another; the first of a run is always one of these |
-| `ambience_5.mp3` | the editor (when it exists); also one of the in-game ambiences, never the first |
+| `ambience_5.mp3` | the robot editor; also one of the in-game ambiences, never the first |
 | `stalker.mp3` | loop while a Thing stalks the unit (fades in over the ambience, which ducks) |
 | `attack_sting.mp3` | when a Thing commits to an attack, 20 s (`Thing.StrikeLead`) before the planned hit; its hit should sit 20 s into the file. Faded out if the attack is called off (strobe, lost sight) |
 

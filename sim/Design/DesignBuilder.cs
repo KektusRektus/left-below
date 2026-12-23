@@ -45,6 +45,9 @@ public sealed record BuiltRobot
     public double TipSide { get; init; }
     public double TipForward { get; init; }
     public WalkerParams? Unit { get; init; }
+    /// <summary>Where the simulation's body frame has its origin in the design: the middle of mass, on four legs the
+    /// middle of the body.</summary>
+    public Vec3 BodyOrigin => Type?.Kind == UndercarriageKind.Quadruped ? Vec3.Zero : CentreOfMass;
     public int Relays { get; init; }
     public bool Lidar { get; init; }
 

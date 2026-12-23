@@ -176,6 +176,19 @@ public class DesignTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Templates))]
+    public void The_test_track_tells_the_undercarriages_apart(string name)
+    {
+        BuiltRobot b = DesignBuilder.Build(DesignTemplates.All.First(t => t.Name == name));
+        DesignTrial r = DesignTrial.Run(b.Unit!);
+        _out.WriteLine($"> {name}: {r}");
+        Assert.InRange(r.Speed, 0.6 * b.Chassis!.TopSpeed, 1.15 * b.Chassis.TopSpeed);
+        Assert.InRange(r.Turn, 0.3 * b.Chassis.TopTurn, 1.2 * b.Chassis.TopTurn);
+        Assert.False(r.Fell);
+        Assert.Equal(name == "Midge", r.Step is null);
+    }
+
     [Fact]
     public void What_is_wrong_is_said()
     {

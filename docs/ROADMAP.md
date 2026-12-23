@@ -18,12 +18,21 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Main menu: Play with difficulty (Things count, speed, cooldown), debris and bunker size, site seed
 - [x] Intro cutscene (placeholder art, AnimationPlayer, sound cues) → terminal; Esc back to the menu
 - [x] Second unit: the walker (quadruped) from the menu, with dToF, camera, 8 relays, strobe and one Kalman filter (IMU, leg odometry, SLAM); maps the cabinet with its dToF
-- [ ] Editor (announced in the menu)
-- [ ] Sounds for the cues (docs/ASSETS.md), models for the placeholders (docs/TWEAKING.md)
+- [x] Lidar, settings per module, a one-shell shotgun; both units drawn as they move in the map view
+- [x] The walker squeezes through holes hardly bigger than its body (tested from 48 different starts)
+- [x] More undercarriages: wheels, tracks, six legs, two legs, rotors
+- [x] Hazards: tripwire mines, roots and rebar, radiation, oil, gas, radio, magnetic and sound anomalies, a barricade
+- [x] Instruments and payloads: ultrasonic, rangefinder, radar, microphones, Geiger, environment, thermal, magnetometer; decoy, directional mine, siren, autoloader, flamethrower, turret; kits in the menu
+- [x] Sounds: generated effects, ambience and drives (docs/AUDIO.md)
+- [x] Robot editor (the workshop, docs/EDITOR.md)
+- [ ] The hopper falls when it stops after chained hops
+- [ ] Not started from the idea list: other enemies (body horror, swarm, spiders), furniture, salvage arm and basket, utility arm, echolocation, flashbang, hopper charge ("pogo claymore"), small launcher, a bigger hopper, a heavy four-legged unit
+- [ ] Level editor
+- [ ] Models for the placeholders (docs/TWEAKING.md)
 
 ## After VS1 (not now)
 Hop preview · Thing models (Patrik) at `game/models/thing.tscn` · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
 propagation (delay, echo, reverb to the robot's microphone and to the operator) · first-person-quality animations ·
 squad of 4 and relays as a gameplay system · microphone and sound-based Thing ·
-more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · parts editor and new
-locomotion (needs the multibody decision recorded in DECISIONS.md first).
+more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · free mechanisms in the
+robot editor (own joints and motors; needs the multibody decision recorded in DECISIONS.md first).
