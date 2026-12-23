@@ -23,6 +23,7 @@ public partial class Main : Node
 
     private SoundBank _sounds = null!;
     private MusicDirector _music = null!;
+    private AudioLevels _levels = null!;
     private PlaySetup _setup = PlaySetup.Default(7);
     private Node? _screen;
     private string? _shotPath;
@@ -43,6 +44,19 @@ public partial class Main : Node
         {
             if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
+            else if (a.StartsWith("--press=")) // presses keys at these seconds, as in --press=K@6,K@6.3,Key9@8 (smoke runs)
+                At(a["--press=".Length..], k =>
+                {
+                    Key key = System.Enum.Parse<Key>(k);
+                    foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+                });
+            else if (a.StartsWith("--click=")) // clicks at window pixels, as in --click=700:400@3
+                At(a["--click=".Length..], p =>
+                {
+                    var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
+                    foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, GlobalPosition = at, Pressed = down });
+                });
+            else if (a.StartsWith("--settings=")) AudioLevels.Path = a["--settings=".Length..];
             else if (a.StartsWith("--career=")) CareerFile.Path = a["--career=".Length..];
             else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
             else if (a.StartsWith("--edit=")) edit = a["--edit=".Length..];
@@ -67,6 +81,7 @@ public partial class Main : Node
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";
+        _levels = new AudioLevels();
         switch (start)
         {
             case "play": ShowTerminal(); break;
@@ -75,6 +90,16 @@ public partial class Main : Node
             case "depot": OpenDepot(); break;
             case "career-run": OpenDepot(); (_screen as Depot)?.DeployNow(); break; // smoke runs
             default: ShowMenu(); break;
+        }
+    }
+
+    /// <summary>"what@seconds,what@seconds": does each at its time.</summary>
+    private void At(string list, System.Action<string> act)
+    {
+        foreach (string item in list.Split(','))
+        {
+            string[] w = item.Split('@');
+            GetTree().CreateTimer(double.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => act(w[0]);
         }
     }
 
@@ -92,7 +117,7 @@ public partial class Main : Node
     private void ShowMenu()
     {
         _music.Play(MusicDirector.Menu);
-        var menu = new MainMenu(_setup, _sounds);
+        var menu = new MainMenu(_setup, _sounds, _levels);
         menu.Deploy += s =>
         {
             _setup = s;
@@ -180,7 +205,7 @@ public partial class Main : Node
         // the ambience starts as the terminal fills the window (the intro track fades out under it)
         _music.StartAmbience();
         bool career = _job is not null;
-        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Career = career, Music = _music, Sounds = _sounds };
+        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
         terminal.QuitToMenu += () =>
         {
             if (career) { Settle(terminal); return; }

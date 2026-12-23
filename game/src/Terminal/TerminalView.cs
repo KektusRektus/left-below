@@ -33,6 +33,8 @@ public partial class TerminalView : Control
     public Saltopto.Game.Audio.MusicDirector? Music { get; set; }
     /// <summary>The game's sounds (set by Main; null = silent).</summary>
     public Saltopto.Game.Audio.SoundBank? Sounds { get; set; }
+    /// <summary>The volumes, for the pause menu.</summary>
+    public Saltopto.Game.Audio.AudioLevels? Levels { get; set; }
     private Saltopto.Game.Audio.UnitAudio _audio = null!;
     private Saltopto.Game.Menu.PauseMenu? _pause;
     private readonly AlertBoard _board = new();
@@ -688,7 +690,7 @@ public partial class TerminalView : Control
         Music?.SetPaused(paused);
         if (paused)
         {
-            _pause = new Saltopto.Game.Menu.PauseMenu { Career = Career };
+            _pause = new Saltopto.Game.Menu.PauseMenu { Career = Career, Levels = Levels, Sounds = Sounds };
             _pause.Resume += () => SetPaused(false);
             _pause.Abandon += () => QuitToMenu?.Invoke();
             AddChild(_pause);
@@ -733,17 +735,6 @@ public partial class TerminalView : Control
             if (a == "--debug") _openDebug = true;
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
-            else if (a.StartsWith("--press=")) // presses keys at these seconds, as in --press=K@6,K@6.3,Key9@8 (smoke runs)
-                foreach (string at in a["--press=".Length..].Split(','))
-                {
-                    string[] kt = at.Split('@');
-                    Key key = System.Enum.Parse<Key>(kt[0]);
-                    GetTree().CreateTimer(double.Parse(kt[1], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () =>
-                    {
-                        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
-                        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
-                    };
-                }
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
                 GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new Saltopto.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();

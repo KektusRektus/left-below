@@ -74,11 +74,16 @@ lists every switch that is on, so a screenshot never passes for the real game. S
 the unit's real position and how far the base station's estimate is from it. The switches survive a unit reset.
 `--debug` on the command line opens it (for screenshots).
 
+## Sound settings (`AudioLevels`, `VolumePanel`)
+Three volumes, MASTER, SFX and MUSIC, in SETTINGS of the main menu (S) and in the pause menu: drag, click or wheel, 5 % a step.
+SFX is everything that is not a music track: effects, the bunker's air and the terminal's own sounds. Kept in `user://settings.cfg`.
+The scale is squared, so 50 % is -12 dB and sounds about half as loud; 0 mutes.
+
 ## Main menu (game/src/Menu/MainMenu.cs)
 Same system as the terminal: Title brand with the cursor glow, one `TerminalPanel` "Play · new operation" with
 two panels of independent ribbon-key rows, who goes in and where to (solid fill = chosen), the site seed (◀ ▶
 random), a summary line, then `MainButton` DEPLOY ▸, DEPOT (the career, docs/CAREER.md), WORKSHOP (the robot editor, docs/EDITOR.md) and QUIT. Units built there have their own row. Keys: Enter deploy,
-←/→ seed, C depot, W workshop, Esc quit. In the terminal, Esc opens the pause menu (`PauseMenu`: RESUME ▸, ABANDON · MAIN MENU,
+←/→ seed, C depot, W workshop, S settings, Esc quit. In the terminal, Esc opens the pause menu (`PauseMenu`: RESUME ▸, ABANDON · MAIN MENU,
 QUIT; Esc again resumes); the level stops processing while it is open.
 
 Display group: **Pts max** 25k / 50k / 100k / all caps the points drawn per cloud (map, laser); over it the points

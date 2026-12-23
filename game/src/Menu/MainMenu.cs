@@ -13,11 +13,12 @@ namespace Saltopto.Game.Menu;
 /// <summary>
 /// The main menu in the Cassette Terminal look. For now only Play: three independent settings (difficulty, debris,
 /// bunker size) plus the bunker seed, then DEPLOY. Units built in the workshop have a row of their own.
-/// Keys: Enter deploys, ←/→ change the seed, W the workshop, Esc quits.
+/// Keys: Enter deploys, ←/→ change the seed, W the workshop, S the settings, Esc quits.
 /// </summary>
 public partial class MainMenu : Control
 {
     private readonly SoundBank? _sounds;
+    private readonly AudioLevels? _levels;
     private PlaySetup _setup;
     private readonly List<Action> _refresh = new();
     private Label _seed = null!, _summary = null!;
@@ -27,12 +28,13 @@ public partial class MainMenu : Control
     /// <summary>To the robot editor.</summary>
     public event Action? OpenEditor, OpenDepot;
 
-    public MainMenu() : this(PlaySetup.Default(), null) { }
+    public MainMenu() : this(PlaySetup.Default(), null, null) { }
 
-    public MainMenu(PlaySetup setup, SoundBank? sounds)
+    public MainMenu(PlaySetup setup, SoundBank? sounds, AudioLevels? levels)
     {
         _setup = setup;
         _sounds = sounds;
+        _levels = levels;
     }
 
     public override void _Ready()
@@ -118,13 +120,16 @@ public partial class MainMenu : Control
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var settings = new RibbonKey("settings") { TooltipText = "Volumes", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        settings.Pressed += OpenSettings;
+        actions.AddChild(settings);
         var quit = new RibbonKey("quit");
         quit.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         quit.Pressed += () => GetTree().Quit();
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · C career · W workshop · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · C career · W workshop · S settings · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
@@ -268,6 +273,12 @@ public partial class MainMenu : Control
         return $"Kit: {(s.Count == 0 ? kit.Note : string.Join(", ", s))} (payload {load})";
     }
 
+    private void OpenSettings()
+    {
+        _sounds?.Play("ui_move");
+        AddChild(new SettingsMenu(_levels, _sounds));
+    }
+
     private void DoDeploy()
     {
         _sounds?.Play("ui_confirm");
@@ -284,6 +295,7 @@ public partial class MainMenu : Control
             case Key.Right: Seed(_setup.Seed + 1); break;
             case Key.C when !key.Echo: OpenDepot?.Invoke(); break;
             case Key.W when !key.Echo: OpenEditor?.Invoke(); break;
+            case Key.S when !key.Echo: OpenSettings(); break;
             case Key.Escape when !key.Echo: GetTree().Quit(); break;
             default: return;
         }

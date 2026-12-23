@@ -49,7 +49,7 @@ public static class MathUtil
     }
 
     /// <summary>
-    /// Port of V8's <c>Math.hypot</c> (src/builtins/math.tq): scale by the largest magnitude, Kahan-sum the squares.
+    /// Port of V8's <c>Math.hypot</c> (src/builtins/math.tq, BSD 3-Clause, see CREDITS.md): scale by the largest magnitude, Kahan-sum the squares.
     /// It is not the same as <c>Math.Sqrt(x*x + y*y)</c> in the last bit, and the reference uses it for every length.
     /// </summary>
     public static double Hypot(Span<double> values)

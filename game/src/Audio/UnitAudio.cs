@@ -337,7 +337,7 @@ public partial class UnitAudio : Node
     public void Alarm(string cue) => _bank?.Play(cue, cue.EndsWith("_critical") || cue == "alarm_unit_lost" ? -5 : -9);
 
     private double _deaf;
-    private readonly Dictionary<string, float> _busLevels = new();
+    private readonly Dictionary<string, AudioEffectAmplify> _ducked = new(); // (an effect: the bus volumes are the operator's, AudioLevels)
 
     /// <summary>A gun or a blast overloads the microphone: everything else drops away and comes back slowly, which is
     /// also what makes a bang loud when the output has no room left above it.</summary>
@@ -345,22 +345,31 @@ public partial class UnitAudio : Node
 
     private void Recover(double delta)
     {
-        if (_deaf <= 0 && _busLevels.Count == 0) return;
+        if (_deaf <= 0 && _ducked.Count == 0) return;
         foreach (string name in new[] { "Music", "Ambience" })
         {
             int bus = AudioServer.GetBusIndex(name);
             if (bus < 0) continue;
-            if (!_busLevels.ContainsKey(name)) _busLevels[name] = AudioServer.GetBusVolumeDb(bus);
-            AudioServer.SetBusVolumeDb(bus, _busLevels[name] - 24 * (float)Math.Min(1, 1.4 * _deaf));
+            if (!_ducked.TryGetValue(name, out AudioEffectAmplify? duck)) AudioServer.AddBusEffect(bus, _ducked[name] = duck = new AudioEffectAmplify());
+            duck.VolumeDb = -24 * (float)Math.Min(1, 1.4 * _deaf);
         }
-        if (_deaf <= 0) _busLevels.Clear(); // back at their own level
+        if (_deaf <= 0) Undeafen();
         _deaf = Math.Max(0, _deaf - delta / 2.2);
+    }
+
+    private void Undeafen()
+    {
+        foreach (var (name, duck) in _ducked)
+        {
+            int bus = AudioServer.GetBusIndex(name);
+            for (int e = AudioServer.GetBusEffectCount(bus) - 1; e >= 0; e--) if (AudioServer.GetBusEffect(bus, e) == duck) AudioServer.RemoveBusEffect(bus, e);
+        }
+        _ducked.Clear();
     }
 
     public override void _ExitTree()
     {
-        foreach (var (name, db) in _busLevels) AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(name), db);
-        _busLevels.Clear();
+        Undeafen();
         _deaf = 0;
     }
 

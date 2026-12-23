@@ -10,6 +10,8 @@ public partial class PauseMenu : Control
     public event Action? Resume, Abandon;
     /// <summary>Walking away settles the run: units still below are lost.</summary>
     public bool Career { get; init; }
+    public Saltopto.Game.Audio.AudioLevels? Levels { get; init; }
+    public Saltopto.Game.Audio.SoundBank? Sounds { get; init; }
 
     public override void _Ready()
     {
@@ -39,6 +41,11 @@ public partial class PauseMenu : Control
         row.AddChild(abandon);
         row.AddChild(quit);
         v.AddChild(row);
+        if (Levels is not null)
+        {
+            v.AddChild(TerminalStyle.Text("SOUND", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+            v.AddChild(new VolumePanel(Levels, Sounds));
+        }
         v.AddChild(TerminalStyle.Text("> Esc resume", TerminalStyle.Type.Control, TerminalStyle.Muted));
     }
 }
