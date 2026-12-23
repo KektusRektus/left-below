@@ -330,13 +330,15 @@ public partial class TerminalView : Control
             if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "sit up"));
-            keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") });
+            keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("N", "go back") });
+            if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
             if (o.Loadout.Arm is not null) keys.Add(("R", "arm"));
         }
         else keys.AddRange(new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
+        if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
         keys.AddRange(new[] { ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
@@ -470,6 +472,7 @@ public partial class TerminalView : Control
     private int _hitsSeen;
     private bool _spinAsked;
     private Saltopto.Sim.Firmware.RecoveryState? _recoverySeen;
+    private Saltopto.Sim.Firmware.PilotState? _pilotSeen;
     private object? _robotSeen;
 
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
@@ -483,6 +486,7 @@ public partial class TerminalView : Control
             _hitsSeen = 0;
             _eventsSeen = 0;
             _recoverySeen = null;
+            _pilotSeen = null;
         }
         if (h.Station.Photos.Count > _photosSeen)
         {
@@ -520,6 +524,18 @@ public partial class TerminalView : Control
                 _ => "Link back: the unit holds here",
             });
         _recoverySeen = rs;
+        var ps = h.Walker?.Pilot?.State;
+        if (ps != _pilotSeen && _pilotSeen is not null && ps is not null)
+            Report(ps switch // (an order done or taken over: the explorer says so)
+            {
+                Saltopto.Sim.Firmware.PilotState.ToSignal => "No link: the unit goes back along its own track",
+                Saltopto.Sim.Firmware.PilotState.Home => "The unit goes back along its own track to the start (N or any stick stops it)",
+                Saltopto.Sim.Firmware.PilotState.Lost => "The unit cannot get further back and hears nothing: it waits",
+                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.ToSignal => "Link back: the unit holds here",
+                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.Home => "The unit stopped: back at the start or called off",
+                _ => _event,
+            });
+        _pilotSeen = ps;
         int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? 0 : t.Attacks);
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         else if (bites > _bitesSeen && h.World.Time > _bittenAt + 6)

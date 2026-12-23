@@ -43,6 +43,8 @@ public sealed record StepperParams : ChassisParams
     public override double RideHeight => Stand;
     public override double TopSpeed => Speed;
     public override double CarefulSpeed => 0.4 * Speed;
+    /// <summary>On two legs a step sideways, narrow as it stands, tips it over: it turns and walks instead.</summary>
+    public override bool Strafes => !Balancing;
     public override double TopTurn => Turn;
     public override double CarefulTurn => 0.4 * Turn;
 
@@ -224,7 +226,7 @@ public sealed class Stepper : ChassisBody
     private void Command()
     {
         double c = Math.Cos(_yaw), s = Math.Sin(_yaw);
-        Vec2 v = Input.Velocity;
+        Vec2 v = _p.Strafes ? Input.Velocity : new Vec2(Input.Velocity.X, 0);
         double l = v.Length;
         if (l > _p.Speed) v *= _p.Speed / l;
         var want = new Vec2(c * v.X - s * v.Y, s * v.X + c * v.Y);

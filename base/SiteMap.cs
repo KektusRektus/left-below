@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Saltopto.Base.Exploration;
 using Saltopto.Base.Mapping;
 using Saltopto.Sim.Numerics;
 
@@ -26,6 +27,9 @@ public sealed class SiteMap
     /// <summary>Goes up with every new cloud.</summary>
     public int Serial { get; private set; }
 
+    /// <summary>What is open, blocked and unknown on this floor (null before the first unit).</summary>
+    public FloorPlan? Plan { get; private set; }
+
     public void Join(BaseStation s)
     {
         foreach (BaseStation o in _stations)
@@ -34,6 +38,8 @@ public sealed class SiteMap
             s.Matcher.Mates.Add(() => o.Nav);
         }
         _stations.Add(s);
+        Plan ??= new FloorPlan(s.Bounds);
+        s.Looked += (from, ends) => { if (FloorZ is double z) Plan.See(from, ends, z); };
     }
 
     /// <summary>The floor's height, from the first unit that knows it.</summary>

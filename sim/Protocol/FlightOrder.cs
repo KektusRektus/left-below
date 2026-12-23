@@ -1,0 +1,9 @@
+using System.Collections.Generic;
+using Saltopto.Sim.Numerics;
+
+namespace Saltopto.Sim.Protocol;
+
+/// <summary>What the base station asks a unit to do by itself: go along these points (map frame), then look around.</summary>
+/// <param name="Look">Heading to look at when it is there [rad] (null: as it comes).</param>
+/// <param name="Sweep">How far to turn about that heading [rad] (0: not at all; 2π: once round).</param>
+public sealed record FlightOrder(IReadOnlyList<Vec2> Path, double? Look = null, double Sweep = 0);

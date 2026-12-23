@@ -66,6 +66,10 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public bool AsBuilt { get; init; }
     /// <summary>In the depot [scrap].</summary>
     public int Price { get; init; }
+    /// <summary>Small units it can take on its back.</summary>
+    public int Berths => Design?.Chassis switch { HeavyParams => 2, StepperParams { Balancing: false } or RoverParams { Tracked: true } => 1, _ => 0 };
+    /// <summary>Small enough to be carried.</summary>
+    public bool Rides => Design is null || Design.Chassis is ScoutParams;
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 

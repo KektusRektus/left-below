@@ -93,6 +93,7 @@ public sealed partial class World
     {
         w.Radio = new RadioLink(p, Terrain, rng, basePosition);
         _links.Add(w.Radio);
+        if (w.Params.RetraceOnLinkLoss) w.Pilot = new Firmware.TrailPilot(w);
         return w.Radio;
     }
 
@@ -259,8 +260,9 @@ public sealed partial class World
     {
         if (_units.Contains(r)) return;
         AddUnit(r);
-        if (r is Hopper h) _robots.Add(h);
-        if (r is WalkerRobot w) _walkers.Add(w);
+        // (it was off meanwhile, not out of range)
+        if (r is Hopper h) { _robots.Add(h); if (h.Recovery is not null) h.Recovery = new Firmware.LinkRecovery(h); }
+        if (r is WalkerRobot w) { _walkers.Add(w); w.Pilot?.Rejoin(); }
     }
 
     /// <summary>A sensor return hit the Thing's material at <paramref name="p"/>.</summary>
@@ -403,7 +405,7 @@ public sealed partial class World
     }
 
     /// <summary>The walker's dToF frames, camera stills, radio and the base station's correction (as for a hopper,
-    /// without the laser, the assist and the link recovery).</summary>
+    /// without the laser and the assist; its autonomy is the pilot).</summary>
     private void SenseWalker(WalkerRobot w, bool tick)
     {
         WalkerEstimator est = w.Estimator;
@@ -440,6 +442,7 @@ public sealed partial class World
                 radio.UpdateChannel(Time, w.Position);
             }
             if (tick) radio.Process(Time);
+            if (tick) w.Pilot?.Tick(Time, radio.LastAckTime, radio.Rssi);
         }
         if (w.Radio is { CorrectionSource: { } source } link && Time - w.CorrectionLastTime >= CorrectionPeriod)
         {

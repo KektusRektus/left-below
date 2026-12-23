@@ -140,6 +140,8 @@ public partial class HopperDebugView : Node3D
     public Saltopto.Sim.Play.Site Site { get; }
     /// <summary>The unit is on this floor now.</summary>
     public bool Present => ReferenceEquals(Member.Site, Site) && !Member.Out;
+    /// <summary>It goes by itself, not on the back of another one.</summary>
+    public bool Afoot => Present && Member.Carrier is null;
     /// <summary>Draws what the floor's units share: creatures, the cabinet.</summary>
     private readonly bool _primary;
     private readonly LevelDebugView _host;
@@ -282,6 +284,9 @@ public partial class HopperDebugView : Node3D
             case Key.Key8 when _walker is not null: Chirp(); break;
             case Key.Key9 when _walker is not null: ThrowFlashbang(); break;
             case Key.Key0 when _walker is not null: FireLauncher(); break;
+            case Key.N when _walker?.Pilot is not null: GoHome(); break;
+            case Key.I when _walker is not null: Explore(); break;
+            case Key.O: Dock(); break;
             case Key.J when _walker is not null: Patch(); break;
             case Key.Key6 when _walker is not null: SetCharge(); break;
             case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
@@ -728,11 +733,10 @@ public partial class HopperDebugView : Node3D
     /// <summary>The walker is driven in its own frame (W forward, A / D sideways, Q / E turn), like a vehicle.</summary>
     private void ReadWalkerKeys(WalkerRobot w)
     {
-        if (Member.Ride is not null) { w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
+        if (Member.Ride is not null) { if (w.Pilot is { Steering: true } onLift) onLift.Release(); w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
         WalkerInput input = w.Input;
         ChassisParams p = w.Params.Chassis;
-        input.Gait = _walkerGait;
-        input.SitUp = _sitUp;
+        if (w.Pilot is not { Steering: true }) { input.Gait = _walkerGait; input.SitUp = _sitUp; }
         if (_world.Time < _spinUntil)
         {
             input.Velocity = new Vec2(0, 0);
@@ -743,6 +747,7 @@ public partial class HopperDebugView : Node3D
         if (_spinUntil > 0) { input.TurnRate = 0; _spinUntil = 0; }
         if (!Controlled)
         {
+            if (w.Pilot is { Steering: true }) return; // goes on by itself while the operator is at another unit
             input.Velocity = new Vec2(0, 0);
             input.TurnRate = 0;
             input.RearUp = false;
@@ -758,9 +763,19 @@ public partial class HopperDebugView : Node3D
         double left = (Pressed(Key.A, Key.Left) ? 1 : 0) - (Pressed(Key.D, Key.Right) ? 1 : 0);
         bool slow = Input.IsKeyPressed(Key.Shift) || _walkerGait == WalkerGait.Crawl;
         double v = slow ? p.CarefulSpeed : p.TopSpeed;
+        double turn = (Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0);
+        // what cannot step sideways steers with those keys
+        if (!p.Strafes) { turn = System.Math.Clamp(turn + left, -1, 1); left = 0; }
+        if (w.Pilot is { Steering: true } pilot)
+        {
+            // it drives itself; the sticks take over again, if they reach it
+            if ((fwd == 0 && left == 0 && turn == 0) || !Heard) return;
+            pilot.Release();
+            StopExploring();
+        }
         double k = fwd != 0 && left != 0 ? 1 / System.Math.Sqrt(2) : 1;
         input.Velocity = new Vec2(fwd * v * k, left * v * k);
-        input.TurnRate = ((Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0)) * (slow ? p.CarefulTurn : p.TopTurn);
+        input.TurnRate = turn * (slow ? p.CarefulTurn : p.TopTurn);
         input.RearUp = Input.IsKeyPressed(Key.Space);
     }
 
@@ -1059,6 +1074,7 @@ public partial class HopperDebugView : Node3D
     public void UpdateVisuals()
     {
         if (_body == null) return;
+        if (_mapView is not null) _mapView.Afoot = Afoot;
         UpdateCloud();
         UpdateTarget();
         if (_primary) { UpdateThing(); UpdateThrown(); }

@@ -55,6 +55,9 @@ public sealed class TeamUnit
     public RadioLink Link => Robot.Radio!;
     /// <summary>The lift under it moves: to which floor, and when it is there (its floor's clock).</summary>
     public (int To, double Done, Vec3 From)? Ride { get; internal set; }
+    /// <summary>The unit it rides on (null: it goes by itself).</summary>
+    public TeamUnit? Carrier { get; internal set; }
+    internal double ChargedAt { get; set; }
     /// <summary>Out of the bunker.</summary>
     public bool Out { get; internal set; }
     public bool Lost => !Out && (!Robot.Armed || Robot.Integrity <= 0 || Robot.Trapped);
@@ -67,7 +70,7 @@ public enum LiftUse { None, Down, Up, Out }
 /// One run into a bunker with up to four units: its floors (made when first reached), rides between them, what was
 /// brought out, and how it ended. No engine, no operator's view: the game asks and shows.
 /// </summary>
-public sealed class Expedition
+public sealed partial class Expedition
 {
     /// <summary>The lift takes this long [s].</summary>
     public const double RideTime = 5;
@@ -119,7 +122,7 @@ public sealed class Expedition
             Vec2 at = u.Index == 0 ? level.Spawn : Beside(site);
             if (u.Outfit is { } design)
             {
-                WalkerRobot w = site.World.AddWalker(design, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
+                WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
                     lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
                 site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays }, new Rng(LinkRngSeed + k), level.Base);
                 if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
@@ -189,6 +192,7 @@ public sealed class Expedition
     /// within 5 s pulls the unit out.</summary>
     public string Use(TeamUnit u)
     {
+        if (u.Carrier is not null) return "It is aboard: the carrier takes it along";
         if (u.Ride is not null) return "The lift is moving";
         double now = u.Site.World.Time;
         if (u.Lost || u.Robot.Fallen) return "The unit cannot do that";
@@ -200,6 +204,7 @@ public sealed class Expedition
                 {
                     u.Out = true;
                     u.Site.World.Leave(u.Robot);
+                    foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
                     bool more = _team.Exists(o => !o.Out && !o.Lost);
                     if (!more) End();
                     return more ? $"{u.Kind.Code} is out" : "The unit is out";
@@ -238,12 +243,18 @@ public sealed class Expedition
     {
         foreach (TeamUnit u in _team)
         {
+            if (u.Lost && Aboard(u).Count > 0) { u.Ride = null; SetDown(u); }
+            else Ride(u);
+        }
+        foreach (TeamUnit u in _team)
+        {
             if (u.Ride is not var (to, done, from) || u.Out) continue;
             if ((u.Robot.Position - from).Length > 0.45) { u.Ride = null; continue; }
             if (u.Site.World.Time < done) continue;
             u.Ride = null;
             u.Site.World.Leave(u.Robot);
             Enter(u, At(to));
+            BringAlong(u);
             Clank(u.Site.World, u.Robot.Position);
             return u;
         }
@@ -259,7 +270,7 @@ public sealed class Expedition
         {
             if (s is null) continue;
             var here = new List<IRobot>();
-            foreach (TeamUnit u in _team) if (!u.Out && ReferenceEquals(u.Site, s)) here.Add(u.Robot);
+            foreach (TeamUnit u in _team) if (!u.Out && u.Carrier is null && ReferenceEquals(u.Site, s)) here.Add(u.Robot);
             if (here.Count == 0) continue;
             s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
             GoalMet |= s.Mission.GoalMet;

@@ -25,6 +25,8 @@ public sealed class WalkerRobot : IRobot
     private readonly bool[] _standPrev;
     private Quat _attPrev;
     private double _legClock;
+    /// <summary>Time without a foot to go by [s].</summary>
+    private double _blind;
     private int _stepsHeard;
     private double _noise;
 
@@ -67,6 +69,8 @@ public sealed class WalkerRobot : IRobot
     public Sensors.TofSensor? Tof { get; internal set; }
     public Sensors.CameraSensor? Camera { get; internal set; }
     public Radio.RadioLink? Radio { get; internal set; }
+    /// <summary>What it can do by itself (null: nothing).</summary>
+    public Firmware.TrailPilot? Pilot { get; internal set; }
     public Sensors.Lidar? Lidar { get; internal set; }
     /// <summary>The shotgun on its back (null: none fitted).</summary>
     public Shotgun? Gun { get; }
@@ -197,9 +201,21 @@ public sealed class WalkerRobot : IRobot
         Estimator.Reset(Drive.Position, Drive.Attitude, Imu.CalibrateGyro());
         _attPrev = Drive.Attitude;
         Array.Clear(_standPrev);
-        _legClock = 0;
+        _legClock = _blind = 0;
         _stepsHeard = Drive.Steps;
         _noise = 0;
+    }
+
+    void IRobot.Place(Vec3 position, Quat attitude) => (Drive as Locomotion.ChassisBody)?.Place(position, attitude);
+
+    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw)
+    {
+        double whole = Integrity;
+        Reset(at, yaw);
+        Integrity = whole;
+        Estimator.Reset(believed, Quat.FromAxisAngle(Vec3.UnitZ, believedYaw), Estimator.GyroBias);
+        _attPrev = Estimator.Attitude;
+        Pilot?.StartOver();
     }
 
     public void Kick(Vec3 dv, Vec3 dw) => Drive.Shove(dv, dw);
@@ -237,7 +253,9 @@ public sealed class WalkerRobot : IRobot
         if (_legClock >= Params.LegOdometryPeriod - 1e-9) LegOdometry();
         if (PendingCorrection is { } pc && !Drive.Fallen)
         {
+            Quat before = Estimator.Attitude;
             AppliedCorrection = Estimator.FuseCorrection(AppliedCorrection ?? MapCorrection.Zero, pc, Params.SlamPositionSigma, Params.SlamYawSigma);
+            _attPrev = Estimator.Attitude * before.Conjugate() * _attPrev; // (a correction is no motion either)
             PendingCorrection = null;
             CorrectionsApplied++;
         }
@@ -280,14 +298,19 @@ public sealed class WalkerRobot : IRobot
             _legPrev[i] = enc;
             _standPrev[i] = stand;
         }
-        _attPrev = Estimator.Attitude;
         byte mask = 0;
         for (int i = 0; i < _standPrev.Length; i++) if (_standPrev[i]) mask |= (byte)(1 << i);
         StanceMask = mask;
         HeightAboveFeet = standing > 0 ? height / standing : null;
+        _blind = n > 0 ? 0 : _blind + dt;
         if (n > 0) Estimator.UpdateBodyVelocity(re.TransposeMultiply(sum * (1.0 / n)), Params.LegVelocitySigma / Math.Sqrt(n));
         else if (standing == 0 && Estimator.Gyro.Length < 0.05 && Math.Abs(Imu.Acc.Length - Params.Electronics.G) < 0.3)
             Estimator.UpdateStill(0.02);
+        // no foot to go by for longer than any fall takes: it hangs on something or lies there rocking, going nowhere fast
+        else if (_blind > 0.6) Estimator.UpdateStill(0.3);
+        // the next period's turn is the gyro's alone: what the filter just corrected is no motion of the body (taken for
+        // one, it feeds back through the length of the legs, and a tall unit's filter runs away)
+        _attPrev = Estimator.Attitude;
     }
 
     private Vec3 Noise(double s) => new(_rng.NextGaussian() * s, _rng.NextGaussian() * s, _rng.NextGaussian() * s);

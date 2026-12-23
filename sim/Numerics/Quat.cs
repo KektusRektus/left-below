@@ -18,6 +18,8 @@ public readonly record struct Quat(double W, double X, double Y, double Z)
         a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W);
 
     /// <summary>Reference: <c>qnorm(q)</c>.</summary>
+    /// <summary>The opposite turn (of a unit quaternion).</summary>
+    public Quat Conjugate() => new(W, -X, -Y, -Z);
     public Quat Normalized()
     {
         double l = MathUtil.OrOne(MathUtil.Hypot(W, X, Y, Z));

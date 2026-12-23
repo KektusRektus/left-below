@@ -60,6 +60,13 @@ public abstract class ChassisBody : ILocomotion
     public virtual bool Resting => false;
     public abstract string Status { get; }
 
+    /// <summary>Carried: it is where the carrier has it.</summary>
+    internal void Place(Vec3 position, Quat attitude)
+    {
+        (Position, Attitude) = (position, attitude);
+        Velocity = AngularVelocity = Vec3.Zero;
+    }
+
     public void Reset(Vec2 spawn, double yaw)
     {
         double z0 = Terrain.TopAt(spawn.X, spawn.Y);

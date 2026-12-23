@@ -38,6 +38,11 @@ public interface IRobot
     double Integrity { get; }
     /// <summary>Damage: takes <paramref name="share"/> of a whole unit; at 0 it is dead for good.</summary>
     void Hurt(double share);
+    /// <summary>It is carried: its body is where the carrier takes it.</summary>
+    internal void Place(Vec3 position, Quat attitude);
+    /// <summary>Set down on the floor and started again: damage and battery stay, its odometry starts from where the
+    /// carrier believes this is.</summary>
+    internal void PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw);
     /// <summary>In the air (a hop, a flying drone).</summary>
     bool Airborne { get; }
     /// <summary>Something got into its rotors: they stop for a moment (nothing on a unit without rotors).</summary>

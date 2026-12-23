@@ -41,6 +41,9 @@ public sealed record WalkerParams
         return Drive is { } d ? p with { Drive = d with { BodyMass = m } } : p with { Body = Body with { BodyMass = m } };
     }
 
+    /// <summary>It goes back along its own track when the radio goes quiet (<see cref="Firmware.TrailPilot"/>).</summary>
+    public bool RetraceOnLinkLoss { get; init; }
+
     /// <summary>How much it takes, against an ordinary unit.</summary>
     public double Toughness { get; init; } = 1;
 

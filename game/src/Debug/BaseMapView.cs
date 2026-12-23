@@ -88,6 +88,8 @@ public partial class BaseMapView : Node3D
 
     /// <summary>The robot as the base station knows it (follow this when the true level is hidden).</summary>
     public Node3D Robot => _ghost;
+    /// <summary>The unit goes by itself (false: carried by another one, not drawn on its own).</summary>
+    public bool Afoot { get; set; } = true;
 
     /// <summary>The follow target (the camera follows it); the robot itself is drawn by <see cref="DrawWire"/>.</summary>
     private static Node3D BuildGhost() => new() { Name = "BaseRobot", Visible = false };
@@ -241,7 +243,7 @@ public partial class BaseMapView : Node3D
         ApplyMode(); // another unit's keys may have changed it
         if (_station.LastFrame is PlacedFrame f)
         {
-            _ghost.Visible = true;
+            _ghost.Visible = Afoot;
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
             if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
         }

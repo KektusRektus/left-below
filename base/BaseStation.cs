@@ -189,6 +189,7 @@ public sealed class BaseStation
         var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
         Vec3[] pts = d.Place(p, q);
         Sweep(d, pts);
+        Looked?.Invoke(p + Mat3.FromQuat(q) * d.MountPosition, pts);
         LaserPoints?.Invoke(pts);
         if (d.Echo) LastEcho = new EchoSounding(p + Mat3.FromQuat(q) * d.MountPosition, pts, ++_echoes);
     }
@@ -258,6 +259,16 @@ public sealed class BaseStation
         return fix.ConvertAll(x => x with { Position = new Vec3(x.Position.X, x.Position.Y, x.Position.Z + dz) });
     }
 
+    /// <summary>One look of a ranging sensor as it came in: from where, and where its rays ended.</summary>
+    public event Action<Vec3, IReadOnlyList<Vec3>>? Looked;
+
+    private void ShowLook(PlacedFrame f)
+    {
+        if (Looked is null) return;
+        var pts = Mapper.FramePoints(f.Packet, f.Position, f.Attitude);
+        Looked(f.Position + Mat3.FromQuat(f.Attitude) * f.Packet.MountPosition, pts.ConvertAll(x => x.Point));
+    }
+
     private void ReceiveTof(TofPacket frame, double time)
     {
         FramesReceived++;
@@ -267,6 +278,7 @@ public sealed class BaseStation
             var placed = new PlacedFrame(frame, frame.EstimatedPosition, frame.EstimatedAttitude);
             MapInsert(placed);
             LastFrame = placed; LastReceiveTime = time;
+            ShowLook(placed);
             if (FramesReceived % _p.Batch == 0) BatchDone(false);
             return;
         }
@@ -279,6 +291,7 @@ public sealed class BaseStation
         PlacedFrame fc = m.Correct(frame);
         m.RawBatch.Add(frame);
         LastFrame = fc; LastReceiveTime = time;
+        ShowLook(fc);
         m.Batch.Add(fc);
         if (m.Batch.Count < _p.Batch) return;
 

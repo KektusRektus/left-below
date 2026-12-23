@@ -51,6 +51,8 @@ public sealed class Battery
     }
 
     /// <summary>Another pack, or this one carried over to another floor.</summary>
+    /// <summary>Energy in or out from outside [J].</summary>
+    internal void Charge(double joules) => Soc = MathUtil.Clamp(Soc + joules / (_capacityAh * 3.7 * 3600), 0, 1);
     internal void Set(double soc) => Soc = MathUtil.Clamp(soc, 0, 1);
 
     /// <summary>Terminal voltage for this step, from last step's load (sag through the internal resistance).</summary>

@@ -85,7 +85,7 @@ public partial class LevelDebugView : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        foreach (HopperDebugView v in _views.Values) if (v.Present) v.ReadKeyboard();
+        foreach (HopperDebugView v in _views.Values) if (v.Afoot) v.ReadKeyboard();
         if (!Paused)
         {
             foreach (Storey f in _storeys)
@@ -101,7 +101,10 @@ public partial class LevelDebugView : Node3D
                 }
                 if (steps == MaxStepsPerFrame) f.Accumulator = 0; // too slow: drop time rather than spiral
             }
-            if (_run.Step() is { } moved)
+            foreach (HopperDebugView v in _views.Values) if (v.Present) v.StepAutonomy(delta * TimeScale);
+            var moved = _run.Step();
+            foreach (var u in _run.Team) if (u.Carrier is null && !u.Out) ViewOf(u); // (thrown off a wreck on a floor it had not been on)
+            if (moved is not null)
             {
                 ViewOf(moved);
                 if (moved.Index == _active) Activate(_active);
@@ -160,10 +163,20 @@ public partial class LevelDebugView : Node3D
         for (int k = 1; k < _run.Team.Count; k++)
         {
             int i = (_active + k) % _run.Team.Count;
-            if (_run.Team[i].Out) continue;
+            if (_run.Team[i].Out || _run.Team[i].Carrier is not null) continue;
             Activate(i);
             return;
         }
+    }
+
+    /// <summary>One unit onto another, or down again; the operator stays with the one that drives.</summary>
+    public string Dock(Saltopto.Sim.Play.TeamUnit u)
+    {
+        var before = _run.Aboard(u);
+        string said = _run.Dock(u);
+        foreach (var s in before) if (s.Carrier is null) ViewOf(s).SetDown();
+        if (_run.Team[_active].Carrier is { } on) Activate(on.Index);
+        return said;
     }
 
     private Storey StoreyOf(Saltopto.Sim.Play.Site site)

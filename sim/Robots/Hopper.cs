@@ -214,6 +214,23 @@ public sealed class Hopper : IHopperSensors, IRobot
 
     /// <summary>Puts the robot on the ground at <paramref name="xy"/>, upright, facing <paramref name="yaw"/>.
     /// The estimator restarts from this pose and the IMU is calibrated again (hard reset).</summary>
+    void IRobot.Place(Vec3 position, Quat attitude)
+    {
+        (Position, Attitude) = (position, attitude);
+        (Velocity, AngularVelocity) = (Vec3.Zero, Vec3.Zero);
+        FootPosition = position + Mat3.FromQuat(attitude) * new Vec3(0, 0, -_p.LegExtended);
+    }
+
+    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw)
+    {
+        double whole = Integrity;
+        Reset(at, yaw);
+        Integrity = whole;
+        var estimator = new Estimator(_p, believed, Quat.FromAxisAngle(Vec3.UnitZ, believedYaw), Imu.CalibrateGyro());
+        Firmware = new HopperFirmware(_p, Props, this, estimator);
+        Firmware.Reset();
+    }
+
     public void Reset(Vec2 xy, double yaw)
     {
         double zg = _terrain.TopAt(xy.X, xy.Y);
