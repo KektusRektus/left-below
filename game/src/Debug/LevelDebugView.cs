@@ -95,7 +95,7 @@ public partial class LevelDebugView : Node3D
                 int steps = 0;
                 while (f.Accumulator >= Saltopto.Sim.World.Dt && steps < MaxStepsPerFrame)
                 {
-                    f.Site.World.Step();
+                    using (Perf.Of("sim+base")) f.Site.World.Step();
                     f.Accumulator -= Saltopto.Sim.World.Dt;
                     steps++;
                 }
@@ -123,7 +123,7 @@ public partial class LevelDebugView : Node3D
         foreach (HopperDebugView v in _views.Values)
         {
             v.Station.Away = !v.Afoot;
-            if (v.Present || v.IsVisibleInTree()) v.UpdateVisuals();
+            if (v.Present || v.IsVisibleInTree()) using (Perf.Of("units")) v.UpdateVisuals();
         }
         if (!_showTruth) return;
         foreach (Storey f in _storeys)

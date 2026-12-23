@@ -78,6 +78,7 @@ public partial class Main : Node
                 _setup = _setup with { Mates = mates };
             }
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
+            else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";
@@ -219,6 +220,7 @@ public partial class Main : Node
     public override void _Process(double delta)
     {
         _clock += delta;
+        Debug.Perf.Frame(_clock);
         if (_shotPath is null || _clock < _shotAt) return;
         GetViewport().GetTexture().GetImage().SavePng(_shotPath);
         GD.Print("screenshot saved: " + _shotPath);

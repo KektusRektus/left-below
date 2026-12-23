@@ -14,7 +14,11 @@ public partial class SiteMapView : MeshInstance3D
     /// <summary>How long a new cloud is not older than while things come in [s].</summary>
     private const double Every = 0.4;
 
+    /// <summary>Time for it in one picture [ms].</summary>
+    private const double Share = 1.5;
+
     private readonly SiteMap _map;
+    private IEnumerator<bool>? _work;
     private double _wait;
     private bool _stale = true;
     private Vec3 _drawnAt;
@@ -46,7 +50,18 @@ public partial class SiteMapView : MeshInstance3D
         _wait -= delta;
         if (_wait > 0) return;
         bool moved = _budget > 0 && _map.Count > _budget && (Centre - _drawnAt).Length > 1;
-        if (!_map.Refresh() && !_stale && !moved) return;
+        using var _ = Perf.Of("cloud");
+        // a little in every picture, so that a big map does not hold up any
+        bool fresh = false;
+        long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+        _work ??= _map.Refreshing().GetEnumerator();
+        while (true)
+        {
+            if (!_work.MoveNext()) { _work = null; break; }
+            if (_work.Current) { fresh = true; _work = null; break; }
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds > Share) return;
+        }
+        if (!fresh && !_stale && !moved) return;
         _wait = Every;
         _stale = false;
         _drawnAt = Centre;

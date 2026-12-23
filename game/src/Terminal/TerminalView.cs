@@ -455,6 +455,7 @@ public partial class TerminalView : Control
 
     public override void _Process(double delta)
     {
+        using var _ = Perf.Of("terminal");
         _elapsed += delta;
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;

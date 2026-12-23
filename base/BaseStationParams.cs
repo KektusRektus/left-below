@@ -62,6 +62,9 @@ public sealed record BaseStationParams
     /// <summary>How firmly a spin registered to the anchors holds its node [m, m, rad].</summary>
     public double AnchorSigmaXy { get; init; } = 0.01;
     public double AnchorSigmaYaw { get; init; } = 0.3 * MathUtil.Deg;
+    /// <summary>Lidar scans are fitted to the surfaces seen so far (<see cref="Mapping.PlaneMap"/>) and hold the unit in place; the
+    /// dToF then only sees to the height. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
+    public bool LidarMatch { get; init; }
     /// <summary>Height of the foot point the robot reports above the floor it stands on [m].</summary>
     public double FootSole { get; init; }
 

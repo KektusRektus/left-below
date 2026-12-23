@@ -80,7 +80,7 @@ units"), never enters the map, and on the radar it is a square that raises no al
 
 ## The master map
 One unit's map is the master, at first that of the first unit; the others' maps are fitted to it. **Home** makes the driven
-unit's map the master. The MAP line says MASTER, "fit 85 %" (how well the last seconds lie on the master map) or "no overlap"
+unit's map the master (a unit without a lidar, such as the drone, cannot lead while one with a lidar is there). The MAP line says MASTER, "fit 85 %" (how well the last seconds lie on the master map) or "no overlap"
 (the master has not been there; the unit goes by its own map). When a piece of its map is moved the report line says so.
 
 ## Boxes in the camera picture

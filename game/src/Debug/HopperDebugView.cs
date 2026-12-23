@@ -258,7 +258,7 @@ public partial class HopperDebugView : Node3D
         _walker = _unit as WalkerRobot;
         _link = Member.Link;
         _mission = Site.Mission;
-        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true },
+        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true },
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
         if (_walker is { } body)
         {
@@ -459,7 +459,8 @@ public partial class HopperDebugView : Node3D
         if (map.Stations.Count < 2) { CommandReport = "The only unit here: its map is the master"; return; }
         if (ReferenceEquals(map.Master, _station)) { CommandReport = "This unit's map is the master already"; return; }
         map.Lead(_station);
-        CommandReport = "This unit's map is the master now: the others fit theirs to it";
+        CommandReport = ReferenceEquals(map.Master, _station) ? "This unit's map is the master now: the others fit theirs to it"
+            : "No lidar on this unit: it would lead the others astray. A map made with a lidar stays the master";
     }
 
     /// <summary>How this unit's map lies on the master map, for the MAP line ("" for a unit alone).</summary>
@@ -779,6 +780,8 @@ public partial class HopperDebugView : Node3D
     }
 
     /// <summary>The operator's keys, before the simulation goes on (the host calls it every frame).</summary>
+    private bool _demoSent;
+
     public void ReadKeyboard()
     {
         if (_walker is { } walker) { ReadWalkerKeys(walker); return; }
@@ -865,6 +868,15 @@ public partial class HopperDebugView : Node3D
             return;
         }
         if (_spinUntil > 0) { input.TurnRate = 0; _spinUntil = 0; }
+        // `godot -- --demo-team`: all of them drive about by themselves, a drone explores (long runs, --perf)
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-team") >= 0 && _world.Time > 1)
+        {
+            if (w.Drive is Scout) { if (!_demoSent) { _demoSent = true; Explore(); } return; }
+            double t = _world.Time + 1.7 * _relayBodies.Count;
+            input.Velocity = new Vec2(0.6 * p.TopSpeed, 0);
+            input.TurnRate = t % 9 < 2.5 ? 0.7 * p.TopTurn : 0;
+            return;
+        }
         if (!Controlled)
         {
             if (w.Pilot is { Steering: true }) return; // goes on by itself while the operator is at another unit

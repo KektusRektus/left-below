@@ -103,6 +103,7 @@ public sealed class BaseStation
         _spin.Clear(); _spinFix.Clear();
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
         _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
+        _wait.Clear(); _loose.Clear(); _lost = 0; LostSince = null; Surfaces = new PlaneMap(); Held = false;
         _erased.Clear(); _since.Clear(); _relocate = 0;
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
@@ -222,6 +223,7 @@ public sealed class BaseStation
         foreach (LidarPacket d in _lidarLog) if (d.Time > cut) { points += d.Count; if (d.Echo) LastEcho = null; }
         _laserLog.RemoveAll(l => l.Time > cut);
         _lidarLog.RemoveAll(d => d.Time > cut);
+        _wait.RemoveAll(d => d.Time > cut);
         Instruments.Forget(cut);
         _motion = new MotionDetector();
         _moving.Clear();
@@ -232,6 +234,7 @@ public sealed class BaseStation
             AnchorScans = _anchorNodes.Count;
             if (AnchorScans == 0) Anchors = null;
         }
+        LostSince = null; _lost = 0;
         if (LastSpinPath > Matcher.Path) LastSpinPath = null;
         RebuildMaps();
         MapRebuilt?.Invoke();
@@ -274,6 +277,7 @@ public sealed class BaseStation
     internal void MoveFrom(int node, MapMove move)
     {
         Matcher.MoveFrom(node, move);
+        _loose.Clear(); _lost = 0; LostSince = null;
         _spin.Clear(); _spinFix.Clear();
         if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
         _moving.Clear();
@@ -427,6 +431,103 @@ public sealed class BaseStation
         LaserPoints?.Invoke(pts);
     }
 
+    // ---- held in place by the lidar
+
+    /// <summary>The surfaces it saw, for its own scans and those of the units behind it to be fitted to.</summary>
+    internal PlaneMap Surfaces { get; private set; } = new();
+    /// <summary>Its lidar holds it in place, or did: its map is a good one.</summary>
+    internal bool Surveys => Surfaces.Points > 0;
+    /// <summary>The surfaces of the units before it (<see cref="SiteMap"/>), the most binding first.</summary>
+    internal List<BaseStation> Ahead { get; } = new();
+    /// <summary>Its scans lie on what is known: it knows where it is.</summary>
+    public bool Held { get; private set; }
+    /// <summary>The last scan's fit.</summary>
+    public SweepFit? LastSweep { get; private set; }
+    /// <summary>Scans fitted, and those that did not fit.</summary>
+    public int SweepsHeld { get; private set; }
+    public int SweepsLost { get; private set; }
+    private readonly List<LidarPacket> _wait = new();
+    /// <summary>Scans that fitted nowhere: they are on record, but not on the map until their place is found.</summary>
+    private readonly HashSet<LidarPacket> _loose = new(ReferenceEqualityComparer.Instance);
+    private int _lost;
+    /// <summary>The first graph node after its scans stopped fitting; null: they fit.</summary>
+    internal int? LostSince { get; private set; }
+    /// <summary>After so many scans without a fit it goes on from where it thinks it is.</summary>
+    private const int LostFor = 250;
+    /// <summary>Most points of one fit, farthest they may have been measured [m].</summary>
+    private const int SweepPoints = 250;
+    private const double SweepRange = 8;
+    /// <summary>Packets of one fit (0.05 s each).</summary>
+    private const int SweepPackets = 2;
+    /// <summary>The lidar has moved the correction so far since the last batch [m].</summary>
+    private double _slid;
+
+    /// <summary>The lidar's scans since the last batch are laid on the known surfaces, which moves the correction, and are then
+    /// added to them.</summary>
+    private void HoldByLidar()
+    {
+        if (_wait.Count == 0) return;
+        Held = false;
+        int n = 0;
+        foreach (LidarPacket d in _wait) n += d.Count;
+        var pts = new List<SweepPoint>();
+        int every = 1 + n / SweepPoints, at = 0;
+        foreach (LidarPacket d in _wait)
+        {
+            var (p, q) = Matcher.Correct(d);
+            Vec3[] v = d.Place(p, q);
+            for (int i = 0; i < v.Length; i++) if (at++ % every == 0 && d.Range[i] < SweepRange) pts.Add(new SweepPoint(v[i], d.Range[i]));
+        }
+        var maps = new List<PlaneMap>();
+        foreach (BaseStation o in Ahead) if (o.Surfaces.Points >= 1500) maps.Add(o.Surfaces);
+        maps.Add(Surfaces);
+        SweepFit f = PlaneMap.Fit(maps, maps.Count - 1, pts);
+        LastSweep = f;
+        bool fits = f.Used >= 40 && f.On > 0.6 && f.Rms < 0.06;
+        // (at the start, and where all is new, there is nothing to lie on)
+        bool fresh = f.Known < 0.25;
+        if (fits)
+        {
+            Matcher.Shift(f.Move);
+            if (LastFrame is { } l)
+            {
+                PlacedFrame now = Matcher.Correct(l.Packet);
+                _slid += (now.Position - l.Position).Length;
+                LastFrame = now;
+            }
+            Held = f.Known > 0.3;
+            Fit = f.Mates > 0.3 ? f.On : Ahead.Count > 0 ? null : Fit;
+        }
+        if (fits || fresh || ++_lost > LostFor)
+        {
+            _lost = 0;
+            LostSince = null;
+            SweepsHeld++;
+        }
+        else
+        {
+            SweepsLost++;
+            LostSince ??= Matcher.LastNode + 1;
+            foreach (LidarPacket d in _wait) _loose.Add(d);
+        }
+        foreach (LidarPacket d in _wait)
+        {
+            if (_loose.Contains(d)) continue;
+            var (p, q) = Matcher.Correct(d);
+            Vec3[] v = d.Place(p, q);
+            Sweep(d, v);
+            AddSurfaces(d, v);
+        }
+        _wait.Clear();
+    }
+
+    private void AddSurfaces(LidarPacket d, Vec3[] pts)
+    {
+        // a unit that tumbles or whirls smears what it sees
+        if (d.Echo || d.Gyro.Length > 3 || (Mat3.FromQuat(d.EstimatedAttitude) * Vec3.UnitZ).Z < 0.8) return;
+        for (int i = 0; i < pts.Length; i++) if (d.Range[i] < SweepRange) Surfaces.Add(pts[i]);
+    }
+
     private readonly List<LidarPacket> _lidarLog = new();
     public int LidarPacketsReceived => _lidarLog.Count;
     public long LidarPointsReceived { get; private set; }
@@ -438,7 +539,14 @@ public sealed class BaseStation
         LidarPointsReceived += d.Count;
         var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
         Vec3[] pts = d.Place(p, q);
-        Sweep(d, pts);
+        bool later = _p.LidarMatch && _p.ScanMatch && !d.Echo;
+        if (later)
+        {
+            // little by little: over a longer time wheels that spin would smear the scan itself
+            _wait.Add(d);
+            if (_wait.Count >= SweepPackets) HoldByLidar();
+        }
+        else Sweep(d, pts);
         Looked?.Invoke(p + Mat3.FromQuat(q) * d.MountPosition, pts);
         LaserPoints?.Invoke(pts);
         if (d.Echo) LastEcho = new EchoSounding(p + Mat3.FromQuat(q) * d.MountPosition, pts, ++_echoes);
@@ -465,7 +573,7 @@ public sealed class BaseStation
     {
         if (!_p.ScanMatch) return (d.EstimatedPosition, d.EstimatedAttitude);
         List<Matcher.LogEntry> log = Matcher.Log;
-        if (Refits == 0 || log.Count == 0 || d.Time >= log[^1].Frame.Time) return Matcher.Correct(d);
+        if ((Refits == 0 && !_p.LidarMatch) || log.Count == 0 || d.Time >= log[^1].Frame.Time) return Matcher.Correct(d);
         int a = 0, b = log.Count - 1;
         while (a < b) { int m = (a + b) / 2; if (log[m].Frame.Time < d.Time) a = m + 1; else b = m; }
         return Matcher.Apply(log[a].T.T, log[a].T.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
@@ -477,6 +585,7 @@ public sealed class BaseStation
     {
         Laser.Clear();
         Sweeps.Clear();
+        Surfaces = new PlaneMap();
         foreach (LaserPacket l in _laserLog)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
@@ -484,8 +593,11 @@ public sealed class BaseStation
         }
         foreach (LidarPacket d in _lidarLog)
         {
+            if (_loose.Contains(d) || (_wait.Count > 0 && _wait.Contains(d))) continue;
             var (p, q) = PlaceAt(d);
-            Sweep(d, d.Place(p, q));
+            Vec3[] pts = d.Place(p, q);
+            Sweep(d, pts);
+            if (_p.LidarMatch) AddSurfaces(d, pts);
         }
     }
 
@@ -577,12 +689,16 @@ public sealed class BaseStation
             for (int i = 0; i < m.Batch.Count; i++) m.Batch[i] = m.Correct(m.RawBatch[i]);
         }
         MapCorrection before = m.Correction;
-        List<PlacedFrame> fix = m.Register(Nav, new List<PlacedFrame>(m.Batch));
+        if (Held && _wait.Count == 0 && _newest - _lidarLog[^1].Time > 0.5) Held = false; // (it is off)
+        // it skidded: the frames before the last one were taken from elsewhere than the odometry says
+        if (Held && _slid > 0.08 && m.RawBatch.Count > 1) m.RawBatch.RemoveRange(0, m.RawBatch.Count - 1);
+        _slid = 0;
+        List<PlacedFrame> fix = Held ? m.RawBatch.ConvertAll(m.Correct) : m.Register(Nav, m.RawBatch.ConvertAll(m.Correct));
         if (_p.StanceFloor) fix = StanceFloorFix(fix);
         if (_p.FrameZ) fix = fix.ConvertAll(x => Matcher.RefineZ(Nav, x, -1));
         var rawB = new List<TofPacket>(m.RawBatch);
         m.Batch.Clear(); m.RawBatch.Clear();
-        if (_p.SpinScan)
+        if (_p.SpinScan && !(Held && _spin.Count == 0))
         {
             bool spinning = rawB.Exists(f => f.StanceFoot is not null && f.GyroRate > _p.SpinScanMinRate);
             if (spinning || (_spin.Count > 0 && rawB.Exists(f => f.StanceFoot is not null) && _spin.Count < _p.SpinScanMaxFrames / 2))
@@ -743,7 +859,7 @@ public sealed class BaseStation
     private bool Commit(List<TofPacket> rawB, List<PlacedFrame> fix)
     {
         Matcher m = Matcher;
-        if (_p.LoopClose && m.TryLoop(fix) is MatchResult lr)
+        if (_p.LoopClose && !Held && m.TryLoop(fix) is MatchResult lr)
         {
             m.Record(rawB, fix);
             if (m.Graph is not null)

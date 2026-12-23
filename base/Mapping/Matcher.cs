@@ -326,6 +326,9 @@ public sealed class Matcher
     public (Vec3 P, Quat Q) Correct(InstrumentPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
     public (Vec3 P, Quat Q) Correct(LidarPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
 
+    /// <summary>Moves the correction as a lidar scan's fit says.</summary>
+    internal void Shift(MapMove m) => (T, Theta) = (m.Apply(T), Theta + m.Turn);
+
     /// <summary>Moves the correction up by <paramref name="dz"/> (the stance floor fix). Not in the reference.</summary>
     internal void ShiftZ(double dz) => T = new Vec3(T.X, T.Y, T.Z + dz);
 

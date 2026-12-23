@@ -195,3 +195,14 @@ on a quick trip those look one way down a corridor (information 0). Registering 
 not help (corridor degeneracy) and was dropped. A scan spin back at a known place does it: it registers against the
 anchor scans and the pose graph spreads the fix. So the base station now says when the unit is back near a place it
 passed long ago (`BaseStation.SpinWanted`) and the terminal asks the operator for a scan spin (C).
+
+## 7. The lidar holds the unit in place (2026-12-23)
+Two packets (0.1 s, up to 250 points within 8 m) are fitted point to plane to `PlaneMap`, in x, y, z and heading; roll and
+pitch come from gravity. Directions the walls do not pin down (along a plain corridor) are left to the odometry. The
+quality counts walls only, as floor and ceiling fit wherever the unit is. Longer pieces do not work: when wheels spin, the
+odometry smears the scan itself. While the lidar holds, the dToF matching, spin scans and loop closures are not needed.
+Off by default (`BaseStationParams.LidarMatch`), so the golden tests stay the reference's; on in the game.
+
+Share of the points more than 10 cm off, and what is left: units with a lidar 1-2 % of the lidar points; a unit may start with its
+whole map 5-10 cm off if it skids in the first second; the drone (dToF only) 5-33 %. `MapFit` finds units that lost
+their place altogether: coarse over shift and heading, then fine, accepted when found twice in the same place.

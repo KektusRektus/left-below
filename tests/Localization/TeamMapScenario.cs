@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Saltopto.Base;
+using Saltopto.Base.Exploration;
 using Saltopto.Base.Mapping;
 using Saltopto.Sim;
+using Saltopto.Sim.Firmware;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Play;
@@ -30,7 +32,7 @@ public static class TeamMapScenario
     public static BaseStation Station(TeamUnit u)
     {
         Terrain t = u.Site.Level.Terrain;
-        var b = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true }, new MapBounds(t.Origin, t.Size));
+        var b = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }, new MapBounds(t.Origin, t.Size));
         ChassisParams c = ((WalkerRobot)u.Robot).Params.Chassis;
         b.Reach = 0.5 * MathUtil.Hypot(c.BodySize.X, c.BodySize.Y) + 0.12;
         b.Stands = c.RideHeight;
@@ -74,11 +76,14 @@ public static class TeamMapScenario
             {
                 if (b.LastFrame is not { } f) return "-";
                 var q = At(i, f.Packet.Time);
-                return FormattableString.Invariant($"[{(f.Position.X - q.P.X) * 100,4:F0} {(f.Position.Y - q.P.Y) * 100,4:F0} cm {Pose4.Wrap(f.Attitude.Yaw - q.Yaw) / MathUtil.Deg,4:F0} deg {(x.Team[i].Robot.Fallen ? "F" : " ")} fit {b.Fit ?? -1:F2} age {w.Time - f.Packet.Time:F1}]");
+                return FormattableString.Invariant($"[{(f.Position.X - q.P.X) * 100,4:F0} {(f.Position.Y - q.P.Y) * 100,4:F0} {(f.Position.Z - q.P.Z) * 100,3:F0} cm {Pose4.Wrap(f.Attitude.Yaw - q.Yaw) / MathUtil.Deg,4:F0} deg {(x.Team[i].Robot.Fallen ? "F" : " ")} fit {b.Fit ?? -1:F2} age {w.Time - f.Packet.Time:F1}]");
             })));
         }
         map.Fitted += (b, m) => Trace($"FIT unit {stations.ToList().IndexOf(b)} turn {m.Turn / MathUtil.Deg:F0}");
         double told = 0;
+        Explorer? explorer = null;
+        int returns = 0, given = 0;
+        bool home = false;
         for (double t = 0; t < seconds; t += 0.2)
         {
             if (t >= told) { told += 4; if (t > 0) Trace("    "); }
@@ -86,6 +91,23 @@ public static class TeamMapScenario
             {
                 var r = (WalkerRobot)x.Team[i].Robot;
                 if (turns && (int)(t / 10) % units != i) { r.Input.Velocity = default; r.Input.TurnRate = 0; continue; }
+                if (r.Drive is Scout)
+                {
+                    // the drone looks round by itself, as in the game
+                    TeamUnit u = x.Team[i];
+                    TrailPilot pilot = r.Pilot!;
+                    if (t < 1.5 || pilot.Steering || r.Fallen || home || w.Time - u.Link.LastAckTime > 0.5 || stations[i].LastFrame is not { } seen) continue;
+                    LegOutcome last = pilot.Returns > returns ? LegOutcome.LostSignal : pilot.GivenUp > given ? LegOutcome.Blocked : LegOutcome.Done;
+                    (returns, given) = (pilot.Returns, pilot.GivenUp);
+                    explorer ??= new Explorer(map);
+                    switch (explorer.Next(new Vec2(seen.Position.X, seen.Position.Y), last, u.Link.Rssi, u.Link.RelaysLeft, r.Battery.Soc))
+                    {
+                        case ExplorerStep.Fly: pilot.Take(explorer.Order!); break;
+                        case ExplorerStep.DropRelay: u.Link.DropRelay(r.Position); break;
+                        default: home = true; pilot.GoHome(); break;
+                    }
+                    continue;
+                }
                 double yaw = r.Attitude.Yaw;
                 double pace = fast ? r.Params.Chassis.TopSpeed : 0.35, turn = fast ? r.Params.Chassis.TopTurn : 0.8;
                 if (fast) r.Input.Gait = WalkerGait.Auto;
@@ -159,7 +181,7 @@ public static class TeamMapScenario
             $"yaw off at most {string.Join(" / ", worst.Select(v => v.ToString("F0")))}, own {string.Join(" / ", worstRaw.Select(v => v.ToString("F0")))} deg, fallen {string.Join(" / ", falls)}, refits {string.Join(" / ", stations.Select(b => b.Refits))}, end yaw {string.Join(" / ", stations.Select((b, i) => (Pose4.Wrap(b.LastFrame!.Value.Attitude.Yaw - At(i, b.LastFrame!.Value.Packet.Time).Yaw) / MathUtil.Deg).ToString("F0")))}");
     }
 
-    private static double ToSurface(Terrain t, Vec3 p)
+    internal static double ToSurface(Terrain t, Vec3 p)
     {
         bool Solid(Vec3 q) => q.Z <= t.Height(q.X, q.Y) || t.SolidAt(q);
         bool here = Solid(p);

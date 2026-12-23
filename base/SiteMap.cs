@@ -25,13 +25,18 @@ public sealed class SiteMap
     /// <summary>The points (3 floats each) after the last <see cref="Refresh"/>.</summary>
     public float[] Points { get; private set; } = Array.Empty<float>();
     public int Count => Points.Length / 3;
+    /// <summary>Points that hang alone are left out and walls evened a little (<see cref="CloudFilter"/>).</summary>
+    public bool Clean { get; set; } = true;
+    /// <summary>So many points the cleaning left out of the last cloud.</summary>
+    public int Dropped { get; private set; }
     /// <summary>Goes up with every new cloud.</summary>
     public int Serial { get; private set; }
 
     /// <summary>What is open, blocked and unknown on this floor (null before the first unit).</summary>
     public FloorPlan? Plan { get; private set; }
 
-    /// <summary>The unit whose map everybody else's is fitted to.</summary>
+    /// <summary>The unit whose map everybody else's is fitted to: the one chosen to lead, or the first with a lidar if that one
+    /// has none (without one a unit drifts far more, and all the others would with it).</summary>
     public BaseStation? Master => _stations.Count > 0 ? _stations[0] : null;
 
     public void Join(BaseStation s)
@@ -54,9 +59,28 @@ public sealed class SiteMap
     {
         if (!_stations.Remove(s)) return;
         _stations.Insert(0, s);
+        _lidars = 0;
+        Rank();
         Bind();
         foreach (BaseStation o in _stations) o.Fit = null;
         _seen = -1;
+    }
+
+    private int _lidars;
+
+    /// <summary>Those with a lidar first, otherwise as they were. True: one more or less has one.</summary>
+    private bool Rank()
+    {
+        int lidars = 0;
+        foreach (BaseStation o in _stations) if (o.Surveys) lidars++;
+        if (lidars == _lidars) return false;
+        _lidars = lidars;
+        var order = new List<BaseStation>(_stations.Count);
+        foreach (BaseStation o in _stations) if (o.Surveys) order.Add(o);
+        foreach (BaseStation o in _stations) if (!o.Surveys) order.Add(o);
+        _stations.Clear();
+        _stations.AddRange(order);
+        return true;
     }
 
     /// <summary>Everybody fits to those before them, nobody to those behind: with no circle two units cannot pull each other
@@ -67,10 +91,14 @@ public sealed class SiteMap
         for (int i = 0; i < _stations.Count; i++)
         {
             _stations[i].Matcher.Mates.Clear();
+            _stations[i].Ahead.Clear();
             for (int j = 0; j < i; j++)
             {
                 BaseStation o = _stations[j];
-                _stations[i].Matcher.Mates.Add(() => o.Nav);
+                _stations[i].Ahead.Add(o);
+                // batch by batch a unit without a lidar does worse on the lidar units' maps than on its own (what its few zones see
+                // of a wall and what stands by it is not the same); its pieces are fitted when they are off (Check)
+                if (_stations[i].Surveys || !o.Surveys) _stations[i].Matcher.Mates.Add(() => o.Nav);
             }
         }
     }
@@ -91,13 +119,22 @@ public sealed class SiteMap
     /// that part of its record is moved there.</summary>
     private void Check(BaseStation s)
     {
+        if (Rank()) Bind();
         int rank = _stations.IndexOf(s);
         if (rank < 0 || s.Matcher.Graph is null) return;
         _found.TryGetValue(s, out var f);
         f.Count++;
+        if (s.Held && (rank == 0 || s.LastSweep is { Mates: > 0.3 })) { f.Pending = null; _found[s] = f; return; } // (its lidar lies on the map)
+        int last = s.Matcher.LastNode;
+        if (s.LostSince is int since && last - since >= 4)
+        {
+            // its scans fit no more: at once, before it is out of reach, and with nothing from before
+            f.Pending = f.Count % 3 == 0 ? Find(s, rank, since, last, f.Pending) : f.Pending;
+            _found[s] = f;
+            return;
+        }
         if (f.Count % Every != 0) { _found[s] = f; return; }
         f.Round++;
-        int last = s.Matcher.LastNode;
         double floor = s.Map.FloorZ ?? 0;
         // mostly the last seconds; every third time an older piece, where the master may have come by since
         int to = f.Pending is not null ? Math.Min(f.Stop, last) : f.Round % 3 == 0 && last > 2 * Piece ? Piece - 1 + f.Round / 3 * Piece % (last - Piece + 1) : last;
@@ -144,6 +181,30 @@ public sealed class SiteMap
             }
         }
         _found[s] = f;
+    }
+
+    /// <summary>Looks for a unit that does not know where it is since graph node <paramref name="since"/>, on the maps of those
+    /// before it or on its own from before. Found twice in the same place it is moved there; returns the place found once.</summary>
+    private MapMove? Find(BaseStation s, int rank, int since, int last, MapMove? was)
+    {
+        double floor = s.Map.FloorZ ?? 0;
+        List<Vec3> pts = Few(s.Seen(Math.Max(since, last - Piece + 1), last, floor));
+        if (pts.Count < 60) return null;
+        for (int own = rank > 0 ? 0 : 1; own < 2; own++)
+        {
+            MapFit reference = own == 0 ? Reference(rank, pts) : s.Before(since);
+            if (reference.Points <= 300) continue;
+            FitResult r = reference.Find(pts, 1.2, 60 * MathUtil.Deg);
+            if (!Good(r)) r = reference.Find(pts, 3, Math.PI);
+            if (!Good(r)) continue;
+            Vec3 mid = pts[pts.Count / 2];
+            if (was is not MapMove w || (w.Apply(mid) - r.Move.Apply(mid)).Length > 0.2 || Math.Abs(Pose4.Wrap(w.Turn - r.Move.Turn)) > 5 * MathUtil.Deg) return r.Move;
+            s.MoveFrom(since, r.Move);
+            Replan();
+            Fitted?.Invoke(s, r.Move);
+            return null;
+        }
+        return null;
     }
 
     private static bool Good(FitResult r) => r.Near > 0.6 && r.After > 0.5 && r.After > r.Before + 0.15 && r.Rival < 0.85 * r.After;
@@ -254,25 +315,52 @@ public sealed class SiteMap
     /// (their display snapshots), so when it is called changes nothing in a run.</summary>
     public bool Refresh()
     {
+        bool any = false;
+        foreach (bool made in Refreshing()) any |= made;
+        return any;
+    }
+
+    /// <summary>The same in small pieces, for a view that has pictures to draw in between: goes on a little with every step and
+    /// yields true once the new cloud is there (nothing when nothing came in). What arrives meanwhile is in the next one.</summary>
+    public IEnumerable<bool> Refreshing()
+    {
+        int done = 0;
+        const int piece = 400;
         long now = 0;
         foreach (BaseStation s in _stations) now += s.DisplaySerial + (long)s.Laser.Version;
-        if (now == _seen) return false;
+        if (now == _seen) yield break;
         _seen = now;
         var taken = new Dictionary<(int, int, int), Vec3>();
-        var pts = new List<float>();
-        void Put(Vec3 p)
+        var pts = new List<Vec3>();
+        void Put(Vec3 p) => pts.Add(p);
+        // where the lidars saw something standing, a unit without one adds nothing: it would be the same wall a little off
+        var walls = new HashSet<(int, int, int)>();
+        foreach (BaseStation s in _stations.ToArray())
         {
-            pts.Add((float)p.X); pts.Add((float)p.Y); pts.Add((float)p.Z);
+            if (!s.Surveys) continue;
+            for (int i = 0; i < s.Sweeps.Count; i++)
+            {
+                if (++done % (4 * piece) == 0) yield return false;
+                if (i < s.Sweeps.Count && s.Sweeps.Hits(i) >= 2)
+                {
+                    var c = Rough(s.Sweeps[i]);
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) walls.Add((c.X + dx, c.Y + dy, c.Z));
+                }
+            }
         }
         // the dToF maps first: they are filtered and drift-corrected cell by cell. The master's as it is, from the others what
         // is not there yet: not a second wall next to the first, nor one where those before looked through
-        for (int k = 0; k < _stations.Count; k++)
+        BaseStation[] stations = _stations.ToArray(); // (somebody may join or lead in between)
+        for (int k = 0; k < stations.Length; k++)
         {
-            if (_stations[k].DisplayPoints is not { } pc) continue;
+            if (stations[k].DisplayPoints is not { } pc) continue;
             var mine = new List<Vec3>();
+            bool surveys = stations[k].Surveys || walls.Count == 0;
             for (int i = 0; i < pc.Count; i++)
             {
+                if (++done % piece == 0) yield return false;
                 var p = new Vec3(pc.Positions[i * 3], pc.Positions[i * 3 + 1], pc.Positions[i * 3 + 2]);
+                if (!surveys && walls.Contains(Rough(p))) continue;
                 if (taken.ContainsKey(CellOf(p)) || (k > 0 && (Beside(taken, CellOf(p), p, Doubled) || LookedThrough(p, k)))) continue;
                 if (k > 0) mine.Add(p);
                 else if (taken.TryAdd(CellOf(p), p)) Put(p);
@@ -280,13 +368,15 @@ public sealed class SiteMap
             foreach (Vec3 p in mine) if (taken.TryAdd(CellOf(p), p)) Put(p);
         }
         // then what only the lidars and the sounders saw: where the dToF has no point next to it and did not look through
-        for (int k = 0; k < _stations.Count; k++)
+        for (int k = 0; k < stations.Length; k++)
         {
-            BaseStation s = _stations[k];
+            BaseStation s = stations[k];
             LaserMap far = s.Sweeps;
             var mine = new List<Vec3>();
             for (int i = 0; i < far.Count; i++)
             {
+                if (++done % piece == 0) yield return false;
+                if (i >= far.Count) break; // (the map was made anew)
                 if (far.Hits(i) < 2) continue;
                 Vec3 p = far[i];
                 var c = CellOf(p);
@@ -296,13 +386,24 @@ public sealed class SiteMap
                 Put(p);
             }
             foreach (Vec3 p in mine) if (taken.TryAdd(CellOf(p), p)) Put(p);
-            // the laser line is there for its detail: all of it
-            if (s.LaserFramesReceived > 0) for (int i = 0; i < s.Laser.Count; i++) Put(s.Laser[i]);
         }
-        Points = pts.ToArray();
+        if (Clean)
+        {
+            var filter = new CloudFilter(pts);
+            foreach (int _ in filter.Run(piece / 2)) yield return false;
+            pts = filter.Points;
+            Dropped = filter.Dropped;
+        }
+        // the laser line is there for its detail: all of it, as it is
+        foreach (BaseStation s in stations) if (s.LaserFramesReceived > 0) for (int i = 0; i < s.Laser.Count; i++) pts.Add(s.Laser[i]);
+        var floats = new float[pts.Count * 3];
+        for (int i = 0; i < pts.Count; i++) (floats[i * 3], floats[i * 3 + 1], floats[i * 3 + 2]) = ((float)pts[i].X, (float)pts[i].Y, (float)pts[i].Z);
+        Points = floats;
         Serial++;
-        return true;
+        yield return true;
     }
+
+    private static (int X, int Y, int Z) Rough(Vec3 p) => ((int)Math.Floor(p.X / 0.25), (int)Math.Floor(p.Y / 0.25), (int)Math.Floor(p.Z / 0.25));
 
     /// <summary>A point this near to one of a unit before is the same wall again [m].</summary>
     private const double Doubled = 0.11;

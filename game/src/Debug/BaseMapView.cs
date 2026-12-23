@@ -249,6 +249,7 @@ public partial class BaseMapView : Node3D
         }
         if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;
+        using var _ = Perf.Of("surface");
         float floor = (float)(_station.Map.FloorZ ?? 0);
         UpdateSurface(floor);
         UpdatePending();
