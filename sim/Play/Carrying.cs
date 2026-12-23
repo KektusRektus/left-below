@@ -88,7 +88,7 @@ public sealed partial class Expedition
         double height = small is Hopper h ? h.Params.LegExtended : ((WalkerRobot)small).Params.Chassis.RideHeight;
         small.PutDown(at, yaw, new Vec3(est.X + c * dx - sn * dy, est.Y + sn * dx + c * dy, est.Z - big.Position.Z + top + height), estYaw);
         w.Return(small);
-        w.Report(new WorldEvent(w.Time, "dock", new Vec3(at.X, at.Y, top)));
+        w.Report(new WorldEvent(w.Time, "undock", new Vec3(at.X, at.Y, top)));
     }
 
     /// <summary>A flat enough free spot next to the carrier, in front of it if there is one.</summary>

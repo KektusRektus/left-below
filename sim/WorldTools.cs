@@ -159,7 +159,7 @@ public sealed partial class World
                 if (d.State == Door.Blown) return;
                 d.Target = j.Task == ArmTask.OpenDoor ? Door.Open : Door.Shut;
                 d.MovedAt = Time;
-                Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
+                if (j.Task == ArmTask.OpenDoor) Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
                 w.ArmReport = j.Task == ArmTask.OpenDoor ? "Arm: the door swings open" : "Arm: the door is shut";
                 break;
             case ArmTask.CutWire:
@@ -189,6 +189,7 @@ public sealed partial class World
             if (d.Target == Door.Shut && d.State == Door.Ajar && InTheWay(d)) continue; // waits until the doorway is free
             d.MovedAt = Time;
             Set(d, d.State + Math.Sign(d.Target - d.State));
+            if (d.State == Door.Shut) Report(new WorldEvent(Time, "door_shut", d.Door.At + new Vec3(0, 0, 0.6)));
         }
     }
 

@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Saltopto.Game.Debug;
 using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Hazards;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
 using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Locomotion;
 using Saltopto.Sim.Robots.Walkers;
+using World = Saltopto.Sim.World;
 
 namespace Saltopto.Game.Audio;
 
@@ -30,11 +33,12 @@ public partial class UnitAudio : Node
     private readonly List<double> _breaths = new();
     private readonly List<bool> _stands = new();
     private object? _session;
-    private int _events, _attacks, _stills, _shells;
+    private World? _world;
+    private int _events, _attacks, _stills, _shells, _grenades;
+    private bool _busyArm;
     private bool _airborne, _fallen, _linked = true;
     private double _clock, _nextNoise = 4, _nextDrip = 2, _nextThunder = 18, _counts, _armSound = -1;
     private float _radio = 1;
-    private string? _warning;
 
     private sealed class Loop
     {
@@ -106,8 +110,23 @@ public partial class UnitAudio : Node
             _space.AddChild(p);
             p.Finished += p.QueueFree;
             p.Play();
+            if (cue is "shot" or "launch" or "blast" or "breach") _bangs.Add(p);
         }));
     }
+
+    /// <summary>The microphone recovers: the tail of a bang gives way to what the unit's own mechanism does next. One that
+    /// only just went off keeps its force.</summary>
+    private void Recovered()
+    {
+        _bangs.RemoveAll(p => !IsInstanceValid(p) || p.IsQueuedForDeletion());
+        foreach (AudioStreamPlayer3D p in _bangs.Where(p => p.GetPlaybackPosition() > 0.35).ToList())
+        {
+            CreateTween().TweenProperty(p, "volume_db", p.VolumeDb - 24, 0.3);
+            _bangs.Remove(p);
+        }
+    }
+
+    private readonly List<AudioStreamPlayer3D> _bangs = new();
 
     /// <summary>Call every frame while the run goes on.</summary>
     public void Update(HopperDebugView h, double delta)
@@ -145,10 +164,15 @@ public partial class UnitAudio : Node
     private void Restart(HopperDebugView h)
     {
         _session = h.Unit;
-        _events = 0;
-        _attacks = 0;
-        _stills = 0;
+        // another unit in the same bunker (Tab): what happened before is over
+        bool begins = !ReferenceEquals(_world, h.World) && h.World.Time < 0.5 && h.Site.Floor == 0;
+        _world = h.World;
+        _events = h.World.Events.Count;
+        _attacks = Contacts(h);
+        _stills = h.Station.Photos.Count;
         _shells = h.Walker?.Gun?.Shells ?? 0;
+        _grenades = h.Walker?.GrenadesLeft ?? 0;
+        _busyArm = h.Walker?.ArmJob is not null;
         _airborne = _fallen = false;
         _late.Clear();
         _strides.Clear();
@@ -156,6 +180,29 @@ public partial class UnitAudio : Node
         _breaths.Clear();
         _stands.Clear();
         _armSound = -1;
+        if (begins) LetOut(h);
+    }
+
+    /// <summary>The run starts: the unit is let out next to the operator, the rest of the team after it.</summary>
+    private void LetOut(HopperDebugView h)
+    {
+        double at = _clock + 0.3;
+        float db = -4;
+        foreach (TeamUnit u in h.Team.OrderBy(u => !ReferenceEquals(u, h.Member)))
+        {
+            string cue = u.Robot is WalkerRobot w ? w.Params.Chassis switch { ScoutParams => "deploy_scout", HeavyParams => "deploy_heavy", _ => "deploy" } : "deploy_hopper";
+            float level = db;
+            _late.Add((at, () => _bank?.Play(cue, level)));
+            at += 1.3;
+            db = -11;
+        }
+    }
+
+    private static int Contacts(HopperDebugView h)
+    {
+        int hits = 0;
+        foreach (Thing t in h.Things) if (t.Breed.Contact) hits += t.Attacks;
+        return hits;
     }
 
     private IEnumerable<WorldEvent> New(HopperDebugView h)
@@ -258,21 +305,36 @@ public partial class UnitAudio : Node
             if (w.Gun is { } g && g.Shells < _shells)
             {
                 _shells = g.Shells;
-                if (g.Loaded && g.Params.Reload > 0) _late.Add((_clock + 0.35, () => Own("gun_reload", -4)));
+                if (g.Loaded && g.Params.Reload > 0) _late.Add((_clock + Math.Max(0.4, g.Params.Reload - 1.2), () => { Recovered(); Own("gun_reload", 5); })); // home just as it is ready
             }
-            if (_fallen && !w.Fallen) Own("servo_strain", -9);
+            if (w.GrenadesLeft < _grenades && w.GrenadesLeft > 0) 
+            {
+                _late.Add((_clock + 0.4, () => { Recovered(); Own("launcher_reload", 5); }));
+                _late.Add((_clock + 1.7, Recovered)); // the grenade may have gone off meanwhile
+            }
+            _grenades = w.GrenadesLeft;
+            if (w.ArmJob is { } job && !_busyArm)
+            {
+                Own("arm_unfold", -7);
+                if (job.Task is Saltopto.Sim.ArmTask.OpenDoor or Saltopto.Sim.ArmTask.CloseDoor) _late.Add((_clock + 0.7, () => { if (h.Walker?.ArmJob is not null) Own("door_wheel", -5); }));
+            }
+            _busyArm = w.ArmJob is not null;
+            if (_fallen && !w.Fallen) Own("servo_strain", -9); // it got up
         }
         if (r.Fallen && !_fallen) Own("fall", -3);
         _fallen = r.Fallen;
         if (_armSound > 0 && _clock > _armSound) { _armSound = -1; Own("mine_armed", -4); }
     }
 
-    /// <summary>Something the unit put down (the terminal calls it with its report).</summary>
-    public void PutDown(bool mine)
+    /// <summary>Something the unit did on command (the terminal calls it with the sound of it).</summary>
+    public void Did(string cue)
     {
-        Own("relay_drop", -5);
-        if (mine) _armSound = _clock + Saltopto.Sim.World.ClaymoreDelay;
+        Own(cue, cue is "gun_arm" or "gun_empty" or "switch" or "posture" ? -8 : -5);
+        if (cue == "mine_deploy") _armSound = _clock + World.ClaymoreDelay;
     }
+
+    /// <summary>An alarm of the terminal: at the operator's, so no radio carries it.</summary>
+    public void Alarm(string cue) => _bank?.Play(cue, cue.EndsWith("_critical") || cue == "alarm_unit_lost" ? -5 : -9);
 
     private double _deaf;
     private readonly Dictionary<string, float> _busLevels = new();
@@ -309,7 +371,7 @@ public partial class UnitAudio : Node
         {
             case "blast": At(h, away < 7 ? "blast" : "blast_far", e.At, away < 7 ? 6 : 14); Deafen(1.3 - away / 8); break;
             case "shot": At(h, "shot", e.At, 5); Deafen(1 - away / 8); break;
-            case "turret": At(h, "turret_shot", e.At, 0); Deafen(0.45 - away / 12); break;
+            case "turret": At(h, "turret_shot", e.At, 0); if (away < 0.5) _late.Add((_clock + 0.06, () => Own("turret_feed", -10))); Deafen(0.45 - away / 12); break;
             case "strobe": At(h, "strobe_fire", e.At, 2); break;
             case "decoy": At(h, "decoy_chirp", e.At, -4); break;
             case "tripwire": At(h, "tripwire", e.At, 0); break;
@@ -321,11 +383,14 @@ public partial class UnitAudio : Node
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;
             case "beep": At(h, "charge_beep", e.At, 0); break;
-            case "charge": At(h, "relay_drop", e.At, 0); _armSound = _clock + 0.35; break;
+            case "charge": At(h, "charge_set", e.At, 0); _armSound = _clock + 1.2; break;
             case "throw": At(h, "throw", e.At, -1); break;
             case "breach": At(h, away < 14 ? "breach" : "blast_far", e.At, away < 14 ? 6 : 14); Deafen(1.4 - away / 10); break;
             case "creak": At(h, "door_creak", e.At, -2); break;
-            case "door": At(h, "door_open", e.At, 0); break;
+            case "door": At(h, "door_open", e.At, 2); break;
+            case "door_shut": At(h, "door_close", e.At, 2); break;
+            case "dock": At(h, "dock_lock", e.At, -2); break;
+            case "undock": At(h, "dock_release", e.At, -2); break;
             case "snip": Own("snip", -4); break;
             case "pickup": Own("pickup", -5); break;
             case "collapse": At(h, "collapse", e.At, 4); break;
@@ -350,13 +415,15 @@ public partial class UnitAudio : Node
         if (t.State != was)
         {
             if (t.State == ThingState.Attack) At(h, t.Breed.Mind == Mind.Ambush ? "spider_drop" : "husk_wail", p, 2);
-            else if (t.State == ThingState.Dead) At(h, "thing_dies", p, 1);
+            else if (t.State == ThingState.Dead) At(h, t.Breed.Mind == Mind.Ambush ? "spider_dies" : "thing_dies", p, 1);
+            else if (t.State == ThingState.Fleeing && t.Breed.Mind == Mind.Ambush) At(h, "spider_chitter", p, -2); // found out
         }
         if (t.Dead) return;
+        if (t.Breed.Mind == Mind.Ambush) { Spider(h, t, i, delta, away); return; }
         if (t.Moving)
         {
             _strides[i] += delta * h.TimeScale;
-            if (_strides[i] > (t.Breed.Mind == Mind.Press ? 0.95 : 0.24)) { _strides[i] = 0; At(h, t.Breed.Mind == Mind.Press ? "husk_step" : "spider_step", p, t.Breed.Mind == Mind.Press ? 2 : -9); }
+            if (_strides[i] > 0.95) { _strides[i] = 0; At(h, "husk_step", p, 2); }
         }
         _breaths[i] -= delta;
         if (t.Breed.Mind == Mind.Press && _breaths[i] <= 0 && away < 8)
@@ -365,6 +432,22 @@ public partial class UnitAudio : Node
             // it has pieces of units in it, and they still call
             At(h, _rng.Randf() < 0.3f ? "decoy_chirp" : "husk_wail", p, -6);
         }
+    }
+
+    /// <summary>It crawls in short bursts, runs when it was seen, and while it hangs still a dry clicking now and then is all
+    /// there is to tell that something is up there.</summary>
+    private void Spider(HopperDebugView h, Thing t, int i, double delta, double away)
+    {
+        bool runs = t.State is ThingState.Fleeing or ThingState.Attack;
+        if (t.Moving && t.State != ThingState.Attack)
+        {
+            _strides[i] += delta * h.TimeScale;
+            if (_strides[i] > (runs ? 0.85 : 0.30)) { _strides[i] = 0; At(h, runs ? "spider_run" : "spider_step", t.Position, runs ? -4 : -9); }
+        }
+        _breaths[i] -= delta;
+        if (_breaths[i] > 0 || t.State != ThingState.Lurk || away > 6) return;
+        _breaths[i] = _rng.RandfRange(7, 16);
+        At(h, "spider_chitter", t.Position, -12);
     }
 
     private double _roomDue;
@@ -452,8 +535,7 @@ public partial class UnitAudio : Node
                 At(h, "thing_breath", mouth, -7);
             }
         }
-        int hits = 0;
-        foreach (Thing t in h.Things) if (t.Breed.Contact) hits += t.Attacks;
+        int hits = Contacts(h);
         Set("swarm_loop", h.Paused ? 0 : Math.Min(0.9, many) * _radio);
         if (hits > _attacks) Own("hit", 0);
         _attacks = hits;
@@ -469,9 +551,5 @@ public partial class UnitAudio : Node
             _counts += Math.Min(cps, 45) * delta * _rng.RandfRange(0.2f, 1.8f);
             if (_counts >= 1) { _counts = 0; _bank!.Play("geiger", -6); }
         }
-        string? w = null;
-        foreach (string s in h.Station.Instruments.Warnings()) { w = s; break; }
-        if (w is not null && w != _warning && !w.StartsWith("GAS ") && w != "CLOSE AHEAD") _bank!.Play("warning");
-        _warning = w;
     }
 }

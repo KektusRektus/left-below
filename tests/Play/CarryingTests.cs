@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
 using Saltopto.Sim;
@@ -71,6 +72,7 @@ public class CarryingTests
         Assert.True(small.Site.World.Time - small.Link.LastAckTime < 0.5);
         if (small.Robot is WalkerRobot { Pilot: { } p }) Assert.Equal(0, p.Returns);
         if (small.Robot is Hopper h) Assert.Equal(0, h.Recovery!.Retraces);
+        Assert.Equal(new[] { "dock", "undock" }, big.Site.World.Events.Where(e => e.Kind is "dock" or "undock").Select(e => e.Kind));
     }
 
     [Fact]

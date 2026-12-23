@@ -117,6 +117,29 @@ public class DoorTests
     }
 
     [Fact]
+    public void Opening_and_closing_a_door_are_heard_as_two_different_things()
+    {
+        BunkerLevel level = Corridor(DoorLock.Shut);
+        var (w, u) = Go(level, new Loadout { Arm = ArmParams.Utility }, RoverParams.Wheeled);
+        w.Run(1);
+        u.Input.Velocity = new Vec2(0.3, 0);
+        w.Run(4);
+        u.Input.Velocity = new Vec2(0, 0);
+        w.Run(0.5);
+        w.UseArm(u);
+        w.Run(6);
+        Assert.Equal(new[] { "door" }, w.Events.Where(e => e.Kind.StartsWith("door")).Select(e => e.Kind));
+        string said = w.UseArm(u);
+        w.Run(6);
+        _out.WriteLine($"> {said} | {u.ArmReport}");
+        Assert.DoesNotContain(w.Events, e => e.Kind == "door_shut"); // the unit still stands in its way
+        u.Input.Velocity = new Vec2(-0.4, 0);
+        w.Run(4);
+        Assert.Equal(Door.Shut, w.Doors[0].State);
+        Assert.Equal(new[] { "door", "door_shut" }, w.Events.Where(e => e.Kind.StartsWith("door")).Select(e => e.Kind));
+    }
+
+    [Fact]
     public void A_welded_door_takes_a_charge()
     {
         BunkerLevel level = Corridor(DoorLock.Welded);

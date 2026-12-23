@@ -35,6 +35,9 @@ public partial class TerminalView : Control
     public Saltopto.Game.Audio.SoundBank? Sounds { get; set; }
     private Saltopto.Game.Audio.UnitAudio _audio = null!;
     private Saltopto.Game.Menu.PauseMenu? _pause;
+    private readonly AlertBoard _board = new();
+    private AlertStrip _alerts = null!;
+    private object? _boardOf;
     private int _attacksHeard;
     private bool _stingHit;
     private double _stalkedUntil = -1;
@@ -116,6 +119,9 @@ public partial class TerminalView : Control
         _truthWarning.Visible = false;
         mapArea.AddChild(_truthWarning);
         mapArea.AddChild(MapLegend());
+        _alerts = new AlertStrip();
+        _alerts.SetAnchorsPreset(LayoutPreset.FullRect);
+        mapArea.AddChild(_alerts);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
         _review = new ReviewPanel(Career);
@@ -348,7 +354,7 @@ public partial class TerminalView : Control
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        keys.AddRange(new[] { ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
@@ -369,8 +375,8 @@ public partial class TerminalView : Control
         _level.Background = TerminalStyle.View;
         if (h.MapView is { } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photosSeen = 0;
-        h.PutDown -= _audio.PutDown;
-        h.PutDown += _audio.PutDown;
+        h.Acted -= _audio.Did;
+        h.Acted += _audio.Did;
         var team = _level.Run.Team;
         _unitName.Text = $"UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
                          + (_level.Run.Floors > 1 ? $" · LEVEL {h.Site.Floor + 1}" : "");
@@ -421,6 +427,10 @@ public partial class TerminalView : Control
                 if (Career) QuitToMenu?.Invoke();
                 else _level.NextSeed(1);
                 break;
+            case Key.Y:
+                _board.Silence();
+                Report("Alarms silenced until something gets worse");
+                break;
             case Key.F12:
                 _debug.Visible = !_debug.Visible;
                 break;
@@ -447,6 +457,7 @@ public partial class TerminalView : Control
         if (_pause is null) UpdateTension(h);
         _audio.Update(h, _pause is null ? delta : 0);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
+        if (_pause is null) UpdateAlerts(h);
         _photos.Attach(h.Station);
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
@@ -477,6 +488,20 @@ public partial class TerminalView : Control
         if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
     }
 
+    /// <summary>The alarms: on the map, and heard at the terminal.</summary>
+    private void UpdateAlerts(HopperDebugView h)
+    {
+        IRobot r = h.Unit;
+        if (!ReferenceEquals(_boardOf, r)) { _boardOf = r; _board.Reset(r.Integrity); }
+        double now = h.World.Time;
+        if (!h.Paused)
+        {
+            var known = new UnitReadings(now - h.Link.LastAckTime < 0.5, h.Link.PacketErrorRate, h.Link.RelaysLeft, r.Battery.Soc, r.Integrity, r.Fallen, r.Trapped);
+            if (_board.Update(now, known, h.Station.Instruments) is { } cue) _audio.Alarm(cue);
+        }
+        _alerts.Show(_board.Active, _elapsed);
+    }
+
     private int _eventsSeen;
     private bool _wasDestroyed;
     private bool _wasFallen, _wasTrapped, _wasLinked = true;
@@ -495,7 +520,7 @@ public partial class TerminalView : Control
             _robotSeen = r;
             _photosSeen = 0;
             _hitsSeen = 0;
-            _eventsSeen = 0;
+            _eventsSeen = h.World.Events.Count; // (Tab: what happened before is no news)
             _recoverySeen = null;
             _pilotSeen = null;
         }

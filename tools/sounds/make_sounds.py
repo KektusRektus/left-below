@@ -168,24 +168,6 @@ def servo_strain(s, v):
     return drive(sum(np.sin(k * p) / k ** .8 for k in (1, 2, 3, 5)), 1.5) * env(N, [(0, 0), (.04, 1), (.5, .8), (.7, 0)])
 
 
-@sound("robot", "relay_drop", db=-2)
-def relay_drop(s, v):
-    n = .5
-    out = s.modes(n, [(980, .8, .006), (2400, .5, .004)])
-    add(out, s.modes(.3, s.plate(520, 6, 8, .018)) + .5 * s.burst(.3, pink(300, 6000), .0005, .01), .13, 1.0)
-    add(out, s.modes(.2, s.plate(640, 5, 8, .012)), .22, .4)
-    return fade_out(out, .1)
-
-
-@sound("robot", "servo_move", variants=2, db=-6)
-def servo_move(s, v):
-    n = .35
-    N = int(n * SR)
-    f = env(N, [(0, 300), (.05, 760 + 90 * v), (.28, 740 + 90 * v), (.35, 350)])
-    p = np.cumsum(TAU * f / SR)
-    return sum(np.sin(k * p) / k for k in (1, 2, 3, 5)) * env(N, [(0, 0), (.03, 1), (.3, 1), (.35, 0)])
-
-
 # ================================================================ payloads and weapons
 def explosion(s, n, base, bright, crack=1.0):
     N = int(n * SR)
@@ -244,17 +226,6 @@ def shot(s, v):
     out = heavy(s, explosion(s, n, 70, 6500, 1.6), 52, .42, 2.0)
     add(out, s.modes(.3, s.plate(1500, 6, 5, .03)), .03, .12)
     return fade_out(out, .4)
-
-
-@sound("robot", "gun_reload", db=-3)
-def gun_reload(s, v):
-    n = 1.3
-    N = int(n * SR)
-    out = .16 * servo_move(s, 0)
-    out = np.concatenate([out, np.zeros(N - len(out))])
-    for at, base, g in ((.30, 900, 1.0), (.44, 1500, .5), (.95, 700, 1.1), (1.02, 2100, .4)):
-        add(out, s.modes(.22, s.plate(base, 8, 7, .018, .4)) + .5 * s.burst(.22, band(800, 8000), .0004, .006), at, g)
-    return out
 
 
 @sound("robot", "turret_shot", variants=4, db=-1)
@@ -338,16 +309,6 @@ def flashbang(s, v):
     t = np.arange(N) / SR
     out = heavy(s, explosion(s, n, 95, 12000, 2.2), 66, .28, 2.2)
     return fade_out(out + .16 * np.sin(TAU * 4100 * t) * np.exp(-t / .9) * (1 - np.exp(-t / .02)), 1.0)
-
-
-@sound("robot", "throw", variants=2, db=-4)
-def throw(s, v):
-    """The pin comes out, the lever flies off, the arm of the launcher swings."""
-    n = .55
-    out = s.modes(n, s.plate(3100 + 300 * v, 6, 4, .02, .5)) * .6
-    add(out, s.modes(.2, s.plate(2100, 6, 4, .012)), .09, .8)
-    add(out, s.noise(.3, band(500, 3500))[: int(.3 * SR)] * env(int(.3 * SR), [(0, 0), (.09, 1), (.3, 0)]), .14, .7)
-    return fade_out(out, .1)
 
 
 @sound("robot", "clank", variants=3, db=-5)
@@ -602,27 +563,6 @@ def swarm_dies(s, v):
     return s.modes(.18, s.plate(1500 + 500 * v, 5, 3, .008, .5)) + 1.0 * s.burst(.18, band(900, 7000), .0005, .012)
 
 
-@sound("world", "spider_step", variants=5, db=-8)
-def spider_step(s, v):
-    """One hooked foot finds its hold; a grain of plaster falls."""
-    out = s.modes(.3, s.plate(s.rng.uniform(1900, 2900), 5, 3, .006, .5)) + .6 * s.burst(.3, band(1800, 9000), .0003, .003)
-    add(out, s.burst(.03, band(3000, 9000), .0002, .002), s.rng.uniform(.08, .2), .25)
-    return out
-
-
-@sound("world", "spider_drop", variants=2, db=-1)
-def spider_drop(s, v):
-    """All eight let go: a rattle, a hiss, the weight."""
-    n = 1.5
-    N = int(n * SR)
-    out = np.zeros(N)
-    for i in range(16):
-        add(out, spider_step(s, 0), .015 * i + s.rng.uniform(0, .01), .5)
-    out += .8 * s.noise(n, band(2600, 8500))[:N] * env(N, [(0, 0), (.05, 0), (.14, 1), (.6, .5), (1.4, 0), (1.5, 0)])
-    add(out, s.modes(.4, [(88, 1, .05), (170, .5, .03)]), .34, .9)
-    return fade_out(out, .2)
-
-
 # ================================================================ the operator's side
 @sound("ui", "ui_move", variants=3, db=-9)
 def ui_move(s, v):
@@ -683,16 +623,6 @@ def link_back(s, v):
     N = int(.26 * SR)
     t = np.arange(N) / SR
     return np.sin(np.cumsum(TAU * np.where(t < .1, 660, 990) / SR)) * env(N, [(0, 0), (.004, 1), (.22, 1), (.26, 0)])
-
-
-@sound("terminal", "warning", db=-6)
-def warning(s, v):
-    out = np.zeros(int(.5 * SR))
-    m = int(.13 * SR)
-    t = np.arange(m) / SR
-    b = drive(np.sin(TAU * 1480 * t) + .3 * np.sin(TAU * 2960 * t), 1.5) * env(m, [(0, 0), (.003, 1), (.12, 1), (.13, 0)])
-    add(out, b, 0)
-    return add(out, b, .2)
 
 
 @sound("terminal", "still_in", variants=2, db=-14)
@@ -797,18 +727,6 @@ def charge_beep(s, v):
     m = int(.09 * SR)
     t = np.arange(m) / SR
     return (np.sin(TAU * 2100 * t) + .3 * np.sin(TAU * 4200 * t)) * np.sin(np.pi * t / .09) ** .4
-
-
-@sound("world", "door_open", variants=2, db=-2)
-def door_open(s, v):
-    """The wheel's bolts draw back, the leaf swings on a dry hinge and knocks against the wall."""
-    n = 2.2
-    out = np.zeros(int(n * SR))
-    add(out, s.modes(.5, s.plate(260 + 40 * v, 10, 12, .06, .5)), 0, .9)
-    add(out, s.modes(.3, s.plate(380, 8, 10, .04, .5)), .16, .6)
-    add(out, shot_filter(door_creak(Synth(90 + v), v), band(150, 3500, 1))[: int(1.0 * SR)], .25, .35)
-    add(out, s.modes(.9, s.plate(74, 14, 28, .22, .6)) + .4 * s.burst(.9, pink(50, 1800), .001, .05), 1.15, 1.0)
-    return fade_out(out, .5)
 
 
 @sound("world", "collapse", variants=2, db=-1)

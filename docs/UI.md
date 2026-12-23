@@ -51,6 +51,21 @@ it makes sense, a second way to work: ultrasonic narrow and far, radar and micro
 reports, thermal with four times the pixels and twice the noise. dToF has an integration time, the lidar a window (full,
 flat, up) that packs the same points closer. Parts have generic names (CAM, dToF), not those of a product.
 
+## Alarms
+`AlertBoard` (base) decides from what the terminal received what is wrong, `AlertStrip` shows it at the top of the map
+(four at most, the worst first) and each has its own sound (`alarm_*`). Three levels:
+
+| Level | On the map | Sound | Which |
+| --- | --- | --- | --- |
+| caution | accent frame | once | link weak, battery < 25 %, magnetic field, movement on the radar |
+| warning | frame in `Bad` | every 12 s | no link, hit, unit down, gas > 20 % LEL, radiation > 50 µSv/h, movement within 2.5 m |
+| critical | solid blinking plate, dashed frame round the map | every 5 s | battery < 10 %, damage > 65 %, unit caught, gas > 80 %, radiation > 2000 µSv/h, unit lost (sounds once) |
+
+They sound one at a time, at least 1.6 s apart, new ones before repeats. **Y** silences what is on now: it stays on the
+map, dimmed, and sounds again only if it gets worse. Each goes off a little later than it came on, so a reading on the
+edge does not chatter. Without a link the unit's own alarms stay as they were last known. The radar needs two looks
+within 2 s, as it now and then sees what is not there.
+
 ## Debug panel (F12)
 `DebugPanel` floats over the map with a warning-tone (`Bad`) frame and legend, and a "DEBUG · …" line over the map
 lists every switch that is on, so a screenshot never passes for the real game. Switches: true level, ideal radio

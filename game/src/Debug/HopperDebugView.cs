@@ -126,8 +126,8 @@ public partial class HopperDebugView : Node3D
     }
     public BaseStation Station => _station;
     public BunkerLevel Level => _level;
-    /// <summary>The unit put something down (true: a mine).</summary>
-    public event System.Action<bool>? PutDown;
+    /// <summary>The unit did something on command that has a sound (its cue, SoundBank.Cues).</summary>
+    public event System.Action<string>? Acted;
     public bool Paused { get => _host.Paused; set => _host.Paused = value; }
 
     /// <summary>Simulated seconds per real second (debug: M toggles 0.1, the terminal's debug panel sets others).</summary>
@@ -137,6 +137,7 @@ public partial class HopperDebugView : Node3D
     public void Reset() => _host.Restart();
     /// <summary>The unit this view belongs to, on this view's floor.</summary>
     public Saltopto.Sim.Play.TeamUnit Member { get; }
+    public IReadOnlyList<Saltopto.Sim.Play.TeamUnit> Team => _host.Run.Team;
     public Saltopto.Sim.Play.Site Site { get; }
     /// <summary>The unit is on this floor now.</summary>
     public bool Present => ReferenceEquals(Member.Site, Site) && !Member.Out;
@@ -292,6 +293,7 @@ public partial class HopperDebugView : Node3D
             case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
             case Key.G when _walker?.Drive is Quadruped or HeavyWalker:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
+                Acted?.Invoke("posture");
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
                 break;
             case Key.K when _walker is not null:
@@ -299,6 +301,7 @@ public partial class HopperDebugView : Node3D
                 break;
             case Key.H when _walker is not null:
                 _sitUp = !_sitUp;
+                if (_walker.Drive is not Rover) Acted?.Invoke("posture");
                 CommandReport = _walker.Drive switch
                 {
                     Scout => _sitUp ? "Landing: rotors off on the floor" : "Taking off",
@@ -332,7 +335,7 @@ public partial class HopperDebugView : Node3D
         };
         AddChild(marker);
         _relayMarkers.Add(marker);
-        PutDown?.Invoke(false);
+        Acted?.Invoke("relay_deploy");
         CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
     }
 
@@ -378,10 +381,11 @@ public partial class HopperDebugView : Node3D
     public void FireShotgun()
     {
         if (_walker?.Gun is not { } gun) { CommandReport = "No gun fitted"; return; }
-        if (!gun.Loaded) { CommandReport = "Shotgun: no shells left"; return; }
+        if (!gun.Loaded) { Acted?.Invoke("gun_empty"); CommandReport = "Shotgun: no shells left"; return; }
         if (_world.Time > _gunArmedUntil)
         {
             _gunArmedUntil = _world.Time + 3;
+            Acted?.Invoke("gun_arm");
             CommandReport = "Shotgun armed: K again within 3 s to fire";
             return;
         }
@@ -414,7 +418,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Decoy command lost: no link"; return; }
         if (!_world.DropDecoy(w)) { CommandReport = "Decoy did not drop"; return; }
         Mark("Decoy", new Color("#3fc6ff"), 0.05f);
-        PutDown?.Invoke(false);
+        Acted?.Invoke("decoy_deploy");
         CommandReport = $"Decoy down: calls for a minute. {w.DecoysLeft} left";
     }
 
@@ -425,7 +429,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Mine command lost: no link"; return; }
         if (!_world.SetClaymore(w)) { CommandReport = "Mine not set: the unit must stand"; return; }
         Mark("Mine", new Color("#ff5823"), 0.09f);
-        PutDown?.Invoke(true);
+        Acted?.Invoke("mine_deploy");
         CommandReport = $"Mine set, live in {World.ClaymoreDelay:F0} s. It faces where the unit faces: back away";
     }
 
@@ -439,11 +443,13 @@ public partial class HopperDebugView : Node3D
         if (_world.Time > _flameArmedUntil)
         {
             _flameArmedUntil = _world.Time + 3;
+            Acted?.Invoke("gun_arm");
             CommandReport = "Flamethrower armed: 3 again within 3 s. Not in gas";
             return;
         }
         _flameArmedUntil = -1;
         if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link"; return; }
+        Acted?.Invoke("flame_ignite");
         CommandReport = _world.LightFlamer(_walker) ? "Burning" : "It did not light";
     }
 
@@ -453,6 +459,7 @@ public partial class HopperDebugView : Node3D
         if (_walker?.Params.Loadout.Siren is null) { CommandReport = "No siren fitted"; return; }
         if (!_link.SendCommand()) { CommandReport = "Siren command lost: no link"; return; }
         _world.SwitchSiren(_walker);
+        Acted?.Invoke("switch");
         CommandReport = _walker.SirenOn ? "Siren on: keeps them off, and everything knows where the unit is" : "Siren off";
     }
 
@@ -462,6 +469,7 @@ public partial class HopperDebugView : Node3D
         if (_walker?.Turret is not { } t) { CommandReport = "No turret fitted"; return; }
         if (!_link.SendCommand()) { CommandReport = "Turret command lost: no link"; return; }
         _world.SwitchTurret(_walker);
+        Acted?.Invoke(t.On ? "turret_deploy" : "turret_stow");
         CommandReport = t.On ? $"Turret watching, {t.Rounds} rounds. Steadier when the unit stands" : "Turret off";
     }
 
@@ -472,7 +480,6 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Charge command lost: no link"; return; }
         if (!_world.DropCharge(w)) { CommandReport = "Charge not set: the unit must stand"; return; }
         Mark("Charge", new Color("#ff5823"), 0.05f);
-        PutDown?.Invoke(false);
         CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
     }
 
@@ -519,10 +526,11 @@ public partial class HopperDebugView : Node3D
     public void FireLauncher()
     {
         if (_walker is not { Params.Loadout.Launcher: { } l } w) { CommandReport = "No launcher fitted"; return; }
-        if (w.GrenadesLeft <= 0) { CommandReport = "Launcher empty"; return; }
+        if (w.GrenadesLeft <= 0) { Acted?.Invoke("gun_empty"); CommandReport = "Launcher empty"; return; }
         if (_world.Time > _launchArmedUntil)
         {
             _launchArmedUntil = _world.Time + 3;
+            Acted?.Invoke("gun_arm");
             CommandReport = $"Launcher armed: 0 again within 3 s. Not under {l.ArmsAfter:F0} m";
             return;
         }
@@ -537,7 +545,9 @@ public partial class HopperDebugView : Node3D
         if (_walker is not { Params.Loadout.Utility: { } u } w) { CommandReport = "No utility pack fitted"; return; }
         if (w.UtilitySpent) { CommandReport = "Utility pack: used up"; return; }
         if (!_link.SendCommand()) { CommandReport = "Repair command lost: no link"; return; }
-        CommandReport = _world.StartPatch(w) ? $"Repairing: stand still for {u.Time:F0} s" : "The unit must stand for that";
+        bool begun = _world.StartPatch(w);
+        if (begun) Acted?.Invoke("patch_start");
+        CommandReport = begun ? $"Repairing: stand still for {u.Time:F0} s" : "The unit must stand for that";
     }
 
     /// <summary>U: the freight lift, or the way in.</summary>
@@ -551,7 +561,9 @@ public partial class HopperDebugView : Node3D
     public void ReleaseFibre()
     {
         if (_walker is not { } w || w.Params.Loadout.Fibre is null) { CommandReport = "No fibre fitted"; return; }
-        CommandReport = _world.ReleaseFibre(w) ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
+        bool gone = _world.ReleaseFibre(w);
+        if (gone) Acted?.Invoke("fibre_release");
+        CommandReport = gone ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
     }
 
     /// <summary>R: the arm does what is nearest to it (door, find, trip wire); again: it gives up.</summary>
