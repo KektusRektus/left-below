@@ -358,7 +358,7 @@ public partial class TerminalView : Control
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
