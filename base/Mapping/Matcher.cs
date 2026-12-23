@@ -149,6 +149,26 @@ public sealed class Matcher
         _coolS = Path + 1.5;
     }
 
+    /// <summary>The node that frame <paramref name="frame"/> of the log belongs to.</summary>
+    internal int NodeOf(int frame)
+    {
+        int a = 0, b = _nodes.Count - 1;
+        while (a < b) { int m = (a + b + 1) / 2; if (_nodes[m].First <= frame) a = m; else b = m - 1; }
+        return a;
+    }
+
+    /// <summary>Where every node's frames would lie after <see cref="MoveFrom"/>.</summary>
+    internal MapTransform[] LieMoved(int node, MapMove move)
+    {
+        var lies = new MapTransform[_nodes.Count];
+        for (int i = 0; i < lies.Length; i++)
+        {
+            MapTransform t = Log[_nodes[i].First].T;
+            lies[i] = i < node ? t : new MapTransform(move.Apply(t.T), t.Theta + move.Turn);
+        }
+        return lies;
+    }
+
     /// <summary>Moves the record from <paramref name="node"/> on, and where the unit is now, as one piece.</summary>
     internal void MoveFrom(int node, MapMove m)
     {

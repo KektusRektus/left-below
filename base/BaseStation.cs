@@ -58,7 +58,7 @@ public sealed class BaseStation
         get
         {
             // made only when somebody wants to see it: it is the whole map, however little is new
-            if (DisplaySerial != _displayed) (_display, _displayed) = (_shown ? Map.View(m => m.BuildPointCloud()) : null, DisplaySerial);
+            if (DisplaySerial != _displayed && !Shifting) (_display, _displayed) = (_shown ? Map.View(m => m.BuildPointCloud()) : null, DisplaySerial);
             return _display;
         }
     }
@@ -75,6 +75,7 @@ public sealed class BaseStation
     /// rest next time. <paramref name="clearAll"/>: the map was replaced, drop every chunk drawn so far first.</summary>
     public List<(int Chunk, ChunkMesh Mesh)> TakeChunkUpdates(out bool clearAll, int most = int.MaxValue)
     {
+        if (Shifting) { clearAll = false; return new(); }
         clearAll = _clearChunks;
         _clearChunks = false;
         var list = new List<(int, ChunkMesh)>();
@@ -93,6 +94,7 @@ public sealed class BaseStation
         if (_p.DisplayEveryBatches <= 0 || ++_batchesSinceDisplay < _p.DisplayEveryBatches) return;
         _batchesSinceDisplay = 0;
         Map.FitNew();
+        if (Shifting) return;
         _shown = true;
         int[] dirty = rebuilt ? System.Linq.Enumerable.ToArray(Map.Chunks) : Map.TakeDirtyChunks();
         if (rebuilt) Map.TakeDirtyChunks();
@@ -309,8 +311,119 @@ public sealed class BaseStation
     /// <summary>How well its last seconds agree with the master map, 0..1; null: it is where the master map shows nothing.</summary>
     public double? Fit { get; internal set; }
 
-    /// <summary>Moves what was recorded from graph node <paramref name="node"/> on.</summary>
+    /// <summary>Moves what was recorded from graph node <paramref name="node"/> on, and the unit with it. A long piece goes on the
+    /// map some seconds later (<see cref="Shifting"/>).</summary>
     internal void MoveFrom(int node, MapMove move)
+    {
+        // (what is being made does not know of what came after it was begun)
+        MapTransform[] lies = Matcher.LieMoved(node, move);
+        if ((_making is { Meanwhile: null } m && node >= m.Nodes) || (_p.LidarMatch && NavMap is null && MakeAside(lies, node, again: true)))
+        {
+            Meanwhile small = BeginMeanwhile(lies, _making!.Moved, again: true);
+            Move(node, move);
+            Serve(small, _making.Moved);
+            return;
+        }
+        Move(node, move);
+        RebuildMaps(node);
+        MapRebuilt?.Invoke();
+        BatchDone(true);
+    }
+
+    /// <summary>Its record has moved and the map that shows it is being made; until then it holds on to what lies before the piece
+    /// that moved, to what is round it and to its last seconds, and what is shown stays as it was.</summary>
+    internal bool Shifting => _making is not null;
+
+    /// <summary>Frames of the last seconds, and before the piece that moved, on the map that serves meanwhile.</summary>
+    private const int MeanwhileFrames = 200;
+    /// <summary>Frames taken from round it at most, and how far round [m].</summary>
+    private const int MeanwhileNear = 300;
+    private const double MeanwhileReach = 4;
+    /// <summary>Lidar packets it is held by meanwhile, at most.</summary>
+    private const int MeanwhileScans = 1500;
+
+    /// <summary>The small map that serves meanwhile, in the making; the frames and lidar packets on record when it was begun, and
+    /// those of the packets it left out because they were not placed yet.</summary>
+    private sealed record Meanwhile(System.Threading.Tasks.Task<Mapper> Map, System.Threading.Tasks.Task<PlaneMap> Surfaces, int Frames, int Scans, LidarPacket[] Left);
+
+    private Meanwhile BeginMeanwhile(MapTransform[] lies, int moved, bool again)
+    {
+        int cut = moved < lies.Length ? Matcher.NodeFrames(moved).First : Matcher.Log.Count, end = Matcher.Log.Count, k = _saves.Count - 1;
+        while (k >= 0 && _saves[k].Nodes > moved) k--;
+        Mapper? save = k >= 0 ? _saves[k].Map : null;
+        // what it saw from round here, whenever that was, thinned if it is much; the last seconds and those before the cut in full
+        var all = new List<PlacedFrame>();
+        for (int node = k >= 0 ? _saves[k].Nodes : 0; node < lies.Length; node++)
+        {
+            var (first, count) = Matcher.NodeFrames(node);
+            for (int i = first; i < first + count; i++) all.Add(Matcher.Place(new Matcher.LogEntry(Matcher.Log[i].Frame, 0, Matcher.Log[i].Dz) { T = lies[node] }));
+        }
+        int from = end - all.Count;
+        Vec3 here = all.Count > 0 ? all[^1].Position : LastFrame?.Position ?? default;
+        bool Beside(PlacedFrame g) => MathUtil.Hypot(g.Position.X - here.X, g.Position.Y - here.Y) < MeanwhileReach;
+        int near = 0;
+        foreach (PlacedFrame g in all) if (Beside(g)) near++;
+        int every = 1 + near / MeanwhileNear;
+        near = 0;
+        var some = new List<PlacedFrame>();
+        for (int i = from; i < end; i++)
+            if (i >= end - MeanwhileFrames || (i < cut && i >= cut - MeanwhileFrames) || (Beside(all[i - from]) && near++ % every == 0)) some.Add(all[i - from]);
+
+        var scans = new List<(LidarPacket D, Vec3 P, Quat Q)>();
+        int step = 1 + _lidarLog.Count / MeanwhileScans;
+        for (int i = _lidarLog.Count - 1; i >= 0; i -= i > _lidarLog.Count - 200 ? 1 : step)
+        {
+            LidarPacket d = _lidarLog[i];
+            if ((!again && _loose.Contains(d)) || (_wait.Count > 0 && _wait.Contains(d))) continue;
+            MapTransform t = lies[NodeAt(d.Time)];
+            var (p, q) = Matcher.Apply(t.T, t.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+            scans.Add((d, p, q));
+        }
+        return new Meanwhile(
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                Mapper map = save?.Clone(apart: true) ?? NewMap();
+                foreach (PlacedFrame g in some) map.Insert(g.Packet, g.Position, g.Attitude);
+                return map;
+            }),
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var surfaces = new PlaneMap();
+                foreach (var (d, p, q) in scans) AddSurfaces(d, d.Place(p, q), surfaces);
+                return surfaces;
+            }), end, _lidarLog.Count, _wait.ToArray());
+    }
+
+    /// <summary>The graph node of the first frame at <paramref name="time"/> or later (the last one: none).</summary>
+    private int NodeAt(double time)
+    {
+        int a = 0, b = Matcher.Log.Count - 1;
+        while (a < b) { int m = (a + b) / 2; if (Matcher.Log[m].Frame.Time < time) a = m + 1; else b = m; }
+        return Matcher.NodeOf(a);
+    }
+
+    /// <summary>From here on the unit holds on to the small map. The record has moved already.</summary>
+    private void Serve(Meanwhile small, int moved)
+    {
+        Mapper map = small.Map.Result;
+        for (int i = small.Frames; i < Matcher.Log.Count; i++) { PlacedFrame g = Matcher.Place(Matcher.Log[i]); map.Insert(g.Packet, g.Position, g.Attitude); }
+        while (_saves.Count > 0 && _saves[^1].Nodes > moved) _saves.RemoveAt(_saves.Count - 1);
+        Map = map;
+        MapGeneration++;
+        Surfaces = small.Surfaces.Result;
+        void Late(LidarPacket d)
+        {
+            if (_loose.Contains(d) || (_wait.Count > 0 && _wait.Contains(d))) return;
+            var (p, q) = PlaceAt(d);
+            AddSurfaces(d, d.Place(p, q));
+        }
+        foreach (LidarPacket d in small.Left) Late(d);
+        for (int i = small.Scans; i < _lidarLog.Count; i++) Late(_lidarLog[i]);
+        RebuildAnchors();
+        if (_ownNodes > moved) _own = null;
+    }
+
+    private void Move(int node, MapMove move)
     {
         Matcher.MoveFrom(node, move);
         Changed(Matcher.NodeFrames(node).First);
@@ -321,9 +434,6 @@ public sealed class BaseStation
         _onUnits.Clear();
         _motion = new MotionDetector();
         Refits++;
-        RebuildMaps(node);
-        MapRebuilt?.Invoke();
-        BatchDone(true);
     }
 
     private MapFit? _own;
@@ -454,7 +564,7 @@ public sealed class BaseStation
     private readonly List<LaserPacket> _laserLog = new();
 
     /// <summary>Laser points (3 mm cells), placed with the corrected pose. Rebuilt with the map.</summary>
-    public LaserMap Laser { get; }
+    public LaserMap Laser { get; private set; }
     public int LaserFramesReceived => _laserLog.Count;
     /// <summary>Raised with the new points of each laser frame.</summary>
     public event Action<IReadOnlyList<Vec3>>? LaserPoints;
@@ -559,11 +669,13 @@ public sealed class BaseStation
         _wait.Clear();
     }
 
-    private void AddSurfaces(LidarPacket d, Vec3[] pts)
+    private void AddSurfaces(LidarPacket d, Vec3[] pts) => AddSurfaces(d, pts, Surfaces);
+
+    private static void AddSurfaces(LidarPacket d, Vec3[] pts, PlaneMap surfaces)
     {
         // a unit that tumbles or whirls smears what it sees
         if (d.Echo || d.Gyro.Length > 3 || (Mat3.FromQuat(d.EstimatedAttitude) * Vec3.UnitZ).Z < 0.8) return;
-        for (int i = 0; i < pts.Length; i++) if (d.Range[i] < SweepRange) Surfaces.Add(pts[i]);
+        for (int i = 0; i < pts.Length; i++) if (d.Range[i] < SweepRange) surfaces.Add(pts[i]);
     }
 
     private readonly List<LidarPacket> _lidarLog = new();
@@ -591,17 +703,19 @@ public sealed class BaseStation
     }
 
     /// <summary>The far-seeing sensors (lidar, sounder) in 5 cm cells, for the site's one map (<see cref="SiteMap"/>).</summary>
-    public LaserMap Sweeps { get; } = new(SiteMap.Cell);
+    public LaserMap Sweeps { get; private set; } = new(SiteMap.Cell);
     /// <summary>What the sounder's last chirp brought back.</summary>
     public EchoSounding? LastEcho { get; private set; }
     private int _echoes;
 
-    private void Sweep(LidarPacket d, Vec3[] pts)
+    private void Sweep(LidarPacket d, Vec3[] pts) => Sweep(d, pts, Laser, Sweeps);
+
+    private static void Sweep(LidarPacket d, Vec3[] pts, LaserMap laser, LaserMap sweeps)
     {
         foreach (Vec3 v in pts)
         {
-            Laser.Add(v);
-            Sweeps.Add(v, d.Echo ? 2 : 1); // a lone lidar hit may be anything; an echo is all there will be
+            laser.Add(v);
+            sweeps.Add(v, d.Echo ? 2 : 1); // a lone lidar hit may be anything; an echo is all there will be
         }
     }
 
@@ -637,6 +751,21 @@ public sealed class BaseStation
             Sweep(d, pts);
             if (_p.LidarMatch) AddSurfaces(d, pts);
         }
+    }
+
+    /// <summary>What the lidar saw, as it lies on a map in the making.</summary>
+    private sealed record Scans(LaserMap Laser, LaserMap Sweeps, PlaneMap Surfaces);
+
+    private static Scans PutScans(List<(LidarPacket D, Vec3 P, Quat Q)> placed, double resolution)
+    {
+        var all = new Scans(new LaserMap(resolution), new LaserMap(SiteMap.Cell), new PlaneMap());
+        foreach (var (d, p, q) in placed)
+        {
+            Vec3[] pts = d.Place(p, q);
+            Sweep(d, pts, all.Laser, all.Sweeps);
+            AddSurfaces(d, pts, all.Surfaces);
+        }
+        return all;
     }
 
     private void ReceivePhoto(CameraPacket c, double time)
@@ -844,28 +973,42 @@ public sealed class BaseStation
 
     private readonly List<int> _anchorNodes = new();
 
-    /// <summary>Solves the pose graph and rebuilds the maps from the moved frames. False: that takes longer, so it is being made
-    /// aside, and until it is there everything stays as it is (<see cref="TakeOver"/>).</summary>
+    /// <summary>Solves the pose graph and moves the record and the unit; the maps follow, long ones some seconds later
+    /// (<see cref="Shifting"/>). False: nothing has moved yet; it will with the next batch, or once the map being made is there.</summary>
     private bool ApplyGraph()
     {
-        if (_making is not null) return false; // (it is solved again when that one takes over)
-        if (_p.LidarMatch && NavMap is null && StartAside()) return false;
+        if (Shifting) { _solve = true; return false; }
+        if (_p.LidarMatch && NavMap is null && Matcher.Log.Count >= AsideFrom)
+        {
+            PoseGraph solved = Matcher.Graph!.Copy();
+            solved.Optimize();
+            MapTransform[] lies = Matcher.Lie(solved);
+            int from = FirstMoved(lies);
+            if (MakeAside(lies, from, again: false))
+            {
+                // the small map takes a moment too: the next batch goes by it, and record and unit move then
+                _making!.Solved = solved;
+                _making.Meanwhile = BeginMeanwhile(lies, from, again: false);
+                _solve = false;
+                return false;
+            }
+        }
         Matcher.OptimizeGraph();
         int moved = _p.LidarMatch ? FirstMoved(Matcher.Lie(Matcher.Graph!)) : 0;
         Changed(moved <= Matcher.LastNode ? Matcher.NodeFrames(moved).First : Matcher.Log.Count);
         RebuildMaps(moved);
-        AfterSolve();
+        Solved();
+        MapRebuilt?.Invoke();
+        BatchDone(true);
         return true;
     }
 
-    private void AfterSolve()
+    private void Solved()
     {
         _solve = false;
         _solvedAt = Matcher.LastNode;
         _markErr.Clear();
         if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
-        MapRebuilt?.Invoke();
-        BatchDone(true);
     }
 
     // ---- relays that know their place
@@ -881,7 +1024,7 @@ public sealed class BaseStation
     /// <summary>The graph knows something new that the map does not show yet.</summary>
     private bool _solve;
     /// <summary>Nodes between two sights of one relay on record, and between two solves for them.</summary>
-    private const int MarkNodes = 3, SolveNodes = 10;
+    private const int MarkNodes = 3, SolveNodes = 25;
     /// <summary>So far off [m] (beside what the measurement itself may be off) the map is mended.</summary>
     private const double MarkSlack = 0.05;
 
@@ -1007,31 +1150,37 @@ public sealed class BaseStation
 
     // ---- a long map made anew beside everything else
 
-    /// <summary>A map in the making: until it is there the old one serves, with the unit where it was on it.</summary>
+    /// <summary>A map in the making (<see cref="Meanwhile"/> serves until it is there).</summary>
     private sealed class Making
     {
         public required System.Threading.Tasks.Task<Mapper> Map;
-        public required PoseGraph Solved;
-        /// <summary>From which node on it was made, the frames on record then.</summary>
-        public required int Moved, Frames;
+        public required System.Threading.Tasks.Task<Scans> Scans;
+        /// <summary>From which node on it was made, the nodes and frames on record then, the lidar packets it has.</summary>
+        public required int Moved, Nodes, Frames;
+        /// <summary>Frames put on it.</summary>
+        public required int Remade;
+        public required HashSet<LidarPacket> Has;
+        /// <summary>A solved graph the record has still to follow, and the small map for then.</summary>
+        public PoseGraph? Solved;
+        public Meanwhile? Meanwhile;
         public int Batches;
     }
 
     private Making? _making;
-    /// <summary>A solved graph that moves more frames than this has its map made on another thread.</summary>
+    /// <summary>When more frames than this have moved, the map is made on another thread.</summary>
     public int AsideFrom { get; init; } = 1200;
     /// <summary>Maps made that way so far.</summary>
     public int MadeAside { get; private set; }
-    /// <summary>It takes over after so many batches (about 5 s), however fast the computer is: a run is the same every time.</summary>
-    private const int AsideBatches = 12;
+    /// <summary>It takes over after so many batches (about 5 s), and one more for every so many frames on it, however fast the
+    /// computer is: a run is the same every time.</summary>
+    private const int AsideBatches = 12, AsideFrames = 800;
 
-    private bool StartAside()
+    /// <summary>Starts a map on which the nodes lie at <paramref name="lies"/>, those before <paramref name="moved"/> as now. False:
+    /// that is so little that it is done at once.</summary>
+    /// <param name="again">Scans that fitted nowhere count again: it is known now where they belong.</param>
+    private bool MakeAside(MapTransform[] lies, int moved, bool again)
     {
-        if (Matcher.Log.Count < AsideFrom) return false;
-        PoseGraph solved = Matcher.Graph!.Copy();
-        solved.Optimize();
-        MapTransform[] lies = Matcher.Lie(solved);
-        int moved = FirstMoved(lies), k = _saves.Count - 1;
+        int k = _saves.Count - 1;
         while (k >= 0 && _saves[k].Nodes > moved) k--;
         Mapper? save = k >= 0 ? _saves[k].Map : null;
         int node = k >= 0 ? _saves[k].Nodes : 0, from = node <= Matcher.LastNode ? Matcher.NodeFrames(node).First : Matcher.Log.Count;
@@ -1042,36 +1191,78 @@ public sealed class BaseStation
             var (first, count) = Matcher.NodeFrames(node);
             for (int i = first; i < first + count; i++) frames.Add(Matcher.Place(new Matcher.LogEntry(Matcher.Log[i].Frame, 0, Matcher.Log[i].Dz) { T = lies[node] }));
         }
+        var scans = new List<(LidarPacket, Vec3, Quat)>(_lidarLog.Count);
+        var has = new HashSet<LidarPacket>(_lidarLog.Count, ReferenceEqualityComparer.Instance);
+        double end = Matcher.Log[^1].Frame.Time;
+        int at = 0;
+        foreach (LidarPacket d in _lidarLog)
+        {
+            if (d.Time >= end) continue;
+            if ((!again && _loose.Contains(d)) || (_wait.Count > 0 && _wait.Contains(d))) continue;
+            while (at < Matcher.Log.Count - 1 && Matcher.Log[at].Frame.Time < d.Time) at++;
+            MapTransform t = lies[Matcher.NodeOf(at)];
+            var (p, q) = Matcher.Apply(t.T, t.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+            scans.Add((d, p, q));
+            has.Add(d);
+        }
+        double fine = Laser.Resolution;
+        if (_making is { Solved: not null }) _solve = true; // (that has not moved yet: it is solved again)
         _making = new Making
         {
-            Solved = solved, Moved = moved, Frames = Matcher.Log.Count,
+            Remade = frames.Count, Moved = moved, Nodes = Matcher.LastNode + 1, Frames = Matcher.Log.Count, Has = has,
             Map = System.Threading.Tasks.Task.Run(() =>
             {
                 Mapper map = save?.Clone(apart: true) ?? NewMap();
                 foreach (PlacedFrame g in frames) map.Insert(g.Packet, g.Position, g.Attitude);
                 return map;
             }),
+            Scans = System.Threading.Tasks.Task.Run(() => PutScans(scans, fine)),
         };
         return true;
     }
 
-    /// <summary>The new map takes over when it is time: now the record, the unit and all else move with it. True: it did.</summary>
+    /// <summary>The new map takes over when it is time, the small one before it. True: one did.</summary>
     private bool TakeOver()
     {
-        if (_making is not { } m || ++m.Batches < AsideBatches) return false;
+        if (_making is not { } m) return false;
+        m.Batches++;
+        if (m.Meanwhile is { } small)
+        {
+            Matcher.TakeGraph(m.Solved!); // (what came in since hangs on as it is)
+            Changed(m.Moved <= Matcher.LastNode ? Matcher.NodeFrames(m.Moved).First : Matcher.Log.Count);
+            Solved();
+            Serve(small, m.Moved);
+            (m.Meanwhile, m.Solved) = (null, null);
+            return true;
+        }
+        if (m.Batches < AsideBatches + m.Remade / AsideFrames) return false;
         Mapper map = m.Map.Result;
+        Scans scans = m.Scans.Result;
         _making = null;
-        Matcher.TakeGraph(m.Solved); // (what came in since hangs on as it is; what it says about the rest is for the next solve)
-        Changed(m.Moved <= Matcher.LastNode ? Matcher.NodeFrames(m.Moved).First : Matcher.Log.Count);
         while (_saves.Count > 0 && _saves[^1].Nodes > m.Moved) _saves.RemoveAt(_saves.Count - 1);
         for (int i = m.Frames; i < Matcher.Log.Count; i++) { PlacedFrame g = Matcher.Place(Matcher.Log[i]); map.Insert(g.Packet, g.Position, g.Attitude); }
         Map = map;
         MapGeneration++;
-        RebuildLaser();
+        if (_laserLog.Count > 0) RebuildLaser();
+        else
+        {
+            scans.Laser.Follow(Laser);
+            scans.Sweeps.Follow(Sweeps);
+            (Laser, Sweeps, Surfaces) = (scans.Laser, scans.Sweeps, scans.Surfaces);
+            foreach (LidarPacket d in _lidarLog)
+            {
+                if (m.Has.Contains(d) || _loose.Contains(d) || (_wait.Count > 0 && _wait.Contains(d))) continue;
+                var (p, q) = PlaceAt(d);
+                Vec3[] pts = d.Place(p, q);
+                Sweep(d, pts);
+                AddSurfaces(d, pts);
+            }
+        }
         RebuildAnchors();
         if (_ownNodes > m.Moved) _own = null;
         MadeAside++;
-        AfterSolve();
+        MapRebuilt?.Invoke();
+        BatchDone(true);
         return true;
     }
 
@@ -1091,7 +1282,8 @@ public sealed class BaseStation
     /// <param name="moved">The first graph node that lies elsewhere now (0: maybe all of them).</param>
     private void RebuildMaps(int moved = 0)
     {
-        if (_making is not null) (_making, _solve) = (null, true); // (out of date: it is solved again)
+        if (_making is { Solved: not null }) _solve = true; // (it has not moved yet)
+        _making = null; // (out of date)
         while (_saves.Count > 0 && _saves[^1].Nodes > moved) _saves.RemoveAt(_saves.Count - 1);
         Mapper map = _saves.Count > 0 ? _saves[^1].Map.Clone() : NewMap();
         int from = _saves.Count == 0 ? 0 : _saves[^1].Nodes <= Matcher.LastNode ? Matcher.NodeFrames(_saves[^1].Nodes).First : Matcher.Log.Count;

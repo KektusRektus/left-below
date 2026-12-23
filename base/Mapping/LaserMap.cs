@@ -27,6 +27,9 @@ public sealed class LaserMap
     /// <summary>Bumped on every change (views redraw when it moves).</summary>
     public int Version { get; private set; }
 
+    /// <summary>It takes the place of <paramref name="old"/>: whoever watches the version sees a change.</summary>
+    internal void Follow(LaserMap old) => Version += old.Version + 1;
+
     /// <param name="hits">How many hits this one counts for.</param>
     public void Add(Vec3 p, int hits = 1)
     {
