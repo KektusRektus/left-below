@@ -76,22 +76,27 @@ public class LongRecordTests
     [Fact]
     public void A_map_made_aside_gives_the_same_run_every_time()
     {
-        (float[] Points, int Aside, TeamMapResult Result) Go(int aside)
+        (float[] Points, int Aside, int Plans, double Open, TeamMapResult Result) Go(int aside, int plan)
         {
             SiteMap map = null!;
-            TeamMapResult r = TeamMapScenario.Run(2, 2, 60, (m, st) => { map = m; foreach (var b in st) m.Join(b); },
-                kinds: new[] { Saltopto.Sim.Play.UnitKind.Rover, Saltopto.Sim.Play.UnitKind.Scout }, jolt: 0.7, aside: aside, relays: 12);
+            bool erased = false;
+            TeamMapResult r = TeamMapScenario.Run(2, 2, 60, (m, st) => { map = m; m.PlanAside = plan; foreach (var b in st) m.Join(b); },
+                kinds: new[] { Saltopto.Sim.Play.UnitKind.Rover, Saltopto.Sim.Play.UnitKind.Scout }, jolt: 0.7, aside: aside, relays: 12,
+                during: (t, m) => { if (!erased && t > 40) { erased = true; m.Stations[0].Erase(1); } }); // (that makes the plan anew)
             int made = 0;
             foreach (BaseStation b in map.Stations) made += b.MadeAside;
-            return (map.Points, made, r);
+            return (map.Points, made, map.PlansAside, map.Plan!.OpenArea, r);
         }
-        var runs = new (float[] Points, int Aside, TeamMapResult Result)[3];
-        System.Threading.Tasks.Parallel.For(0, 3, i => runs[i] = Go(i < 2 ? 50 : int.MaxValue));
-        foreach (var (_, made, r) in runs) _out.WriteLine($"> {made} times aside: {r}");
+        var runs = new (float[] Points, int Aside, int Plans, double Open, TeamMapResult Result)[4];
+        System.Threading.Tasks.Parallel.For(0, 4, i => runs[i] = Go(i < 3 ? 50 : int.MaxValue, i < 2 ? 50 : int.MaxValue));
+        foreach (var (_, made, plans, open, r) in runs) _out.WriteLine($"> {made} times aside, the plan {plans} times ({open:F1} m² open): {r}");
         Assert.True(runs[0].Aside > 0, "none was made aside: nothing was tested");
-        Assert.Equal(0, runs[2].Aside);
+        Assert.True(runs[0].Plans > 0, "no plan was made aside");
+        Assert.Equal((0, 0), (runs[2].Plans, runs[3].Aside));
         Assert.Equal(runs[0].Points, runs[1].Points);
-        Assert.True(runs[0].Result.Far < runs[2].Result.Far + 0.05, "worse than made at once");
+        Assert.Equal(runs[0].Open, runs[1].Open);
+        Assert.Equal(runs[2].Open, runs[0].Open); // (and as if the plan were made at once)
+        Assert.True(runs[0].Result.Far < runs[3].Result.Far + 0.05, "worse than made at once");
     }
 
     /// <summary>The cloud and the surfaces are made when somebody looks. Looking often or never, the map is the same.</summary>

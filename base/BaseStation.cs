@@ -284,21 +284,20 @@ public sealed class BaseStation
         ChangedFrom = (Math.Min(ChangedFrom.Frames, frame), Math.Min(ChangedFrom.Scans, scan));
     }
 
-    /// <summary>Everything the ranging sensors saw and that is still on record from <paramref name="after"/> on, look by look (see
-    /// <see cref="Looked"/>).</summary>
-    internal void EveryLook(Action<Vec3, IReadOnlyList<Vec3>> look, (int Frames, int Scans) after = default)
+    /// <summary>Adds everything the ranging sensors saw and that is still on record from <paramref name="after"/> on, look by look (see
+    /// <see cref="Looked"/>). It is placed now; where the rays ended is worked out when asked, on any thread.</summary>
+    internal void EveryLook(List<Func<(Vec3 From, IReadOnlyList<Vec3> Ends)>> looks, (int Frames, int Scans) after = default)
     {
         for (int i = after.Frames; i < Matcher.Log.Count; i++)
         {
-            Matcher.LogEntry e = Matcher.Log[i];
-            PlacedFrame f = Matcher.Place(e);
-            look(f.Position + Mat3.FromQuat(f.Attitude) * f.Packet.MountPosition, Mapper.FramePoints(f.Packet, f.Position, f.Attitude).ConvertAll(x => x.Point));
+            PlacedFrame f = Matcher.Place(Matcher.Log[i]);
+            looks.Add(() => (f.Position + Mat3.FromQuat(f.Attitude) * f.Packet.MountPosition, Mapper.FramePoints(f.Packet, f.Position, f.Attitude).ConvertAll(x => x.Point)));
         }
         for (int i = after.Scans; i < _lidarLog.Count; i++)
         {
             LidarPacket d = _lidarLog[i];
             var (p, q) = PlaceAt(d);
-            look(p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q));
+            looks.Add(() => (p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q)));
         }
     }
 
@@ -444,27 +443,38 @@ public sealed class BaseStation
     internal MapFit Before(int end)
     {
         if (_own is null || _ownNodes > end) (_own, _ownNodes) = (new MapFit(Bounds), 0);
-        for (; _ownNodes < end; _ownNodes++)
-        {
-            var (first, count) = Matcher.NodeFrames(_ownNodes);
-            for (int k = first; k < first + count; k++)
-            {
-                PlacedFrame g = Matcher.Place(Matcher.Log[k]);
-                Vec3 from = g.Position + Mat3.FromQuat(g.Attitude) * g.Packet.MountPosition;
-                foreach (var (p, r) in Mapper.FramePoints(g.Packet, g.Position, g.Attitude))
-                    if (r < 3) _own.AddRay(from, p);
-            }
-            double t0 = Matcher.Log[first].Frame.Time, t1 = Matcher.Log[first + count - 1].Frame.Time;
-            int i = _lidarLog.Count;
-            while (i > 0 && _lidarLog[i - 1].Time >= t0) i--;
-            for (; i < _lidarLog.Count && _lidarLog[i].Time <= t1; i++)
-            {
-                LidarPacket d = _lidarLog[i];
-                var (p, q) = PlaceAt(d);
-                foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) _own.AddRay(p, v);
-            }
-        }
+        if (_ownNodes >= end) return _own;
+        // where the rays ended for every node, on all threads; then the points in their order
+        MapFit own = _own;
+        int start = _ownNodes;
+        var rays = new List<(Vec3 From, Vec3 To)>[end - start];
+        System.Threading.Tasks.Parallel.For(0, rays.Length, n => own.SeeFree(rays[n] = Rays(start + n)));
+        foreach (List<(Vec3 From, Vec3 To)> l in rays) foreach (var (_, to) in l) own.AddEnd(to);
+        _ownNodes = end;
         return _own;
+    }
+
+    /// <summary>The near measurements of a graph node's frames and of the lidar meanwhile, as they lie now.</summary>
+    private List<(Vec3 From, Vec3 To)> Rays(int node)
+    {
+        var rays = new List<(Vec3 From, Vec3 To)>();
+        var (first, count) = Matcher.NodeFrames(node);
+        for (int k = first; k < first + count; k++)
+        {
+            PlacedFrame g = Matcher.Place(Matcher.Log[k]);
+            Vec3 from = g.Position + Mat3.FromQuat(g.Attitude) * g.Packet.MountPosition;
+            foreach (var (p, r) in Mapper.FramePoints(g.Packet, g.Position, g.Attitude)) if (r < 3) rays.Add((from, p));
+        }
+        double t0 = Matcher.Log[first].Frame.Time, t1 = Matcher.Log[first + count - 1].Frame.Time;
+        int i = _lidarLog.Count;
+        while (i > 0 && _lidarLog[i - 1].Time >= t0) i--;
+        for (; i < _lidarLog.Count && _lidarLog[i].Time <= t1; i++)
+        {
+            LidarPacket d = _lidarLog[i];
+            var (p, q) = PlaceAt(d);
+            foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) rays.Add((p, v));
+        }
+        return rays;
     }
 
     /// <summary>What was seen of anything standing during the batches of some graph nodes, as it lies now, thinned to one
@@ -509,6 +519,7 @@ public sealed class BaseStation
     public void Receive(Packet packet, double time)
     {
         _newest = Math.Max(_newest, packet.Time);
+        Now = time;
         if (_erased.Count > 0 && packet.Time <= _erased[^1].To && packet.Time > _erased[^1].From && packet is not CameraPacket) return; // (it was still on its way)
         if (Others.Count > 0) packet = WithoutUnits(packet, time);
         if (packet is TofPacket f)
@@ -526,6 +537,9 @@ public sealed class BaseStation
             Instruments.Add(i, p, q, time, x => Ours(x, 0.4, flat: true));
         }
     }
+
+    /// <summary>When the last packet came in [s].</summary>
+    internal double Now { get; private set; }
 
     /// <summary>What the small instruments said.</summary>
     public InstrumentLog Instruments { get; } = new();
@@ -1164,6 +1178,8 @@ public sealed class BaseStation
         public PoseGraph? Solved;
         public Meanwhile? Meanwhile;
         public int Batches;
+        /// <summary>When it was begun [s].</summary>
+        public required double Begun;
     }
 
     private Making? _making;
@@ -1174,6 +1190,8 @@ public sealed class BaseStation
     /// <summary>It takes over after so many batches (about 5 s), and one more for every so many frames on it, however fast the
     /// computer is: a run is the same every time.</summary>
     private const int AsideBatches = 12, AsideFrames = 800;
+    /// <summary>A batch takes about so long, at least [s].</summary>
+    internal const double BatchTime = 0.35;
 
     /// <summary>Starts a map on which the nodes lie at <paramref name="lies"/>, those before <paramref name="moved"/> as now. False:
     /// that is so little that it is done at once.</summary>
@@ -1209,7 +1227,7 @@ public sealed class BaseStation
         if (_making is { Solved: not null }) _solve = true; // (that has not moved yet: it is solved again)
         _making = new Making
         {
-            Remade = frames.Count, Moved = moved, Nodes = Matcher.LastNode + 1, Frames = Matcher.Log.Count, Has = has,
+            Begun = Now, Remade = frames.Count, Moved = moved, Nodes = Matcher.LastNode + 1, Frames = Matcher.Log.Count, Has = has,
             Map = System.Threading.Tasks.Task.Run(() =>
             {
                 Mapper map = save?.Clone(apart: true) ?? NewMap();
@@ -1235,7 +1253,8 @@ public sealed class BaseStation
             (m.Meanwhile, m.Solved) = (null, null);
             return true;
         }
-        if (m.Batches < AsideBatches + m.Remade / AsideFrames) return false;
+        int due = AsideBatches + m.Remade / AsideFrames;
+        if (m.Batches < due || Now - m.Begun < due * BatchTime) return false; // (what a link that was lost held back comes in all at once)
         Mapper map = m.Map.Result;
         Scans scans = m.Scans.Result;
         _making = null;

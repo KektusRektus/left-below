@@ -35,7 +35,7 @@ public class TeamMapTests
     private static FitResult Fit(List<Vec3> map, List<Vec3> piece, double reach, double turn)
     {
         var fit = new MapFit(new MapBounds(-8, 16));
-        foreach (Vec3 p in map) fit.AddRay(new Vec3(0, 0, 0.3), p);
+        foreach (Vec3 p in map) { fit.SeeFree(new() { (new Vec3(0, 0, 0.3), p) }); fit.AddEnd(p); }
         return fit.Find(piece, reach, turn);
     }
 

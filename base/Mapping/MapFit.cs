@@ -70,12 +70,21 @@ public sealed class MapFit
         if (i >= 0 && _grid[i] <= 0) _grid[i] = Free;
     }
 
-    /// <summary>A measurement: a point, and nothing on the way to it.</summary>
-    public void AddRay(Vec3 from, Vec3 to)
+    /// <summary>Nothing was on the way of these measurements. May run on several threads at once, but not while points are added:
+    /// all it does is mark a cell where nothing is known as empty.</summary>
+    public void SeeFree(List<(Vec3 From, Vec3 To)> rays)
     {
-        Vec3 d = to - from;
-        double l = d.Length;
-        for (double t = Cell; t < l - 0.2; t += Cell) AddFree(from + d * (t / l));
+        foreach (var (from, to) in rays)
+        {
+            Vec3 d = to - from;
+            double l = d.Length;
+            for (double t = Cell; t < l - 0.2; t += Cell) AddFree(from + d * (t / l));
+        }
+    }
+
+    /// <summary>Where a measurement ended.</summary>
+    public void AddEnd(Vec3 to)
+    {
         // (one point per 5 cm will do)
         if (_seen.Add(((int)Math.Floor(to.X / 0.05), (int)Math.Floor(to.Y / 0.05), (int)Math.Floor(to.Z / 0.05)))) AddPoint(to);
     }

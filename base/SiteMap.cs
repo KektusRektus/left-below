@@ -49,9 +49,9 @@ public sealed class SiteMap
         _stations.Add(s);
         Bind();
         Plan ??= new FloorPlan(s.Bounds);
-        s.Looked += (from, ends) => { if (FloorZ is double z) Plan.See(from, ends, z); };
+        s.Looked += Look;
         s.Erased += Replan;
-        s.Committed += () => { SavePlan(); Check(s); };
+        s.Committed += () => { _now = Math.Max(_now, s.Now); SavePlan(); Check(s); };
     }
 
     /// <summary>Makes another unit's map the master.</summary>
@@ -275,16 +275,47 @@ public sealed class SiteMap
         return fit;
     }
 
-    /// <summary>A unit's last seconds were erased: the plan again from what all of them have left.</summary>
+    /// <summary>A unit's record was moved or cut: the plan again from what all of them have on record. When that is much it is made
+    /// on another thread and takes over some seconds later.</summary>
     private void Replan()
     {
         // from the last save before anything that changed
         while (_plans.Count > 0 && !Holds(_plans[^1])) _plans.RemoveAt(_plans.Count - 1);
         foreach (BaseStation s in _stations) s.ChangedFrom = (int.MaxValue, int.MaxValue);
-        if (_plans.Count > 0) Plan!.Restore(_plans[^1].Plan);
-        else Plan!.Clear();
+        _planning = null;
+        FloorPlan? save = _plans.Count > 0 ? _plans[^1].Plan : null;
+        var looks = new List<Func<(Vec3 From, IReadOnlyList<Vec3> Ends)>>();
+        double? floor = FloorZ;
+        if (floor is not null)
+            foreach (BaseStation s in _stations) s.EveryLook(looks, _plans.Count > 0 ? _plans[^1].Seen.GetValueOrDefault(s) : default);
+        FloorPlan Make()
+        {
+            FloorPlan plan = save?.Copy() ?? new FloorPlan(_stations[0].Bounds);
+            foreach (var look in looks) { var (from, ends) = look(); plan.See(from, ends, floor!.Value); }
+            return plan;
+        }
+        if (looks.Count < PlanAside) { Plan!.Restore(Make()); return; }
+        int due = PlanBatches + looks.Count / PlanLooks;
+        _planning = new Planning(System.Threading.Tasks.Task.Run(Make), _batches + due * _stations.Count, _now + due * BaseStation.BatchTime, new());
+    }
+
+    private double _now;
+    /// <summary>A plan in the making, the batch it takes over with, not before when [s], and what was looked at since it was begun.</summary>
+    private sealed record Planning(System.Threading.Tasks.Task<FloorPlan> Plan, int Due, double Until, List<(Vec3 From, IReadOnlyList<Vec3> Ends)> Since);
+    private Planning? _planning;
+    /// <summary>From so many looks on the plan is made aside.</summary>
+    public int PlanAside { get; set; } = 1000;
+    /// <summary>It takes over after so many batches of every unit (about 3 s), one more for every so many looks: counted, so that a
+    /// run is the same however fast the computer is.</summary>
+    private const int PlanBatches = 8, PlanLooks = 2000;
+    /// <summary>Plans made that way so far.</summary>
+    public int PlansAside { get; private set; }
+
+    private void Look(Vec3 from, IReadOnlyList<Vec3> ends)
+    {
         if (FloorZ is not double z) return;
-        foreach (BaseStation s in _stations) s.EveryLook((from, ends) => Plan.See(from, ends, z), _plans.Count > 0 ? _plans[^1].Seen.GetValueOrDefault(s) : default);
+        Plan!.See(from, ends, z);
+        _planning?.Since.Add((from, ends));
     }
 
     /// <summary>The plan as it was, and how much of each unit's record was in it.</summary>
@@ -301,7 +332,17 @@ public sealed class SiteMap
 
     private void SavePlan()
     {
-        if (FloorZ is null || ++_batches - (_plans.Count > 0 ? _plans[^1].Batch : 0) < PlanEvery) return;
+        if (FloorZ is not double z) return;
+        _batches++;
+        if (_planning is { } p)
+        {
+            if (_batches < p.Due || _now < p.Until) return; // (the plan that serves is out of date: not to be kept)
+            _planning = null;
+            Plan!.Restore(p.Plan.Result);
+            foreach (var (from, ends) in p.Since) Plan.See(from, ends, z);
+            PlansAside++;
+        }
+        if (_batches - (_plans.Count > 0 ? _plans[^1].Batch : 0) < PlanEvery) return;
         var seen = new Dictionary<BaseStation, (int, int)>();
         foreach (BaseStation s in _stations) seen[s] = s.OnRecord;
         _plans.Add((_batches, Plan!.Copy(), seen));
