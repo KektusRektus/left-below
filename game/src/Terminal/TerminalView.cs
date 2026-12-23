@@ -220,7 +220,7 @@ public partial class TerminalView : Control
     }
 
     /// <summary>Floating legend for the map's height bands (workspace colours).</summary>
-    private static Control MapLegend()
+    private Control MapLegend()
     {
         var p = new PanelContainer();
         p.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.94f }, TerminalStyle.Line2, 1, 8, 5));
