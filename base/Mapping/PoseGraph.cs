@@ -71,6 +71,23 @@ public sealed class PoseGraph
         _prior.RemoveAll(e => e.I >= count);
     }
 
+    /// <summary>Everything from node <paramref name="from"/> on turned out to lie elsewhere: it moves as one piece, with what
+    /// was measured of it absolutely. What tied it to the nodes before was wrong: a loose tie of the step across the cut
+    /// stays, as it is now.</summary>
+    public void Move(int from, MapMove m)
+    {
+        for (int i = from; i < _x.Count; i++) _x[i] = new Pose4(m.Apply(_x[i].P), Pose4.Wrap(_x[i].Yaw + m.Turn));
+        for (int k = 0; k < _prior.Count; k++)
+            if (_prior[k].I >= from && _prior[k].I > 0) _prior[k] = (_prior[k].I, new Pose4(m.Apply(_prior[k].Z.P), Pose4.Wrap(_prior[k].Z.Yaw + m.Turn)), _prior[k].S);
+        if (from == 0)
+        {
+            for (int k = 0; k < _prior.Count; k++) if (_prior[k].I == 0) _prior[k] = (0, _x[0], _prior[k].S);
+            return;
+        }
+        _rel.RemoveAll(e => (e.I < from) != (e.J < from));
+        _rel.Add((from - 1, from, Pose4.Between(_x[from - 1], _x[from]), new PoseSigma(0.5, 0.1, 30 * MathUtil.Deg)));
+    }
+
     /// <summary>Total weighted squared error.</summary>
     public double Cost()
     {

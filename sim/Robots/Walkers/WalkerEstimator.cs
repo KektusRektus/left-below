@@ -170,6 +170,18 @@ public sealed class WalkerEstimator
         Vec3 z = Place(m.Translation, m.Theta, raw);
         double zYaw = rawYaw + m.Theta;
 
+        // the base found the unit somewhere else altogether: no measurement error of the filter's own model. Fused, the jump
+        // would go into the gyro's bias as well and the heading would run away; it is taken as it is
+        if ((z - Position).Length > JumpDistance || Math.Abs(Wrap(zYaw - yaw0)) > JumpYaw)
+        {
+            Quat turn = Quat.FromAxisAngle(Vec3.UnitZ, Wrap(zYaw - yaw0));
+            Position = z;
+            Attitude = turn * Attitude;
+            Velocity = Mat3.FromQuat(turn) * Velocity;
+            SlamUpdates++;
+            return m;
+        }
+
         Span<int> idx = stackalloc int[] { Ip, Ip + 1, Ip + 2, Ith + 2 };
         Span<double> res = stackalloc double[] { z.X - Position.X, z.Y - Position.Y, z.Z - Position.Z, Wrap(zYaw - yaw0) };
         double rp = sigmaPosition * sigmaPosition;
@@ -180,6 +192,8 @@ public sealed class WalkerEstimator
         Vec3 rotated = Place(Vec3.Zero, theta, raw);
         return new MapCorrection(Position - rotated, theta);
     }
+
+    private const double JumpDistance = 0.3, JumpYaw = 8 * MathUtil.Deg;
 
     /// <summary>Undoes correction <paramref name="c"/> (same arithmetic as the base's matcher).</summary>
     private static Vec3 Unplace(MapCorrection c, Vec3 p)

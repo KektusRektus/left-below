@@ -631,7 +631,7 @@ public partial class TerminalView : Control
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
         }
-        Set("MAP", b.Relocating ? "UNIT LOST ITS PLACE: TURN ON THE SPOT (C)" : b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
+        Set("MAP", b.Relocating ? "UNIT LOST ITS PLACE: TURN ON THE SPOT (C)" : b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);

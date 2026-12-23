@@ -147,6 +147,26 @@ public sealed class Matcher
         _coolS = Path + 1.5;
     }
 
+    /// <summary>Moves the record from <paramref name="node"/> on, and where the unit is now, as one piece.</summary>
+    internal void MoveFrom(int node, MapMove m)
+    {
+        Graph!.Move(node, m);
+        _lastSeqEdge = -1; // (the edges were renumbered)
+        _pendingLoop = null;
+        MapTransform Moved(MapTransform t) => new(m.Apply(t.T), t.Theta + m.Turn);
+        for (int i = node; i < _nodes.Count; i++)
+        {
+            var (first, count, _, _) = _nodes[i];
+            MapTransform tr = Moved(Log[first].T);
+            for (int k = first; k < first + count; k++) Log[k].T = tr;
+        }
+        MapTransform now = Moved(new MapTransform(T, Theta));
+        (T, Theta) = (now.T, now.Theta);
+        foreach (Keyframe k in Keys) k.C = Place(Log[k.I]).Position;
+        if (Log.Count > 0) _lastPos = Place(Log[^1]).Position;
+        _coolS = Path + 1.5;
+    }
+
     /// <summary>Solves the graph and moves every logged frame, keyframe and the current correction with its node.</summary>
     internal void OptimizeGraph()
     {
@@ -185,8 +205,8 @@ public sealed class Matcher
     public MatchResult? LastLoopTry { get; private set; }
     public List<LogEntry> Log { get; } = new();
     public List<Keyframe> Keys { get; } = new();
-    /// <summary>The maps of the other units on the same site: a unit that comes where only they have been fits itself to
-    /// what they drew. Empty for a unit alone (as in the reference).</summary>
+    /// <summary>The maps this unit fits itself to, the most binding first: the master map, then the maps of the units ahead of
+    /// this one (<see cref="SiteMap"/>). Empty for the master and for a unit alone (as in the reference).</summary>
     public List<Func<Mapper>> Mates { get; } = new();
 
     /// <summary>Starts over (new map). Like the reference's <c>reset()</c> this keeps the last position, a pending
@@ -450,15 +470,13 @@ public sealed class Matcher
                 double dx0 = p0.X - cen.X, dy0 = p0.Y - cen.Y;
                 var p = new Vec3(cen.X + c * dx0 - s * dy0 + x[0], cen.Y + s * dx0 + c * dy0 + x[1], p0.Z + x[2]);
                 Mapper from = mapper;
-                int sl = mapper.Nearest(p, rmax, out Vec3 q, minFrame);
-                bool own = sl >= 0;
+                int sl = -1;
+                Vec3 q = default;
+                bool own = true;
                 if (others is not null)
                     foreach (Mapper o in others)
-                    {
-                        // whoever has seen the place more often is right about it
-                        int so = o.Nearest(p, rmax, out Vec3 qo);
-                        if (so >= 0 && (sl < 0 || o.HitCount(so) > from.HitCount(sl))) (from, sl, q) = (o, so, qo);
-                    }
+                        if ((sl = o.Nearest(p, rmax, out q)) >= 0) { from = o; own = false; break; } // (it binds, whatever this unit drew there)
+                if (sl < 0) sl = mapper.Nearest(p, rmax, out q, minFrame);
                 if (sl < 0) continue;
                 if (from.NormalAt(sl) is not Vec3 n) continue;
                 double r = n.X * (p.X - q.X) + n.Y * (p.Y - q.Y) + n.Z * (p.Z - q.Z);
@@ -556,7 +574,7 @@ public sealed class Matcher
         var placed = frames.ConvertAll(Correct);
         SpinRuns++;
         MatchResult res = Solve(mapper, placed, new[] { 0.40, 0.30, 0.22, 0.16, 0.12, 0.10, 0.08, 0.07, 0.06, 0.06 },
-            _p.SpinScanMaxTranslation, _p.SpinScanMaxRotation, 1, 60, 0.05, -1);
+            _p.SpinScanMaxTranslation, _p.SpinScanMaxRotation, 1, 60, 0.05, -1, mates: true);
         LastSpin = res;
         LastSpinApplied = res.Ok && res.Information >= _p.SpinScanMinInformation;
         if (!LastSpinApplied) return placed;

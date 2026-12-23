@@ -256,9 +256,102 @@ public sealed class BaseStation
         }
         foreach (LidarPacket d in _lidarLog)
         {
-            var (p, q) = Matcher.Correct(d);
+            var (p, q) = PlaceAt(d);
             look(p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q));
         }
+    }
+
+    // ---- fitted to the master map (SiteMap)
+
+    /// <summary>Raised after every batch that went into the map.</summary>
+    internal event Action? Committed;
+    /// <summary>How often the record, or its end, was moved to fit the master map.</summary>
+    public int Refits { get; private set; }
+    /// <summary>How well its last seconds agree with the master map, 0..1; null: it is where the master map shows nothing.</summary>
+    public double? Fit { get; internal set; }
+
+    /// <summary>Moves what was recorded from graph node <paramref name="node"/> on.</summary>
+    internal void MoveFrom(int node, MapMove move)
+    {
+        Matcher.MoveFrom(node, move);
+        _spin.Clear(); _spinFix.Clear();
+        if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
+        _moving.Clear();
+        _onUnits.Clear();
+        _motion = new MotionDetector();
+        Refits++;
+        RebuildMaps();
+        MapRebuilt?.Invoke();
+        BatchDone(true);
+    }
+
+    private MapFit? _own;
+    private int _ownNodes;
+
+    /// <summary>What this unit had mapped before graph node <paramref name="end"/>, to hold its last seconds against. Kept and
+    /// added to as the record grows.</summary>
+    internal MapFit Before(int end)
+    {
+        if (_own is null || _ownNodes > end) (_own, _ownNodes) = (new MapFit(Bounds), 0);
+        for (; _ownNodes < end; _ownNodes++)
+        {
+            var (first, count) = Matcher.NodeFrames(_ownNodes);
+            for (int k = first; k < first + count; k++)
+            {
+                PlacedFrame g = Matcher.Place(Matcher.Log[k]);
+                Vec3 from = g.Position + Mat3.FromQuat(g.Attitude) * g.Packet.MountPosition;
+                foreach (var (p, r) in Mapper.FramePoints(g.Packet, g.Position, g.Attitude))
+                    if (r < 3) _own.AddRay(from, p);
+            }
+            double t0 = Matcher.Log[first].Frame.Time, t1 = Matcher.Log[first + count - 1].Frame.Time;
+            int i = _lidarLog.Count;
+            while (i > 0 && _lidarLog[i - 1].Time >= t0) i--;
+            for (; i < _lidarLog.Count && _lidarLog[i].Time <= t1; i++)
+            {
+                LidarPacket d = _lidarLog[i];
+                var (p, q) = PlaceAt(d);
+                foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) _own.AddRay(p, v);
+            }
+        }
+        return _own;
+    }
+
+    /// <summary>What was seen of anything standing during the batches of some graph nodes, as it lies now, thinned to one
+    /// point per 8 cm. The floor is left out: it looks the same everywhere.</summary>
+    internal List<Vec3> Seen(int fromNode, int toNode, double floor)
+    {
+        var cells = new HashSet<(int, int, int)>();
+        var pts = new List<Vec3>();
+        void Add(Vec3 p)
+        {
+            if (p.Z < floor + 0.10 || p.Z > floor + 1.9) return;
+            if (cells.Add(((int)Math.Floor(p.X / 0.08), (int)Math.Floor(p.Y / 0.08), (int)Math.Floor(p.Z / 0.08)))) pts.Add(p);
+        }
+        int first = Matcher.NodeFrames(fromNode).First, end = Matcher.NodeFrames(toNode).First + Matcher.NodeFrames(toNode).Count;
+        for (int k = first; k < end; k++)
+        {
+            PlacedFrame g = Matcher.Place(Matcher.Log[k]);
+            foreach (var (p, r) in Mapper.FramePoints(g.Packet, g.Position, g.Attitude)) if (r < 3) Add(p);
+        }
+        double t0 = Matcher.Log[first].Frame.Time, t1 = Matcher.Log[end - 1].Frame.Time;
+        MapTransform tr = Matcher.Log[end - 1].T;
+        for (int i = _lidarLog.Count - 1; i >= 0 && _lidarLog[i].Time >= t0; i--)
+        {
+            LidarPacket d = _lidarLog[i];
+            if (d.Time > t1) continue;
+            var (p, q) = Matcher.Apply(tr.T, tr.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+            foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) Add(v);
+        }
+        return pts;
+    }
+
+    /// <summary>The most it leaned during a node's frames, as 1 - cos: a tumble shows here.</summary>
+    internal double Lean(int node)
+    {
+        var (first, count) = Matcher.NodeFrames(node);
+        double lean = 0;
+        for (int k = first; k < first + count; k++) lean = Math.Max(lean, 1 - (Mat3.FromQuat(Matcher.Log[k].Frame.EstimatedAttitude) * Vec3.UnitZ).Z);
+        return lean;
     }
 
     /// <summary>A packet arrived over the radio at <paramref name="time"/>.</summary>
@@ -366,6 +459,18 @@ public sealed class BaseStation
         }
     }
 
+    /// <summary>A lidar packet with the correction of the time it was made, once the record was moved in pieces; before that with
+    /// the current one.</summary>
+    private (Vec3 P, Quat Q) PlaceAt(LidarPacket d)
+    {
+        if (!_p.ScanMatch) return (d.EstimatedPosition, d.EstimatedAttitude);
+        List<Matcher.LogEntry> log = Matcher.Log;
+        if (Refits == 0 || log.Count == 0 || d.Time >= log[^1].Frame.Time) return Matcher.Correct(d);
+        int a = 0, b = log.Count - 1;
+        while (a < b) { int m = (a + b) / 2; if (log[m].Frame.Time < d.Time) a = m + 1; else b = m; }
+        return Matcher.Apply(log[a].T.T, log[a].T.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+    }
+
     /// <summary>After the map moved: every laser frame again with the current correction (the reference places each
     /// with its frame's own solved pose; close enough for now).</summary>
     private void RebuildLaser()
@@ -379,7 +484,7 @@ public sealed class BaseStation
         }
         foreach (LidarPacket d in _lidarLog)
         {
-            var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
+            var (p, q) = PlaceAt(d);
             Sweep(d, d.Place(p, q));
         }
     }
@@ -613,6 +718,7 @@ public sealed class BaseStation
                 NavMap.Insert(g.Packet, g.Position, g.Attitude);
             }
         RebuildAnchors();
+        _own = null;
     }
 
     /// <summary>The anchor map from the anchor spins at their current placement (graph mode).</summary>
@@ -662,6 +768,7 @@ public sealed class BaseStation
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
         BatchDone(false);
+        Committed?.Invoke();
         return false;
     }
 }

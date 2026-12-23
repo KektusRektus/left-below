@@ -16,7 +16,7 @@ B="$N~.LocalizationBenchmarkTests."
 E="$N~.ExplorerTests."
 { part "$E&DisplayName~seed: 12" 1; } &
 { part "$E&DisplayName!~seed: 12" 1; } &
-{ part "($N~.Mapping.&$N!~.ExplorerTests.)|$N~.PoseGraphTests|$N~.StanceFloorTests|$N~.SpinScanTests|$N~.LoopClosure"
+{ part "($N~.Mapping.&$N!~.ExplorerTests.)|$N~.PoseGraphTests|$N~.StanceFloorTests|$N~.SpinScanTests|$N~.LoopClosure|$N~.TeamMapTests"
   part "$N!~.Walkers.&$N!~.Locomotion.&$N!~.Hazards.&$N!~.Payloads.&$N!~.Editor.&$N!~.Sensors.&$N!~.Radio.&$N!~.Levels.&$N!~.Creatures.&$N!~.Missions.&$N!~.Localization.&$N!~.Mapping.&$N!~.Play.&$N!~.Performance."; } &
 wait
 # speed is measured with nothing else running

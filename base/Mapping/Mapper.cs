@@ -168,6 +168,13 @@ public sealed class Mapper
     /// <summary>The cell at <paramref name="p"/> was seen and turned out to be empty.</summary>
     public bool KnownFree(Vec3 p) => Vox(p, out int i, out int j, out int k) && _map.TryGetValue(Id(i, j, k), out int s) && _l[s] <= Iso;
 
+    /// <summary>The middle of cell <paramref name="s"/>, hit or not.</summary>
+    public Vec3 CellCentre(int s)
+    {
+        long id = _vid[s];
+        return new Vec3(_ox + (id % _nx + 0.5) * Resolution, _oy + (id / _nx % _ny + 0.5) * Resolution, _oz + (id / _nx / _ny + 0.5) * Resolution);
+    }
+
     public double LogOdds(int s) => _l[s];
     public bool Occupied(int s) => _l[s] > Iso;
     public long VoxelId(int s) => _vid[s];

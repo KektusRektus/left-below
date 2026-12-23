@@ -269,6 +269,7 @@ public partial class HopperDebugView : Node3D
         }
         else (_station.Reach, _station.Stands) = (0.1, 0.1);
         _host.CloudOf(Site).Map.Join(_station);
+        _host.CloudOf(Site).Map.Fitted += Fitted;
         // the live dToF points are what reached the base (placed with its correction): no link, no points
         _link.Delivered = (p, t) =>
         {
@@ -314,6 +315,7 @@ public partial class HopperDebugView : Node3D
             case Key.U: UseLift(); break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.Backspace: EraseLast(); break;
+            case Key.Home: Lead(); break;
             case Key.Pageup: TiltCamera(15); break;
             case Key.Pagedown: TiltCamera(-15); break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
@@ -448,6 +450,32 @@ public partial class HopperDebugView : Node3D
             Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), (_station.Map.FloorZ ?? at.Z - 0.1) + height / 2),
         };
         AddChild(marker);
+    }
+
+    /// <summary>Home: this unit's map is the one the others' are fitted to.</summary>
+    public void Lead()
+    {
+        SiteMap map = _host.CloudOf(Site).Map;
+        if (map.Stations.Count < 2) { CommandReport = "The only unit here: its map is the master"; return; }
+        if (ReferenceEquals(map.Master, _station)) { CommandReport = "This unit's map is the master already"; return; }
+        map.Lead(_station);
+        CommandReport = "This unit's map is the master now: the others fit theirs to it";
+    }
+
+    /// <summary>How this unit's map lies on the master map, for the MAP line ("" for a unit alone).</summary>
+    public string FitLine
+    {
+        get
+        {
+            SiteMap map = _host.CloudOf(Site).Map;
+            if (map.Stations.Count < 2) return "";
+            return ReferenceEquals(map.Master, _station) ? "MASTER  " : _station.Fit is { } f ? $"fit {f * 100:F0} %  " : "no overlap  ";
+        }
+    }
+
+    private void Fitted(BaseStation s, MapMove m)
+    {
+        if (ReferenceEquals(s, _station)) CommandReport = $"Map of this unit moved to fit: turned {Mathf.Abs(Mathf.RadToDeg(m.Turn)):F0}°";
     }
 
     /// <summary>1: a lure on the floor. It starts to chirp after 3 s, for a minute.</summary>

@@ -78,6 +78,11 @@ relay) or "via team relay"; "5 left" is the relays still on board.
 What a sensor sees where another unit says it stands is that unit, not a wall: it is drawn for 2.5 s as mint dots ("our
 units"), never enters the map, and on the radar it is a square that raises no alarm.
 
+## The master map
+One unit's map is the master, at first that of the first unit; the others' maps are fitted to it. **Home** makes the driven
+unit's map the master. The MAP line says MASTER, "fit 85 %" (how well the last seconds lie on the master map) or "no overlap"
+(the master has not been there; the unit goes by its own map). When a piece of its map is moved the report line says so.
+
 ## Boxes in the camera picture
 The unit's own recogniser draws boxes over the still (`SightBoxes`): FRIEND mint, HOSTILE red, TARGET amber, ITEM blue, each
 with how sure it is. It is wrong now and then, most often about what is small or dark. A flash (shot, blast, flame) triggers a
