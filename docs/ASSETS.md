@@ -31,6 +31,15 @@ game/assets/audio/world/        world events: impacts, explosions, the creatures
   must hold up in the operator's first-person view. Do not use Mixamo: its licence conflicts with redistributing
   assets in this open repository.
 
+## From CAD (Fusion) without working in Blender
+For parts that need no texture and no bending: draw it in mm with z up and the origin where it stands or turns, export
+as OBJ, put the file in `assets-src/`, then
+
+    blender --background --python tools/models/obj_to_glb.py -- assets-src/props/relay.obj game/assets/models/props/relay.glb
+
+It turns millimetres into metres and prints the size and the number of triangles. `RelayLook` shows how a model is used:
+solid in the truth view, its edges on the map.
+
 ## Sounds
 - Short effects: **.wav**, mono, 44.1 or 48 kHz, 16 or 24 bit. Long loops and ambience: **.ogg**.
 - Trim leading silence, normalise peaks to about -1 dBFS, make loops seamless.

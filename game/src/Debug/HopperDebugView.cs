@@ -77,7 +77,7 @@ public partial class HopperDebugView : Node3D
     private bool _cloudDirty;
     private MeshInstance3D _targetMarker = null!;
     private readonly List<MeshInstance3D> _relayMarkers = new();
-    private static readonly StandardMaterial3D RelayMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#9ad8ff") };
+    private readonly List<MeshInstance3D> _relayBodies = new();
     private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#3fc6ff") };
 
     /// <summary>The running session (replaced on reset: read these every frame, do not keep them).</summary>
@@ -319,14 +319,12 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Relay command lost: no link, try again"; return; }
         _link.DropRelay(_unit.Position);
         Vec3 at = _station.LastFrame?.Position ?? _unit.Position;
-        var marker = new MeshInstance3D
-        {
-            Name = "Relay",
-            Mesh = new CylinderMesh { TopRadius = 0.0f, BottomRadius = 0.06f, Height = 0.16f, RadialSegments = 4 },
-            MaterialOverride = RelayMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), (_station.Map.FloorZ ?? at.Z - 0.1) + 0.08),
-        };
+        MeshInstance3D marker = RelayLook.OnMap(), body = RelayLook.Solid();
+        marker.Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
+        marker.Rotation = body.Rotation = new Vector3(0, (float)_unit.Attitude.Yaw, 0);
+        body.Position = SimConvert.ToGodot(new Vec2(_unit.Position.X, _unit.Position.Y), _world.Terrain.Height(_unit.Position.X, _unit.Position.Y));
+        AddChild(body);
+        _relayBodies.Add(body);
         AddChild(marker);
         _relayMarkers.Add(marker);
         Acted?.Invoke("relay_deploy");
@@ -402,7 +400,6 @@ public partial class HopperDebugView : Node3D
             Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), (_station.Map.FloorZ ?? at.Z - 0.1) + height / 2),
         };
         AddChild(marker);
-        _relayMarkers.Add(marker);
     }
 
     /// <summary>1: a lure on the floor. It starts to chirp after 3 s, for a minute.</summary>
@@ -578,18 +575,21 @@ public partial class HopperDebugView : Node3D
         _pathView.Draw(points, rssi, _world.Time - _link.LastAckTime < 0.5, ReferenceEquals(_host.Hopper, this), GetProcessDeltaTime());
     }
 
+    /// <summary>Where on a relay its line ends: the top.</summary>
+    private static readonly Vector3 Antenna = new(0, 0.09f, 0);
+
     /// <summary>Where the operator has a node of the network: the antenna, a relay as it is marked, the unit on the fibre.</summary>
     private Vector3 NodeOnMap(int node)
     {
         double floor = _station.Map.FloorZ ?? 0;
         if (node == 0) return SimConvert.ToGodot(_link.BasePosition, floor + _link.Params.BaseAntennaHeight);
-        if (node <= _relayMarkers.Count) return _relayMarkers[node - 1].Position;
+        if (node <= _relayMarkers.Count) return _relayMarkers[node - 1].Position + Antenna;
         int shared = node - 1 - _link.Relays.Count;
         if (shared < _link.SharedRelays.Count)
         {
             Vec3 there = _link.SharedRelays[shared];
             foreach (HopperDebugView v in _host.On(Site))
-                if (v._link.Relays.IndexOf(there) is >= 0 and var k && k < v._relayMarkers.Count) return v._relayMarkers[k].Position;
+                if (v._link.Relays.IndexOf(there) is >= 0 and var k && k < v._relayMarkers.Count) return v._relayMarkers[k].Position + Antenna;
             return SimConvert.ToGodot(there);
         }
         foreach (HopperDebugView v in _host.On(Site))
@@ -894,6 +894,7 @@ public partial class HopperDebugView : Node3D
         UpdateTarget();
         _bodyView.Update(_world.Time);
         UpdateRadioPath();
+        foreach (MeshInstance3D m in _relayBodies) m.Visible = SharedShown;
         if (_primary) { UpdateThing(); UpdateThrown(); }
         UpdateFibre();
         UpdateEcho();
