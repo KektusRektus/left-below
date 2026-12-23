@@ -205,4 +205,52 @@ public class LocomotionTests
         }
         Assert.Equal(Go(), Go());
     }
+
+    /// <summary>It used to wait for its weight to shift sideways while it ran away forward, and fell over its own feet.</summary>
+    [Theory]
+    [InlineData(0.45, -1.2)]
+    [InlineData(0.45, -0.7)]
+    [InlineData(0.45, -0.3)]
+    [InlineData(0.45, 0.7)]
+    [InlineData(0.45, 1.2)]
+    [InlineData(0.30, -1.2)]
+    public void A_biped_walks_round_bends(double speed, double turn)
+    {
+        ILocomotion b = StepperParams.Biped.Create(Flat(), new Vec2(0, 0), 0);
+        Run(b, 1);
+        b.Input.Velocity = new Vec2(speed, 0);
+        b.Input.TurnRate = turn;
+        double worst = 0;
+        Run(b, 15, () => worst = Math.Max(worst, Tilt(b)));
+        _out.WriteLine($"{speed} m/s, {turn} rad/s: worst tilt {worst:F1} deg, falls {b.Recoveries}, steps {b.Steps}");
+        Assert.False(b.Fallen);
+        Assert.Equal(0, b.Recoveries);
+        Assert.True(worst < 10);
+    }
+
+    /// <summary>Sitting on its belly with the feet astray it used to flail from side to side for ever. In a real bunker it stops
+    /// here and there, and must then stand still.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(7)]
+    public void A_biped_comes_to_rest_wherever_it_stops(int seed)
+    {
+        var x = new Saltopto.Sim.Play.Expedition(Saltopto.Sim.Play.PlaySetup.Default(seed) with { Hazards = Saltopto.Sim.Play.HazardLevel.None, Pits = Saltopto.Sim.Play.PitLevel.None, Unit = Saltopto.Sim.Play.UnitKind.Biped });
+        Saltopto.Sim.World w = x.Team[0].Site.World;
+        var r = (Saltopto.Sim.Robots.Walkers.WalkerRobot)x.Team[0].Robot;
+        var rng = new Rng(seed + 4);
+        for (int k = 0; k < 12; k++)
+        {
+            double turn = (rng.NextDouble() - 0.5) * 2.4;
+            r.Input.Velocity = new Vec2(rng.NextDouble() < 0.3 ? 0 : 0.45, 0);
+            r.Input.TurnRate = rng.NextDouble() < 0.4 ? 0 : turn;
+            w.Run(1 + 2 * rng.NextDouble());
+            r.Input.Velocity = default;
+            r.Input.TurnRate = 0;
+            w.Run(3);
+            int before = r.Drive.Steps;
+            w.Run(3);
+            Assert.True(r.Drive.Steps - before <= 1, $"stop {k}: {r.Drive.Steps - before} steps while standing, z {r.Position.Z:F2}");
+        }
+    }
 }

@@ -207,6 +207,7 @@ public partial class BaseMapView : Node3D
         _serial = -1;
         foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
         _chunks.Clear();
+        _waiting.Clear();
         _pending.Mesh = null;
         _ghost.Visible = false;
         _wireMesh.ClearSurfaces();
@@ -239,7 +240,7 @@ public partial class BaseMapView : Node3D
 
     public override void _Process(double delta)
     {
-        if (_station is null) return;
+        if (_station is null || Cloud.Runner is { Busy: true }) return;
         ApplyMode(); // another unit's keys may have changed it
         if (_station.LastFrame is PlacedFrame f)
         {
@@ -247,11 +248,11 @@ public partial class BaseMapView : Node3D
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
             if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
         }
+        if (_waiting.Count > 0 && Shown is Mode.Surface or Mode.Both) DrawChunks();
         if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;
         using var _ = Perf.Of("surface");
-        float floor = (float)(_station.Map.FloorZ ?? 0);
-        UpdateSurface(floor);
+        UpdateSurface();
         UpdatePending();
     }
 
@@ -276,15 +277,18 @@ public partial class BaseMapView : Node3D
         _pending.Mesh = mesh;
     }
 
-    private void UpdateSurface(float floor)
+    /// <summary>Surfaces that changed and are not drawn yet.</summary>
+    private readonly SortedDictionary<int, ChunkMesh> _waiting = new();
+    private readonly List<int> _drawn = new();
+
+    /// <summary>A few in every picture: after a map was moved it is all of them. None while they are not shown.</summary>
+    private void DrawChunks()
     {
-        List<(int Chunk, ChunkMesh Mesh)> updates = _station.TakeChunkUpdates(out bool clearAll);
-        if (clearAll)
-        {
-            foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
-            _chunks.Clear();
-        }
-        foreach (var (chunk, cm) in updates)
+        using var _ = Perf.Of("surface");
+        float floor = (float)(_station.Map.FloorZ ?? 0);
+        long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+        _drawn.Clear();
+        foreach (var (chunk, cm) in _waiting)
         {
             if (!_chunks.TryGetValue(chunk, out MeshInstance3D? mi))
             {
@@ -293,7 +297,22 @@ public partial class BaseMapView : Node3D
                 _chunks[chunk] = mi;
             }
             mi.Mesh = BuildChunk(cm, floor);
+            _drawn.Add(chunk);
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds > 2) break;
         }
+        foreach (int c in _drawn) _waiting.Remove(c);
+    }
+
+    private void UpdateSurface()
+    {
+        List<(int Chunk, ChunkMesh Mesh)> updates = _station.TakeChunkUpdates(out bool clearAll);
+        if (clearAll)
+        {
+            foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
+            _chunks.Clear();
+            _waiting.Clear();
+        }
+        foreach (var (chunk, cm) in updates) _waiting[chunk] = cm;
     }
 
     private ArrayMesh? BuildChunk(ChunkMesh cm, float floor)

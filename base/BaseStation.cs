@@ -105,6 +105,8 @@ public sealed class BaseStation
         _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
         _wait.Clear(); _loose.Clear(); _lost = 0; LostSince = null; Surfaces = new PlaneMap(); Held = false;
         _erased.Clear(); _since.Clear(); _relocate = 0;
+        _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
+        _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -235,8 +237,10 @@ public sealed class BaseStation
             if (AnchorScans == 0) Anchors = null;
         }
         LostSince = null; _lost = 0;
+        (_markFine, _markGood, _solvedAt) = (Math.Min(_markFine, Matcher.LastNode), Math.Min(_markGood, Matcher.LastNode), Math.Min(_solvedAt, Matcher.LastNode));
         if (LastSpinPath > Matcher.Path) LastSpinPath = null;
-        RebuildMaps();
+        ChangedFrom = (Math.Min(ChangedFrom.Frames, Matcher.Log.Count), Math.Min(ChangedFrom.Scans, _lidarLog.Count));
+        RebuildMaps(Matcher.Graph is null ? 0 : Matcher.LastNode + 1);
         MapRebuilt?.Invoke();
         BatchDone(true);
         _since.Clear();
@@ -249,16 +253,32 @@ public sealed class BaseStation
     private const int RelocateBatches = 30;
     private readonly List<TofPacket> _since = new();
 
-    /// <summary>Everything the ranging sensors saw and that is still on record, look by look (see <see cref="Looked"/>).</summary>
-    internal void EveryLook(Action<Vec3, IReadOnlyList<Vec3>> look)
+    /// <summary>Looks on record: dToF frames, lidar scans.</summary>
+    internal (int Frames, int Scans) OnRecord => (Matcher.Log.Count, _lidarLog.Count);
+    /// <summary>The record was moved or cut from this look on since <see cref="SiteMap"/> last asked (none: beyond the end).</summary>
+    internal (int Frames, int Scans) ChangedFrom { get; set; } = (int.MaxValue, int.MaxValue);
+
+    private void Changed(int frame)
     {
-        foreach (Matcher.LogEntry e in Matcher.Log)
+        double t = frame < Matcher.Log.Count ? Matcher.Log[frame].Frame.Time : double.MaxValue;
+        int scan = _lidarLog.Count;
+        while (scan > 0 && _lidarLog[scan - 1].Time >= t) scan--;
+        ChangedFrom = (Math.Min(ChangedFrom.Frames, frame), Math.Min(ChangedFrom.Scans, scan));
+    }
+
+    /// <summary>Everything the ranging sensors saw and that is still on record from <paramref name="after"/> on, look by look (see
+    /// <see cref="Looked"/>).</summary>
+    internal void EveryLook(Action<Vec3, IReadOnlyList<Vec3>> look, (int Frames, int Scans) after = default)
+    {
+        for (int i = after.Frames; i < Matcher.Log.Count; i++)
         {
+            Matcher.LogEntry e = Matcher.Log[i];
             PlacedFrame f = Matcher.Place(e);
             look(f.Position + Mat3.FromQuat(f.Attitude) * f.Packet.MountPosition, Mapper.FramePoints(f.Packet, f.Position, f.Attitude).ConvertAll(x => x.Point));
         }
-        foreach (LidarPacket d in _lidarLog)
+        for (int i = after.Scans; i < _lidarLog.Count; i++)
         {
+            LidarPacket d = _lidarLog[i];
             var (p, q) = PlaceAt(d);
             look(p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q));
         }
@@ -277,14 +297,15 @@ public sealed class BaseStation
     internal void MoveFrom(int node, MapMove move)
     {
         Matcher.MoveFrom(node, move);
-        _loose.Clear(); _lost = 0; LostSince = null;
+        Changed(Matcher.NodeFrames(node).First);
+        _loose.Clear(); _lost = 0; LostSince = null; _markErr.Clear();
         _spin.Clear(); _spinFix.Clear();
         if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
         _moving.Clear();
         _onUnits.Clear();
         _motion = new MotionDetector();
         Refits++;
-        RebuildMaps();
+        RebuildMaps(node);
         MapRebuilt?.Invoke();
         BatchDone(true);
     }
@@ -372,6 +393,7 @@ public sealed class BaseStation
         else if (packet is CameraPacket c) ReceivePhoto(c, time);
         else if (packet is LaserPacket l) ReceiveLaser(l);
         else if (packet is LidarPacket d) ReceiveLidar(d);
+        else if (packet is MarkPacket marks) ReceiveMarks(marks);
         else if (packet is InstrumentPacket i)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(i) : (i.EstimatedPosition, i.EstimatedAttitude);
@@ -806,26 +828,268 @@ public sealed class BaseStation
 
     private readonly List<int> _anchorNodes = new();
 
-    /// <summary>Solves the pose graph and rebuilds the maps from the moved frames.</summary>
-    private void ApplyGraph()
+    /// <summary>Solves the pose graph and rebuilds the maps from the moved frames. False: that takes longer, so it is being made
+    /// aside, and until it is there everything stays as it is (<see cref="TakeOver"/>).</summary>
+    private bool ApplyGraph()
     {
+        if (_making is not null) return false; // (it is solved again when that one takes over)
+        if (_p.LidarMatch && NavMap is null && StartAside()) return false;
         Matcher.OptimizeGraph();
-        RebuildMaps();
+        int moved = _p.LidarMatch ? FirstMoved(Matcher.Lie(Matcher.Graph!)) : 0;
+        Changed(moved <= Matcher.LastNode ? Matcher.NodeFrames(moved).First : Matcher.Log.Count);
+        RebuildMaps(moved);
+        AfterSolve();
+        return true;
+    }
+
+    private void AfterSolve()
+    {
+        _solve = false;
+        _solvedAt = Matcher.LastNode;
+        _markErr.Clear();
+        if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
         MapRebuilt?.Invoke();
         BatchDone(true);
     }
 
-    private void RebuildMaps()
+    // ---- relays that know their place
+
+    /// <summary>How far a unit was from where a relay in sight says it is, last time [m]; null: none seen yet.</summary>
+    public double? MarkOff { get; private set; }
+    public int MarksSeen { get; private set; }
+    /// <summary>The relays it has measured so far, where they say they are.</summary>
+    public IReadOnlyDictionary<int, Vec3> Marks => _markAt;
+    private readonly SortedDictionary<int, Vec3> _markAt = new();
+    private readonly Dictionary<int, int> _markNode = new();
+    private int _markBad, _markFine = -1, _markGood = -1000, _solvedAt = -1000;
+    /// <summary>The graph knows something new that the map does not show yet.</summary>
+    private bool _solve;
+    /// <summary>Nodes between two sights of one relay on record, and between two solves for them.</summary>
+    private const int MarkNodes = 3, SolveNodes = 10;
+    /// <summary>So far off [m] (beside what the measurement itself may be off) the map is mended.</summary>
+    private const double MarkSlack = 0.05;
+
+    /// <summary>What the sights of the last nodes said it is off by, all together: noise evens out, a real error stays.</summary>
+    private readonly List<(int Node, Vec3 Seen, Vec3 At, double Weight)> _markErr = new();
+
+    /// <summary>Two relays in sight have just confirmed where it is and which way it faces (one alone does not tell the heading).</summary>
+    internal bool Marked => Matcher.LastNode - _markGood < 12;
+
+    private void ReceiveMarks(MarkPacket m)
     {
-        var map = NewMap();
-        foreach (Matcher.LogEntry e in Matcher.Log)
+        if (!_p.ScanMatch || Matcher.Graph is not { } graph) return;
+        int n = Matcher.LastNode;
+        while (n > 0 && Matcher.Log[Matcher.NodeFrames(n).First].Frame.Time > m.Time) n--;
+        if (n < 0 || Math.Abs(NodeTime(n) - m.Time) > 1.5) return; // (nothing on the map to hold it against)
+        var (p, q) = Matcher.Correct(m);
+        var here = new Pose4(p, q.Yaw);
+        Pose4 step = Pose4.Between(graph[n], here);
+        bool bad = false;
+        double apart = 0;
+        _markErr.RemoveAll(e => e.Node > n || e.Node < n - 8);
+        foreach (MarkSight s in m.Sights)
         {
-            PlacedFrame g = Matcher.Place(e);
-            map.Insert(g.Packet, g.Position, g.Attitude);
+            MarksSeen++;
+            _markAt[s.Id] = s.At;
+            Vec3 at = p + Mat3.FromQuat(q) * s.Seen;
+            double off = MathUtil.Hypot(at.X - s.At.X, at.Y - s.At.Y);
+            MarkOff = off;
+            if (off > MarkSlack + 2 * s.Sigma) bad = true;
+            foreach (MarkSight o in m.Sights) apart = Math.Max(apart, (o.At - s.At).Length);
+            _markErr.Add((n, at, s.At, 1 / (s.Sigma * s.Sigma)));
+            if (_markNode.TryGetValue(s.Id, out int was) && n - was < MarkNodes && was <= n) continue;
+            _markNode[s.Id] = n;
+            Vec3 seen = Pose4.Compose(step, Pose4.Between(here, new Pose4(at, here.Yaw))).P;
+            graph.AddSight(n, s.At, seen, Math.Max(0.03, s.Sigma));
         }
+        double ex = 0, ey = 0, w = 0;
+        foreach (var e in _markErr) { ex += (e.At.X - e.Seen.X) * e.Weight; ey += (e.At.Y - e.Seen.Y) * e.Weight; w += e.Weight; }
+        bool drifted = _markErr.Count >= 4 && MathUtil.Hypot(ex, ey) / w > MarkSlack + 2 / Math.Sqrt(w);
+        if (!bad && !drifted)
+        {
+            _markBad = 0;
+            _markFine = n;
+            if (apart > 1.5) _markGood = n;
+        }
+        else if (++_markBad >= 2)
+        {
+            _markBad = 0;
+            if (Astray() is { } move && _making is null) MoveFrom(Slip(Math.Min(_markFine + 1, n), n), move);
+            else _solve = true;
+        }
+    }
+
+    /// <summary>It is far off (it fell, it was knocked about): the move that puts it right, from the sights of two relays or more.
+    /// That is one jump, not drift to be spread over the way it came.</summary>
+    private MapMove? Astray()
+    {
+        double w = 0, apart = 0;
+        Vec3 a = default, b = default;
+        foreach (var e in _markErr)
+        {
+            (a, b, w) = (a + e.Seen * e.Weight, b + e.At * e.Weight, w + e.Weight);
+            foreach (var o in _markErr) apart = Math.Max(apart, (o.At - e.At).Length);
+        }
+        if (_markErr.Count < 4 || apart < 1.5) return null;
+        (a, b) = (a * (1 / w), b * (1 / w));
+        double c = 0, s = 0;
+        foreach (var e in _markErr)
+        {
+            Vec3 p = e.Seen - a, q = e.At - b;
+            c += e.Weight * (p.X * q.X + p.Y * q.Y);
+            s += e.Weight * (p.X * q.Y - p.Y * q.X);
+        }
+        double turn = Math.Atan2(s, c), left = 0;
+        // (heights are the floor's business)
+        Vec3 turned = new(Math.Cos(turn) * a.X - Math.Sin(turn) * a.Y, Math.Sin(turn) * a.X + Math.Cos(turn) * a.Y, 0);
+        var move = new MapMove(new Vec3(b.X - turned.X, b.Y - turned.Y, 0), turn);
+        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.At; left += e.Weight * (d.X * d.X + d.Y * d.Y); }
+        double far = 0;
+        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.Seen; far = Math.Max(far, MathUtil.Hypot(d.X, d.Y)); }
+        return Math.Sqrt(left / w) < 0.15 && (far > 0.35 || Math.Abs(turn) > 8 * MathUtil.Deg) ? move : null;
+    }
+
+    /// <summary>Where between two nodes it most likely lost its place: where it leaned or was moved most.</summary>
+    private int Slip(int from, int to)
+    {
+        int cut = from;
+        double most = -1;
+        for (int i = Math.Max(1, from); i <= to; i++)
+        {
+            Pose4 step = Pose4.Between(Matcher.Graph![i - 1], Matcher.Graph[i]);
+            double much = Lean(i) + Math.Abs(step.Yaw) + MathUtil.Hypot(step.P.X, step.P.Y);
+            if (much > most) (most, cut) = (much, i);
+        }
+        return cut;
+    }
+
+    private double NodeTime(int n)
+    {
+        var (first, count) = Matcher.NodeFrames(n);
+        return Matcher.Log[first + count - 1].Frame.Time;
+    }
+
+    // ---- the map as it was at some points of the record, so that not all of it has to be made again when only its end moved
+
+    private readonly List<(int Nodes, Mapper Map, MapTransform[] Placed)> _saves = new();
+    /// <summary>Graph nodes between two saves (about 15 s).</summary>
+    private const int SaveEvery = 40;
+
+    private void Save()
+    {
+        if (!_p.LidarMatch || NavMap is not null || Matcher.Graph is null || _making is not null) return;
+        int nodes = Matcher.LastNode + 1;
+        if (nodes - (_saves.Count > 0 ? _saves[^1].Nodes : 0) < SaveEvery) return;
+        var placed = new MapTransform[nodes];
+        for (int i = 0; i < nodes; i++) placed[i] = Matcher.Log[Matcher.NodeFrames(i).First].T;
+        _saves.Add((nodes, Map.Clone(), placed));
+        // the older, the fewer: going back costs at most about as much again as what moved
+        for (int i = _saves.Count - 2; i >= 1; i--)
+            if (_saves[i + 1].Nodes - _saves[i - 1].Nodes < 0.8 * (nodes - _saves[i - 1].Nodes)) _saves.RemoveAt(i);
+        if (_saves.Count > 1 && _saves[0].Nodes < 0.3 * nodes) _saves.RemoveAt(0); // (hardly less than all of it again)
+    }
+
+    // ---- a long map made anew beside everything else
+
+    /// <summary>A map in the making: until it is there the old one serves, with the unit where it was on it.</summary>
+    private sealed class Making
+    {
+        public required System.Threading.Tasks.Task<Mapper> Map;
+        public required PoseGraph Solved;
+        /// <summary>From which node on it was made, the frames on record then.</summary>
+        public required int Moved, Frames;
+        public int Batches;
+    }
+
+    private Making? _making;
+    /// <summary>A solved graph that moves more frames than this has its map made on another thread.</summary>
+    public int AsideFrom { get; init; } = 1200;
+    /// <summary>Maps made that way so far.</summary>
+    public int MadeAside { get; private set; }
+    /// <summary>It takes over after so many batches (about 5 s), however fast the computer is: a run is the same every time.</summary>
+    private const int AsideBatches = 12;
+
+    private bool StartAside()
+    {
+        if (Matcher.Log.Count < AsideFrom) return false;
+        PoseGraph solved = Matcher.Graph!.Copy();
+        solved.Optimize();
+        MapTransform[] lies = Matcher.Lie(solved);
+        int moved = FirstMoved(lies), k = _saves.Count - 1;
+        while (k >= 0 && _saves[k].Nodes > moved) k--;
+        Mapper? save = k >= 0 ? _saves[k].Map : null;
+        int node = k >= 0 ? _saves[k].Nodes : 0, from = node <= Matcher.LastNode ? Matcher.NodeFrames(node).First : Matcher.Log.Count;
+        if (Matcher.Log.Count - from < AsideFrom) return false;
+        var frames = new List<PlacedFrame>(Matcher.Log.Count - from);
+        for (; node <= Matcher.LastNode; node++)
+        {
+            var (first, count) = Matcher.NodeFrames(node);
+            for (int i = first; i < first + count; i++) frames.Add(Matcher.Place(new Matcher.LogEntry(Matcher.Log[i].Frame, 0, Matcher.Log[i].Dz) { T = lies[node] }));
+        }
+        _making = new Making
+        {
+            Solved = solved, Moved = moved, Frames = Matcher.Log.Count,
+            Map = System.Threading.Tasks.Task.Run(() =>
+            {
+                Mapper map = save?.Clone(apart: true) ?? NewMap();
+                foreach (PlacedFrame g in frames) map.Insert(g.Packet, g.Position, g.Attitude);
+                return map;
+            }),
+        };
+        return true;
+    }
+
+    /// <summary>The new map takes over when it is time: now the record, the unit and all else move with it. True: it did.</summary>
+    private bool TakeOver()
+    {
+        if (_making is not { } m || ++m.Batches < AsideBatches) return false;
+        Mapper map = m.Map.Result;
+        _making = null;
+        Matcher.TakeGraph(m.Solved); // (what came in since hangs on as it is; what it says about the rest is for the next solve)
+        Changed(m.Moved <= Matcher.LastNode ? Matcher.NodeFrames(m.Moved).First : Matcher.Log.Count);
+        while (_saves.Count > 0 && _saves[^1].Nodes > m.Moved) _saves.RemoveAt(_saves.Count - 1);
+        for (int i = m.Frames; i < Matcher.Log.Count; i++) { PlacedFrame g = Matcher.Place(Matcher.Log[i]); map.Insert(g.Packet, g.Position, g.Attitude); }
         Map = map;
         MapGeneration++;
         RebuildLaser();
+        RebuildAnchors();
+        if (_ownNodes > m.Moved) _own = null;
+        MadeAside++;
+        AfterSolve();
+        return true;
+    }
+
+    /// <summary>The first graph node that a solved graph has moved noticeably since the last save (a tenth of a cell).</summary>
+    private int FirstMoved(MapTransform[] lies)
+    {
+        if (_saves.Count == 0) return 0;
+        MapTransform[] was = _saves[^1].Placed;
+        for (int i = 0; i < was.Length; i++)
+        {
+            MapTransform now = lies[i];
+            if ((now.T - was[i].T).Length > 0.005 || Math.Abs(Pose4.Wrap(now.Theta - was[i].Theta)) > 3e-4) return i;
+        }
+        return was.Length;
+    }
+
+    /// <param name="moved">The first graph node that lies elsewhere now (0: maybe all of them).</param>
+    private void RebuildMaps(int moved = 0)
+    {
+        if (_making is not null) (_making, _solve) = (null, true); // (out of date: it is solved again)
+        while (_saves.Count > 0 && _saves[^1].Nodes > moved) _saves.RemoveAt(_saves.Count - 1);
+        Mapper map = _saves.Count > 0 ? _saves[^1].Map.Clone() : NewMap();
+        int from = _saves.Count == 0 ? 0 : _saves[^1].Nodes <= Matcher.LastNode ? Matcher.NodeFrames(_saves[^1].Nodes).First : Matcher.Log.Count;
+        // (the two have nothing in common but the record, which neither changes)
+        System.Threading.Tasks.Parallel.Invoke(() =>
+        {
+            for (int i = from; i < Matcher.Log.Count; i++)
+            {
+                PlacedFrame g = Matcher.Place(Matcher.Log[i]);
+                map.Insert(g.Packet, g.Position, g.Attitude);
+            }
+        }, RebuildLaser);
+        Map = map;
+        MapGeneration++;
         NewNav();
         if (NavMap is not null)
             foreach (Matcher.LogEntry e in Matcher.Log)
@@ -834,7 +1098,7 @@ public sealed class BaseStation
                 NavMap.Insert(g.Packet, g.Position, g.Attitude);
             }
         RebuildAnchors();
-        _own = null;
+        if (_ownNodes > moved) _own = null;
     }
 
     /// <summary>The anchor map from the anchor spins at their current placement (graph mode).</summary>
@@ -865,8 +1129,11 @@ public sealed class BaseStation
             if (m.Graph is not null)
             {
                 m.AddLoopEdge(lr);
-                ApplyGraph();
-                return true;
+                if (ApplyGraph()) return true;
+                foreach (PlacedFrame x in fix) MapInsert(x);
+                BatchDone(false);
+                Committed?.Invoke();
+                return false;
             }
             Map = m.CloseLoop(lr);
             MapGeneration++;
@@ -883,6 +1150,12 @@ public sealed class BaseStation
         }
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
+        if (TakeOver() || (_solve && _making is null && m.LastNode - _solvedAt >= SolveNodes && ApplyGraph()))
+        {
+            Committed?.Invoke();
+            return true;
+        }
+        Save();
         BatchDone(false);
         Committed?.Invoke();
         return false;

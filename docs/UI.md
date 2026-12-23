@@ -73,6 +73,7 @@ more than half are. No link: broken red line and "NO LINK". The other units have
 
 Every running unit passes the others' signals on, like a relay: LINK then says "via H-01" (the unit), "via R2" (own
 relay) or "via team relay"; "5 left" is the relays still on board.
+A relay some unit has measured is drawn where it says it is; CORR shows how far off the unit was from it ("relay 3 cm off").
 
 ## Our own units on the map
 What a sensor sees where another unit says it stands is that unit, not a wall: it is drawn for 2.5 s as mint dots ("our

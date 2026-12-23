@@ -75,12 +75,15 @@ public partial class PhotoMonitor : VBoxContainer
         }
     }
 
+    /// <summary>While it works nothing is read.</summary>
+    public Debug.SimThread? Runner { get; set; }
+
     /// <summary>Follow a (new) base station.</summary>
     public void Attach(BaseStation station)
     {
         if (ReferenceEquals(station, _station)) return;
         _station = station;
-        _seen = 0;
+        _seen = System.Math.Max(0, station.Photos.Count - StripLength); // (the older ones are not shown)
         _held = null;
         _shown.Clear();
         Refresh();
@@ -88,7 +91,7 @@ public partial class PhotoMonitor : VBoxContainer
 
     public override void _Process(double delta)
     {
-        if (_station is null || _station.Photos.Count == _seen) return;
+        if (_station is null || Runner is { Busy: true } || _station.Photos.Count == _seen) return;
         for (; _seen < _station.Photos.Count; _seen++)
         {
             Photo p = _station.Photos[_seen];

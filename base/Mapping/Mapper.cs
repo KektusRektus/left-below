@@ -120,6 +120,42 @@ public sealed class Mapper
         Grow(65536);
     }
 
+    /// <summary>This map as it is now; what is put into either from here on does not show in the other. (The raw archive is only
+    /// ever added to, so the copy shares it: of two copies only one may go on.)</summary>
+    /// <param name="apart">With a raw archive of its own: needed when the copy goes on while this one, or another copy, does too.</param>
+    public Mapper Clone(bool apart = false)
+    {
+        var m = new Mapper(Bounds, Resolution, ConeCarving) { Refine = Refine };
+        // (as much as there is, not all that was set aside to grow into)
+        int n = Math.Max(1, Count);
+        (m._l, m._s, m._w, m._foot) = (_l[..n], _s[..(n * 3)], _w[..n], _foot[..n]);
+        (m._xsig, m._snr, m._refl, m._mgP) = (_xsig[..n], _snr[..n], _refl[..n], _mgP[..(n * 3)]);
+        (m._cnt, m._miss, m._multi, m._nx2) = (_cnt[..n], _miss[..n], _multi[..n], _nx2[..n]);
+        (m._vid, m._lf, m._mgOn, m._cap) = (_vid[..n], _lf[..n], _mgOn[..n], n);
+        m._tc = new List<int>[n];
+        for (int s = 0; s < Count; s++) m._tc[s] = new List<int>(_tc[s]);
+        foreach (var kv in _map) m._map[kv.Key] = kv.Value;
+        foreach (var kv in _coarse) m._coarse[kv.Key] = new List<int>(kv.Value);
+        foreach (var kv in _mg)
+        {
+            var c = new Moments { Rep = kv.Value.Rep, RepC = kv.Value.RepC, Lf = kv.Value.Lf };
+            kv.Value.A.CopyTo(c.A, 0);
+            m._mg[kv.Key] = c;
+        }
+        foreach (var kv in _mgN) m._mgN[kv.Key] = kv.Value;
+        foreach (var kv in _nrmCache) m._nrmCache[kv.Key] = kv.Value;
+        foreach (var kv in _nmsCache) m._nmsCache[kv.Key] = kv.Value;
+        m._tris.UnionWith(_tris);
+        foreach (var kv in _chunkTris) m._chunkTris[kv.Key] = new List<(int, int, int)>(kv.Value);
+        m._chunkOrder.AddRange(_chunkOrder);
+        m._dirty.UnionWith(_dirty);
+        foreach (var kv in _dark) m._dark[kv.Key] = kv.Value;
+        (m._raw, m._rawA, m.RawCount) = apart ? (_raw[..(RawCount * 3)], _rawA[..(RawCount * 4)], RawCount) : (_raw, _rawA, RawCount);
+        (m.Count, m.Frames, m.Hits, m.Version, m.FloorZ) = (Count, Frames, Hits, Version, FloorZ);
+        m.Trail.AddRange(Trail);
+        return m;
+    }
+
     private void Grow(int n)
     {
         Array.Resize(ref _l, n); Array.Resize(ref _s, n * 3); Array.Resize(ref _cnt, n); Array.Resize(ref _vid, n); Array.Resize(ref _lf, n);

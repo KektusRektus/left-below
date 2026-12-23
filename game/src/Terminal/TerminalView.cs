@@ -143,7 +143,7 @@ public partial class TerminalView : Control
         var cam = new TerminalPanel("CAM", workspace: true, scanlines: false)
         { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(cam);
-        _photos = new PhotoMonitor();
+        _photos = new PhotoMonitor { Runner = _level.Runner };
         _photos.NewPhoto += () => _camFlash = 0.25;
         cam.Content.AddChild(Padded(_photos, 8));
         var mission = new TerminalPanel("Mission") { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -162,7 +162,7 @@ public partial class TerminalView : Control
         under.AddChild(tele);
         tele.Content.AddChild(BuildTelemetry());
 
-        _bay = new ModuleBay();
+        _bay = new ModuleBay { Runner = _level.Runner };
         column.AddChild(_bay);
         column.AddChild(BuildStatusBar());
         AttachSession();
@@ -453,10 +453,15 @@ public partial class TerminalView : Control
         GetViewport().SetInputAsHandled();
     }
 
+    private double _late;
+
     public override void _Process(double delta)
     {
-        using var _ = Perf.Of("terminal");
         _elapsed += delta;
+        _late += delta;
+        if (_level.Runner.Busy) return; // (all of this reads the simulation: with the next picture)
+        (delta, _late) = (_late, 0);
+        using var _ = Perf.Of("terminal");
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
         if (_pause is null) UpdateTension(h);
@@ -633,7 +638,7 @@ public partial class TerminalView : Control
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
         }
         Set("MAP", b.Relocating ? "UNIT LOST ITS PLACE: TURN ON THE SPOT (C)" : b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
-        Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
+        Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}" + (b.MarkOff is double mo ? $"  relay {mo * 100:F0} cm off" : ""), false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
         if (h.Robot?.Laser is { } lz)

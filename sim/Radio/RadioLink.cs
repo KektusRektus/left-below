@@ -65,6 +65,11 @@ public sealed class RadioLink
     public List<Vec3> Relays { get; } = new();
     public int RelayVersion { get; set; }
 
+    /// <summary>Which radio of its floor this is.</summary>
+    public int Number { get; internal set; }
+    /// <summary>What the <paramref name="index"/>-th relay it dropped is called in a <see cref="MarkPacket"/>.</summary>
+    public int MarkId(int index) => 256 * Number + index;
+
     /// <summary>Relays still carried by the robot.</summary>
     public int RelaysLeft => _p.MaxRelays + _more - Relays.Count;
     private int _more;

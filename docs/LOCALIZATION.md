@@ -206,3 +206,12 @@ Off by default (`BaseStationParams.LidarMatch`), so the golden tests stay the re
 Share of the points more than 10 cm off, and what is left: units with a lidar 1-2 % of the lidar points; a unit may start with its
 whole map 5-10 cm off if it skids in the first second; the drone (dToF only) 5-33 %. `MapFit` finds units that lost
 their place altogether: coarse over shift and heading, then fine, accepted when found twice in the same place.
+
+## 8. Relays as fixed points (2026-12-23)
+A relay knows its own place, and a unit that sees one reports where it measured it (2 cm and 1.2 degrees). One sight says
+nothing about the heading, several from different places, or two relays at once, do. Where the unit agrees with two relays
+the search for its place on the master map is left out.
+
+12 bunkers, a rover and a drone, a relay from each every 10 s, 60 s; at 24 s the drone's odometry is turned by 40 degrees and
+shifted by 0.6 m. Drone's error at the end: 71-552 cm without, 1-60 cm with relays (median 227 -> 15 cm); points more than
+10 cm off 18 -> 9 %. Without such a knock nothing much changes (lidar units are right to a few cm anyway).

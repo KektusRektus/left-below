@@ -32,6 +32,9 @@ public partial class InstrumentMarksView : MeshInstance3D
         MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true };
     }
 
+    /// <summary>While it works nothing is read.</summary>
+    public SimThread? Runner { get; set; }
+
     public void Attach(BaseStation station)
     {
         _station = station;
@@ -41,7 +44,7 @@ public partial class InstrumentMarksView : MeshInstance3D
 
     public override void _Process(double delta)
     {
-        if (_station is null || _station.Instruments.Received == _seen) return;
+        if (_station is null || Runner is { Busy: true } || _station.Instruments.Received == _seen) return;
         _seen = _station.Instruments.Received;
         _mesh.ClearSurfaces();
         var marks = _station.Instruments.Marks;

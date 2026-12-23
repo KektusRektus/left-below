@@ -51,7 +51,7 @@ public sealed class SiteMap
         Plan ??= new FloorPlan(s.Bounds);
         s.Looked += (from, ends) => { if (FloorZ is double z) Plan.See(from, ends, z); };
         s.Erased += Replan;
-        s.Committed += () => Check(s);
+        s.Committed += () => { SavePlan(); Check(s); };
     }
 
     /// <summary>Makes another unit's map the master.</summary>
@@ -125,6 +125,7 @@ public sealed class SiteMap
         _found.TryGetValue(s, out var f);
         f.Count++;
         if (s.Held && (rank == 0 || s.LastSweep is { Mates: > 0.3 })) { f.Pending = null; _found[s] = f; return; } // (its lidar lies on the map)
+        if (s.Marked) { f.Pending = null; _found[s] = f; return; } // (a relay that knows its place says it is where it thinks it is)
         int last = s.Matcher.LastNode;
         if (s.LostSince is int since && last - since >= 4)
         {
@@ -277,9 +278,35 @@ public sealed class SiteMap
     /// <summary>A unit's last seconds were erased: the plan again from what all of them have left.</summary>
     private void Replan()
     {
-        Plan!.Clear();
+        // from the last save before anything that changed
+        while (_plans.Count > 0 && !Holds(_plans[^1])) _plans.RemoveAt(_plans.Count - 1);
+        foreach (BaseStation s in _stations) s.ChangedFrom = (int.MaxValue, int.MaxValue);
+        if (_plans.Count > 0) Plan!.Restore(_plans[^1].Plan);
+        else Plan!.Clear();
         if (FloorZ is not double z) return;
-        foreach (BaseStation s in _stations) s.EveryLook((from, ends) => Plan.See(from, ends, z));
+        foreach (BaseStation s in _stations) s.EveryLook((from, ends) => Plan.See(from, ends, z), _plans.Count > 0 ? _plans[^1].Seen.GetValueOrDefault(s) : default);
+    }
+
+    /// <summary>The plan as it was, and how much of each unit's record was in it.</summary>
+    private readonly List<(int Batch, FloorPlan Plan, Dictionary<BaseStation, (int Frames, int Scans)> Seen)> _plans = new();
+    private int _batches;
+    /// <summary>Batches of all units between two saves of the plan.</summary>
+    private const int PlanEvery = 160;
+
+    private static bool Holds((int Batch, FloorPlan Plan, Dictionary<BaseStation, (int Frames, int Scans)> Seen) save)
+    {
+        foreach (var (s, n) in save.Seen) if (n.Frames > s.ChangedFrom.Frames || n.Scans > s.ChangedFrom.Scans) return false; // (the order does not matter)
+        return true;
+    }
+
+    private void SavePlan()
+    {
+        if (FloorZ is null || ++_batches - (_plans.Count > 0 ? _plans[^1].Batch : 0) < PlanEvery) return;
+        var seen = new Dictionary<BaseStation, (int, int)>();
+        foreach (BaseStation s in _stations) seen[s] = s.OnRecord;
+        _plans.Add((_batches, Plan!.Copy(), seen));
+        for (int i = _plans.Count - 2; i >= 1; i--)
+            if (_plans[i + 1].Batch - _plans[i - 1].Batch < 0.7 * (_batches - _plans[i - 1].Batch)) _plans.RemoveAt(i);
     }
 
     /// <summary>The floor's height, from the first unit that knows it.</summary>

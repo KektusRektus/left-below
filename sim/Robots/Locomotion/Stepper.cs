@@ -141,7 +141,8 @@ public sealed class Stepper : ChassisBody
     /// <summary>Times a foot lost its place (out of reach).</summary>
     public int Slips { get; private set; }
 
-    protected override bool Collapsed => _swinging < 0 && _height > 0.6 * _p.Stand && Position.Z - _ground < 0.55 * _p.Stand;
+    /// <summary>It sits on its belly. (A biped goes on stepping then, so for it that is no sign of walking.)</summary>
+    protected override bool Collapsed => (_swinging < 0 || _p.Balancing) && _height > 0.6 * _p.Stand && Position.Z - _ground < 0.55 * _p.Stand;
 
     protected override void OnReset()
     {
@@ -222,13 +223,17 @@ public sealed class Stepper : ChassisBody
         for (int i = 0; i < _legs.Length; i++) _feet[i] = new FootState(_legs[i].Foot, _legs[i].Stands);
     }
 
+    /// <summary>Biped: speed times turn rate it keeps its feet at [m/s²]: it goes slower round a tight bend.</summary>
+    private const double BendPull = 0.3;
+
     /// <summary>The operator's wish, smoothed, stopped before walls, steps too high and drops.</summary>
     private void Command()
     {
         double c = Math.Cos(_yaw), s = Math.Sin(_yaw);
         Vec2 v = _p.Strafes ? Input.Velocity : new Vec2(Input.Velocity.X, 0);
-        double l = v.Length;
-        if (l > _p.Speed) v *= _p.Speed / l;
+        double l = v.Length, top = _p.Speed;
+        if (_p.Balancing) top = Math.Min(top, BendPull / Math.Max(1e-3, Math.Abs(Input.TurnRate)));
+        if (l > top) v *= top / l;
         var want = new Vec2(c * v.X - s * v.Y, s * v.X + c * v.Y);
         Stalled = false;
         if (l > 1e-3 && !Input.Force && Blocked(want * (1 / Math.Max(1e-9, want.Length))))
@@ -310,7 +315,7 @@ public sealed class Stepper : ChassisBody
                 _next = _p.Legs[out_].Group;
                 _swing = 0.55 * _p.SwingTime;
             }
-            else if (!Shifted() && _phaseT < 0.6) return; // first the weight goes over the foot that stays
+            else if (!Shifted() && _phaseT < 0.6 && !RunsAway()) return; // first the weight goes over the foot that stays
         }
         _swinging = _next;
         _phaseT = 0;
@@ -341,6 +346,17 @@ public sealed class Stepper : ChassisBody
         Vec2 xi = Capture();
         double off = -Math.Sin(_yaw) * (xi.X - st.Foot.X) + Math.Cos(_yaw) * (xi.Y - st.Foot.Y);
         return Math.Abs(off) < 1.25 * SideOffset;
+    }
+
+    /// <summary>Biped: it is going forward or back beyond the foot that stays: it cannot wait for its weight to shift, or it
+    /// falls over its own feet (walking a bend, where the sideways shift is late).</summary>
+    private bool RunsAway()
+    {
+        Leg st = _legs[Staying()];
+        Vec2 xi = Capture();
+        double c = Math.Cos(_yaw), s = Math.Sin(_yaw), period = _p.SwingTime + _p.DoubleTime;
+        double off = c * (xi.X - st.Foot.X) + s * (xi.Y - st.Foot.Y), steady = (c * _vel.X + s * _vel.Y) * period / (Math.Exp(Omega * period) - 1);
+        return Math.Abs(off - steady) > 0.6 * _p.Sole.X;
     }
 
     /// <summary>Biped: the leg that carries it (during a step the standing one, else the one that will).</summary>

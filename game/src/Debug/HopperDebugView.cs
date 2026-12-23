@@ -288,6 +288,7 @@ public partial class HopperDebugView : Node3D
                 if (a.StartsWith("--meet=") && System.Array.Find(Saltopto.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
                     _world.AddPack(_level, new Rng(5), new Saltopto.Sim.Creatures.ThingParams { Breed = kind }, new Vec2(_unit.Position.X, _unit.Position.Y + 1.4));
         _marksView.Attach(_station);
+        _marksView.Runner = _host.Runner;
 
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
@@ -379,6 +380,18 @@ public partial class HopperDebugView : Node3D
         _relayMarkers.Add(marker);
         Acted?.Invoke("relay_deploy");
         CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+    }
+
+    /// <summary>A relay that some unit has measured is drawn where it says it is, not where the unit believed it was dropped.</summary>
+    private void SnapRelays()
+    {
+        for (int i = 0; i < _relayMarkers.Count; i++)
+            foreach (BaseStation s in _host.CloudOf(Site).Map.Stations)
+                if (s.Marks.TryGetValue(_link.MarkId(i), out Vec3 at))
+                {
+                    _relayMarkers[i].Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.06);
+                    break;
+                }
     }
 
     private double _spinUntil;
@@ -995,6 +1008,7 @@ public partial class HopperDebugView : Node3D
         if (_bodyView is null) return;
         if (_mapView is not null) _mapView.Afoot = Afoot;
         UpdateCloud();
+        SnapRelays();
         UpdateTarget();
         _bodyView.Update(_world.Time);
         UpdateRadioPath();

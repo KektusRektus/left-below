@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Saltopto.Base;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
+using Saltopto.Sim.Protocol;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Saltopto.Tests.Localization;
+
+/// <summary>Relays that know their place are fixed points for the map.</summary>
+public class MarkTests
+{
+    private readonly ITestOutputHelper _out;
+    public MarkTests(ITestOutputHelper o) => _out = o;
+
+    /// <summary>A knock turns the drone's odometry by 40 degrees and shifts it: with relays about it finds back.</summary>
+    [Fact]
+    public void Relays_put_a_unit_that_lost_its_place_back()
+    {
+        int[] seeds = { 2, 7, 8 };
+        var off = new double[6];
+        System.Threading.Tasks.Parallel.For(0, 6, i =>
+        {
+            TeamMapResult r = TeamMapScenario.Run(seeds[i / 2], 2, 60, (m, st) => { foreach (var b in st) m.Join(b); },
+                kinds: new[] { UnitKind.Rover, UnitKind.Scout }, jolt: 0.7, relays: 10, marks: i % 2 == 1);
+            off[i] = r.Units[1];
+        });
+        for (int i = 0; i < 6; i += 2)
+        {
+            _out.WriteLine($"> seed {seeds[i / 2]}: {off[i] * 100:F0} cm off without, {off[i + 1] * 100:F0} cm with relays");
+            Assert.True(off[i + 1] < 0.25 && off[i + 1] < off[i]);
+        }
+    }
+
+    /// <summary>What goes over the radio is a measurement from the unit, right within its stated error, and only of relays that
+    /// had time to find their place and are in plain sight.</summary>
+    [Fact]
+    public void A_unit_measures_the_relays_it_sees()
+    {
+        var x = new Expedition(PlaySetup.Default(3) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover });
+        TeamUnit u = x.Team[0];
+        var got = new List<MarkPacket>();
+        u.Link.Delivered = (p, _) => { if (p is MarkPacket m) got.Add(m); };
+        World(u).Run(1);
+        Vec3 there = u.Robot.Position;
+        Assert.True(u.Link.DropRelay(there));
+        World(u).Run(Saltopto.Sim.World.MarkSettle - 0.5);
+        Assert.Empty(got);
+        World(u).Run(5);
+        Assert.InRange(got.Count, 6, 12);
+        foreach (MarkSight s in got.SelectMany(m => m.Sights))
+        {
+            Assert.True((s.At - u.Link.Relays[0]).Length < 0.06);
+            Vec3 at = u.Robot.Position + Mat3.FromQuat(u.Robot.Attitude) * s.Seen;
+            Assert.True((at - u.Link.Relays[0]).Length < 5 * s.Sigma + 0.02);
+        }
+        static Saltopto.Sim.World World(TeamUnit u) => u.Site.World;
+    }
+}

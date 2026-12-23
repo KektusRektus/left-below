@@ -125,7 +125,7 @@ public sealed partial class Expedition
             {
                 WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
                     lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-                site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays }, new Rng(LinkRngSeed + k), level.Base);
+                site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays, Marks = Setup.Marks }, new Rng(LinkRngSeed + k), level.Base);
                 if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
                 body = w;
             }
@@ -133,7 +133,7 @@ public sealed partial class Expedition
             {
                 Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
                     cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
-                site.World.FitRadio(h, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays }, new Rng(LinkRngSeed + k), level.Base);
+                site.World.FitRadio(h, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays, Marks = Setup.Marks }, new Rng(LinkRngSeed + k), level.Base);
                 body = h;
             }
             if (before is null)

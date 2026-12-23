@@ -40,8 +40,10 @@ public sealed class PoseGraph
     private readonly List<(int I, int J, Pose4 Z, PoseSigma S)> _rel = new();
     private readonly List<(int I, Pose4 Z, PoseSigma S)> _prior = new();
 
+    private readonly List<(int I, Vec3 Mark, Vec3 Seen, double S)> _sights = new();
+
     public int Count => _x.Count;
-    public int Edges => _rel.Count + _prior.Count;
+    public int Edges => _rel.Count + _prior.Count + _sights.Count;
     public Pose4 this[int i] => _x[i];
 
     public int AddNode(Pose4 pose)
@@ -63,16 +65,40 @@ public sealed class PoseGraph
 
     public void AddPrior(int i, Pose4 z, PoseSigma s) => _prior.Add((i, z, s));
 
+    /// <summary>From pose <paramref name="i"/> something whose place is known (<paramref name="mark"/>) was seen at
+    /// <paramref name="seen"/> in the pose's heading frame, <paramref name="sigma"/> [m] off at most cases. One alone says nothing
+    /// about the heading, several from different poses do.</summary>
+    public void AddSight(int i, Vec3 mark, Vec3 seen, double sigma) => _sights.Add((i, mark, seen, sigma));
+
+    /// <summary>A copy to try things on.</summary>
+    public PoseGraph Copy()
+    {
+        var g = new PoseGraph();
+        g._x.AddRange(_x); g._rel.AddRange(_rel); g._prior.AddRange(_prior); g._sights.AddRange(_sights);
+        return g;
+    }
+
+    /// <summary>Takes the poses of <paramref name="solved"/>, an earlier copy; what was added since moves along with its last one.</summary>
+    public void Take(PoseGraph solved)
+    {
+        int n = solved.Count;
+        if (n == 0) return;
+        Pose4 was = _x[n - 1];
+        for (int i = n; i < _x.Count; i++) _x[i] = Pose4.Compose(solved[n - 1], Pose4.Between(was, _x[i]));
+        for (int i = 0; i < n; i++) _x[i] = solved[i];
+    }
+
     /// <summary>Forgets the nodes from <paramref name="count"/> on and what was measured from or to them.</summary>
     public void Truncate(int count)
     {
         if (count < _x.Count) _x.RemoveRange(count, _x.Count - count);
         _rel.RemoveAll(e => e.I >= count || e.J >= count);
         _prior.RemoveAll(e => e.I >= count);
+        _sights.RemoveAll(e => e.I >= count);
     }
 
     /// <summary>Everything from node <paramref name="from"/> on turned out to lie elsewhere: it moves as one piece, with what
-    /// was measured of it absolutely. What tied it to the nodes before was wrong: a loose tie of the step across the cut
+    /// was measured of it absolutely (but for sights of marks: those are where they are). What tied it to the nodes before was wrong: a loose tie of the step across the cut
     /// stays, as it is now.</summary>
     public void Move(int from, MapMove m)
     {
@@ -95,15 +121,18 @@ public sealed class PoseGraph
         Span<double> e = stackalloc double[4];
         foreach (var r in _rel) { RelResidual(r.I, r.J, r.Z, e); c += Weighted(e, r.S); }
         foreach (var p in _prior) { PriorResidual(p.I, p.Z, e); c += Weighted(e, p.S); }
+        foreach (var s in _sights) { RelResidual(_x[s.I], new Pose4(s.Mark, 0), new Pose4(s.Seen, 0), e); e[3] = 0; c += Weighted(e, new PoseSigma(s.S, s.S, 1)); }
         return c;
     }
 
     private static double Weighted(ReadOnlySpan<double> e, PoseSigma s) =>
         (e[0] * e[0] + e[1] * e[1]) / (s.Xy * s.Xy) + e[2] * e[2] / (s.Z * s.Z) + e[3] * e[3] / (s.Yaw * s.Yaw);
 
-    private void RelResidual(int i, int j, Pose4 z, Span<double> e)
+    private void RelResidual(int i, int j, Pose4 z, Span<double> e) => RelResidual(_x[i], _x[j], z, e);
+
+    private static void RelResidual(Pose4 a, Pose4 b, Pose4 z, Span<double> e)
     {
-        Pose4 d = Pose4.Between(_x[i], _x[j]);
+        Pose4 d = Pose4.Between(a, b);
         e[0] = d.P.X - z.P.X; e[1] = d.P.Y - z.P.Y; e[2] = d.P.Z - z.P.Z; e[3] = Pose4.Wrap(d.Yaw - z.Yaw);
     }
 
@@ -163,6 +192,19 @@ public sealed class PoseGraph
                 w[0] = w[1] = 1 / (s.Xy * s.Xy); w[2] = 1 / (s.Z * s.Z); w[3] = 1 / (s.Yaw * s.Yaw);
                 for (int r = 0; r < 4; r++) { diag[i * 16 + r * 5] += w[r]; b[i * 4 + r] -= w[r] * e[r]; }
             }
+            foreach (var (i, mark, seen, s) in _sights)
+            {
+                var at = new Pose4(mark, 0);
+                RelResidual(_x[i], at, new Pose4(seen, 0), e);
+                Jacobians(_x[i], at, ji, jj);
+                double v = 1 / (s * s);
+                for (int r = 0; r < 4; r++)
+                    for (int m = 0; m < 3; m++)
+                    {
+                        b[i * 4 + r] -= ji[m * 4 + r] * v * e[m];
+                        for (int c = 0; c < 4; c++) diag[i * 16 + r * 4 + c] += ji[m * 4 + r] * v * ji[m * 4 + c];
+                    }
+            }
             for (int i = 0; i < n; i++)
                 for (int r = 0; r < 4; r++) diag[i * 16 + r * 5] += 1e-9; // keeps it solvable while a part floats
             Conjugate(diag, off, b, dx, n);
@@ -192,27 +234,56 @@ public sealed class PoseGraph
         jj[10] = 1; jj[15] = 1;
     }
 
-    /// <summary>Solves H dx = b (H from diagonal and edge blocks) by conjugate gradients with block-Jacobi
-    /// preconditioning, in a fixed order (deterministic).</summary>
+    /// <summary>Solves H dx = b (H from diagonal and edge blocks) by conjugate gradients in a fixed order (deterministic). A
+    /// record is a chain with a few ties across it, so the chain alone, which can be solved exactly in one pass, is the
+    /// preconditioner: what is left to iterate is only the ties, however long the record.</summary>
     private void Conjugate(double[] diag, double[] off, double[] b, double[] x, int n)
     {
         int m = n * 4;
+        // block elimination along the chain: inv = inverted pivots, up = the block that ties node i to i + 1
         var inv = new double[n * 16];
+        var up = new double[n * 16];
+        for (int k = 0; k < _rel.Count; k++)
+        {
+            int i = _rel[k].I, j = _rel[k].J;
+            if (j == i + 1) for (int q = 0; q < 16; q++) up[i * 16 + q] += off[k * 16 + q];
+            else if (i == j + 1) for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) up[j * 16 + r * 4 + c] += off[k * 16 + c * 4 + r];
+        }
         var blk = new double[4, 4];
+        var pivot = new double[16];
+        var half = new double[16];
         for (int i = 0; i < n; i++)
+        {
+            Array.Copy(diag, i * 16, pivot, 0, 16);
+            if (i > 0)
+            {
+                // pivot -= upᵀ inv up
+                int u = (i - 1) * 16;
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                    {
+                        double a = 0;
+                        for (int q = 0; q < 4; q++) a += inv[u + r * 4 + q] * up[u + q * 4 + c];
+                        half[r * 4 + c] = a;
+                    }
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                        for (int q = 0; q < 4; q++) pivot[r * 4 + c] -= up[u + q * 4 + r] * half[q * 4 + c];
+            }
             for (int c = 0; c < 4; c++)
             {
-                for (int r = 0; r < 4; r++) for (int q = 0; q < 4; q++) blk[r, q] = diag[i * 16 + r * 4 + q];
+                for (int r = 0; r < 4; r++) for (int q = 0; q < 4; q++) blk[r, q] = pivot[r * 4 + q];
                 var rhs = new double[4]; rhs[c] = 1;
                 double[]? col = LinearAlgebra.Solve(blk, rhs);
                 for (int r = 0; r < 4; r++) inv[i * 16 + r * 4 + c] = col is null ? (r == c ? 1 : 0) : col[r];
             }
+        }
         Array.Clear(x);
         var r0 = (double[])b.Clone();
         var z = new double[m];
         var p = new double[m];
         var ap = new double[m];
-        Precondition(inv, r0, z, n);
+        Precondition(inv, up, r0, z, n);
         Array.Copy(z, p, m);
         double rz = Dot(r0, z), bb = Math.Sqrt(Dot(b, b));
         if (bb == 0) return;
@@ -222,7 +293,7 @@ public sealed class PoseGraph
             double alpha = rz / Dot(p, ap);
             for (int i = 0; i < m; i++) { x[i] += alpha * p[i]; r0[i] -= alpha * ap[i]; }
             if (Math.Sqrt(Dot(r0, r0)) < 1e-12 * bb) break;
-            Precondition(inv, r0, z, n);
+            Precondition(inv, up, r0, z, n);
             double rz2 = Dot(r0, z);
             double beta = rz2 / rz;
             rz = rz2;
@@ -253,15 +324,32 @@ public sealed class PoseGraph
         }
     }
 
-    private static void Precondition(double[] inv, double[] r, double[] z, int n)
+    private static void Precondition(double[] inv, double[] up, double[] r, double[] z, int n)
     {
+        Span<double> t = stackalloc double[4];
         for (int i = 0; i < n; i++)
+        {
+            for (int a = 0; a < 4; a++)
+            {
+                t[a] = r[i * 4 + a];
+                if (i > 0) for (int c = 0; c < 4; c++) t[a] -= up[(i - 1) * 16 + c * 4 + a] * z[(i - 1) * 4 + c];
+            }
             for (int a = 0; a < 4; a++)
             {
                 double acc = 0;
-                for (int c = 0; c < 4; c++) acc += inv[i * 16 + a * 4 + c] * r[i * 4 + c];
+                for (int c = 0; c < 4; c++) acc += inv[i * 16 + a * 4 + c] * t[c];
                 z[i * 4 + a] = acc;
             }
+        }
+        for (int i = n - 2; i >= 0; i--)
+        {
+            for (int a = 0; a < 4; a++)
+            {
+                t[a] = 0;
+                for (int c = 0; c < 4; c++) t[a] += up[i * 16 + a * 4 + c] * z[(i + 1) * 4 + c];
+            }
+            for (int a = 0; a < 4; a++) for (int c = 0; c < 4; c++) z[i * 4 + a] -= inv[i * 16 + a * 4 + c] * t[c];
+        }
     }
 
     private static double Dot(double[] a, double[] b)

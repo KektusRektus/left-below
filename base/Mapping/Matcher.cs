@@ -167,17 +167,42 @@ public sealed class Matcher
         _coolS = Path + 1.5;
     }
 
+    /// <summary>Where every node's frames lie when the poses are those of <paramref name="graph"/>.</summary>
+    internal MapTransform[] Lie(PoseGraph graph)
+    {
+        var lies = new MapTransform[_nodes.Count];
+        for (int i = 0; i < lies.Length; i++)
+        {
+            var (_, _, rp, ryaw) = _nodes[i];
+            Pose4 x = graph[i];
+            double th = Pose4.Wrap(x.Yaw - ryaw), c = Math.Cos(th), s = Math.Sin(th);
+            lies[i] = new MapTransform(new Vec3(x.P.X - (c * rp.X - s * rp.Y), x.P.Y - (s * rp.X + c * rp.Y), x.P.Z - rp.Z), th);
+        }
+        return lies;
+    }
+
     /// <summary>Solves the graph and moves every logged frame, keyframe and the current correction with its node.</summary>
     internal void OptimizeGraph()
     {
         Graph!.Optimize();
+        Follow();
+    }
+
+    /// <summary>The first nodes go where a solved copy of the graph has them, those added since keep to the last of them.</summary>
+    internal void TakeGraph(PoseGraph solved)
+    {
+        Graph!.Take(solved);
+        Follow();
+    }
+
+    private void Follow()
+    {
         GraphSolves++;
+        MapTransform[] lies = Lie(Graph!);
         for (int i = 0; i < _nodes.Count; i++)
         {
-            var (first, count, rp, ryaw) = _nodes[i];
-            Pose4 x = Graph[i];
-            double th = Pose4.Wrap(x.Yaw - ryaw), c = Math.Cos(th), s = Math.Sin(th);
-            var tr = new MapTransform(new Vec3(x.P.X - (c * rp.X - s * rp.Y), x.P.Y - (s * rp.X + c * rp.Y), x.P.Z - rp.Z), th);
+            var (first, count, _, _) = _nodes[i];
+            MapTransform tr = lies[i];
             for (int k = first; k < first + count; k++) Log[k].T = tr;
             if (i == _nodes.Count - 1) { T = tr.T; Theta = tr.Theta; }
         }
@@ -324,6 +349,7 @@ public sealed class Matcher
     public (Vec3 P, Quat Q) Correct(CameraPacket c) => Apply(T, Theta, c.EstimatedPosition, c.EstimatedAttitude, c.AppliedCorrection);
     public (Vec3 P, Quat Q) Correct(LaserPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
     public (Vec3 P, Quat Q) Correct(InstrumentPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
+    public (Vec3 P, Quat Q) Correct(MarkPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
     public (Vec3 P, Quat Q) Correct(LidarPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
 
     /// <summary>Moves the correction as a lidar scan's fit says.</summary>

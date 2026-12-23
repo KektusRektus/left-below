@@ -28,4 +28,6 @@ public sealed record LinkParams
     public double TxPowerDraw { get; init; } = 0.6;
     /// <summary>Relays the robot carries and can drop behind itself. Reference: <c>relays</c>.</summary>
     public int MaxRelays { get; init; } = 4;
+    /// <summary>Relays know their own place and units measure where they are from them. Not in the reference.</summary>
+    public bool Marks { get; init; }
 }

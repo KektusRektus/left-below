@@ -89,4 +89,36 @@ public class PoseGraphTests
         PoseGraph a = Build(), b = Build();
         for (int i = 0; i < a.Count; i++) Assert.Equal(a[i], b[i]);
     }
+
+    /// <summary>Two marks whose place is known, seen from along the way, take out a drift in position and heading (0.63 rad at the
+    /// end: a tenth of it may stay).</summary>
+    [Fact]
+    public void Sights_of_known_marks_take_the_drift_out()
+    {
+        List<Pose4> truth = Square();
+        var g = new PoseGraph();
+        var p = truth[0];
+        g.AddNode(p);
+        g.AddPrior(0, p, Fix);
+        for (int i = 1; i < truth.Count; i++)
+        {
+            Pose4 d = Pose4.Between(truth[i - 1], truth[i]);
+            d = new Pose4(d.P * 1.02, d.Yaw + 0.01);
+            p = Pose4.Compose(p, d);
+            g.AddNode(p);
+            g.AddRelative(i - 1, i, d, Odo);
+        }
+        double before = (g[truth.Count - 1].P - truth[^1].P).Length;
+        foreach (Vec3 mark in new[] { new Vec3(0, 0, 0.1), new Vec3(3, 4, 0.1) })
+            for (int i = 0; i < truth.Count; i += 4) g.AddSight(i, mark, Pose4.Between(truth[i], new Pose4(mark, 0)).P, 0.03);
+        g.Optimize(12);
+        Assert.True(before > 0.5, $"{before}");
+        double worst = 0;
+        for (int i = 0; i < truth.Count; i++)
+        {
+            Assert.True((g[i].P - truth[i].P).Length < 0.08, $"node {i}: {(g[i].P - truth[i].P).Length}");
+            worst = Math.Max(worst, Math.Abs(Pose4.Wrap(g[i].Yaw - truth[i].Yaw)));
+        }
+        Assert.True(worst < 0.063, $"heading off by {worst} rad");
+    }
 }

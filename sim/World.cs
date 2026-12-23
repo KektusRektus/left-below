@@ -94,6 +94,7 @@ public sealed partial class World
     public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
     {
         w.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        w.Radio.Number = _links.Count;
         _links.Add(w.Radio);
         if (w.Params.RetraceOnLinkLoss) w.Pilot = new Firmware.TrailPilot(w);
         return w.Radio;
@@ -105,6 +106,7 @@ public sealed partial class World
     {
         h.Radio = new RadioLink(p, Terrain, rng, basePosition);
         if (h.Params.RetraceOnLinkLoss) h.Recovery = new Firmware.LinkRecovery(h);
+        h.Radio.Number = _links.Count;
         _links.Add(h.Radio);
         return h.Radio;
     }
@@ -380,6 +382,7 @@ public sealed partial class World
                 h.Radio?.Push(h.CameraOut[0].Packet);
                 h.CameraOut.RemoveAt(0);
             }
+            if (tick && h.Radio is { } eyes) LookForMarks(eyes, h.Position, h.Attitude, h.Firmware.Estimator.Position, h.Firmware.Estimator.Attitude, h.AppliedCorrection);
             if (h.Radio is { } radio)
             {
                 if (Time - h.ChannelLastTime >= 0.05)
@@ -432,6 +435,7 @@ public sealed partial class World
             });
         }
         if (tick && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
+        if (tick && w.Radio is { } eyes) LookForMarks(eyes, w.Position, w.Attitude, w.Estimator.Position, w.Estimator.Attitude, w.AppliedCorrection);
         if (tick && w.Camera is { } cam) ScheduleCamera(w, cam);
         while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)
         {

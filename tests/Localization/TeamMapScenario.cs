@@ -29,10 +29,10 @@ public static class TeamMapScenario
 {
     public static readonly UnitKind[] Kinds = { UnitKind.Rover, UnitKind.Quadruped, UnitKind.Tracks, UnitKind.Hexapod };
 
-    public static BaseStation Station(TeamUnit u)
+    public static BaseStation Station(TeamUnit u, int aside = 1200)
     {
         Terrain t = u.Site.Level.Terrain;
-        var b = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }, new MapBounds(t.Origin, t.Size));
+        var b = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }, new MapBounds(t.Origin, t.Size)) { AsideFrom = aside };
         ChassisParams c = ((WalkerRobot)u.Robot).Params.Chassis;
         b.Reach = 0.5 * MathUtil.Hypot(c.BodySize.X, c.BodySize.Y) + 0.12;
         b.Stands = c.RideHeight;
@@ -40,17 +40,17 @@ public static class TeamMapScenario
     }
 
     /// <param name="turns">One unit drives at a time, 10 s each (a lone operator); else all at once.</param>
-    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null)
+    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true)
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var x = new Expedition(PlaySetup.Default(seed) with { Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Kit = Kit.Bare, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Kit.Bare)).ToArray() });
+        var x = new Expedition(PlaySetup.Default(seed) with { Marks = marks, Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Kit = Kit.Bare, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Kit.Bare)).ToArray() });
         World w = x.Team[0].Site.World;
         Terrain ter = x.Team[0].Site.Level.Terrain;
         var stations = new List<BaseStation>();
         foreach (TeamUnit u in x.Team)
         {
-            BaseStation b = Station(u);
+            BaseStation b = Station(u, aside);
             stations.Add(b);
             u.Link.Delivered = b.Receive;
             u.Link.CorrectionSource = () => b.Correction;
@@ -87,6 +87,7 @@ public static class TeamMapScenario
         for (double t = 0; t < seconds; t += 0.2)
         {
             if (t >= told) { told += 4; if (t > 0) Trace("    "); }
+            if (relays > 0 && (int)((t + 0.2) / relays) > (int)(t / relays)) foreach (TeamUnit u in x.Team) u.Link.DropRelay(u.Robot.Position);
             for (int i = 0; i < x.Team.Count; i++)
             {
                 var r = (WalkerRobot)x.Team[i].Robot;

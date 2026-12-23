@@ -477,9 +477,12 @@ public partial class ModuleBay : PanelContainer
         return n;
     }
 
+    /// <summary>While it works nothing is read.</summary>
+    public Debug.SimThread? Runner { get; set; }
+
     public override void _Process(double delta)
     {
-        if (_robot is null || _session is null) return;
+        if (_robot is null || _session is null || Runner is { Busy: true }) return;
         _smoothPower = _smoothPower < 0 ? _robot.Power.Total : _smoothPower + (_robot.Power.Total - _smoothPower) * Math.Min(1, delta / 3);
         Refresh();
     }

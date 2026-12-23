@@ -82,6 +82,8 @@ public partial class Main : Node
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";
+        // the clean-up of memory works beside the game instead of stopping it, where it can
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         _levels = new AudioLevels();
         switch (start)
         {

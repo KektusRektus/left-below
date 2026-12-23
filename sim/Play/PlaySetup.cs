@@ -226,6 +226,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }
     private WalkerParams Better(WalkerParams p) => Improve?.Invoke(p) ?? p;
     public int ExtraRelays { get; init; }
+    /// <summary>Relays are fixed points for the map.</summary>
+    public bool Marks { get; init; } = true;
     /// <summary>How whole each unit is when it goes in.</summary>
     public double Condition { get; init; } = 1;
 

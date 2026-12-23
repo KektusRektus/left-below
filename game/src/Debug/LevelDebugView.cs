@@ -68,6 +68,7 @@ public partial class LevelDebugView : Node3D
 
     public override void _Ready()
     {
+        AddChild(Runner);
         AddEnvironment();
         _camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
         AddChild(_camera);
@@ -83,25 +84,49 @@ public partial class LevelDebugView : Node3D
         Rebuild();
     }
 
-    public override void _PhysicsProcess(double delta)
+    /// <summary>The simulation's own thread.</summary>
+    public SimThread Runner { get; } = new();
+    private double _owed, _ran;
+    private Saltopto.Sim.Missions.MissionResult _resultSeen;
+    /// <summary>Time for the point cloud after each piece of simulation [ms].</summary>
+    private const double CloudShare = 5;
+
+    /// <summary>Steps the floors by <paramref name="delta"/> and works on their point clouds. On the <see cref="Runner"/>.</summary>
+    private void Simulate(double delta)
     {
-        foreach (HopperDebugView v in _views.Values) if (v.Afoot) v.ReadKeyboard();
-        if (!Paused)
+        if (delta > 0)
         {
             foreach (Storey f in _storeys)
             {
                 if (f.Site.World.Units.Count == 0) continue; // nobody there: it stands still
-                f.Accumulator += delta * TimeScale;
+                f.Accumulator += delta;
                 int steps = 0;
                 while (f.Accumulator >= Saltopto.Sim.World.Dt && steps < MaxStepsPerFrame)
                 {
-                    using (Perf.Of("sim+base")) f.Site.World.Step();
+                    f.Site.World.Step();
                     f.Accumulator -= Saltopto.Sim.World.Dt;
                     steps++;
                 }
                 if (steps == MaxStepsPerFrame) f.Accumulator = 0; // too slow: drop time rather than spiral
             }
-            foreach (HopperDebugView v in _views.Values) if (v.Present) v.StepAutonomy(delta * TimeScale);
+            _checkDue -= delta;
+            if (_checkDue <= 0)
+            {
+                _checkDue = 0.5;
+                _run.Check(Evidence);
+            }
+        }
+        foreach (Storey f in _storeys) f.Cloud.Work(CloudShare);
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (Runner.Busy || Runner.Waiting) { _owed += delta; return; } // (what is shown stays as it is; the time is made up for)
+        delta += _owed;
+        _owed = 0;
+        if (!Paused)
+        {
+            foreach (HopperDebugView v in _views.Values) if (v.Present) v.StepAutonomy(_ran);
             var moved = _run.Step();
             foreach (var u in _run.Team) if (u.Carrier is null && !u.Out) ViewOf(u); // (thrown off a wreck on a floor it had not been on)
             if (moved is not null)
@@ -110,15 +135,13 @@ public partial class LevelDebugView : Node3D
                 if (moved.Index == _active) Activate(_active);
                 Arrived?.Invoke(moved);
             }
-            _checkDue -= delta * TimeScale;
-            if (_checkDue <= 0)
-            {
-                _checkDue = 0.5;
-                var was = _run.Result;
-                _run.Check(Evidence);
-                if (_run.Result != was) Paused = true;
-            }
+            if (_run.Result != _resultSeen) Paused = true;
+            _resultSeen = _run.Result;
         }
+        foreach (HopperDebugView v in _views.Values) if (v.Afoot) v.ReadKeyboard();
+        _ran = Paused ? 0 : delta * TimeScale;
+        double ahead = _ran;
+        Runner.Next(() => Simulate(ahead));
         if (_hopper is { Station.LastFrame: { } seen }) CloudOf(_hopper.Site).Centre = seen.Position;
         foreach (HopperDebugView v in _views.Values)
         {
@@ -141,7 +164,9 @@ public partial class LevelDebugView : Node3D
     {
         var on = new List<HopperDebugView>();
         foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) on.Add(v);
-        double area = CloudOf(site).Map.FloorArea();
+        // (asked from the other thread too: nothing is built here)
+        double area = 0;
+        foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) area = f.Cloud.Map.FloorArea();
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; });
     }
@@ -268,6 +293,8 @@ public partial class LevelDebugView : Node3D
 
     private void Rebuild()
     {
+        Runner.Settle();
+        (_owed, _ran, _resultSeen) = (0, 0, Saltopto.Sim.Missions.MissionResult.Running);
         _levelRoot?.QueueFree();
         _storeys.Clear();
         _views.Clear();
@@ -294,6 +321,7 @@ public partial class LevelDebugView : Node3D
         _storeys.Add(f);
         _levelRoot!.AddChild(f.Root);
         f.Root.AddChild(f.Cloud);
+        f.Cloud.Runner = Runner;
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
         f.Root.AddChild(field);

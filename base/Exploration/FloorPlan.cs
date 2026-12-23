@@ -30,6 +30,20 @@ public sealed class FloorPlan
         _floor = new bool[_n * _n];
     }
 
+    /// <summary>What is known now, to go back to (<see cref="Restore"/>).</summary>
+    public FloorPlan Copy()
+    {
+        var c = new FloorPlan(_b);
+        c.Restore(this);
+        return c;
+    }
+
+    public void Restore(FloorPlan from)
+    {
+        from._score.CopyTo(_score, 0);
+        from._floor.CopyTo(_floor, 0);
+    }
+
     public void Clear()
     {
         Array.Clear(_score);
