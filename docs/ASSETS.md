@@ -37,6 +37,12 @@ as OBJ, put the file in `assets-src/`, then
 
     blender --background --python tools/models/obj_to_glb.py -- assets-src/props/relay.obj game/assets/models/props/relay.glb 0.3
 
+A part that turns about a point other than the file's origin gets its own with `name=x,y,z` in mm (the body's name in the CAD):
+
+    blender --background --python tools/models/obj_to_glb.py -- assets-src/LIDAR.obj game/assets/models/robots/lidar.glb head=0,0,36
+
+The angle of a slanted axis is not in the file but in the code that turns it (`LidarLook`).
+
 It turns millimetres into metres (times the last number, if there is one) and prints the size and the number of triangles. `RelayLook` shows how a model is used:
 solid in the truth view, its edges on the map.
 

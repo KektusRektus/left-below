@@ -29,59 +29,6 @@ def sound(folder, name, variants=1, loop=False, db=-1.0):
 
 
 # ================================================================ robots: drives (loops; the game bends the pitch)
-@sound("robot", "drive_wheels_loop", loop=True, db=-3)
-def wheels(s, v):
-    """Four small geared motors: brush whine, gear mesh, tyres on gritty concrete."""
-    T = 4.0
-    out = np.zeros(int(T * SR))
-    for k in range(4):
-        f = 212 * (1 + 0.012 * (k - 1.5))
-        out += s.hum(T, [(f, .5), (2 * f, .35), (3 * f, .5), (6 * f, .30), (9 * f, .16), (12 * f, .10)], 0.006, 5) * s.wander(T, 3, .6, 1)
-    grit = s.noise(T, pink(300, 5200)) * s.wander(T, 9, .3, 1) ** 2
-    return .22 * out + .30 * grit + .10 * s.noise(T, peak(1900, 8))
-
-
-@sound("robot", "drive_tracks_loop", loop=True, db=-3)
-def tracks(s, v):
-    """Two bigger motors, and links slapping over the sprockets."""
-    T = 4.0
-    out = .20 * s.hum(T, [(96, .8), (192, .6), (288, .5), (576, .35), (864, .2), (101, .7), (202, .5), (606, .3)], 0.008, 4)
-    for side in range(2):
-        n = 52 + side  # links a loop
-        for i in range(n):
-            link = s.modes(.09, s.plate(620 * s.rng.uniform(.93, 1.07), 7, 7, .011, .5)) * s.rng.uniform(.5, 1)
-            link += .7 * s.burst(.09, band(200, 3000), .0008, .010)
-            add(out, link, (i + s.rng.uniform(-.07, .07)) % n * T / n, .30, wrap=True)
-    return out + .13 * s.noise(T, pink(120, 3500)) * s.wander(T, 6, .5, 1)
-
-
-@sound("robot", "drive_servos_loop", loop=True, db=-4)
-def servos(s, v):
-    """Leg servos working: thin whines that come and go, a holding buzz under them."""
-    T = 5.0
-    out = .10 * s.hum(T, [(333, .5), (666, .3), (999, .3), (1665, .1)], 0.002)
-    for k in range(9):
-        f = s.rng.uniform(520, 980)
-        out += .22 * s.hum(T, [(f, 1), (2 * f, .5), (3 * f, .28), (5 * f, .12)], 0.05, 6) * s.wander(T, 5) ** 4
-    return out + .05 * s.noise(T, band(1500, 7000)) * s.wander(T, 6) ** 2
-
-
-@sound("robot", "drive_rotors_loop", loop=True, db=-3)
-def rotors(s, v):
-    """A tinywhoop: four fast little rotors beating against each other, and a lot of air."""
-    T = 4.0
-    out = np.zeros(int(T * SR))
-    for k in range(4):
-        f = 455 * (1 + 0.016 * (k - 1.5) + s.rng.uniform(-.004, .004))
-        out += s.hum(T, [(f / 2, .15), (f, .9), (2 * f, .6), (3 * f, .4), (4 * f, .25), (6 * f, .12), (8 * f, .06)], 0.007, 7)
-    air = s.noise(T, band(700, 7500, 1)) * (1 + .35 * out / np.abs(out).max())
-    return .30 * out + .45 * air
-
-
-@sound("robot", "lidar_loop", loop=True, db=-9)
-def lidar(s, v):
-    T = 3.0
-    return .4 * s.hum(T, [(10, .1), (170, .5), (340, .4), (1020, .35), (2040, .12)], 0.002) + .12 * s.noise(T, band(2000, 9000)) * (1 + .5 * s.hum(T, [(10, 1)]))
 
 
 @sound("robot", "ratchet_loop", loop=True, db=-4)
@@ -96,19 +43,6 @@ def ratchet(s, v):
 
 
 # ================================================================ robots: single sounds
-@sound("robot", "step", variants=6, db=-3)
-def step(s, v):
-    """A rubber foot on dusty concrete."""
-    n = .16
-    thud = s.modes(n, [(s.rng.uniform(150, 190), 1, .016), (s.rng.uniform(300, 380), .5, .010), (820, .2, .005)], .001)
-    return thud + .55 * s.burst(n, pink(900, 6500), .0008, .012) + .18 * s.burst(n, band(2500, 9000), .01, .03)
-
-
-@sound("robot", "step_heavy", variants=4, db=-2)
-def step_heavy(s, v):
-    n = .28
-    thud = s.modes(n, [(s.rng.uniform(82, 96), 1, .035), (175, .7, .022), (410, .25, .010)], .001)
-    return thud + .4 * s.burst(n, pink(500, 5000), .001, .018) + .25 * s.modes(n, s.plate(900, 5, 5, .02))
 
 
 @sound("robot", "hop_land", variants=5, db=-2)
@@ -234,12 +168,6 @@ def turret_shot(s, v):
     out = heavy(s, explosion(s, n, 130, 8000, 1.8), 78, .14, 1.6)
     add(out, s.modes(.15, s.plate(2300, 5, 3, .012)), .05, .12)
     return fade_out(out, .2)
-
-
-@sound("robot", "turret_loop", loop=True, db=-9)
-def turret_loop(s, v):
-    T = 3.0
-    return s.hum(T, [(120, .5), (240, .3), (1880, .12)], .003) + .15 * s.noise(T, band(900, 5000))
 
 
 @sound("robot", "flame_loop", loop=True, db=-2)
@@ -696,13 +624,6 @@ def door_creak(s, v):
 
 
 # ================================================================ doors, arm, charge
-@sound("robot", "arm_loop", loop=True, db=-8)
-def arm(s, v):
-    """Two small gearmotors working against each other, never quite steady."""
-    T = 4.0
-    out = s.noise(T, lambda f: peak(610, 22)(f) + .7 * peak(915, 26)(f) + .4 * peak(1830, 30)(f)) * s.wander(T, 3, .4, 1)
-    return out + .25 * s.noise(T, band(1500, 7000, 1)) * s.wander(T, 5, .2, 1) ** 2
-
 
 @sound("robot", "pickup", variants=2, db=-4)
 def pickup(s, v):

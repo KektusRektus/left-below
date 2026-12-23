@@ -132,13 +132,7 @@ public partial class UnitBodyView : Node3D
             _body.AddChild(_turret);
         }
         if (w.Lidar is not null)
-            _body.AddChild(new MeshInstance3D
-            {
-                Name = "Lidar",
-                Mesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 0.05f, RadialSegments = 16 },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.14f), Roughness = 0.3f },
-                Position = SimConvert.ToGodot(w.Params.Lidar.Position + new Vec3(0, 0, -0.01)),
-            });
+            _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarLook.AxisHeight)) });
         _nodes.Add(_body);
         if (w.Quad is null)
         {
@@ -165,6 +159,7 @@ public partial class UnitBodyView : Node3D
     }
 
     private Node3D? _turret;
+    private LidarLook? _lidar;
     private readonly MeshInstance3D[] _armRods = new MeshInstance3D[2];
     private Vec3 _hand;
 
@@ -206,6 +201,7 @@ public partial class UnitBodyView : Node3D
 
     private void UpdateWalker(WalkerRobot w)
     {
+        if (w.Armed && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
         if (_turret is not null && w.Turret is { } tu) _turret.Rotation = new Vector3(0, (float)tu.Bearing, 0);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
         UpdateArm(w);

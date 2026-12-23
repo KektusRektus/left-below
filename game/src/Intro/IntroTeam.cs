@@ -115,7 +115,7 @@ public partial class IntroTeam : Node3D
         for (int i = 0; i < feet.Count; i++)
         {
             if (w.Stands.Count <= i) w.Stands.Add(true);
-            if (feet[i].Stands && !w.Stands[i]) Heard(walker.Params.Chassis.BodyMass > 2.4 ? "step_heavy" : "step", 0);
+            if (feet[i].Stands && !w.Stands[i]) Heard(UnitAudio.StepOf(walker), 0);
             w.Stands[i] = feet[i].Stands;
         }
     }
@@ -125,7 +125,7 @@ public partial class IntroTeam : Node3D
         RoverParams { Tracked: true } => "drive_tracks_loop",
         RoverParams => "drive_wheels_loop",
         ScoutParams => "drive_rotors_loop",
-        _ => "drive_servos_loop",
+        _ => UnitAudio.Walks(w).Cue,
     };
 
     /// <summary>A headlamp and a red lamp at the back: what is left of a unit in the rain.</summary>

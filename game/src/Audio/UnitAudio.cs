@@ -179,6 +179,7 @@ public partial class UnitAudio : Node
         _states.Clear();
         _breaths.Clear();
         _stands.Clear();
+        _landings.Clear();
         _armSound = -1;
         if (begins) LetOut(h);
     }
@@ -210,10 +211,45 @@ public partial class UnitAudio : Node
         for (; _events < h.World.Events.Count; _events++) yield return h.World.Events[_events];
     }
 
+    private static readonly string[] Legs = { "drive_walker_loop", "drive_trot_loop", "drive_hexapod_loop", "drive_biped_loop", "drive_heavy_loop" };
+    /// <summary>Strides a second in the walker's trot as it was rendered.</summary>
+    private const double TrotPace = 2.4;
+
+    /// <summary>The sound of a legged unit's walk, and how many strides a second it was rendered with.</summary>
+    public static (string Cue, double Pace) Walks(WalkerRobot w) => w.Params.Chassis switch
+    {
+        HeavyParams => ("drive_heavy_loop", 0.7),
+        StepperParams { Balancing: true } => ("drive_biped_loop", 1.1),
+        StepperParams => ("drive_hexapod_loop", 1.5),
+        _ => ("drive_walker_loop", 1.4),
+    };
+
+    public static string StepOf(WalkerRobot w) => w.Params.Chassis switch
+    {
+        HeavyParams => "step_heavy",
+        StepperParams { Balancing: true } => "step_biped",
+        StepperParams => "step_hexapod",
+        _ => "step",
+    };
+
+    private readonly List<double> _landings = new();
+
+    /// <summary>Strides a second over the last steps; 0: it stands.</summary>
+    private double StepPace(WalkerRobot w, double now)
+    {
+        int feet = Math.Max(1, w.Drive.Feet.Count);
+        while (_landings.Count > 2 * feet + 1) _landings.RemoveAt(0);
+        if (_landings.Count > 0 && now - _landings[^1] > 1.2) _landings.Clear();
+        if (_landings.Count == 0) return 0;
+        double span = _landings[^1] - _landings[0];
+        return _landings.Count <= feet || span < 0.05 ? Walks(w).Pace : (_landings.Count - 1) / span / feet;
+    }
+
     /// <summary>The unit's own machinery.</summary>
     private void Drive(HopperDebugView h, float on)
     {
-        double wheels = 0, tracks = 0, servos = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0, arm = 0;
+        double wheels = 0, tracks = 0, legs = 0, up = 0, trot = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0, arm = 0;
+        string walks = "";
         if (h.Walker is { } w)
         {
             ChassisParams c = w.Params.Chassis;
@@ -222,12 +258,20 @@ public partial class UnitAudio : Node
             bool alive = w.Armed;
             switch (c)
             {
-                case RoverParams { Tracked: true }: tracks = alive ? 0.75 * Math.Min(1, 1.5 * go) : 0; pitch = 0.45 + 0.6 * go; break;
-                case RoverParams: wheels = alive ? 0.6 * Math.Min(1, 1.5 * go) : 0; pitch = 0.5 + 0.6 * go; break;
+                case RoverParams { Tracked: true }: tracks = alive ? 0.95 * Math.Min(1, 2.5 * go) : 0; pitch = 0.82 + 0.18 * go; break;
+                case RoverParams: wheels = alive ? 0.9 * Math.Min(1, 2.5 * go) : 0; pitch = 0.82 + 0.18 * go; break;
                 case ScoutParams: rotors = alive && !w.Drive.Resting && !((Scout)w.Drive).Fouled ? 0.55 : 0; pitch = 0.95 + 0.12 * go + 0.05 * w.Velocity.Z; break;
-                default: servos = alive ? 0.08 + 0.5 * go + (w.Fallen ? 0.5 : 0) : 0; pitch = 0.85 + 0.35 * go; break;
+                default:
+                    // the whine rises and falls with every step, so it runs at the pace of the real ones; standing, the motors only hold
+                    (walks, double pace) = Walks(w);
+                    double steps = StepPace(w, h.World.Time);
+                    trot = w.Quad?.GaitMix ?? 0;
+                    if (alive && !w.Fallen && steps > 0) legs = 0.55 + 0.35 * Math.Min(1, go);
+                    pitch = steps > 0 ? MathUtil.Clamp(steps / (pace + trot * (TrotPace - pace)), 0.75, 1.3) : 1;
+                    up = alive && w.Fallen ? 0.8 : 0;
+                    break;
             }
-            lidar = alive && w.Lidar is { Params.On: true } ? 0.22 : 0;
+            lidar = alive && w.Lidar is { Params.On: true } ? 0.14 : 0;
             turret = w.Turret is { On: true } t ? t.Tracking ? 0.7 : 0.35 : 0;
             flame = h.World.Time < w.FlameUntil ? 1 : 0;
             siren = w.SirenOn ? 0.55 : 0;
@@ -237,7 +281,8 @@ public partial class UnitAudio : Node
             ratchet = hp.Armed && !hp.Fallen && !hp.Airborne && hp.Hops > 0 && MathUtil.Hypot(hp.Velocity.X, hp.Velocity.Y) < 0.2 && hp.Power.Total > 1.5 ? 0.4 : 0;
         Set("drive_wheels_loop", wheels * on, pitch);
         Set("drive_tracks_loop", tracks * on, pitch);
-        Set("drive_servos_loop", servos * on, pitch);
+        foreach (string cue in Legs) Set(cue, cue == "drive_trot_loop" ? legs * Math.Sqrt(trot) * on : cue == walks ? legs * Math.Sqrt(1 - trot) * on : 0, pitch);
+        Set("drive_get_up_loop", up * on);
         Set("drive_rotors_loop", rotors * on, pitch);
         Set("ratchet_loop", ratchet * on);
         Set("lidar_loop", lidar * on);
@@ -294,12 +339,15 @@ public partial class UnitAudio : Node
         if (h.Walker is { } w)
         {
             var feet = w.Drive.Feet;
-            bool heavy = w.Params.Chassis.BodyMass > 2.4;
             float soft = Mathf.LinearToDb((float)MathUtil.Clamp(0.35 + w.Velocity.Length, 0.3, 1));
             for (int i = 0; i < feet.Count; i++)
             {
                 if (_stands.Count <= i) _stands.Add(true);
-                if (feet[i].Stands && !_stands[i] && !w.Fallen && w.Params.Chassis is not RoverParams) Own(heavy ? "step_heavy" : "step", soft - 7);
+                if (feet[i].Stands && !_stands[i] && !w.Fallen && w.Params.Chassis is not RoverParams)
+                {
+                    Own(StepOf(w), soft - 7);
+                    _landings.Add(h.World.Time);
+                }
                 _stands[i] = feet[i].Stands;
             }
             if (w.Gun is { } g && g.Shells < _shells)

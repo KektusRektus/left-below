@@ -13,6 +13,10 @@ Every effect, drive and ambience in `game/assets/audio/robot|world|terminal|ui/`
   terminal's alarms (`alarm_*`) were rendered with the mechanical and alarm modules of the same author's sound
   generator, which is a separate project too (`game_sounds.py` there). The cue names are its preset names.
 
+- The electric drives (`drive_*_loop`, `lidar_loop`, `turret_loop`, `arm_loop`) are that generator's presets as they are;
+  from the walking ones only the footfalls are taken out. Those are the `step_*` files, played when a foot really lands.
+  A walking loop runs at the pace of the real strides, the others get faster with the speed (100 % at full speed).
+
 They are CC BY-SA 4.0 like the other assets. Music is separate (`docs/ASSETS.md`): still placeholders.
 
 ## Replacing or adding one

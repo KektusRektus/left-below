@@ -374,7 +374,7 @@ public partial class LevelDebugView : Node3D
         _camera.Follow = !_follow ? null : _showTruth ? _hopper?.Body : _hopper?.MapRobot ?? _hopper?.Body;
         foreach (Storey f in _storeys) foreach (Node3D m in f.Markers) m.Visible = !_follow;
         foreach (HopperDebugView v in _views.Values) v.Controlled = _follow && ReferenceEquals(v, _hopper);
-        // `godot -- --look=x,y,distance,pitch,yaw`: a fixed look at the true level (screenshots)
+        // `godot -- --look=x,y,distance,pitch,yaw`: a fixed look at the true level (screenshots); a negative pitch looks down
         foreach (string a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--look="))
             {
