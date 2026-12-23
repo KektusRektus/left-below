@@ -71,6 +71,13 @@ public sealed record QuadrupedParams
     public double StepAside { get; init; } = 0.035;
     /// <summary>The feet stand this much further out than the hips [m]: a wider support area.</summary>
     public double Splay { get; init; } = 0.03;
+    /// <summary>Squeeze through gaps hardly bigger than the body (see Quadruped's passage check): on or off, how much
+    /// wider than the body a gap must be [m], the splay while in it (feet right under the hips) and the lowest crouch
+    /// (hips over the feet) [m].</summary>
+    public bool Squeeze { get; init; } = true;
+    public double PassMargin { get; init; } = 0.01;
+    public double PassSplay { get; init; } = -0.004;
+    public double PassCrouch { get; init; } = 0.10;
     /// <summary>Swing foot clearance over the higher of lift-off and touchdown [m].</summary>
     public double StepHeight { get; init; } = 0.06;
     /// <summary>How far inside the support triangle the body keeps its weight during a step (0 = anywhere in it,

@@ -42,6 +42,7 @@ public sealed partial class Quadruped
         _rightT = _rightOkT = 0;
         foreach (QuadrupedLeg l in Legs) l.Replacing = false;
         ResetMixer();
+        ResetPassage();
     }
 
     private bool Walking => Math.Abs(Input.Velocity.X) + Math.Abs(Input.Velocity.Y) > 1e-3 || Math.Abs(Input.TurnRate) > 1e-3;
@@ -55,7 +56,7 @@ public sealed partial class Quadruped
         if (ReplaceFreeLegs() && _gaitLeg < 0 && _trotPair < 0) return;
         // the gait changes only between steps; rearing is done in the crawl
         bool between = _gaitLeg < 0 && _trotPair < 0;
-        if (between) Gait = Input.RearUp || _rearing ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
+        if (between) Gait = Input.RearUp || _rearing || Passing is not PassageState.Clear ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
         if (Input.RearUp && !_rearing && between && _pitch <= 0) StartRear();
         if (!Input.RearUp) _rearing = false;
         // sitting up: only between steps, and no walking until it is back on its feet (rearing with nothing ahead
@@ -86,6 +87,7 @@ public sealed partial class Quadruped
             vy = wz = 0;
             walking = gap > RearGap;
         }
+        SteerPassage(ref vx, ref vy, ref wz, ref walking);
         // trotting, it looks ahead as far as it needs to stop: a drop or a rise more than a step high there (or no
         // foothold at all) and it brakes now, rather than run over the edge with no foot to stop on
         if (Gait == WalkerGait.Trot && !_rearing && (vx != 0 || vy != 0) && EdgeAhead(new Vec2(vx, vy))) vx = vy = 0;
@@ -151,7 +153,7 @@ public sealed partial class Quadruped
             // but among the feet that need it, prefer one whose lifting needs little sideways lean from where the
             // body leans now (that gives the classic crawl order: two legs of one side, then two of the other)
             int pick = -1;
-            double best = double.MinValue, minErr = walking ? 0.01 : SettleError;
+            double best = double.MinValue, minErr = Passing == PassageState.Tucking ? 0.005 : walking ? 0.01 : SettleError;
             Vec2 now = _targetXY + _lean;
             for (int i = 0; i < 4; i++)
             {
@@ -196,7 +198,7 @@ public sealed partial class Quadruped
         _gaitT += Dt;
         // lean: move the body target into the triangle of the three feet that stay down (shrunk toward its
         // centroid, so the weight is well inside), easing in over the shift
-        Vec2 wantLean = InTriangle(_targetXY, tri, 1 - P.Lean) - _targetXY;
+        Vec2 wantLean = OverFeet(_targetXY, tri, 1 - P.Lean) - _targetXY;
         // gently: a quick lean is a horizontal push at hip height, which tips the body over the support edge
         // (critically damped, so the lean starts and stops without a jolt)
         double wn = 3.0 / (P.ShiftTime * 0.5 + 0.1);
@@ -206,13 +208,13 @@ public sealed partial class Quadruped
         if (L.Phase == LegPhase.Swing || L.Unloading)
         {
             // on three feet the body may walk on only inside their triangle
-            Vec2 at = _targetXY + _lean, inside = InTriangle(at, tri, 1 - 0.5 * P.Lean);
+            Vec2 at = _targetXY + _lean, inside = OverFeet(at, tri, 1 - 0.5 * P.Lean);
             _targetXY += inside - at;
         }
 
         // lift only once the weight is over the three other feet (or after waiting long enough)
         var body = new Vec2(Position.X, Position.Y);
-        bool over = (InTriangle(body, tri, 1 - 0.5 * P.Lean) - body).Length < 0.004;
+        bool over = (InTriangle(body, tri, 1 - (Narrow ? 0.25 : 0.5) * P.Lean) - body).Length < 0.004;
         // a leg the lean has stretched to the end of its reach must go now (inside the triangle, if not well inside)
         Vec3 hipL = Position + Mat3.FromQuat(Attitude) * L.Hip;
         if (!over && (L.Foot - hipL).Length > ReachLimit * P.MaxReach && (InTriangle(body, tri, 1) - body).Length < 0.004) over = true;
@@ -237,7 +239,7 @@ public sealed partial class Quadruped
             // a step to (nearly) where the foot already is gains nothing: stepping in place forever at an edge is
             // being stuck too
             if (spot is Vec3 sp && !rearUp && L.Face is null
-                && new Vec2(sp.X - L.Foot.X, sp.Y - L.Foot.Y).Length < 0.015 && Math.Abs(sp.Z - L.Foot.Z) < 0.01) spot = null;
+                && new Vec2(sp.X - L.Foot.X, sp.Y - L.Foot.Y).Length < (Passing == PassageState.Clear ? 0.015 : 0.003) && Math.Abs(sp.Z - L.Foot.Z) < 0.01) spot = null;
             if (spot is null)
             {
                 Stalled = true; // nowhere to step: stand and wait for another command
@@ -293,7 +295,7 @@ public sealed partial class Quadruped
             if (l.Phase != LegPhase.Free) continue;
             if (_gaitLeg == i) _gaitLeg = -1;
             // meanwhile it holds the foot under the hip
-            l.CommandWant = LegKinematics.FromAngles(0, 0, Params.StandHeight, l.Side) + new Vec3(0, l.Side * Params.Splay, 0);
+            l.CommandWant = LegKinematics.FromAngles(0, 0, _stand, l.Side) + new Vec3(0, l.Side * _splay, 0);
             if (busy) continue;
             busy = true;
             Vec3? spot = FindFoothold(i, Landing(i, 0, 0, 0), StepReach);
@@ -339,7 +341,7 @@ public sealed partial class Quadruped
             {
                 QuadrupedLeg l = Legs[i];
                 if (l.Phase != LegPhase.Stance || i == _gaitLeg || l.Face is not null) continue; // the stepping leg goes anyway
-                Vec3 h = l.Hip + new Vec3(0, l.Side * P.Splay, 0);
+                Vec3 h = l.Hip + new Vec3(0, l.Side * _splay, 0);
                 Vec2 home = _targetXY + new Vec2(c * h.X - s * h.Y, s * h.X + c * h.Y);
                 Vec2 d = home - new Vec2(l.Foot.X, l.Foot.Y);
                 double len = d.Length;
@@ -377,7 +379,7 @@ public sealed partial class Quadruped
         {
             QuadrupedLeg l = Legs[i];
             if (l.Phase != LegPhase.Stance || i == _gaitLeg || l.Face is not null) continue;
-            Vec3 h = l.Hip + new Vec3(0, l.Side * P.Splay, 0);
+            Vec3 h = l.Hip + new Vec3(0, l.Side * _splay, 0);
             Vec2 home = _targetXY + new Vec2(c * h.X - s * h.Y, s * h.X + c * h.Y);
             worst = Math.Max(worst, (home - new Vec2(l.Foot.X, l.Foot.Y)).Length / lim);
         }
@@ -495,7 +497,7 @@ public sealed partial class Quadruped
         else if (Math.Abs(b.Z - a.Z) > 0.03)
         {
             // (up a step: high enough over its edge; down one: no higher than it started)
-            double peak = Math.Max(a.Z + 0.02, b.Z + Params.StepHeight);
+            double peak = Math.Max(a.Z + 0.02, b.Z + StepUp);
             // (rising it already moves on a little: straight up under the hip the leg would have to fold too far)
             if (u < 0.35)
             {
@@ -511,7 +513,7 @@ public sealed partial class Quadruped
         }
         else
         {
-            double lift = Params.StepHeight + Math.Max(0, b.Z - a.Z);
+            double lift = StepUp + Math.Max(0, b.Z - a.Z);
             L.Foot = a + (b - a) * Smooth(u) + new Vec3(0, 0, lift * Math.Sin(Math.PI * u));
         }
         if (u > 0.5 && L.Face is null)
@@ -636,7 +638,7 @@ public sealed partial class Quadruped
             at += r;
         }
         double cy = Math.Cos(yawTd), sy = Math.Sin(yawTd);
-        Vec3 h = Legs[i].Hip + new Vec3(0, Legs[i].Side * P.Splay, 0);
+        Vec3 h = Legs[i].Hip + new Vec3(0, Legs[i].Side * _splay, 0);
         return new Vec2(at.X + cy * h.X - sy * h.Y, at.Y + sy * h.X + cy * h.Y);
     }
 
@@ -674,23 +676,23 @@ public sealed partial class Quadruped
         Vec2 fromHip = want - new Vec2(hipNow.X, hipNow.Y);
         if (fromHip.Length > reach) want = new Vec2(hipNow.X, hipNow.Y) + fromHip * (reach / fromHip.Length);
         Vec3 from = L.Foot;
-        if (Footholds.Choose(want, from) is Vec3 v && Reachable(leg, v, null)) return v;
+        if (ChooseFoothold(want, from) is Vec3 v && Reachable(leg, v, null)) return v;
         var back = new Vec2(from.X, from.Y);
         if (L.Phase == LegPhase.Free) back = new Vec2(hipNow.X, hipNow.Y);
         for (double f = 0.75; f > 0.2; f -= 0.25)
-            if (Footholds.Choose(back + (want - back) * f, from) is Vec3 u && Reachable(leg, u, null)) return u;
+            if (ChooseFoothold(back + (want - back) * f, from) is Vec3 u && Reachable(leg, u, null)) return u;
         for (double r = 0.04; r <= 0.12 + 1e-9; r += 0.04)
             for (int k = 0; k < 8; k++)
             {
                 double a = k * Math.PI / 4;
-                if (Footholds.Choose(want + new Vec2(Math.Cos(a) * r, Math.Sin(a) * r), from) is Vec3 w && Reachable(leg, w, null)) return w;
+                if (ChooseFoothold(want + new Vec2(Math.Cos(a) * r, Math.Sin(a) * r), from) is Vec3 w && Reachable(leg, w, null)) return w;
             }
         return null;
     }
 
     /// <summary>Farthest a new foothold may be from its hip, horizontally [m]: what the leg reaches at standing
     /// height, less a margin for the body to move on.</summary>
-    private double StepReach => Math.Sqrt(Math.Max(0, Params.MaxReach * Params.MaxReach - Params.StandHeight * Params.StandHeight)) * 0.8;
+    private double StepReach => Math.Sqrt(Math.Max(0, Params.MaxReach * Params.MaxReach - _stand * _stand)) * 0.8;
 
     /// <summary>The trot may reach farther (the step is short in time, and the Raibert correction needs room).</summary>
     private double TrotReach => StepReach * 1.15;
@@ -789,7 +791,7 @@ public sealed partial class Quadruped
             else if (l.Phase == LegPhase.Free) continue;
             else { f = l.Phase == LegPhase.Swing ? l.SwingTo : l.Foot; fc = l.Face is not null; }
             // (a foot against a face may be a little above its hip: the leg reaches forward and up)
-            sum += f.Z + (fc ? FaceClear : P.StandHeight);
+            sum += f.Z + (fc ? FaceClear : _stand);
             hi = Math.Max(hi, f.Z + (fc ? -0.12 : 0.08));
             // (no higher than the leg reaches from where the hip is now: a foot far behind or aside, on a slope say,
             // lets that end of the body sink rather than pull the foot off)

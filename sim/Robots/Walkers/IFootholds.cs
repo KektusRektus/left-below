@@ -9,6 +9,8 @@ namespace Saltopto.Sim.Robots.Walkers;
 public interface IFootholds
 {
     Vec3? Choose(Vec2 wanted, Vec3 from);
+    /// <summary>The same in a tight gap, where feet have to go right next to the walls.</summary>
+    Vec3? ChooseTight(Vec2 wanted, Vec3 from) => Choose(wanted, from);
 }
 
 /// <summary>
@@ -30,16 +32,48 @@ public sealed class TerrainFootholds : IFootholds
     /// <summary>How far from a drop or a ledge a foothold must be [m].</summary>
     public const double EdgeMargin = 0.03;
 
-    public Vec3? Choose(Vec2 wanted, Vec3 from)
+    /// <summary>Room a body needs over the ground to walk under something [m].</summary>
+    private const double Headroom = 0.21;
+
+    public Vec3? Choose(Vec2 wanted, Vec3 from) => Choose(wanted, from, EdgeMargin, 0.05);
+
+    public Vec3? ChooseTight(Vec2 wanted, Vec3 from)
+    {
+        // a wall right beside the foot is fine (a few millimetres off it), a drop is not
+        if (Choose(wanted, from, 0.004, 0.05) is not Vec3 z) return null;
+        for (int k = 0; k < 4; k++)
+        {
+            double a = k * Math.PI / 2;
+            if (Top(wanted.X + EdgeMargin * Math.Cos(a), wanted.Y + EdgeMargin * Math.Sin(a), from.Z) < z.Z - 0.05) return null;
+        }
+        return z;
+    }
+
+    private Vec3? Choose(Vec2 wanted, Vec3 from, double margin, double step)
     {
         if (_forbidden?.Invoke(wanted) == true) return null;
-        double z = _terrain.TopAt(wanted.X, wanted.Y);
+        double z = Top(wanted.X, wanted.Y, from.Z);
         // not right at the brink of a drop or a ledge: a foot there would slip off the edge
         for (int k = 0; k < 4; k++)
         {
             double a = k * Math.PI / 2;
-            if (Math.Abs(_terrain.TopAt(wanted.X + EdgeMargin * Math.Cos(a), wanted.Y + EdgeMargin * Math.Sin(a)) - z) > 0.05) return null;
+            if (Math.Abs(Top(wanted.X + margin * Math.Cos(a), wanted.Y + margin * Math.Sin(a), from.Z) - z) > step) return null;
         }
         return new Vec3(wanted.X, wanted.Y, z);
+    }
+
+    /// <summary>The top of what is there; under something the body can walk under (a lintel, a bed), the ground.</summary>
+    private double Top(double x, double y, double fromZ)
+    {
+        double t = _terrain.TopAt(x, y);
+        if (t < fromZ + Headroom) return t;
+        double g = _terrain.Height(x, y);
+        // (a height field that itself rises, and walls, stay what they are)
+        if (g > fromZ + 0.1) return t;
+        var o = new Vec3(x, y, Math.Max(g, fromZ) + 0.1);
+        if (_terrain.SolidAt(o)) return t;
+        double floor = _terrain.RayAll(o, new Vec3(0, 0, -1), 2, null) is { } d ? o.Z - d.T : g;
+        double up = _terrain.RayAll(o, Vec3.UnitZ, Headroom, null) is { } u ? o.Z + u.T : double.MaxValue;
+        return up - floor >= Headroom - 0.015 ? floor : t;
     }
 }
