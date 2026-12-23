@@ -47,11 +47,12 @@ public static class HazardPlanner
     /// <summary>A corridor slice: its middle, the direction along the corridor and its width [m].</summary>
     public readonly record struct Slice(Vec2 Center, bool AlongX, double Width, int I, int J, int Cells);
 
-    public static List<Hazard> Place(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, int count, int seed)
+    public static List<Hazard> Place(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, int count, int seed, bool[]? lanes = null)
     {
         var made = new List<Hazard>();
         if (count <= 0) return made;
         var rng = new Rng(seed * 7919 + 29);
+        var look = new Rng(seed * 7919 + 31); // what each one is made of: changes nothing about where it is
         List<Slice> slices = Slices(open, n, g, ter.Origin, rooms, start);
         // every kind once before any comes twice, in an order of its own per level
         var order = (HazardKind[])Enum.GetValues(typeof(HazardKind));
@@ -64,8 +65,8 @@ public static class HazardPlanner
         {
             HazardKind kind = order[k % order.Length];
             Hazard? h = kind is HazardKind.Tripwire or HazardKind.Lianas or HazardKind.Barricade
-                ? InCorridor(kind, ter, open, n, g, rooms, start, slices, made, rng)
-                : InRoom(kind, ter, rooms, start, pits, made, rng);
+                ? InCorridor(kind, ter, open, lanes ?? open, n, g, rooms, start, slices, made, rng, look)
+                : InRoom(kind, ter, rooms, start, pits, made, rng, look);
             if (h is not null) made.Add(h);
         }
         return made;
@@ -110,7 +111,7 @@ public static class HazardPlanner
         return found;
     }
 
-    private static Hazard? InCorridor(HazardKind kind, Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, List<Slice> slices, List<Hazard> made, Rng rng)
+    private static Hazard? InCorridor(HazardKind kind, Terrain ter, bool[] open, bool[] lanes, int n, double g, IReadOnlyList<Room> rooms, Room start, List<Slice> slices, List<Hazard> made, Rng rng, Rng look)
     {
         for (int tries = 0; tries < 30 && slices.Count > 0; tries++)
         {
@@ -123,24 +124,31 @@ public static class HazardPlanner
             {
                 double z = 0.07 + 0.06 * rng.NextDouble(), end = rng.NextDouble() < 0.5 ? 1 : -1;
                 Vec3 mine = mid + side * (end * (half - 0.05)) + new Vec3(0, 0, z), far = mid - side * (end * half) + new Vec3(0, 0, z);
-                ter.AddBox(mine, s.AlongX ? new Vec3(0.13, 0.05, 0.09) : new Vec3(0.05, 0.13, 0.09), Materials.PaintedSteel, "mine");
-                ter.AddThin(mine, far, 0.0015, Materials.RustySteel, "wire");
+                TrapLooks.Mine(ter, look, mine, far, along, side * end);
                 return new Hazard(kind, mine, far, 1.6, 1, Array.Empty<(Vec3, Vec3)>());
             }
             if (kind == HazardKind.Lianas)
             {
                 int m = 7 + (int)(rng.NextDouble() * 6);
+                double what = look.NextDouble(); // roots, cables, chains
+                int stuff = what < 0.5 ? Materials.Foliage : what < 0.8 ? Materials.Rubber : Materials.RustySteel;
                 var lines = new List<(Vec3, Vec3)>();
                 for (int i = 0; i < m; i++)
                 {
                     Vec3 top = mid + side * ((rng.NextDouble() * 2 - 1) * (half - 0.05)) + along * ((rng.NextDouble() - 0.5) * 0.8) + new Vec3(0, 0, BunkerGenerator.WallHeight);
                     var bottom = new Vec3(top.X + (rng.NextDouble() - 0.5) * 0.3, top.Y + (rng.NextDouble() - 0.5) * 0.3, 0.04 + 0.5 * rng.NextDouble() * rng.NextDouble());
-                    ter.AddThin(top, bottom, 0.003 + 0.004 * rng.NextDouble(), Materials.Foliage, "liana");
+                    ter.AddThin(top, bottom, 0.003 + 0.004 * rng.NextDouble(), stuff, "liana");
+                    // some have side roots or frayed strands
+                    if (look.NextDouble() < 0.5)
+                    {
+                        Vec3 fork = top + (bottom - top) * (0.4 + 0.5 * look.NextDouble());
+                        ter.AddThin(fork, fork + new Vec3((look.NextDouble() - 0.5) * 0.4, (look.NextDouble() - 0.5) * 0.4, -0.1 - 0.3 * look.NextDouble()), 0.002, stuff, "liana");
+                    }
                     lines.Add((top, bottom));
                 }
                 return new Hazard(kind, mid, mid, 0.8, 1, lines);
             }
-            if (!Around(open, n, g, ter.Origin, rooms, start, s)) continue; // the only way: leave it open
+            if (!Around(lanes, n, g, ter.Origin, rooms, start, s)) continue; // the only way: leave it open
             // two slabs leaning in the doorway, a slot between them; a third over the slot makes a hole
             double gap = 0.20 + 0.05 * rng.NextDouble(), at = (rng.NextDouble() - 0.5) * (s.Width - gap - 0.3), roof = 0.24 + 0.08 * rng.NextDouble();
             void Slab(double from, double to, double z0, double z1)
@@ -149,15 +157,13 @@ public static class HazardPlanner
                 Vec3 c = mid + side * ((from + to) / 2) + new Vec3(0, 0, (z0 + z1) / 2);
                 ter.AddBox(c, s.AlongX ? new Vec3(0.10, to - from, z1 - z0) : new Vec3(to - from, 0.10, z1 - z0), Materials.Concrete, "barricade");
             }
-            Slab(-half, at - gap / 2, 0, 1.3);
-            Slab(at + gap / 2, half, 0, 1.3);
-            Slab(at - gap / 2, at + gap / 2, roof, 1.3);
+            TrapLooks.Barricade(ter, look, Slab, mid, side, along, half, at, gap, roof);
             return new Hazard(kind, mid + side * at, mid + side * at, gap / 2, roof, Array.Empty<(Vec3, Vec3)>());
         }
         return null;
     }
 
-    private static Hazard? InRoom(HazardKind kind, Terrain ter, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, List<Hazard> made, Rng rng)
+    private static Hazard? InRoom(HazardKind kind, Terrain ter, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, List<Hazard> made, Rng rng, Rng look)
     {
         for (int tries = 0; tries < 40; tries++)
         {
@@ -173,7 +179,7 @@ public static class HazardPlanner
             {
                 case HazardKind.Radiation:
                     if (ter.TopAt(c.X, c.Y) > 0.05) continue;
-                    ter.AddCylinder(c + new Vec3(0, 0, 0.09), Vec3.UnitZ, 0.06, 0.18, Materials.PaintedSteel, "source");
+                    TrapLooks.Source(ter, look, c);
                     return new Hazard(kind, c + new Vec3(0, 0, 0.09), c, 5, 60000 + 90000 * rng.NextDouble(), none);
                 case HazardKind.Oil:
                 {
@@ -186,6 +192,7 @@ public static class HazardPlanner
                             double a = Math.Atan2(y, x), edge = 1 + 0.12 * Math.Sin(3 * a + c.X) + 0.08 * Math.Sin(5 * a + c.Y);
                             if (x * x + y * y < edge * edge && ter.Materials[ter.Index(ix, iy)] == Materials.ConcreteFloor) ter.Materials[ter.Index(ix, iy)] = Materials.Oil;
                         }
+                    TrapLooks.Leaker(ter, look, c, rx, ry);
                     return new Hazard(kind, c, c, Math.Max(rx, ry), 1, none);
                 }
                 case HazardKind.Rebar:
@@ -201,14 +208,20 @@ public static class HazardPlanner
                         Vec3 root = alongX ? new Vec3(rm.Center.X + sign * rm.Width / 2, c.Y + off, z) : new Vec3(c.X + off, rm.Center.Y + sign * rm.Depth / 2, z);
                         Vec3 axis = (inward + new Vec3((rng.NextDouble() - 0.5) * 0.5, (rng.NextDouble() - 0.5) * 0.5, (rng.NextDouble() - 0.3) * 0.3)).Normalized();
                         ter.AddCylinder(root + axis * (len / 2), axis, 0.006, len, Materials.RustySteel, "rebar");
+                        if (look.NextDouble() < 0.4) // a lump of the wall still on it
+                            ter.AddChunk(root + axis * (len * (0.4 + 0.4 * look.NextDouble())), Rubble.Lump(look, new Vec3(0.09, 0.07, 0.06), Mat3.FromYawPitchRoll(6 * look.NextDouble(), 0.4, 0)), Materials.Concrete, "rebar");
                     }
                     Vec3 at = alongX ? new Vec3(rm.Center.X + sign * rm.Width / 2, c.Y, 0.25) : new Vec3(c.X, rm.Center.Y + sign * rm.Depth / 2, 0.25);
                     return new Hazard(kind, at, at, 1.0, 1, none);
                 }
                 case HazardKind.Gas: return new Hazard(kind, c + new Vec3(0, 0, 0.3), c, 1.3 + 0.7 * rng.NextDouble(), 1.2 + 0.8 * rng.NextDouble(), none);
                 case HazardKind.RadioShadow: return new Hazard(kind, c, c, 2.2 + rng.NextDouble(), 45, none);
-                case HazardKind.Magnetic: return new Hazard(kind, c, c, 1.8 + rng.NextDouble(), (rng.NextDouble() < 0.5 ? -1 : 1) * (0.05 + 0.05 * rng.NextDouble()), none);
-                case HazardKind.Voices: return new Hazard(kind, c + new Vec3(0, 0, 0.8), c, 5, 1, none);
+                case HazardKind.Magnetic:
+                    TrapLooks.Coil(ter, look, c);
+                    return new Hazard(kind, c, c, 1.8 + rng.NextDouble(), (rng.NextDouble() < 0.5 ? -1 : 1) * (0.05 + 0.05 * rng.NextDouble()), none);
+                case HazardKind.Voices:
+                    TrapLooks.Speaker(ter, look, c);
+                    return new Hazard(kind, c + new Vec3(0, 0, 0.8), c, 5, 1, none);
             }
         }
         return null;
@@ -220,29 +233,48 @@ public static class HazardPlanner
         return false;
     }
 
-    /// <summary>With slice <paramref name="s"/> closed, every room can still be reached from the start.</summary>
-    private static bool Around(bool[] open, int n, double g, double o, IReadOnlyList<Room> rooms, Room start, Slice s)
+    /// <summary>With slice <paramref name="s"/> closed, every room that could be reached from the start still can.</summary>
+    /// <param name="open">Cells a unit can stand in: the open cells, or a finer grid of them.</param>
+    public static bool Around(bool[] open, int coarse, double coarseCell, double o, IReadOnlyList<Room> rooms, Room start, Slice s)
     {
-        var seen = new bool[n * n];
-        for (int k = 0; k < s.Cells; k++) seen[s.AlongX ? (s.J + k) * n + s.I : s.J * n + s.I + k] = true;
+        int n = (int)Math.Round(Math.Sqrt(open.Length)), per = n / coarse;
+        double g = coarseCell / per;
         int Cell(Vec2 p) => (int)Math.Floor((p.Y - o) / g) * n + (int)Math.Floor((p.X - o) / g);
-        var q = new Queue<int>();
-        int a = Cell(start.Center);
-        if (seen[a]) return false;
-        seen[a] = true;
-        q.Enqueue(a);
-        while (q.Count > 0)
+        bool[]? Flood(bool closed)
         {
-            int c = q.Dequeue();
-            for (int d = 0; d < 4; d++)
+            var seen = new bool[n * n];
+            if (closed)
+                for (int k = 0; k < s.Cells * per; k++)
+                    for (int q0 = 0; q0 < per; q0++) seen[s.AlongX ? (s.J * per + k) * n + s.I * per + q0 : (s.J * per + q0) * n + s.I * per + k] = true;
+            var q = new Queue<int>();
+            int a = Cell(start.Center);
+            if (seen[a]) return null;
+            seen[a] = true;
+            q.Enqueue(a);
+            while (q.Count > 0)
             {
-                int m = c + d switch { 0 => 1, 1 => -1, 2 => n, _ => -n };
-                if (m < 0 || m >= n * n || seen[m] || !open[m]) continue;
-                seen[m] = true;
-                q.Enqueue(m);
+                int c = q.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    int m = c + d switch { 0 => 1, 1 => -1, 2 => n, _ => -n };
+                    if (m < 0 || m >= n * n || seen[m] || !open[m]) continue;
+                    seen[m] = true;
+                    q.Enqueue(m);
+                }
             }
+            return seen;
         }
-        foreach (Room r in rooms) if (!seen[Cell(r.Center)]) return false;
+        if (Flood(true) is not { } with || Flood(false) is not { } without) return false;
+        foreach (Room r in rooms) if (Enter(without, n, g, o, r) && !Enter(with, n, g, o, r)) return false;
         return true;
+    }
+
+    /// <summary>Whether any seen cell lies well inside the room.</summary>
+    private static bool Enter(bool[] seen, int n, double g, double o, Room r)
+    {
+        int i0 = (int)((r.Center.X - 0.3 * r.Width - o) / g), i1 = (int)((r.Center.X + 0.3 * r.Width - o) / g);
+        int j0 = (int)((r.Center.Y - 0.3 * r.Depth - o) / g), j1 = (int)((r.Center.Y + 0.3 * r.Depth - o) / g);
+        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) if (seen[j * n + i]) return true;
+        return false;
     }
 }

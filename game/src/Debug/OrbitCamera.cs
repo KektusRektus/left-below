@@ -62,7 +62,7 @@ public partial class OrbitCamera : Camera3D
         UpdateTransform();
     }
 
-    private void UpdateTransform()
+    public void UpdateTransform()
     {
         var rot = new Basis(Vector3.Up, Mathf.DegToRad(YawDeg)) * new Basis(Vector3.Right, Mathf.DegToRad(PitchDeg));
         Transform = new Transform3D(rot, Target + rot * new Vector3(0, 0, Distance));

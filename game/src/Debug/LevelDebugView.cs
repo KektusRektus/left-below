@@ -186,6 +186,18 @@ public partial class LevelDebugView : Node3D
         _camera.Follow = !_follow ? null : _showTruth ? _hopper?.Body : _hopper?.MapRobot ?? _hopper?.Body;
         foreach (Node3D m in _markers) m.Visible = !_follow;
         if (_hopper != null) _hopper.Controlled = _follow;
+        // `godot -- --look=x,y,distance,pitch,yaw`: a fixed look at the true level (screenshots)
+        foreach (string a in OS.GetCmdlineUserArgs())
+            if (a.StartsWith("--look="))
+            {
+                string[] v = a["--look=".Length..].Split(',');
+                float F(int i) => float.Parse(v[i], System.Globalization.CultureInfo.InvariantCulture);
+                _camera.Follow = null;
+                _camera.Target = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(F(0), F(1)), 0.6);
+                (_camera.Distance, _camera.PitchDeg, _camera.YawDeg) = (F(2), F(3), F(4));
+                _camera.UpdateTransform();
+                return;
+            }
         if (_follow)
         {
             bool demoMap = OperatorView || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0;
@@ -255,6 +267,10 @@ public partial class LevelDebugView : Node3D
                 mesh = new SphereMesh { Radius = (float)p.Radius, Height = (float)p.Radius * 2 };
                 basis = Basis.Identity;
                 break;
+            case PrimType.Chunk:
+                mesh = ChunkMesh(p);
+                basis = Basis.Identity;
+                break;
             default:
                 return null;
         }
@@ -265,6 +281,37 @@ public partial class LevelDebugView : Node3D
             MaterialOverride = MaterialFor(p.Material),
             Transform = new Transform3D(basis, SimConvert.ToGodot(p.Center)),
         };
+    }
+
+    /// <summary>A broken lump: each of its faces as a fan of the corners that lie on it.</summary>
+    private static ArrayMesh ChunkMesh(Prim p)
+    {
+        var verts = new List<Vector3>();
+        var normals = new List<Vector3>();
+        foreach (var (n, d) in p.Faces)
+        {
+            var on = new List<Saltopto.Sim.Numerics.Vec3>();
+            foreach (var c in p.Corners) if (System.Math.Abs(Saltopto.Sim.Numerics.Vec3.Dot(n, c) - d) < 1e-6) on.Add(c);
+            if (on.Count < 3) continue;
+            var mid = Saltopto.Sim.Numerics.Vec3.Zero;
+            foreach (var c in on) mid += c * (1.0 / on.Count);
+            Saltopto.Sim.Numerics.Vec3 u = (on[0] - mid).Normalized(), v = Saltopto.Sim.Numerics.Vec3.Cross(n, u);
+            double Angle(Saltopto.Sim.Numerics.Vec3 c) => System.Math.Atan2(Saltopto.Sim.Numerics.Vec3.Dot(c - mid, v), Saltopto.Sim.Numerics.Vec3.Dot(c - mid, u));
+            on.Sort((a, b) => Angle(a).CompareTo(Angle(b)));
+            for (int i = 1; i + 1 < on.Count; i++)
+                foreach (var c in new[] { on[0], on[i + 1], on[i] }) // clockwise from outside
+                {
+                    verts.Add(SimConvert.ToGodot(c));
+                    normals.Add(SimConvert.ToGodot(n));
+                }
+        }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+        var mesh = new ArrayMesh();
+        if (verts.Count > 0) mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
     }
 
     private MeshInstance3D BuildHeightfield(Terrain t)

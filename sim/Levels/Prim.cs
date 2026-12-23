@@ -12,6 +12,8 @@ public enum PrimType
     Ring,
     /// <summary>Porous sphere of foliage: rays pass with a probability given by the density.</summary>
     Leaf,
+    /// <summary>Irregular convex lump (a piece of broken concrete): the inside of a handful of planes.</summary>
+    Chunk,
 }
 
 /// <summary>Axis-aligned bounding box [m].</summary>
@@ -47,6 +49,10 @@ public sealed class Prim
     public double HalfLength { get; init; }
     /// <summary>Leaf: density [1/m] (probability of a ray hit per metre of path).</summary>
     public double Density { get; init; }
+    /// <summary>Chunk: its faces as outward unit normals and distances from the centre [m] (world axes).</summary>
+    public (Vec3 Normal, double Distance)[] Faces { get; init; } = System.Array.Empty<(Vec3, double)>();
+    /// <summary>Chunk: its corners, relative to the centre [m].</summary>
+    public Vec3[] Corners { get; init; } = System.Array.Empty<Vec3>();
     /// <summary>Porous prims (foliage) do not collide; rays may pass through.</summary>
     public bool Porous { get; init; }
 

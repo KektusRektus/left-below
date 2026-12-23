@@ -149,6 +149,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public PitLevel Pits { get; init; } = PitLevel.Few;
     /// <summary>Traps and bad places.</summary>
     public HazardLevel Hazards { get; init; } = HazardLevel.Few;
+    /// <summary>Furniture, rubble, pipework and litter (0 = the bare bunker of the reference).</summary>
+    public double Dressing { get; init; } = 1;
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
@@ -159,5 +161,5 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
-    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count);
+    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count) { Dressing = Dressing };
 }

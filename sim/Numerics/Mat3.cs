@@ -33,6 +33,11 @@ public readonly record struct Mat3(
             -sp, cp * sr, cp * cr);
     }
 
+    public static Mat3 operator *(Mat3 a, Mat3 b) => new(
+        a.M00 * b.M00 + a.M01 * b.M10 + a.M02 * b.M20, a.M00 * b.M01 + a.M01 * b.M11 + a.M02 * b.M21, a.M00 * b.M02 + a.M01 * b.M12 + a.M02 * b.M22,
+        a.M10 * b.M00 + a.M11 * b.M10 + a.M12 * b.M20, a.M10 * b.M01 + a.M11 * b.M11 + a.M12 * b.M21, a.M10 * b.M02 + a.M11 * b.M12 + a.M12 * b.M22,
+        a.M20 * b.M00 + a.M21 * b.M10 + a.M22 * b.M20, a.M20 * b.M01 + a.M21 * b.M11 + a.M22 * b.M21, a.M20 * b.M02 + a.M21 * b.M12 + a.M22 * b.M22);
+
     /// <summary>M v. Reference: <c>mv(m, v)</c>.</summary>
     public static Vec3 operator *(Mat3 m, Vec3 v) => new(
         m.M00 * v.X + m.M01 * v.Y + m.M02 * v.Z,

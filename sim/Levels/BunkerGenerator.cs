@@ -49,6 +49,8 @@ public sealed class BunkerLevel
     public IReadOnlyList<Pit> Pits { get; init; } = Array.Empty<Pit>();
     /// <summary>Traps and bad places (none in the reference bunker).</summary>
     public IReadOnlyList<Hazard> Hazards { get; init; } = Array.Empty<Hazard>();
+    /// <summary>What each room was for, in the order of <see cref="Rooms"/> (empty: an undressed bunker).</summary>
+    public IReadOnlyList<RoomUse> Uses { get; init; } = Array.Empty<RoomUse>();
 }
 
 /// <summary>
@@ -62,6 +64,10 @@ public sealed class BunkerLevel
 /// <param name="Hazards">Traps and bad places (<see cref="HazardPlanner"/>, their own random stream too).</param>
 public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits = 0, int Hazards = 0)
 {
+    /// <summary>How much furniture, broken concrete, pipework and litter the rooms hold (<see cref="BunkerDresser"/>, its
+    /// own random stream; 0 = none, 1 = usual).</summary>
+    public double Dressing { get; init; }
+
     /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
     public double Size => Rooms * 4.0 + 4;
 }
@@ -288,14 +294,17 @@ public static class BunkerGenerator
         }
 
         var pits = DigPits(ter, open, n, g, rooms, startRoom, options.Pits, seed);
+        IReadOnlyList<RoomUse> uses = Array.Empty<RoomUse>();
+        bool[]? lanes = null; // where nothing stands (null: as open)
+        if (options.Dressing > 0) (uses, lanes) = BunkerDresser.Dress(ter, open, n, g, rooms, startRoom, options.Dressing, options.Debris, seed);
         ter.BuildGrid();
-        var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed);
+        var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes);
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
         return new BunkerLevel
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
-            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards,
+            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         };
     }

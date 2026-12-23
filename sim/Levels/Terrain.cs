@@ -63,6 +63,34 @@ public sealed class Terrain : ITerrain
             Rotation = Mat3.FromYawPitchRoll(yaw, pitch, roll), Material = material, Kind = kind,
         });
 
+    /// <summary>Box with any attitude.</summary>
+    public int AddBox(Vec3 center, Vec3 size, Mat3 rotation, int material, string kind) =>
+        Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = material, Kind = kind });
+
+    /// <summary>An irregular lump: what is inside all <paramref name="faces"/> (outward unit normals and distances from
+    /// <paramref name="center"/>). They must close it.</summary>
+    public int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, int material, string kind) =>
+        Add(new Prim { Type = PrimType.Chunk, Center = center, Faces = faces, Corners = ChunkCorners(faces), Material = material, Kind = kind });
+
+    /// <summary>The corners of a convex lump: every meeting point of three faces that no other face cuts off.</summary>
+    public static Vec3[] ChunkCorners((Vec3 Normal, double Distance)[] f)
+    {
+        var found = new List<Vec3>();
+        for (int a = 0; a < f.Length; a++)
+            for (int b = a + 1; b < f.Length; b++)
+                for (int c = b + 1; c < f.Length; c++)
+                {
+                    Vec3 bc = Vec3.Cross(f[b].Normal, f[c].Normal);
+                    double det = Vec3.Dot(f[a].Normal, bc);
+                    if (Math.Abs(det) < 1e-6) continue;
+                    Vec3 p = (bc * f[a].Distance + Vec3.Cross(f[c].Normal, f[a].Normal) * f[b].Distance + Vec3.Cross(f[a].Normal, f[b].Normal) * f[c].Distance) * (1 / det);
+                    bool inside = true;
+                    foreach (var (n, d) in f) inside &= Vec3.Dot(n, p) <= d + 1e-9;
+                    if (inside) found.Add(p);
+                }
+        return found.ToArray();
+    }
+
     /// <summary>Axis-aligned box from its min and max corners.</summary>
     public int AddAabb(double x0, double y0, double z0, double x1, double y1, double z1, int material, string kind) =>
         AddBox(new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), new(x1 - x0, y1 - y0, z1 - z0), material, kind);
@@ -110,6 +138,18 @@ public sealed class Terrain : ITerrain
     private static Aabb ComputeBounds(Prim p)
     {
         double ex, ey, ez;
+        if (p.Type == PrimType.Chunk)
+        {
+            Vec3 lo = new(1e9, 1e9, 1e9), hi = new(-1e9, -1e9, -1e9);
+            foreach (Vec3 v in p.Corners)
+            {
+                lo = new(Math.Min(lo.X, v.X), Math.Min(lo.Y, v.Y), Math.Min(lo.Z, v.Z));
+                hi = new(Math.Max(hi.X, v.X), Math.Max(hi.Y, v.Y), Math.Max(hi.Z, v.Z));
+            }
+            lo += p.Center;
+            hi += p.Center;
+            return new(lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z);
+        }
         if (p.Type == PrimType.Box)
         {
             Mat3 r = p.Rotation;
@@ -132,6 +172,24 @@ public sealed class Terrain : ITerrain
         Vec3 c = p.Center;
         return new(c.X - ex, c.Y - ey, c.Z - ez, c.X + ex, c.Y + ey, c.Z + ez);
     }
+
+    /// <summary>Takes back the last prims, down to <paramref name="count"/> (a generator that tried something).</summary>
+    internal void TakeBack(int count)
+    {
+        for (int k = _prims.Count - 1; k >= count; k--)
+        {
+            if (_cells.Length > 0)
+            {
+                var (i0, i1, j0, j1) = GridRange(_prims[k].Bounds);
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++) _cells[j * _gridN + i].Remove(k);
+            }
+            _prims.RemoveAt(k);
+        }
+    }
+
+    /// <summary>Whether <paramref name="p"/> is inside prim <paramref name="q"/>.</summary>
+    internal static bool Inside(Vec3 p, Prim q) => q.Bounds.Contains(p) && Penetration(p, q) is not null;
 
     private (int I0, int I1, int J0, int J1) GridRange(Aabb b) => (
         Math.Max(0, (int)Math.Floor(b.X0 - Origin)), Math.Min(_gridN - 1, (int)Math.Floor(b.X1 - Origin)),
@@ -231,6 +289,18 @@ public sealed class Terrain : ITerrain
             };
             return new Contact(pen, q.Rotation * nl);
         }
+        if (q.Type == PrimType.Chunk)
+        {
+            Vec3 l = p - q.Center, n = default;
+            double depth = double.MaxValue;
+            foreach (var (fn, fd) in q.Faces)
+            {
+                double e = fd - Vec3.Dot(fn, l);
+                if (e <= 0) return null;
+                if (e < depth) { depth = e; n = fn; }
+            }
+            return new Contact(depth, n);
+        }
         if (q.Type is PrimType.Cylinder or PrimType.Ring)
         {
             Vec3 d = p - q.Center;
@@ -326,6 +396,25 @@ public sealed class Terrain : ITerrain
                 if (t0 < 1e-4 || t0 > tMax || ax < 0) return null;
                 Vec3 nl = ax == 0 ? new(sg, 0, 0) : ax == 1 ? new(0, sg, 0) : new(0, 0, sg);
                 return new RayHit(t0, q.Rotation * nl, q.Material, false);
+            }
+            case PrimType.Chunk:
+            {
+                Vec3 oc = o - q.Center, n = default;
+                double t0 = -1e9, t1 = 1e9;
+                foreach (var (fn, fd) in q.Faces)
+                {
+                    double dn = Vec3.Dot(fn, d), gap = fd - Vec3.Dot(fn, oc);
+                    if (Math.Abs(dn) < 1e-12)
+                    {
+                        if (gap < 0) return null;
+                        continue;
+                    }
+                    double t = gap / dn;
+                    if (dn < 0) { if (t > t0) { t0 = t; n = fn; } }
+                    else if (t < t1) t1 = t;
+                    if (t0 > t1) return null;
+                }
+                return t0 < 1e-4 || t0 > tMax ? null : new RayHit(t0, n, q.Material, false);
             }
             case PrimType.Cylinder:
             case PrimType.Ring:
