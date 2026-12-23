@@ -193,10 +193,16 @@ public partial class HopperDebugView : Node3D
     private bool _truthShown = true;
 
     private readonly Saltopto.Sim.Play.Difficulty _difficulty;
+    private readonly WalkerParams? _outfit;
+    private const int InstrumentRngSeed = 9091;
+    private readonly InstrumentMarksView _marksView = new();
 
     /// <param name="unit">The unit that goes in (null: the hopper).</param>
-    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null, Saltopto.Sim.Play.UnitKind? unit = null)
+    /// <param name="outfit">The unit with its kit on (null: the unit as designed).</param>
+    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null, Saltopto.Sim.Play.UnitKind? unit = null,
+        WalkerParams? outfit = null)
     {
+        _outfit = outfit;
         _level = level;
         _kind = unit ?? Saltopto.Sim.Play.UnitKind.Hopper;
         _difficulty = difficulty ?? Saltopto.Sim.Play.Difficulty.Normal;
@@ -230,11 +236,11 @@ public partial class HopperDebugView : Node3D
         _world = new World(_level.Terrain);
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
-        if (_kind.Design is { } design)
+        if ((_outfit ?? _kind.Design) is { } design)
         {
             _hopper = null;
             _walker = _world.AddWalker(design, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed),
-                lidarRng: _kind.Lidar ? new Rng(LidarRngSeed) : null);
+                lidarRng: _kind.Lidar ? new Rng(LidarRngSeed) : null, instrumentRng: new Rng(InstrumentRngSeed));
             _unit = _walker;
             _link = _world.FitRadio(_walker, new LinkParams { MaxRelays = _kind.Relays }, new Rng(LinkRngSeed), _level.Base);
             _sitUp = false;
@@ -271,6 +277,8 @@ public partial class HopperDebugView : Node3D
         _missionClock = 0;
         UpdateCabinet();
         _laserView.Attach(_station);
+        _marksView.Attach(_station);
+
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
         foreach (MeshInstance3D m in _relayMarkers) m.QueueFree();
@@ -303,6 +311,11 @@ public partial class HopperDebugView : Node3D
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B: _mapView?.NextMode(); break;
+            case Key.Key1 when _walker is not null: DropDecoy(); break;
+            case Key.Key2 when _walker is not null: SetMine(); break;
+            case Key.Key3 when _walker is not null: LightFlamer(); break;
+            case Key.Key4 when _walker is not null: SwitchSiren(); break;
+            case Key.Key5 when _walker is not null: SwitchTurret(); break;
             case Key.G when _walker?.Quad is not null:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
@@ -397,9 +410,82 @@ public partial class HopperDebugView : Node3D
             CommandReport = "Shotgun armed: K again within 3 s to fire";
             return;
         }
+        if (_world.Time < gun.ReadyAt) { CommandReport = "Loading the next shell"; return; }
         _gunArmedUntil = -1;
         if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link. Still armed? Press K twice"; return; }
-        CommandReport = _world.FireShotgun(_walker) is null ? "Shotgun did not fire" : "Shot fired. No shells left";
+        CommandReport = _world.FireShotgun(_walker) is null ? "Shotgun did not fire" : gun.Loaded ? $"Shot fired. {gun.Shells} left" : "Shot fired. No shells left";
+    }
+
+    /// <summary>Marks on the map where the base believes the unit left something.</summary>
+    private void Mark(string name, Color colour, float height)
+    {
+        Vec3 at = _station.LastFrame?.Position ?? _unit.Position;
+        var marker = new MeshInstance3D
+        {
+            Name = name,
+            Mesh = new BoxMesh { Size = new Vector3(0.07f, height, 0.07f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = colour },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), (_station.Map.FloorZ ?? at.Z - 0.1) + height / 2),
+        };
+        AddChild(marker);
+        _relayMarkers.Add(marker);
+    }
+
+    /// <summary>1: a lure on the floor. It starts to chirp after 3 s, for a minute.</summary>
+    public void DropDecoy()
+    {
+        if (_walker is not { DecoysLeft: > 0 } w) { CommandReport = "No decoys on the unit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Decoy command lost: no link"; return; }
+        if (!_world.DropDecoy(w)) { CommandReport = "Decoy did not drop"; return; }
+        Mark("Decoy", new Color("#3fc6ff"), 0.05f);
+        CommandReport = $"Decoy down: calls for a minute. {w.DecoysLeft} left";
+    }
+
+    /// <summary>2: a directional mine, facing where the unit faces, live after 4 s.</summary>
+    public void SetMine()
+    {
+        if (_walker is not { MinesLeft: > 0 } w) { CommandReport = "No mines on the unit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Mine command lost: no link"; return; }
+        if (!_world.SetClaymore(w)) { CommandReport = "Mine not set: the unit must stand"; return; }
+        Mark("Mine", new Color("#ff5823"), 0.09f);
+        CommandReport = $"Mine set, live in {World.ClaymoreDelay:F0} s. It faces where the unit faces: back away";
+    }
+
+    private double _flameArmedUntil = -1;
+
+    /// <summary>3 twice: the flamethrower, once.</summary>
+    public void LightFlamer()
+    {
+        if (_walker?.Params.Loadout.Flamer is null) { CommandReport = "No flamethrower fitted"; return; }
+        if (_walker.FlamerSpent) { CommandReport = "Flamethrower: the tank is empty"; return; }
+        if (_world.Time > _flameArmedUntil)
+        {
+            _flameArmedUntil = _world.Time + 3;
+            CommandReport = "Flamethrower armed: 3 again within 3 s. Not in gas";
+            return;
+        }
+        _flameArmedUntil = -1;
+        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link"; return; }
+        CommandReport = _world.LightFlamer(_walker) ? "Burning" : "It did not light";
+    }
+
+    /// <summary>4: the siren on and off.</summary>
+    public void SwitchSiren()
+    {
+        if (_walker?.Params.Loadout.Siren is null) { CommandReport = "No siren fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Siren command lost: no link"; return; }
+        _world.SwitchSiren(_walker);
+        CommandReport = _walker.SirenOn ? "Siren on: keeps them off, and everything knows where the unit is" : "Siren off";
+    }
+
+    /// <summary>5: the turret watches or sleeps.</summary>
+    public void SwitchTurret()
+    {
+        if (_walker?.Turret is not { } t) { CommandReport = "No turret fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Turret command lost: no link"; return; }
+        _world.SwitchTurret(_walker);
+        CommandReport = t.On ? $"Turret watching, {t.Rounds} rounds. Steadier when the unit stands" : "Turret off";
     }
 
     /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
@@ -642,6 +728,13 @@ public partial class HopperDebugView : Node3D
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.24f, 0.22f), Metallic = 0.7f, Roughness = 0.4f },
                 Position = SimConvert.ToGodot(gun.Params.Muzzle - new Vec3(0.07, 0, 0)),
             });
+        if (w.Turret is not null)
+        {
+            _turret = new Node3D { Position = SimConvert.ToGodot(new Vec3(-0.05, 0, w.Params.Chassis.BodySize.Z / 2 + 0.04)) };
+            _turret.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.028f, BottomRadius = 0.035f, Height = 0.05f, RadialSegments = 12 }, MaterialOverride = LimbMaterial });
+            _turret.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.12, 0.012, 0.012)).Abs() }, MaterialOverride = LimbMaterial, Position = SimConvert.ToGodot(new Vec3(0.06, 0, 0.015)) });
+            _body.AddChild(_turret);
+        }
         if (w.Lidar is not null)
             _body.AddChild(new MeshInstance3D
             {
@@ -675,8 +768,10 @@ public partial class HopperDebugView : Node3D
         }
     }
 
+    private Node3D? _turret;
     private void UpdateWalker(WalkerRobot w)
     {
+        if (_turret is not null && w.Turret is { } tu) _turret.Rotation = new Vector3(0, (float)tu.Bearing, 0);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
         Mat3 r = Mat3.FromQuat(w.Attitude);
         if (w.Quad is not { } q)
@@ -786,6 +881,7 @@ public partial class HopperDebugView : Node3D
         };
         AddChild(_cloud);
         AddChild(_laserView);
+        AddChild(_marksView);
         _movers = new MultiMeshInstance3D
         {
             Name = "MovingPoints",

@@ -1,0 +1,78 @@
+using Godot;
+using Saltopto.Base;
+using Saltopto.Sim.Numerics;
+
+namespace Saltopto.Game.Debug;
+
+/// <summary>What the small instruments said, drawn on the base station's map: moving radar targets, the way sounds came
+/// from, and rings where dose, gas or the magnetic field were high.</summary>
+public partial class InstrumentMarksView : MeshInstance3D
+{
+    private readonly ImmediateMesh _mesh = new();
+    private BaseStation? _station;
+    private int _seen = -1;
+
+    public static Color ColourOf(MarkKind k) => k switch
+    {
+        MarkKind.Radar => HopperDebugView.MovingColour,
+        MarkKind.Sound => new Color("#3fc6ff"),
+        MarkKind.Dose => new Color("#7dff3f"),
+        MarkKind.Gas => new Color("#ffd400"),
+        _ => new Color("#d65cff"),
+    };
+
+    public InstrumentMarksView()
+    {
+        Name = "InstrumentMarks";
+        Mesh = _mesh;
+        CastShadow = ShadowCastingSetting.Off;
+        MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true };
+    }
+
+    public void Attach(BaseStation station)
+    {
+        _station = station;
+        _seen = -1;
+        _mesh.ClearSurfaces();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_station is null || _station.Instruments.Received == _seen) return;
+        _seen = _station.Instruments.Received;
+        _mesh.ClearSurfaces();
+        var marks = _station.Instruments.Marks;
+        if (marks.Count == 0) return;
+        double floor = (_station.Map.FloorZ ?? 0) + 0.03;
+        _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        foreach (Mark m in marks)
+        {
+            Color c = ColourOf(m.Kind);
+            void Line(Vec3 a, Vec3 b)
+            {
+                _mesh.SurfaceSetColor(c);
+                _mesh.SurfaceAddVertex(SimConvert.ToGodot(a));
+                _mesh.SurfaceSetColor(c);
+                _mesh.SurfaceAddVertex(SimConvert.ToGodot(b));
+            }
+            Vec3 at = new(m.Point.X, m.Point.Y, floor);
+            if (m.Kind == MarkKind.Sound) { Line(at + m.Direction * 0.3, at + m.Direction * 2.5); continue; }
+            // the higher the reading, the bigger the ring
+            double r = m.Kind switch
+            {
+                MarkKind.Radar => 0.15,
+                MarkKind.Dose => MathUtil.Clamp(0.08 * System.Math.Log10(m.Value), 0.08, 0.4),
+                MarkKind.Gas => MathUtil.Clamp(m.Value / 300, 0.08, 0.4),
+                _ => MathUtil.Clamp(m.Value / 1000, 0.08, 0.4),
+            };
+            const int n = 10;
+            for (int i = 0; i < n; i++)
+            {
+                double a = 2 * System.Math.PI * i / n, b = 2 * System.Math.PI * (i + 1) / n;
+                Line(at + new Vec3(r * System.Math.Cos(a), r * System.Math.Sin(a), 0), at + new Vec3(r * System.Math.Cos(b), r * System.Math.Sin(b), 0));
+            }
+            if (m.Kind == MarkKind.Radar) Line(at, at + new Vec3(0, 0, 0.5));
+        }
+        _mesh.SurfaceEnd();
+    }
+}

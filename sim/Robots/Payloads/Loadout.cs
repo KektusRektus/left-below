@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Sim.Robots.Payloads;
+
+public enum InstrumentKind { Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer }
+
+/// <summary>A small instrument as a part: how often it measures, what it draws and weighs, and what it is good and bad
+/// at (the editor and the menu show the note).</summary>
+/// <param name="Period">Time between readings [s].</param>
+/// <param name="Power">[W].</param>
+/// <param name="Mass">[kg].</param>
+public sealed record InstrumentParams(InstrumentKind Kind, string Name, double Period, double Power, double Mass, string Note)
+{
+    public static readonly InstrumentParams[] All =
+    {
+        new(InstrumentKind.Sonar, "Ultrasonic", 0.1, 0.08, 0.009, "nearest echo in a wide cone to 4 m; finds wires, roots and glass, deaf to slanted walls"),
+        new(InstrumentKind.Rangefinder, "Rangefinder", 0.1, 0.3, 0.012, "one beam to 40 m; the far end of a corridor"),
+        new(InstrumentKind.Radar, "mm radar", 0.1, 1.1, 0.025, "sees what moves, through thin walls and debris; blind while the unit moves fast, sees ghosts"),
+        new(InstrumentKind.Microphone, "Microphones", 0.2, 0.05, 0.010, "steps and their direction, round corners; deafened by its own drive"),
+        new(InstrumentKind.Geiger, "Geiger counter", 1.0, 0.05, 0.030, "dose rate; saturates close to a source"),
+        new(InstrumentKind.Environment, "Environment", 1.0, 0.1, 0.008, "temperature, humidity, pressure, explosive gas; slow"),
+        new(InstrumentKind.Thermal, "Thermal camera", 0.25, 0.15, 0.010, "16 by 12 pixels of heat, no light needed"),
+        new(InstrumentKind.Magnetometer, "Magnetometer", 0.2, 0.01, 0.004, "field strength; warns before the gyro starts to lie"),
+    };
+
+    public static InstrumentParams Of(InstrumentKind k) => Array.Find(All, p => p.Kind == k)!;
+}
+
+/// <summary>A single-use flamethrower: a tank, a valve and an igniter.</summary>
+public sealed record FlamerParams
+{
+    public double Range { get; init; } = 2.6;
+    /// <summary>Half-angle of the flame [rad] and how long the tank lasts [s].</summary>
+    public double Spread { get; init; } = 0.30;
+    public double Burn { get; init; } = 2.5;
+    public double Mass { get; init; } = 0.35;
+}
+
+/// <summary>A small turret that aims itself at what comes close. Each hit wounds; three put a creature down.</summary>
+public sealed record TurretParams
+{
+    public int Rounds { get; init; } = 24;
+    public double Range { get; init; } = 6;
+    /// <summary>Turn rate [rad/s] and time between shots [s].</summary>
+    public double Slew { get; init; } = 2.5;
+    public double Cycle { get; init; } = 0.3;
+    /// <summary>Aiming error, one standard deviation [rad].</summary>
+    public double Scatter { get; init; } = 0.03;
+    /// <summary>Power while it watches [W].</summary>
+    public double Power { get; init; } = 2.5;
+    public double Mass { get; init; } = 0.75;
+}
+
+/// <summary>A loud horn: drives creatures back while it sounds, and tells all the others where the unit is.</summary>
+public sealed record SirenParams
+{
+    public double Range { get; init; } = 5;
+    public double Power { get; init; } = 9;
+    public double Mass { get; init; } = 0.12;
+}
+
+/// <summary>What a unit carries besides its sensor head. Data only: the world and the instruments do the rest.</summary>
+public sealed record Loadout
+{
+    public IReadOnlyList<InstrumentKind> Instruments { get; init; } = Array.Empty<InstrumentKind>();
+    /// <summary>Lures to drop: they chirp for a minute and draw creatures away.</summary>
+    public int Decoys { get; init; }
+    /// <summary>Directional mines to set down, facing where the unit faces.</summary>
+    public int Mines { get; init; }
+    public FlamerParams? Flamer { get; init; }
+    public TurretParams? Turret { get; init; }
+    public SirenParams? Siren { get; init; }
+
+    public const double DecoyMass = 0.06, MineMass = 0.18;
+
+    /// <summary>Everything here together [kg].</summary>
+    public double Mass
+    {
+        get
+        {
+            double m = Decoys * DecoyMass + Mines * MineMass + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
+            return m;
+        }
+    }
+
+    public bool Has(InstrumentKind k)
+    {
+        foreach (InstrumentKind i in Instruments) if (i == k) return true;
+        return false;
+    }
+}

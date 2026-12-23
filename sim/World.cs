@@ -16,7 +16,7 @@ namespace Saltopto.Sim;
 /// correction back down every 0.5 s, the on-board assist every 20 ms.
 /// Reference: <c>class Sim</c> in reference/core.js (only the parts ported so far).
 /// </summary>
-public sealed class World
+public sealed partial class World
 {
     /// <summary>Physics time step [s] (20 kHz).</summary>
     public const double Dt = 5e-5;
@@ -67,13 +67,16 @@ public sealed class World
     /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
     /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
     /// <param name="lidarRng">The lidar's own random stream; null = no lidar fitted.</param>
+    /// <param name="instrumentRng">The small instruments' own random stream (null: a fixed one).</param>
     public WalkerRobot AddWalker(WalkerParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
-        Rng? cameraRng = null, Rng? lidarRng = null)
+        Rng? cameraRng = null, Rng? lidarRng = null, Rng? instrumentRng = null)
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
         if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, Terrain, lidarRng) { CreatureHit = ThingSeen };
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
         if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
+        if (p.Loadout.Instruments.Count > 0)
+            w.Instruments = new Robots.Payloads.Instruments(p.Loadout, Terrain, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _walkers.Add(w);
         AddUnit(w);
         return w;
@@ -208,7 +211,7 @@ public sealed class World
     /// <returns>True if a Thing went down (truth: the operator only sees what the sensors bring back).</returns>
     public bool? FireShotgun(WalkerRobot w)
     {
-        if (w.Gun is not { } gun || !w.Armed || !gun.Spend()) return null;
+        if (w.Gun is not { } gun || !w.Armed || !gun.Spend(Time)) return null;
         ShotgunParams p = gun.Params;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 muzzle = w.Position + r * p.Muzzle;
@@ -253,6 +256,11 @@ public sealed class World
         if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
         Time += Dt;
         Steps++;
+        if (Time - _payloadClock >= 0.05)
+        {
+            StepPayloads(Time - _payloadClock);
+            _payloadClock = Time;
+        }
         if (_hazards is { } hz && Time - _hazardClock >= Saltopto.Sim.Hazards.HazardField.Period)
         {
             _hazardClock = Time;
@@ -337,6 +345,7 @@ public sealed class World
                 AppliedCorrection = w.AppliedCorrection,
             });
         }
+        if (tick && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
         if (tick && w.Camera is { } cam) ScheduleCamera(w, cam);
         while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)
         {

@@ -40,6 +40,9 @@ public sealed class WalkerRobot : IRobot
         Imu = new Imu(p.Electronics, rng);
         Battery = new Battery(p.CapacityAh, p.InternalResistance);
         Gun = p.Shotgun is { } g ? new Shotgun(g) : null;
+        Turret = p.Loadout.Turret is { } tp ? new Payloads.Turret(tp) : null;
+        DecoysLeft = p.Loadout.Decoys;
+        MinesLeft = p.Loadout.Mines;
         Estimator = new WalkerEstimator(p.Electronics.G, p.Electronics.GyroNoise, p.Electronics.AccNoise, p.OdometryDrift, p.OdometryYawDrift);
         Reset(spawn, yaw);
     }
@@ -64,6 +67,17 @@ public sealed class WalkerRobot : IRobot
     public Sensors.Lidar? Lidar { get; internal set; }
     /// <summary>The shotgun on its back (null: none fitted).</summary>
     public Shotgun? Gun { get; }
+    /// <summary>The small instruments (null: none fitted).</summary>
+    public Payloads.Instruments? Instruments { get; internal set; }
+    /// <summary>What it can still drop.</summary>
+    public int DecoysLeft { get; internal set; }
+    public int MinesLeft { get; internal set; }
+    /// <summary>Flame until [s]; the tank is good for one burn.</summary>
+    public double FlameUntil { get; internal set; } = -1;
+    public bool FlamerSpent { get; internal set; }
+    public bool SirenOn { get; internal set; }
+    /// <summary>The self-aiming turret (null: none fitted).</summary>
+    public Payloads.Turret? Turret { get; }
 
     public Vec3 Position => Drive.Position;
     public Vec3 Velocity => Drive.Velocity;
@@ -259,6 +273,7 @@ public sealed class WalkerRobot : IRobot
         if (Camera is { Last: { } still } c && time < c.BusyUntil)
             cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
+        if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Params.Loadout.Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0);
         double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

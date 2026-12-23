@@ -136,7 +136,7 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit) { HudVisible = !OperatorView };
+        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit, Setup.Outfit) { HudVisible = !OperatorView };
         _levelRoot.AddChild(_hopper);
         ApplyTruthVisibility();
         ApplyCameraMode();

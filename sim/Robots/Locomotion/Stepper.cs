@@ -49,7 +49,7 @@ public sealed record StepperParams : ChassisParams
     /// <summary>Six legs: slow, steady, carries much, wide.</summary>
     public static readonly StepperParams Hexapod = new()
     {
-        Name = "Hexapod", BodyMass = 2.8, BodySize = new Vec3(0.34, 0.14, 0.07), Stand = 0.13, Reach = 0.27,
+        Name = "Hexapod", BodyMass = 2.8, Payload = 2.0, BodySize = new Vec3(0.34, 0.14, 0.07), Stand = 0.13, Reach = 0.27,
         Legs = new StepLeg[]
         {
             new(new Vec3(0.14, 0.07, 0), new Vec2(0.19, 0.19), 0), new(new Vec3(0.14, -0.07, 0), new Vec2(0.19, -0.19), 1),
@@ -62,7 +62,7 @@ public sealed record StepperParams : ChassisParams
     /// <summary>Two bird legs: tall, narrow, quick on its feet, easily knocked over.</summary>
     public static readonly StepperParams Biped = new()
     {
-        Name = "Biped", BodyMass = 1.4, BodySize = new Vec3(0.14, 0.13, 0.13), Stand = 0.30, Reach = 0.34, Balancing = true, BirdKnee = true,
+        Name = "Biped", BodyMass = 1.4, Payload = 0.35, BodySize = new Vec3(0.14, 0.13, 0.13), Stand = 0.30, Reach = 0.34, Balancing = true, BirdKnee = true,
         Legs = new StepLeg[] { new(new Vec3(0, 0.05, -0.05), new Vec2(0, 0.055), 0), new(new Vec3(0, -0.05, -0.05), new Vec2(0, -0.055), 1) },
         Sole = new Vec2(0.04, 0.018), SwingTime = 0.24, DoubleTime = 0.03, StepHeight = 0.06, Climb = 0.09, Strength = 40,
         Speed = 0.45, Turn = 1.2, Acceleration = 0.5, PowerHold = 2.5, PowerMove = 5, PowerRecover = 9,

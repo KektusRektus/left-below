@@ -145,6 +145,38 @@ public sealed class Thing
         _terrain.MovePrim(_prim, new Vec3(p.X, p.Y, HeapHeight - Height / 2));
     }
 
+    private double _luredUntil = -9;
+    private int _wounds;
+
+    /// <summary>A lure calls at <paramref name="at"/>: even one that stalks the robot goes to look (not one that has set
+    /// off to attack).</summary>
+    public void Lure(Vec3 at, double range, double time)
+    {
+        if (Calm(time) || State == ThingState.Attack || Flat(at) > range) return;
+        if (Flat(at) > range / 2 && !LineOfSight(at)) return;
+        _luredUntil = time + 2.5;
+        StrikeAt = null;
+        if (State != ThingState.Hunt || Flat(at) > 0.8) StartHunt(at, time);
+    }
+
+    /// <summary>A small round hit it: it runs; the third puts it down.</summary>
+    public void Wound(double time)
+    {
+        if (Dead) return;
+        if (++_wounds >= 3) { Kill(); return; }
+        Repel(time, 4);
+    }
+
+    /// <summary>Drives it off for <paramref name="seconds"/> (a siren, a flame, a wound).</summary>
+    public void Repel(double time, double seconds)
+    {
+        if (Dead) return;
+        _fleeUntil = Math.Max(_fleeUntil, time + seconds);
+        _cooldownUntil = Math.Max(_cooldownUntil, _fleeUntil + 6 * Params.Cooldown);
+        _goal = null;
+        StrikeAt = null;
+    }
+
     /// <summary>Light at <paramref name="at"/> (LED still, laser line, strobe): seen within <paramref name="range"/> in line of sight.</summary>
     public void Light(Vec3 at, double range, double time)
     {
@@ -207,7 +239,7 @@ public sealed class Thing
         if (State is ThingState.Stunned or ThingState.Fleeing) { State = ThingState.Roam; _goal = null; }
 
         double d = Flat(r.Position);
-        bool sees = d < SightRange && LineOfSight(r.Position);
+        bool sees = (d < 1.2 || time >= _luredUntil) && d < SightRange && LineOfSight(r.Position);
         if (sees)
         {
             _lastSightTime = time;

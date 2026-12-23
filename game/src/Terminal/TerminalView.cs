@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
@@ -6,6 +7,7 @@ using Saltopto.Game.Debug;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Radio;
 using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Walkers;
 
 namespace Saltopto.Game.Terminal;
 
@@ -35,6 +37,8 @@ public partial class TerminalView : Control
     private DebugPanel _debug = null!;
     private MissionPanel _mission = null!;
     private ReviewPanel _review = null!;
+    private InstrumentPanel? _instruments;
+    private string? _warned;
     private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
     private ColorRect _cursor = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
@@ -122,6 +126,13 @@ public partial class TerminalView : Control
         right.AddChild(mission);
         _mission = new MissionPanel();
         mission.Content.AddChild(_mission);
+        if (Setup.Outfit is { Loadout.Instruments.Count: > 0 })
+        {
+            var ins = new TerminalPanel("Instruments");
+            right.AddChild(ins);
+            _instruments = new InstrumentPanel();
+            ins.Content.AddChild(_instruments);
+        }
         var tele = new TerminalPanel("Telemetry") { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(tele);
         tele.Content.AddChild(BuildTelemetry());
@@ -221,6 +232,10 @@ public partial class TerminalView : Control
         v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
         v.AddChild(Swatch(HopperDebugView.MovingColour, "moving"));
         v.AddChild(Swatch(LaserCloudView.Colour, "laser"));
+        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Sound), "sound from"));
+        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
+        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
+        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
         p.AddChild(v);
         return p;
     }
@@ -238,7 +253,7 @@ public partial class TerminalView : Control
     {
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 10);
-        grid.AddThemeConstantOverride("v_separation", 5);
+        grid.AddThemeConstantOverride("v_separation", _instruments is null ? 4 : 1);
         void Row(string key, bool bar)
         {
             Label l = TerminalStyle.Text(key, TerminalStyle.Type.Label, TerminalStyle.Muted);
@@ -256,7 +271,14 @@ public partial class TerminalView : Control
             _rows[key] = (v, b);
         }
         foreach (string k in new[] { "BATT", "LINK" }) Row(k, true);
-        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "LASR", "STRB" }) Row(k, false);
+        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "LASR", "STRB", "LOAD" }) Row(k, false);
+        // room for the instruments: the frame counters are the least useful rows
+        if (_instruments is not null)
+            foreach (string k in new[] { "DTOF", "CAM" })
+            {
+                _rowNames[k].Visible = false;
+                ((Control)_rows[k].Value.GetParent()).Visible = false;
+            }
         return grid;
     }
 
@@ -272,8 +294,18 @@ public partial class TerminalView : Control
         _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_status);
+        var chassis = Setup.Outfit?.Chassis;
+        // what the same keys do differs with the undercarriage
+        var special = chassis switch
+        {
+            QuadrupedParams => new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") },
+            Saltopto.Sim.Robots.Locomotion.ScoutParams => new[] { ("H", "land") },
+            Saltopto.Sim.Robots.Locomotion.StepperParams => new[] { ("H", "sit up") },
+            _ => System.Array.Empty<(string, string)>(),
+        };
+        var fire = Setup.Outfit?.Shotgun is null ? System.Array.Empty<(string, string)>() : new[] { ("K K", "fire") };
         var unitKeys = Setup.Unit.Walker
-            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow"), ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("K K", "fire"), ("T", "reset") }
+            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") }.Concat(special).Concat(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") }).Concat(fire).Append(("T", "reset")).ToArray()
             : new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset") };
         foreach (var (key, what) in System.Linq.Enumerable.Concat(unitKeys, new[] { ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug") }))
         {
@@ -468,10 +500,30 @@ public partial class TerminalView : Control
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
         if (h.Robot?.Laser is { } lz)
             Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
+        if (_instruments is not null && h.Walker is { } iw)
+        {
+            _instruments.Show(b.Instruments, iw, now);
+            if (_instruments.Warning is { } warn && warn != _warned) Report(warn);
+            _warned = _instruments.Warning;
+        }
+        Set("LOAD", h.Walker is { } lw ? LoadText(lw) : "no mounts", false);
         double charge = r.StrobeReadyAt - now;
         Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}" +
-                    (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell" : "   gun: spent") : ""), false);
+                    (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell{(gun.Shells == 1 ? "" : "s")}" : "   gun: spent") : ""), false);
         Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
+    }
+
+    /// <summary>What the unit can still drop and fire, with the key for each.</summary>
+    private static string LoadText(WalkerRobot w)
+    {
+        var l = w.Params.Loadout;
+        var s = new List<string>();
+        if (l.Decoys > 0) s.Add($"1 decoy {w.DecoysLeft}");
+        if (l.Mines > 0) s.Add($"2 mine {w.MinesLeft}");
+        if (l.Flamer is not null) s.Add(w.FlamerSpent ? "3 flame spent" : "3 flame");
+        if (l.Siren is not null) s.Add(w.SirenOn ? "4 SIREN ON" : "4 siren");
+        if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
+        return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }
 
     private void Set(string key, string value, bool bad, double? bar = null)

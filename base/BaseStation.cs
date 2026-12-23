@@ -115,7 +115,15 @@ public sealed class BaseStation
         else if (packet is CameraPacket c) ReceivePhoto(c, time);
         else if (packet is LaserPacket l) ReceiveLaser(l);
         else if (packet is LidarPacket d) ReceiveLidar(d);
+        else if (packet is InstrumentPacket i)
+        {
+            var (p, q) = _p.ScanMatch ? Matcher.Correct(i) : (i.EstimatedPosition, i.EstimatedAttitude);
+            Instruments.Add(i, p, q, time);
+        }
     }
+
+    /// <summary>What the small instruments said.</summary>
+    public InstrumentLog Instruments { get; } = new();
 
     private readonly MotionDetector _motion = new();
     private readonly List<(Vec3 Point, double Time)> _moving = new();

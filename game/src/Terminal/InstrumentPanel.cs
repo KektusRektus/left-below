@@ -1,0 +1,132 @@
+using System;
+using Godot;
+using Saltopto.Base;
+using Saltopto.Sim.Protocol;
+using Saltopto.Sim.Robots.Payloads;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Game.Terminal;
+
+/// <summary>
+/// The small instruments of the unit on one panel: a scope (what the radar, the sonar and the microphones say about
+/// what is around the unit, nose up), the thermal picture, and a line of numbers. Only what the base station received.
+/// </summary>
+public partial class InstrumentPanel : HBoxContainer
+{
+    private readonly Scope _scope = new();
+    private readonly TextureRect _heat;
+    private readonly Label _text;
+    private readonly Label _warn;
+    private float[]? _heatSeen;
+
+    public InstrumentPanel()
+    {
+        AddThemeConstantOverride("separation", 10);
+        AddChild(_scope);
+        _heat = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(104, 78), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.Nearest,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        AddChild(_heat);
+        var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        v.AddThemeConstantOverride("separation", 2);
+        _text = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
+        _warn = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
+        v.AddChild(_text);
+        v.AddChild(_warn);
+        AddChild(v);
+    }
+
+    /// <summary>The first warning now (null: none), for the status line.</summary>
+    public string? Warning { get; private set; }
+
+    public void Show(InstrumentLog log, WalkerRobot unit, double now)
+    {
+        Loadout l = unit.Params.Loadout;
+        _scope.Set(log, l, now);
+        _scope.Visible = l.Has(InstrumentKind.Sonar) || l.Has(InstrumentKind.Radar) || l.Has(InstrumentKind.Microphone);
+        _heat.Visible = l.Has(InstrumentKind.Thermal);
+        if (log.Thermal is { } t && !ReferenceEquals(t, _heatSeen))
+        {
+            _heatSeen = t;
+            _heat.Texture = ImageTexture.CreateFromImage(Heat(t, log.ThermalWidth));
+        }
+        var s = new System.Text.StringBuilder();
+        static string Metres(double? d) => d is not double x ? "--" : double.IsInfinity(x) ? "none" : $"{x:F2} m";
+        if (l.Has(InstrumentKind.Sonar)) s.Append($"SONAR {Metres(log.Sonar)}  ");
+        if (l.Has(InstrumentKind.Rangefinder)) s.Append($"RANGE {Metres(log.Rangefinder)}");
+        s.Append('\n');
+        if (l.Has(InstrumentKind.Microphone)) s.Append($"SOUND {log.SoundLevel ?? 0:F0} dB{(log.Sound is { } b && now - b.Time < 2 ? $" from {Mathf.RadToDeg(-b.Bearing):+0;-0}°" : "")}  ");
+        if (l.Has(InstrumentKind.Radar)) s.Append($"RADAR {log.Radar?.Count ?? 0}");
+        s.Append('\n');
+        if (l.Has(InstrumentKind.Geiger)) s.Append($"DOSE {log.Dose ?? 0:F1} µSv/h  ");
+        if (l.Has(InstrumentKind.Magnetometer)) s.Append($"FIELD {log.Magnetic ?? 0:F0} µT");
+        s.Append('\n');
+        if (l.Has(InstrumentKind.Environment)) s.Append($"AIR {log.Temperature ?? 0:F1} °C  {log.Humidity ?? 0:F0} %  GAS {log.Gas ?? 0:F0} %");
+        _text.Text = System.Text.RegularExpressions.Regex.Replace(s.ToString(), "\n+", "\n").Trim('\n');
+        Warning = null;
+        foreach (string w in log.Warnings()) { Warning = w; break; }
+        _warn.Text = Warning ?? "";
+    }
+
+    /// <summary>Cold dark blue through grey to amber, 2 to 12 °C.</summary>
+    private static Image Heat(float[] t, int w)
+    {
+        int h = t.Length / w;
+        var img = Image.CreateEmpty(w, h, false, Image.Format.Rgb8);
+        var cold = new Color("#1f6fff");
+        var mid = new Color("#161a20");
+        for (int i = 0; i < t.Length; i++)
+        {
+            float k = (t[i] - 8.6f) / 3.5f;
+            img.SetPixel(i % w, i / w, k < 0 ? mid.Lerp(cold, Mathf.Clamp(-k * 1.6f, 0, 1)) : mid.Lerp(TerminalStyle.Acc, Mathf.Clamp(k, 0, 1)));
+        }
+        return img;
+    }
+
+    /// <summary>Half a circle in front of the unit and a bit behind, 8 m out.</summary>
+    private sealed partial class Scope : Control
+    {
+        private const float Metres = 8;
+        private InstrumentLog? _log;
+        private Loadout? _load;
+        private double _now;
+
+        public Scope() => CustomMinimumSize = new Vector2(84, 84);
+
+        public void Set(InstrumentLog log, Loadout load, double now)
+        {
+            _log = log;
+            _load = load;
+            _now = now;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            Vector2 c = Size / 2;
+            float r = Math.Min(c.X, c.Y) - 2;
+            foreach (float k in new[] { 0.5f, 1f }) DrawArc(c, r * k, 0, Mathf.Tau, 40, TerminalStyle.Line2, 1);
+            DrawLine(c, c + new Vector2(0, -r), TerminalStyle.Line2, 1);
+            if (_log is null || _load is null) return;
+            // body bearing (left +), nose up on the scope
+            Vector2 At(double bearing, float d) => c + new Vector2(-(float)Math.Sin(bearing), -(float)Math.Cos(bearing)) * d;
+            if (_load.Has(InstrumentKind.Sonar) && _log.Sonar is double s && !double.IsInfinity(s))
+            {
+                float d = r * (float)Math.Min(1, s / Metres), a = Mathf.DegToRad(13);
+                DrawArc(c, d, -Mathf.Pi / 2 - a, -Mathf.Pi / 2 + a, 8, TerminalStyle.Acc, 2);
+            }
+            if (_log.Sound is { } snd && _now - snd.Time < 2)
+            {
+                Color k = TerminalStyle.WsSel with { A = (float)(1 - (_now - snd.Time) / 2) };
+                DrawArc(c, r - 3, -(float)snd.Bearing - Mathf.Pi / 2 - 0.2f, -(float)snd.Bearing - Mathf.Pi / 2 + 0.2f, 8, k, 5);
+            }
+            if (_log.Radar is { } radar)
+                foreach (RadarTarget t in radar)
+                    DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), TerminalStyle.Bad);
+            DrawColoredPolygon(new[] { c + new Vector2(0, -5), c + new Vector2(4, 4), c + new Vector2(-4, 4) }, TerminalStyle.Ink);
+        }
+    }
+}

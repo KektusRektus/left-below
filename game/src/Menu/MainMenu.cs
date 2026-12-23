@@ -59,6 +59,7 @@ public partial class MainMenu : Control
         play.Content.AddChild(rows);
 
         Choice(rows, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u });
+        Choice(rows, "Kit", Kit.All, k => k.Name, () => _setup.Kit, k => _setup = _setup with { Kit = k });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
@@ -136,8 +137,25 @@ public partial class MainMenu : Control
         _seed.Text = $"  {_setup.Seed:D5}";
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
-        _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}\n{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
+        _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}\n{KitText()}\n{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
                         $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
+    }
+
+    /// <summary>What of the kit this unit really takes along, and how much of its load that is.</summary>
+    private string KitText()
+    {
+        if (_setup.Outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
+        var l = o.Loadout;
+        var s = new List<string>();
+        foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
+        if (l.Decoys > 0) s.Add($"{l.Decoys} decoy{(l.Decoys > 1 ? "s" : "")}");
+        if (l.Mines > 0) s.Add($"{l.Mines} mine{(l.Mines > 1 ? "s" : "")}");
+        if (l.Siren is not null) s.Add("siren");
+        if (l.Flamer is not null) s.Add("flamethrower");
+        if (l.Turret is not null) s.Add("turret");
+        if (o.Shotgun is { Shells: > 1 }) s.Add("autoloader");
+        double kg = o.Chassis.BodyMass - _setup.Unit.Design!.Chassis.BodyMass;
+        return $"Kit: {(s.Count == 0 ? _setup.Kit.Note : string.Join(", ", s))}  ({kg * 1000:F0} g of {o.Chassis.Payload * 1000:F0})";
     }
 
     private void DoDeploy()

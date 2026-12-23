@@ -43,6 +43,8 @@ public partial class Main : Node
             else if (a == "--walker") _setup = _setup with { Unit = UnitKind.Quadruped }; // straight in with the walker
             else if (a.StartsWith("--unit=")) // --unit=tracks
                 foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
+            else if (a.StartsWith("--kit=")) // --kit=assault
+                foreach (Kit k in Kit.All) { if (k.Name.Equals(a["--kit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Kit = k }; }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";

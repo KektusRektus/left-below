@@ -12,6 +12,11 @@ namespace Saltopto.Sim.Robots.Walkers;
 public sealed record ShotgunParams
 {
     public int Shells { get; init; } = 1;
+    /// <summary>Time an autoloader needs to put the next shell in [s] (one shell: nothing to load).</summary>
+    public double Reload { get; init; }
+    public double Mass { get; init; } = 0.18;
+    /// <summary>Five shells in a tube and a servo that cycles them.</summary>
+    public static readonly ShotgunParams Autoloader = new() { Shells = 5, Reload = 1.6, Mass = 0.55, Recoil = 2.0 };
     /// <summary>Muzzle in the body frame [m] (on the right of the back, clear of the lidar).</summary>
     public Vec3 Muzzle { get; init; } = new(0.13, -0.055, 0.055);
     /// <summary>Lethal range of a pellet [m].</summary>
@@ -38,10 +43,14 @@ public sealed class Shotgun
     public int Fired { get; private set; }
     public bool Loaded => Shells > 0;
 
-    /// <summary>Takes a shell; false when empty.</summary>
-    internal bool Spend()
+    /// <summary>When the next shell is in the barrel [s].</summary>
+    public double ReadyAt { get; private set; }
+
+    /// <summary>Takes a shell; false when empty or still loading.</summary>
+    internal bool Spend(double time)
     {
-        if (Shells <= 0) return false;
+        if (Shells <= 0 || time < ReadyAt) return false;
+        ReadyAt = time + Params.Reload;
         Shells--;
         Fired++;
         return true;

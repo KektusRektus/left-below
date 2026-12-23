@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Robots.Locomotion;
+using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Robots.Walkers;
 using Saltopto.Sim.Sensors;
 
@@ -79,6 +81,55 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     }
 }
 
+/// <summary>What a unit takes along. Items are listed by importance: a unit too weak for all of them takes the first ones
+/// it can carry (<see cref="Fit"/>).</summary>
+public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments, string Note)
+{
+    public int Decoys { get; init; }
+    public int Mines { get; init; }
+    public bool Flamer { get; init; }
+    public bool Turret { get; init; }
+    public bool Siren { get; init; }
+    public bool Autoloader { get; init; }
+
+    public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
+    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Decoys = 1 };
+    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "heat, ears, radar; finds what lives there") { Decoys = 2 };
+    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines, a siren") { Decoys = 3, Mines = 2, Siren = true };
+    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Autoloader = true, Flamer = true, Turret = true };
+    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault };
+
+    /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
+    public WalkerParams Fit(WalkerParams unit)
+    {
+        double left = unit.Chassis.Payload + 1e-9;
+        bool Take(double kg)
+        {
+            if (kg > left) return false;
+            left -= kg;
+            return true;
+        }
+        var fitted = new List<InstrumentKind>();
+        foreach (InstrumentKind k in Instruments) if (Take(InstrumentParams.Of(k).Mass)) fitted.Add(k);
+        int decoys = 0, mines = 0;
+        for (int i = 0; i < Decoys; i++) if (Take(Loadout.DecoyMass)) decoys++;
+        for (int i = 0; i < Mines; i++) if (Take(Loadout.MineMass)) mines++;
+        SirenParams siren = new();
+        FlamerParams flamer = new();
+        TurretParams turret = new();
+        ShotgunParams auto = ShotgunParams.Autoloader;
+        var load = new Loadout
+        {
+            Instruments = fitted, Decoys = decoys, Mines = mines,
+            Siren = Siren && Take(siren.Mass) ? siren : null,
+            Flamer = Flamer && Take(flamer.Mass) ? flamer : null,
+            Turret = Turret && Take(turret.Mass) ? turret : null,
+        };
+        ShotgunParams? gun = Autoloader && unit.Shotgun is { } own && Take(auto.Mass - own.Mass) ? auto : null;
+        return unit.Carrying(load, gun);
+    }
+}
+
 /// <summary>Rooms per side of the bunker grid.</summary>
 public sealed record BunkerSize(string Name, int Rooms)
 {
@@ -98,6 +149,11 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public HazardLevel Hazards { get; init; } = HazardLevel.Few;
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
+
+    /// <summary>What it takes along (the hopper has no mounts for it).</summary>
+    public Kit Kit { get; init; } = Kit.Recon;
+    /// <summary>The unit with its kit on, as it is sent in (null: the hopper).</summary>
+    public WalkerParams? Outfit => Unit.Design is { } d ? Kit.Fit(d) : null;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 

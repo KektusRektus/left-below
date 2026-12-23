@@ -73,13 +73,13 @@ public sealed record RoverParams : ChassisParams
     /// <summary>Four driven wheels: quick and frugal, stopped by a brick.</summary>
     public static readonly RoverParams Wheeled = new()
     {
-        Name = "Rover", BodyMass = 1.8, BodySize = new Vec3(0.26, 0.15, 0.07), Wheels = Pairs(0.06, 0.035, 0.105, (0.10, -0.01), (-0.10, -0.01)),
+        Name = "Rover", BodyMass = 1.8, Payload = 1.0, BodySize = new Vec3(0.26, 0.15, 0.07), Wheels = Pairs(0.06, 0.035, 0.105, (0.10, -0.01), (-0.10, -0.01)),
     };
 
     /// <summary>Tracks: slow, loud and thirsty, climbs rubble and spans gaps.</summary>
     public static readonly RoverParams TrackedUnit = new()
     {
-        Name = "Tracks", Tracked = true, BodyMass = 2.6, BodySize = new Vec3(0.28, 0.13, 0.07),
+        Name = "Tracks", Tracked = true, BodyMass = 2.6, Payload = 2.5, BodySize = new Vec3(0.28, 0.13, 0.07),
         Wheels = Pairs(0.035, 0.05, 0.10, (0.17, 0.025), (0.115, -0.03), (0.06, -0.03), (0.0, -0.03), (-0.06, -0.03), (-0.115, -0.03), (-0.17, 0.025)),
         Friction = 1.1, SideForce = 24, Speed = 0.5, Turn = 1.4, Stiff = 14000, Damp = 220, PowerHold = 0.4, PowerMove = 11,
     };

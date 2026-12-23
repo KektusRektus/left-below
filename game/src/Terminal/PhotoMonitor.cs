@@ -29,7 +29,7 @@ public partial class PhotoMonitor : VBoxContainer
     public PhotoMonitor()
     {
         AddThemeConstantOverride("separation", 6);
-        var frame = new Control { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 120) };
+        var frame = new Control { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 76) };
         AddChild(frame);
         _big = new TextureRect
         {
@@ -48,7 +48,7 @@ public partial class PhotoMonitor : VBoxContainer
         frame.AddChild(_wait);
         _caption = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         AddChild(_caption);
-        _strip = new HBoxContainer { CustomMinimumSize = new Vector2(0, 46) };
+        _strip = new HBoxContainer { CustomMinimumSize = new Vector2(0, 36) };
         _strip.AddThemeConstantOverride("separation", 4);
         AddChild(_strip);
         for (int i = 0; i < StripLength; i++)

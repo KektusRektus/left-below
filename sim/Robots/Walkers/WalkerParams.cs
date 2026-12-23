@@ -29,6 +29,18 @@ public sealed record WalkerParams
     /// <summary>The jerry-rigged shotgun on its back; null = none fitted.</summary>
     public ShotgunParams? Shotgun { get; init; } = new();
 
+    /// <summary>Small instruments and what it can drop, throw or fire.</summary>
+    public Payloads.Loadout Loadout { get; init; } = new();
+
+    /// <summary>This unit carrying <paramref name="load"/> (and <paramref name="gun"/> instead of its own): the
+    /// undercarriage gets heavier by it.</summary>
+    public WalkerParams Carrying(Payloads.Loadout load, ShotgunParams? gun)
+    {
+        double m = Chassis.BodyMass + load.Mass + (gun is null ? 0 : gun.Mass - (Shotgun?.Mass ?? 0));
+        WalkerParams p = this with { Loadout = load, Shotgun = gun is null ? Shotgun : gun with { Muzzle = (Shotgun ?? gun).Muzzle } };
+        return Drive is { } d ? p with { Drive = d with { BodyMass = m } } : p with { Body = Body with { BodyMass = m } };
+    }
+
     /// <summary>Stills while it walks (it never flies): the blur limit decides.</summary>
     public CameraParams Camera { get; init; } = new() { When = CameraWhen.Stance, SpinPause = false };
 

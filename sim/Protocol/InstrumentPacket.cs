@@ -1,0 +1,45 @@
+using System;
+using Saltopto.Sim.Numerics;
+
+namespace Saltopto.Sim.Protocol;
+
+/// <summary>Something the radar saw move: range [m], bearing in the body frame (left +) [rad], speed toward the unit [m/s].</summary>
+public readonly record struct RadarTarget(double Range, double Bearing, double Closing);
+
+/// <summary>
+/// Readings of the small instruments, whatever was due since the last one (null: nothing new from it), with the pose
+/// they were taken at. A few tens of bytes, several times a second.
+/// </summary>
+public sealed class InstrumentPacket : Packet
+{
+    public required int Sequence { get; init; }
+    public required Vec3 EstimatedPosition { get; init; }
+    public required Quat EstimatedAttitude { get; init; }
+    public required MapCorrection? AppliedCorrection { get; init; }
+
+    /// <summary>Ultrasonic: nearest echo in its cone [m]; +∞: no echo.</summary>
+    public double? Sonar { get; init; }
+    /// <summary>Laser rangefinder straight ahead [m]; +∞: no return.</summary>
+    public double? Rangefinder { get; init; }
+    /// <summary>Radar: what moves (empty: nothing).</summary>
+    public RadarTarget[]? Radar { get; init; }
+    /// <summary>Microphones: level [dB] and, when a sound stands out, its bearing in the body frame [rad].</summary>
+    public double? SoundLevel { get; init; }
+    public double? SoundBearing { get; init; }
+    /// <summary>Geiger tube: counts per second.</summary>
+    public double? Counts { get; init; }
+    /// <summary>Environment: temperature [°C], humidity [%], pressure [hPa], explosive gas [% of the lower limit].</summary>
+    public double? Temperature { get; init; }
+    public double? Humidity { get; init; }
+    public double? Pressure { get; init; }
+    public double? Gas { get; init; }
+    /// <summary>Magnetic field strength [µT].</summary>
+    public double? Magnetic { get; init; }
+    /// <summary>Thermal picture, row by row from the top left [°C].</summary>
+    public float[]? Thermal { get; init; }
+    public int ThermalWidth { get; init; }
+
+    public override int Bytes => 30 + (Sonar is null ? 0 : 2) + (Rangefinder is null ? 0 : 2) + (Radar is null ? 0 : 1 + 5 * Radar.Length)
+        + (SoundLevel is null ? 0 : 1) + (SoundBearing is null ? 0 : 2) + (Counts is null ? 0 : 2) + (Temperature is null ? 0 : 7)
+        + (Magnetic is null ? 0 : 2) + (Thermal is null ? 0 : 2 * Thermal.Length);
+}

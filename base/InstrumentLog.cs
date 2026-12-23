@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Protocol;
+
+namespace Saltopto.Base;
+
+public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic }
+
+/// <summary>Something an instrument told about a place on the map.</summary>
+/// <param name="Point">Radar: where it moves; sound: where the unit heard it from; the rest: where it was measured.</param>
+/// <param name="Direction">Sound: which way it came from (unit vector); otherwise zero.</param>
+/// <param name="Value">Counts, percent, µT; radar: closing speed.</param>
+public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, double Value, double Time);
+
+/// <summary>
+/// The last reading of every small instrument, a minute of counts, and marks on the map: moving radar targets, sound
+/// bearings, and the places where dose, gas or field were high. From packets only.
+/// </summary>
+public sealed class InstrumentLog
+{
+    public const int History = 60;
+    private readonly List<Mark> _marks = new();
+    private readonly List<double> _counts = new();
+
+    public int Received { get; private set; }
+    public double LastTime { get; private set; } = -99;
+    public double? Sonar { get; private set; }
+    public double? Rangefinder { get; private set; }
+    public IReadOnlyList<RadarTarget>? Radar { get; private set; }
+    public double? SoundLevel { get; private set; }
+    /// <summary>Bearing of the last sound that stood out [rad, body frame, left +] and when.</summary>
+    public (double Bearing, double Time)? Sound { get; private set; }
+    public double? Counts { get; private set; }
+    public IReadOnlyList<double> CountHistory => _counts;
+    public double? Temperature { get; private set; }
+    public double? Humidity { get; private set; }
+    public double? Pressure { get; private set; }
+    public double? Gas { get; private set; }
+    public double? Magnetic { get; private set; }
+    public float[]? Thermal { get; private set; }
+    public int ThermalWidth { get; private set; }
+    public IReadOnlyList<Mark> Marks => _marks;
+
+    /// <summary>Dose rate from the counts [µSv/h] (the tube's calibration, corrected for its dead time).</summary>
+    public double? Dose => Counts is double c ? c / Math.Max(0.02, 1 - c * 190e-6) / 2.5 : null;
+
+    /// <summary>Readings that call for a warning, worst first.</summary>
+    public IEnumerable<string> Warnings()
+    {
+        if (Gas > 80) yield return "GAS: NO FLASH, NO FIRE";
+        else if (Gas > 20) yield return $"GAS {Gas:F0} % LEL";
+        if (Dose > 2000) yield return "RADIATION: LEAVE";
+        else if (Dose > 50) yield return "RADIATION";
+        if (Magnetic > 90) yield return "MAGNETIC: HEADING UNSURE";
+        if (Sonar < 0.35) yield return "CLOSE AHEAD";
+    }
+
+    internal void Add(InstrumentPacket p, Vec3 at, Quat q, double time)
+    {
+        Received++;
+        LastTime = p.Time;
+        double yaw = q.Yaw;
+        Vec3 Way(double bearing) => new(Math.Cos(yaw + bearing), Math.Sin(yaw + bearing), 0);
+        Sonar = p.Sonar ?? Sonar;
+        Rangefinder = p.Rangefinder ?? Rangefinder;
+        if (p.Radar is { } targets)
+        {
+            Radar = targets;
+            foreach (RadarTarget t in targets) _marks.Add(new Mark(MarkKind.Radar, at + Way(t.Bearing) * t.Range, Vec3.Zero, t.Closing, p.Time));
+        }
+        SoundLevel = p.SoundLevel ?? SoundLevel;
+        if (p.SoundBearing is double b)
+        {
+            Sound = (b, p.Time);
+            _marks.Add(new Mark(MarkKind.Sound, at, Way(b), p.SoundLevel ?? 0, p.Time));
+        }
+        if (p.Counts is double c)
+        {
+            Counts = c;
+            _counts.Add(c);
+            if (_counts.Count > History) _counts.RemoveAt(0);
+            if (Dose > 20) Place(MarkKind.Dose, at, Dose!.Value, p.Time);
+        }
+        Temperature = p.Temperature ?? Temperature;
+        Humidity = p.Humidity ?? Humidity;
+        Pressure = p.Pressure ?? Pressure;
+        if (p.Gas is double g)
+        {
+            Gas = g;
+            if (g > 10) Place(MarkKind.Gas, at, g, p.Time);
+        }
+        if (p.Magnetic is double m)
+        {
+            Magnetic = m;
+            if (m > 75) Place(MarkKind.Magnetic, at, m, p.Time);
+        }
+        if (p.Thermal is { } th) { Thermal = th; ThermalWidth = p.ThermalWidth; }
+        // radar and sound fade, bad places stay on the map
+        _marks.RemoveAll(k => k.Kind is MarkKind.Radar ? p.Time - k.Time > 3 : k.Kind is MarkKind.Sound && p.Time - k.Time > 4);
+    }
+
+    /// <summary>One mark per half metre, the highest reading there.</summary>
+    private void Place(MarkKind kind, Vec3 at, double value, double time)
+    {
+        for (int i = 0; i < _marks.Count; i++)
+        {
+            Mark k = _marks[i];
+            if (k.Kind != kind || MathUtil.Hypot(k.Point.X - at.X, k.Point.Y - at.Y) > 0.5) continue;
+            if (value > k.Value) _marks[i] = k with { Value = value, Time = time };
+            return;
+        }
+        _marks.Add(new Mark(kind, at, Vec3.Zero, value, time));
+    }
+}
