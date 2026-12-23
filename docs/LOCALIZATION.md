@@ -213,5 +213,10 @@ nothing about the heading, several from different places, or two relays at once,
 the search for its place on the master map is left out.
 
 12 bunkers, a rover and a drone, a relay from each every 10 s, 60 s; at 24 s the drone's odometry is turned by 40 degrees and
-shifted by 0.6 m. Drone's error at the end: 71-552 cm without, 1-60 cm with relays (median 227 -> 15 cm); points more than
-10 cm off 18 -> 9 %. Without such a knock nothing much changes (lidar units are right to a few cm anyway).
+shifted by 0.6 m. Drone's error at the end: 71-552 cm without, 1-14 cm with relays (median 227 -> 4.5 cm); points more than
+10 cm off 18 -> 6 %. Without such a knock nothing much changes (lidar units are right to a few cm anyway).
+
+Rover, walker, biped and drone for four minutes, a relay from each every minute, nobody knocked (seeds 3 / 5 / 7): points more than
+10 cm off 15 / 27 / 15 -> 4 / 12 / 8 %, the worst unit at the end 19 / 729 / 212 -> 3 / 14 / 70 cm. What it took: an error of more than
+35 cm or 8 degrees is put right at once (wheels that spin slide on faster than a solve every few seconds follows), and in height too
+(the drone was 1.9 m off).

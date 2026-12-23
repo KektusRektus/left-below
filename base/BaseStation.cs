@@ -892,7 +892,7 @@ public sealed class BaseStation
             MarksSeen++;
             _markAt[s.Id] = s.At;
             Vec3 at = p + Mat3.FromQuat(q) * s.Seen;
-            double off = MathUtil.Hypot(at.X - s.At.X, at.Y - s.At.Y);
+            double off = (at - s.At).Length; // (a drone gets its height wrong too)
             MarkOff = off;
             if (off > MarkSlack + 2 * s.Sigma) bad = true;
             foreach (MarkSight o in m.Sights) apart = Math.Max(apart, (o.At - s.At).Length);
@@ -914,13 +914,14 @@ public sealed class BaseStation
         else if (++_markBad >= 2)
         {
             _markBad = 0;
-            if (Astray() is { } move && _making is null) MoveFrom(Slip(Math.Min(_markFine + 1, n), n), move);
+            if (Astray() is { } move) MoveFrom(Slip(Math.Min(_markFine + 1, n), n), move);
             else _solve = true;
         }
     }
 
-    /// <summary>It is far off (it fell, it was knocked about): the move that puts it right, from the sights of two relays or more.
-    /// That is one jump, not drift to be spread over the way it came.</summary>
+    /// <summary>It is far off (it fell, it was knocked about): the move that puts it right, from the last sights. One relay
+    /// alone gives the shift, two the turn too. Done at once and as one piece: it is a jump, or its wheels spin and it slides on
+    /// while a solve is still under way.</summary>
     private MapMove? Astray()
     {
         double w = 0, apart = 0;
@@ -930,7 +931,7 @@ public sealed class BaseStation
             (a, b, w) = (a + e.Seen * e.Weight, b + e.At * e.Weight, w + e.Weight);
             foreach (var o in _markErr) apart = Math.Max(apart, (o.At - e.At).Length);
         }
-        if (_markErr.Count < 4 || apart < 1.5) return null;
+        if (_markErr.Count < 4) return null;
         (a, b) = (a * (1 / w), b * (1 / w));
         double c = 0, s = 0;
         foreach (var e in _markErr)
@@ -939,13 +940,12 @@ public sealed class BaseStation
             c += e.Weight * (p.X * q.X + p.Y * q.Y);
             s += e.Weight * (p.X * q.Y - p.Y * q.X);
         }
-        double turn = Math.Atan2(s, c), left = 0;
-        // (heights are the floor's business)
+        double turn = apart < 1.5 ? 0 : Math.Atan2(s, c), left = 0;
         Vec3 turned = new(Math.Cos(turn) * a.X - Math.Sin(turn) * a.Y, Math.Sin(turn) * a.X + Math.Cos(turn) * a.Y, 0);
-        var move = new MapMove(new Vec3(b.X - turned.X, b.Y - turned.Y, 0), turn);
-        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.At; left += e.Weight * (d.X * d.X + d.Y * d.Y); }
+        var move = new MapMove(new Vec3(b.X - turned.X, b.Y - turned.Y, b.Z - a.Z), turn);
+        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.At; left += e.Weight * Vec3.Dot(d, d); }
         double far = 0;
-        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.Seen; far = Math.Max(far, MathUtil.Hypot(d.X, d.Y)); }
+        foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.Seen; far = Math.Max(far, d.Length); }
         return Math.Sqrt(left / w) < 0.15 && (far > 0.35 || Math.Abs(turn) > 8 * MathUtil.Deg) ? move : null;
     }
 
