@@ -90,7 +90,7 @@ public partial class UnitAudio : Node
         double dist = d.Length, az = Math.Atan2(d.Y, d.X) - r.Attitude.Yaw;
         float db = loud - 15f * (float)Math.Log10(Math.Max(1, dist)) + Mathf.LinearToDb(Mathf.Max(_radio, 0.001f));
         bool wall = dist > 0.5 && h.World.Terrain.RayAll(r.Position + new Vec3(0, 0, 0.15), (d + new Vec3(0, 0, 0.2)) * (1 / dist), dist - 0.3, null) is { } hit && hit.Material != Materials.Unknown;
-        if (wall) db -= 6;
+        if (wall && loud < 6) db -= 6; // a blast comes round the corner
         if (db < -50) return;
         // nose along -Z, left along -X
         Vector3 where = dist < 0.3 ? new Vector3(0, 0, -0.1f) : new Vector3(-(float)Math.Sin(az), 0, -(float)Math.Cos(az));
@@ -99,7 +99,7 @@ public partial class UnitAudio : Node
             if (_bank?.Stream(cue) is not { } s) return;
             var p = new AudioStreamPlayer3D
             {
-                Stream = s, Bus = wall ? "Muffled" : SoundBank.BusOf(cue), VolumeDb = db, Position = where, MaxDb = 6,
+                Stream = s, Bus = wall && !(loud >= 6 && dist < 6) ? "Muffled" : SoundBank.BusOf(cue), VolumeDb = db, Position = where, MaxDb = 6,
                 AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, AttenuationFilterCutoffHz = 20500, PanningStrength = loud >= 5 ? 0.4f : 1.6f, // a bang fills both ears
                 PitchScale = _rng.RandfRange(0.96f, 1.04f),
             };
@@ -320,7 +320,10 @@ public partial class UnitAudio : Node
             case "flashbang": At(h, "flashbang", e.At, 6); Deafen(1.2 - away / 8); break;
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;
-            case "beep": At(h, "charge_beep", e.At, -6); break;
+            case "beep": At(h, "charge_beep", e.At, 0); break;
+            case "charge": At(h, "relay_drop", e.At, 0); _armSound = _clock + 0.35; break;
+            case "throw": At(h, "throw", e.At, -1); break;
+            case "breach": At(h, away < 14 ? "breach" : "blast_far", e.At, away < 14 ? 6 : 14); Deafen(1.4 - away / 10); break;
             case "creak": At(h, "door_creak", e.At, -2); break;
             case "door": At(h, "door_open", e.At, 0); break;
             case "snip": Own("snip", -4); break;

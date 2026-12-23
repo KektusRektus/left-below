@@ -91,8 +91,7 @@ public sealed partial class Thing
         if (b.Mind == Mind.Ambush)
         {
             // as high as there is room, under pipes and beams
-            _ceiling = _terrain.RayAll(new Vec3(position.X, position.Y, 1.2), Vec3.UnitZ, BunkerGenerator.WallHeight - 1.2, null) is { } roof ? 1.2 + roof.T : BunkerGenerator.WallHeight;
-            _ceiling -= 0.02;
+            _ceiling = _terrain.RoofAt(position.X, position.Y, 1.2, BunkerGenerator.WallHeight) - 0.02;
             _z = _ceiling - b.Height / 2;
             State = ThingState.Lurk;
             _phaseUntil = 60;
@@ -335,7 +334,7 @@ public sealed partial class Thing
             case ThingState.Attack:
                 if (calm) { State = ThingState.Roam; break; }
                 if (d > 9) { StartHunt(r.Position, time); break; }
-                if (d < ReachDistance && !r.Fallen) { Hit(time, r, d); break; }
+                if (!r.Fallen && Reaches(r, d, ReachDistance)) { Hit(time, r, d); break; }
                 Walk(dt, watched ? WatchedAttackSpeed : AttackSpeed, new Vec2(r.Position.X, r.Position.Y), away: false, time);
                 break;
         }
@@ -393,12 +392,53 @@ public sealed partial class Thing
         return best;
     }
 
+    /// <summary>Whether its middle can be in cell <paramref name="k"/>: small ones creep under and between things, what
+    /// hangs under the ceiling passes over them.</summary>
+    private bool Free(int k) => _level.Open[k] && (Params.Breed.Mind is Mind.Swarm or Mind.Ambush || !_level.Furnished(k));
+
+    private int CellOf(double x, double y)
+    {
+        int n = _level.OpenN;
+        int i = (int)Math.Floor((x - _terrain.Origin) / _level.OpenCell), j = (int)Math.Floor((y - _terrain.Origin) / _level.OpenCell);
+        return i >= 0 && j >= 0 && i < n && j < n ? j * n + i : -1;
+    }
+
+    /// <summary>The free cell nearest to <paramref name="p"/> (within a metre), its own if that is free; -1 if none.</summary>
+    private int NearestFree(Vec2 p)
+    {
+        int own = CellOf(p.X, p.Y);
+        if (own >= 0 && Free(own)) return own;
+        int n = _level.OpenN, best = -1;
+        double g = _level.OpenCell, o = _terrain.Origin, bd = 1.0;
+        int ci = (int)Math.Floor((p.X - o) / g), cj = (int)Math.Floor((p.Y - o) / g);
+        for (int j = Math.Max(0, cj - 4); j <= Math.Min(n - 1, cj + 4); j++)
+            for (int i = Math.Max(0, ci - 4); i <= Math.Min(n - 1, ci + 4); i++)
+            {
+                double d = MathUtil.Hypot(o + (i + 0.5) * g - p.X, o + (j + 0.5) * g - p.Y);
+                if (d >= bd || !Free(j * n + i)) continue;
+                bd = d;
+                best = j * n + i;
+            }
+        return best;
+    }
+
+    /// <summary>It can get at the unit: near enough, no wall between; and it reaches under what it cannot walk into.</summary>
+    private bool Reaches(IRobot r, double d, double arm)
+    {
+        if (d >= arm)
+        {
+            int k = CellOf(r.Position.X, r.Position.Y);
+            if (d >= 0.95 || k < 0 || !_level.Open[k] || Free(k)) return false;
+        }
+        return LineOfSight(r.Position) || d < Girth + 0.1;
+    }
+
     private bool OpenAt(Vec2 p)
     {
         int n = _level.OpenN;
         double g = _level.OpenCell, o = _terrain.Origin;
         int i = (int)Math.Floor((p.X - o) / g), j = (int)Math.Floor((p.Y - o) / g);
-        return i >= 0 && j >= 0 && i < n && j < n && _level.Open[j * n + i];
+        return i >= 0 && j >= 0 && i < n && j < n && Free(j * n + i);
     }
 
     private Vec2 RandomRoom()
@@ -423,17 +463,14 @@ public sealed partial class Thing
     }
 
     /// <summary>Breadth-first distances (in cells) from <paramref name="target"/> over the open cells; null if the
-    /// target is not in open space.</summary>
+    /// target is nowhere near open space.</summary>
     private int[]? Flow(Vec2 target)
     {
         int n = _level.OpenN;
-        double g = _level.OpenCell, o = _terrain.Origin;
+        int rk = NearestFree(target);
+        if (rk < 0) return null;
         var dist = new int[n * n];
         Array.Fill(dist, -1);
-        int ti = (int)Math.Floor((target.X - o) / g), tj = (int)Math.Floor((target.Y - o) / g);
-        if (ti < 0 || tj < 0 || ti >= n || tj >= n) return null;
-        int rk = tj * n + ti;
-        if (!_level.Open[rk]) return null;
         var q = new Queue<int>();
         dist[rk] = 0;
         q.Enqueue(rk);
@@ -444,7 +481,7 @@ public sealed partial class Thing
             foreach (var (a, b) in nb)
             {
                 int ii = i + a, jj = j + b, kk = jj * n + ii;
-                if (ii < 0 || jj < 0 || ii >= n || jj >= n || !_level.Open[kk] || dist[kk] >= 0) continue;
+                if (ii < 0 || jj < 0 || ii >= n || jj >= n || !Free(kk) || dist[kk] >= 0) continue;
                 dist[kk] = dist[k] + 1;
                 q.Enqueue(kk);
             }
@@ -466,12 +503,13 @@ public sealed partial class Thing
             _fieldTime = time;
             _fieldGoal = goal;
         }
-        if (_field is { } f)
+        if (_field is not { } f) { NoWay(time); return; }
         {
             int n = _level.OpenN;
             double g = _level.OpenCell, o = _terrain.Origin;
             int i = (int)Math.Floor((p.X - o) / g), j = (int)Math.Floor((p.Y - o) / g);
             int here = i >= 0 && j >= 0 && i < n && j < n ? f[j * n + i] : -1;
+            if (here < 0 && CellOf(p.X, p.Y) is >= 0 and var stands && Free(stands)) { NoWay(time); return; } // shut in
             double bd = here >= 0 ? here : (away ? -1 : 1e9);
             (int A, int B)? best = null;
             for (int b = -1; b <= 1; b++)
@@ -479,6 +517,7 @@ public sealed partial class Thing
                 {
                     int ii = i + a, jj = j + b;
                     if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+                    if (a != 0 && b != 0 && here >= 0 && (f[j * n + ii] < 0 || f[jj * n + i] < 0)) continue; // not round a corner through it
                     int v = f[jj * n + ii];
                     if (v >= 0 && (away ? v > bd : v < bd))
                     {
@@ -492,7 +531,16 @@ public sealed partial class Thing
                 dir = new Vec2(ba / l, bb / l);
             }
             else if (away) dir = new Vec2(0, 0); // cornered: a dead end, stays put
-            else if (here == 0) dir = d > 1e-6 ? dir : new Vec2(0, 0); // in the goal's cell: straight to it
+            else if (here < 0)
+            {
+                // it stands where it cannot walk (a door shut on it, put there), or there is no way to the goal
+                int own = CellOf(p.X, p.Y), k = NearestFree(new Vec2(p.X, p.Y));
+                if (k < 0 || k == own) { NoWay(time); return; }
+                double kx = o + (k % n + 0.5) * g - p.X, ky = o + (k / n + 0.5) * g - p.Y, l = Math.Max(1e-6, MathUtil.Hypot(kx, ky));
+                dir = new Vec2(kx / l, ky / l);
+                d = l;
+            }
+            // in the goal's cell: straight to it (not into what the goal stands under)
         }
         double step = Math.Min(speed * dt, away ? speed * dt : d);
         if (step <= 0) return;
@@ -500,5 +548,45 @@ public sealed partial class Thing
         Moving = true;
     }
 
-    private void MoveTo(Vec2 at) => _terrain.MovePrim(_prim, new Vec3(at.X, at.Y, _z));
+    /// <summary>No way there: whoever only wanders picks another place.</summary>
+    private void NoWay(double time)
+    {
+        if (State != ThingState.Roam) return;
+        _goal = null;
+        _phaseUntil = time + 1;
+        if (_pack is { Hunting: false } k) k.Goal = null;
+    }
+
+    /// <summary>Goes there as far as walls and furniture let it: never into a cell that is not free, and its body keeps off
+    /// the walls (in a gap narrower than itself it squeezes through the middle).</summary>
+    private void MoveTo(Vec2 at)
+    {
+        Vec3 p = Position;
+        int from = CellOf(p.X, p.Y);
+        bool Ok(double x, double y) { int k = CellOf(x, y); return k >= 0 && (k == from || Free(k)); }
+        if (from >= 0 && Free(from))
+        {
+            double x = at.X, y = at.Y;
+            if (!Ok(x, y)) { if (Ok(x, p.Y)) y = p.Y; else if (Ok(p.X, y)) x = p.X; else (x, y) = (p.X, p.Y); }
+            double g = _level.OpenCell, o = _terrain.Origin, px = 0, py = 0, r = Girth;
+            int n = _level.OpenN, ci = (int)Math.Floor((x - o) / g), cj = (int)Math.Floor((y - o) / g), w = (int)Math.Ceiling(r / g);
+            double left = 0, right = 0, down = 0, up = 0;
+            for (int j = cj - w; j <= cj + w; j++)
+                for (int i = ci - w; i <= ci + w; i++)
+                {
+                    if (i >= 0 && j >= 0 && i < n && j < n && _level.Open[j * n + i]) continue;
+                    double nx = MathUtil.Clamp(x, o + i * g, o + (i + 1) * g), ny = MathUtil.Clamp(y, o + j * g, o + (j + 1) * g);
+                    double dx = x - nx, dy = y - ny, l = MathUtil.Hypot(dx, dy);
+                    if (l >= r || l < 1e-9) continue;
+                    double ex = dx / l * (r - l), ey = dy / l * (r - l);
+                    right = Math.Max(right, ex); left = Math.Min(left, ex);
+                    up = Math.Max(up, ey); down = Math.Min(down, ey);
+                }
+            px = right + left;
+            py = up + down;
+            if (Ok(x + px, y + py)) (x, y) = (x + px, y + py);
+            at = new Vec2(x, y);
+        }
+        _terrain.MovePrim(_prim, new Vec3(at.X, at.Y, _z));
+    }
 }

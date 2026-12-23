@@ -503,7 +503,7 @@ public partial class TerminalView : Control
             var ev = h.World.Events[_eventsSeen];
             double away = (ev.At - r.Position).Length;
             if (ev.Kind == "tripwire" && away < 2) Report("A click. Something pulled tight against the unit");
-            else if (ev.Kind == "blast") Report(away < 4 ? "Blast at the unit" : "A blast somewhere in the bunker");
+            else if (ev.Kind is "blast" or "breach") Report(away < 4 ? "Blast at the unit" : "A blast somewhere in the bunker");
             else if (ev.Kind == "collapse" && away < 8) Report("Something came down: the way may be open");
             else if (ev.Kind == "upset") Report("Unit restarted itself: memory errors");
         }
@@ -681,9 +681,17 @@ public partial class TerminalView : Control
             if (a == "--debug") _openDebug = true;
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
-            else if (a.StartsWith("--demo-shot=")) // fires (or blasts) at these seconds, for listening and measuring
-                foreach (string at in a["--demo-shot=".Length..].Split(','))
-                    GetTree().CreateTimer(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => { _level.Hopper?.FireShotgun(); _level.Hopper?.FireShotgun(); };
+            else if (a.StartsWith("--press=")) // presses keys at these seconds, as in --press=K@6,K@6.3,Key9@8 (smoke runs)
+                foreach (string at in a["--press=".Length..].Split(','))
+                {
+                    string[] kt = at.Split('@');
+                    Key key = System.Enum.Parse<Key>(kt[0]);
+                    GetTree().CreateTimer(double.Parse(kt[1], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () =>
+                    {
+                        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                    };
+                }
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
                 GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new Saltopto.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();

@@ -30,6 +30,8 @@ public static class LidarGeometry
 public sealed class LidarPacket : Packet
 {
     public required int Sequence { get; init; }
+    /// <summary>The echoes of a sounder's chirp, not a lidar's beam.</summary>
+    public bool Echo { get; init; }
     /// <summary>Per point: time before <see cref="Packet.Time"/> [s], head and mirror angle [rad], range [m].</summary>
     public required float[] Age { get; init; }
     public required float[] Head { get; init; }

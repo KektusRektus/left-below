@@ -353,6 +353,31 @@ public sealed class Terrain : ITerrain
         return false;
     }
 
+    /// <summary>Whether a primitive that <paramref name="counts"/> holds <paramref name="p"/> (the ground does not count).</summary>
+    public bool Inside(Vec3 p, Func<Prim, bool> counts)
+    {
+        foreach (int i in CellList(p.X, p.Y))
+        {
+            Prim q = _prims[i];
+            if (!q.Porous && q.Bounds.Contains(p) && counts(q) && Penetration(p, q) is not null) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Height of the lowest thing overhead at (x, y) that begins above <paramref name="from"/> (creatures aside).</summary>
+    public double RoofAt(double x, double y, double from, double most)
+    {
+        double z = most;
+        foreach (int i in CellList(x, y))
+        {
+            Prim q = _prims[i];
+            Aabb b = q.Bounds;
+            if (q.Porous || q.Material == Levels.Materials.Unknown || b.Z0 < from || x < b.X0 || x > b.X1 || y < b.Y0 || y > b.Y1) continue;
+            z = Math.Min(z, b.Z0);
+        }
+        return z;
+    }
+
     /// <summary>Inside the tall-grass layer (truth for scoring). Reference: <c>inGrass(p)</c>.</summary>
     public bool InGrass(Vec3 p) =>
         MaterialAt(p.X, p.Y) == Levels.Materials.TallGrass && p.Z < Height(p.X, p.Y) + GrassHeight + 0.05 && p.Z > Height(p.X, p.Y) - 0.08;

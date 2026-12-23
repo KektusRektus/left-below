@@ -122,9 +122,10 @@ public sealed partial class World
     /// <summary>Something explodes at <paramref name="at"/> (<paramref name="size"/> 1 = a hand-sized mine): shoves and
     /// damages units with a clear line to it, kills creatures close by, is heard everywhere.</summary>
     /// <param name="harm">How much worse it is for units than a bare charge of that size (a mine's fragments).</param>
-    public void Blast(Vec3 at, double size, double harm = 1)
+    /// <param name="kind">What it sounds like ("blast", "breach").</param>
+    public void Blast(Vec3 at, double size, double harm = 1, string kind = "blast")
     {
-        Report(new Hazards.WorldEvent(Time, "blast", at));
+        Report(new Hazards.WorldEvent(Time, kind, at));
         foreach (IRobot r in _units)
         {
             Vec3 d = r.Position + new Vec3(0, 0, 0.03) - at;

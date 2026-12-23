@@ -53,6 +53,8 @@ public partial class SoundBank : Node
         ("siren_loop", "Sfx", "the siren (loop)"),
         ("chirp", "Sfx", "the sounder chirps"),
         ("launch", "Sfx", "the grenade launcher fires"),
+        ("throw", "Sfx", "the unit throws a flashbang"),
+        ("breach", "Sfx", "a breaching charge goes off"),
         ("flashbang", "Sfx", "a flashbang goes off"),
         ("clank", "Sfx", "a grenade bounces"),
         ("decoy_chirp", "Sfx", "a decoy calls"),

@@ -204,6 +204,7 @@ public sealed partial class World
         d.State = state;
         DoorPlanner.Set(_ground!, d.Door, state);
         foreach (int c in d.Door.Cells) _site!.Open[c] = state is Door.Open or Door.Blown;
+        _site!.Changed();
     }
 
     // ---------------------------------------------------------------- charges
@@ -231,7 +232,7 @@ public sealed partial class World
                 continue;
             }
             c.Spent = true;
-            Blast(c.At, ChargeSize);
+            Blast(c.At, ChargeSize, kind: "breach");
         }
     }
 
@@ -262,7 +263,9 @@ public sealed partial class World
             _ground.MovePrim(i, c with { Z = -12 });
             fell = true;
         }
-        if (fell) Report(new WorldEvent(Time, "collapse", at));
+        if (!fell) return;
+        _site?.Changed();
+        Report(new WorldEvent(Time, "collapse", at));
     }
 
     /// <summary>What the arm's camera makes out in front of it: things to take, doors, wires; body frame.</summary>

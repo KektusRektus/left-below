@@ -33,7 +33,7 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
 
 ## Measuring the mix
 The private 3D space of `UnitAudio` needs its `Camera3D`: Godot mixes placed sounds only for a viewport with a camera, and
-without one they are silent with no error. `--demo-shot=6` fires the shotgun and `--demo-mine` sets off a mine at 6 s; a shot
+without one they are silent with no error. `--press=K@6,K@6.3` fires the shotgun (any keys, any times) and `--demo-mine` sets off a mine at 6 s; a shot
 should stand 12 dB or more over what plays around it.
 
 Godot's movie mode writes the sound of a run: `godot --path game --fixed-fps 30 --write-movie out.avi --quit-after 360

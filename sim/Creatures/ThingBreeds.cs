@@ -29,7 +29,7 @@ public sealed partial class Thing
         {
             if (time - _lastSightTime > 12 || !r.Armed) { StartHunt(new Vec3(_lastSeenRobot.X, _lastSeenRobot.Y, 0), time); return; }
             if (time - _hitAt < 3.5) return; // it stands over what it hit
-            if (d < Girth + 0.25 && Math.Abs(r.Position.Z - 0.4) < Tall) { Strike(time, r, d); _hitAt = time; return; }
+            if (Reaches(r, d, Girth + 0.25) && Math.Abs(r.Position.Z - 0.4) < Tall) { Strike(time, r, d); _hitAt = time; return; }
             Walk(dt, HuskSpeed, sees ? new Vec2(r.Position.X, r.Position.Y) : _lastSeenRobot, away: false, time);
             return;
         }
@@ -91,14 +91,17 @@ public sealed partial class Thing
 
     private void Ambush(double dt, double time, IRobot r, double d)
     {
+        // the ceiling where it is now: it goes under beams, pipes and lintels
+        _ceiling = _terrain.RoofAt(Position.X, Position.Y, 1.2, BunkerGenerator.WallHeight) - 0.02;
         double roof = _ceiling - Tall / 2;
+        if (State != ThingState.Attack && _z > roof) _z = Math.Max(roof, _z - 1.5 * dt);
         if (State == ThingState.Attack)
         {
             // the drop: down fast, a little towards the unit
             _z = Math.Max(Tall / 2, _z - 4.5 * dt);
             if (d > 0.05) Walk(dt, 1.4, new Vec2(r.Position.X, r.Position.Y), away: false, time);
             else MoveTo(new Vec2(Position.X, Position.Y));
-            if (d < Girth + 0.2 && Math.Abs(r.Position.Z - _z) < 0.4) { Strike(time, r, Math.Max(d, 0.05)); Retreat(time, 25); }
+            if (d < Girth + 0.2 && LineOfSight(r.Position) && Math.Abs(r.Position.Z - _z) < 0.4) { Strike(time, r, Math.Max(d, 0.05)); Retreat(time, 25); }
             else if (time > _phaseUntil) Retreat(time, 10);
             return;
         }
@@ -121,7 +124,7 @@ public sealed partial class Thing
         }
         if (_goal is not null || State is ThingState.Hunt or ThingState.Fleeing) { _goal = null; _phaseUntil = time + 60 + 60 * _rng.NextDouble(); }
         State = ThingState.Lurk;
-        if (d < DropRange && time >= _cooldownUntil && !r.Trapped && r.Position.Z < _z)
+        if (d < DropRange && time >= _cooldownUntil && !r.Trapped && r.Position.Z < _z && LineOfSight(r.Position))
         {
             State = ThingState.Attack;
             _phaseUntil = time + 1.2;

@@ -41,6 +41,7 @@ public sealed partial class World
         Vec3 fwd = r * Vec3.UnitX, size = w.Params.Chassis.BodySize;
         Vec3 from = w.Position + r * new Vec3(size.X / 2 + 0.02, 0, size.Z / 2 + 0.03);
         _thrown.Add(new Thrown { Kind = ThrownKind.Flashbang, At = from, From = from, Velocity = w.Velocity + fwd * 4.0 + new Vec3(0, 0, 2.6), FiresAt = Time + FlashFuse });
+        Report(new WorldEvent(Time, "throw", from));
         return true;
     }
 
@@ -142,7 +143,7 @@ public sealed partial class World
         if (range.Count > 0)
             w.Radio?.Push(new LidarPacket
             {
-                Time = Time, Sequence = w.Chirps, Age = new float[range.Count], Head = head.ToArray(), Fast = fast.ToArray(), Range = range.ToArray(),
+                Time = Time, Echo = true, Sequence = w.Chirps, Age = new float[range.Count], Head = head.ToArray(), Fast = fast.ToArray(), Range = range.ToArray(),
                 MountPosition = mount, Tilt = 0, EstimatedPosition = w.Estimator.Position, EstimatedAttitude = w.Estimator.Attitude,
                 EstimatedVelocity = w.Estimator.Velocity, Gyro = w.Estimator.Gyro, ResetCount = w.ResetCount, AppliedCorrection = w.AppliedCorrection,
             });

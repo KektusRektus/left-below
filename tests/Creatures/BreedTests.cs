@@ -132,4 +132,52 @@ public class BreedTests
         }
         Assert.Equal(Run(), Run());
     }
+
+    /// <summary>In real bunkers with furniture, doors and barricades, hunting a unit that keeps turning up elsewhere: none
+    /// of them is ever inside a wall or a shut door.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(21)]
+    public void Nothing_walks_through_walls(int seed)
+    {
+        var x = new Expedition(PlaySetup.Default(seed) with { Difficulty = Difficulty.Dread, Hazards = HazardLevel.Few, Unit = UnitKind.Rover, Fauna = Fauna.Mix });
+        World w = x.At(0).World;
+        BunkerLevel l = x.At(0).Level;
+        var rng = new Rng(seed);
+        foreach (Breed b in Breed.All) w.AddPack(l, new Rng(seed + 1), new ThingParams { Breed = b });
+        double o = l.Terrain.Origin, g = l.OpenCell, deepest = 0, walked = 0;
+        var last = w.Things.Select(t => t.Position).ToList();
+        for (int s = 0; s < 160; s++)
+        {
+            if (s % 24 == 0)
+            {
+                Room rm = l.Rooms[(int)(rng.NextDouble() * l.Rooms.Count)];
+                foreach (Thing t in w.Things) t.Hear(new Vec3(rm.Center.X, rm.Center.Y, 0.1), w.Time, 99);
+            }
+            w.Run(0.25);
+            for (int i = 0; i < w.Things.Count; i++)
+            {
+                Thing t = w.Things[i];
+                Vec3 p = t.Position;
+                int c = (int)((p.Y - o) / g) * l.OpenN + (int)((p.X - o) / g);
+                Assert.True(l.Open[c], $"{t.Breed.Name} in a wall at {p} after {w.Time:F1} s, {t.State}");
+                foreach (double z in new[] { 0.5, 1.0 })
+                    if (t.Breed.Mind is Mind.Stalk or Mind.Press)
+                        Assert.False(l.Terrain.Inside(new Vec3(p.X, p.Y, z), q => q.Kind is "wall" or "door" or "barricade"), $"{t.Breed.Name} inside at {p}");
+                for (int k = 0; k < 16; k++)
+                {
+                    // how far its side goes into a wall
+                    double a = k * Math.Tau / 16;
+                    for (double r = t.Girth; r > 0; r -= 0.01)
+                        if (!l.Terrain.Inside(new Vec3(p.X + r * Math.Cos(a), p.Y + r * Math.Sin(a), 0.3), q => q.Kind == "wall")) { deepest = Math.Max(deepest, t.Girth - r); break; }
+                }
+                walked += MathUtil.Hypot(p.X - last[i].X, p.Y - last[i].Y);
+                last[i] = p;
+            }
+        }
+        _out.WriteLine($"> {w.Things.Count} creatures walked {walked:F0} m, deepest into a wall {deepest * 100:F0} cm");
+        Assert.True(walked > 60);
+        Assert.True(deepest < 0.15); // a shoulder, squeezing between a wall and furniture
+    }
 }

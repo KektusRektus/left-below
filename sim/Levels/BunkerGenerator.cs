@@ -65,6 +65,27 @@ public sealed class BunkerLevel
         return false;
     }
 
+    private sbyte[]? _standing;
+
+    /// <summary>Whether something that stands as tall as a man (furniture, a barricade) is in the middle of open cell
+    /// <paramref name="k"/>. Looked up once; <see cref="Changed"/> forgets it.</summary>
+    public bool Furnished(int k)
+    {
+        _standing ??= new sbyte[Open.Length];
+        if (_standing[k] != 0) return _standing[k] > 0;
+        double x = Terrain.Origin + (k % OpenN + 0.5) * OpenCell, y = Terrain.Origin + (k / OpenN + 0.5) * OpenCell;
+        bool there = false;
+        foreach (double z in new[] { 0.5, 0.8, 1.05 }) there |= Terrain.Inside(new Vec3(x, y, z), Bulky);
+        _standing[k] = (sbyte)(there ? 1 : -1);
+        return there;
+    }
+
+    private static bool Bulky(Prim p) =>
+        p.Material != Levels.Materials.Unknown && p.Kind is not ("liana" or "cable" or "wire" or "rag" or "pipe" or "duct" or "lamp" or "mine" or "source" or "rebar" or "door" or "door frame");
+
+    /// <summary>Something was moved, opened or blown up.</summary>
+    public void Changed() => _standing = null;
+
     private Vec3[]? _homes;
     private bool[]? _openThen;
 
@@ -83,6 +104,7 @@ public sealed class BunkerLevel
         if (_homes is null) return;
         for (int i = 0; i < _homes.Length; i++) if (Terrain.Prims[i].Center != _homes[i]) Terrain.MovePrim(i, _homes[i]);
         _openThen!.CopyTo(Open, 0);
+        Changed();
     }
 }
 

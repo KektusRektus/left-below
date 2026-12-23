@@ -221,6 +221,17 @@ def blast(s, v):
     return fade_out(out, .5)
 
 
+@sound("world", "breach", variants=2, db=-0.4)
+def breach(s, v):
+    """A breaching charge: sharper and drier than a mine, then the door: sheet metal that bends, rings and lands."""
+    n = 3.6
+    out = heavy(s, explosion(s, n, 54, 7500, 1.8), 40, .6, 2.6)
+    add(out, s.modes(1.6, s.plate(150 + 20 * v, 11, 9, .22, .5)), .05, .55)
+    for at, g in ((.62, .5), (.78, .32), (.97, .2), (1.21, .1)):
+        add(out, s.modes(.7, s.plate(210 + 30 * v, 9, 9, .10, .5)) + .6 * s.burst(.7, pink(120, 4000), .001, .03), at + .05 * v, g)
+    return fade_out(drive(out, 1.2), .6)
+
+
 @sound("world", "blast_far", variants=2, db=-3)
 def blast_far(s, v):
     n = 3.0
@@ -325,8 +336,18 @@ def flashbang(s, v):
     n = 3.2
     N = int(n * SR)
     t = np.arange(N) / SR
-    out = explosion(s, n, 120, 11000, 1.6)
-    return fade_out(out + .10 * np.sin(TAU * 4100 * t) * np.exp(-t / .9) * (1 - np.exp(-t / .02)), 1.0)
+    out = heavy(s, explosion(s, n, 95, 12000, 2.2), 66, .28, 2.2)
+    return fade_out(out + .16 * np.sin(TAU * 4100 * t) * np.exp(-t / .9) * (1 - np.exp(-t / .02)), 1.0)
+
+
+@sound("robot", "throw", variants=2, db=-4)
+def throw(s, v):
+    """The pin comes out, the lever flies off, the arm of the launcher swings."""
+    n = .55
+    out = s.modes(n, s.plate(3100 + 300 * v, 6, 4, .02, .5)) * .6
+    add(out, s.modes(.2, s.plate(2100, 6, 4, .012)), .09, .8)
+    add(out, s.noise(.3, band(500, 3500))[: int(.3 * SR)] * env(int(.3 * SR), [(0, 0), (.09, 1), (.3, 0)]), .14, .7)
+    return fade_out(out, .1)
 
 
 @sound("robot", "clank", variants=3, db=-5)
