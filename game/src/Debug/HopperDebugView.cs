@@ -269,6 +269,7 @@ public partial class HopperDebugView : Node3D
             _lastFrameAt = _world.Time;
             _cloudDirty = true;
         };
+        _world.AddFixtures(_level);
         _world.AddHazards(_level, new Rng(_level.Seed * 37 + 11));
         var thingRng = new Rng(ThingRngSeed);
         for (int i = 0; i < _difficulty.Things; i++) _world.AddThing(_level, thingRng, p: _difficulty.Thing);
@@ -319,6 +320,8 @@ public partial class HopperDebugView : Node3D
             case Key.Key3 when _walker is not null: LightFlamer(); break;
             case Key.Key4 when _walker is not null: SwitchSiren(); break;
             case Key.Key5 when _walker is not null: SwitchTurret(); break;
+            case Key.Key6 when _walker is not null: SetCharge(); break;
+            case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
             case Key.G when _walker?.Quad is not null:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
@@ -492,6 +495,25 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Turret command lost: no link"; return; }
         _world.SwitchTurret(_walker);
         CommandReport = t.On ? $"Turret watching, {t.Rounds} rounds. Steadier when the unit stands" : "Turret off";
+    }
+
+    /// <summary>6: a breaching charge where the unit stands.</summary>
+    public void SetCharge()
+    {
+        if (_walker is not { ChargesLeft: > 0 } w) { CommandReport = "No breaching charges on the unit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Charge command lost: no link"; return; }
+        if (!_world.DropCharge(w)) { CommandReport = "Charge not set: the unit must stand"; return; }
+        Mark("Charge", new Color("#ff5823"), 0.05f);
+        PutDown?.Invoke(false);
+        CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
+    }
+
+    /// <summary>R: the arm does what is nearest to it (door, find, trip wire); again: it gives up.</summary>
+    public void UseArm()
+    {
+        if (_walker is not { } w) { CommandReport = "No manipulator fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Arm command lost: no link"; return; }
+        CommandReport = _world.UseArm(w);
     }
 
     /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
@@ -918,6 +940,7 @@ public partial class HopperDebugView : Node3D
         if (_cabinetView is not null) _cabinetView.Visible = _truthShown;
         if (_walker is { } w)
         {
+            if (w.ArmReport is { } said) { CommandReport = said; w.ArmReport = null; }
             UpdateWalker(w);
             _hud.Text = WalkerLine(w) + RadioLine();
             return;

@@ -75,7 +75,7 @@ public sealed partial class World
         if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, Terrain, lidarRng) { CreatureHit = ThingSeen };
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
         if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
-        if (p.Loadout.Instruments.Count > 0)
+        if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
             w.Instruments = new Robots.Payloads.Instruments(p.Loadout, Terrain, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _walkers.Add(w);
         AddUnit(w);
@@ -142,6 +142,7 @@ public sealed partial class World
             if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Kill();
             else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
         }
+        Breach(at, size);
     }
 
     private bool Shielded(Vec3 from, Vec3 d, double l) =>

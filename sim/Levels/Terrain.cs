@@ -67,6 +67,10 @@ public sealed class Terrain : ITerrain
     public int AddBox(Vec3 center, Vec3 size, Mat3 rotation, int material, string kind) =>
         Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = material, Kind = kind });
 
+    /// <summary>A small thing that light hits and bodies step over (salvage).</summary>
+    public int AddGhost(Vec3 center, Vec3 size, Mat3 rotation, int material, string kind) =>
+        Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = material, Kind = kind, Porous = true });
+
     /// <summary>An irregular lump: what is inside all <paramref name="faces"/> (outward unit normals and distances from
     /// <paramref name="center"/>). They must close it.</summary>
     public int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, int material, string kind) =>
@@ -535,7 +539,7 @@ public sealed class Terrain : ITerrain
         foreach (int i in CellList(x, y))
         {
             Prim q = _prims[i];
-            if (q.Kind is "ceiling" or "thing" || (q.Porous && q.Type == PrimType.Cylinder)) continue;
+            if (q.Kind is "ceiling" or "thing" || (q.Porous && q.Type != PrimType.Leaf)) continue;
             if (q.Type == PrimType.Leaf)
             {
                 double dx = x - q.Center.X, dy = y - q.Center.Y, r2 = q.Radius * q.Radius - dx * dx - dy * dy;

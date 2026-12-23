@@ -88,6 +88,9 @@ public sealed partial class World
 
     private void StepPayloads(double dt)
     {
+        StepDoors();
+        StepCharges();
+        foreach (WalkerRobot w in _walkers) StepArm(w);
         for (int i = _decoys.Count - 1; i >= 0; i--)
         {
             Decoy d = _decoys[i];

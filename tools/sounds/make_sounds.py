@@ -626,6 +626,64 @@ def door_creak(s, v):
     return x * env(N, [(0, 0), (.15, 1), (1.6, .8), (2, 0)])
 
 
+# ================================================================ doors, arm, charge
+@sound("robot", "arm_loop", loop=True, db=-8)
+def arm(s, v):
+    """Two small gearmotors working against each other, never quite steady."""
+    T = 4.0
+    out = s.noise(T, lambda f: peak(610, 22)(f) + .7 * peak(915, 26)(f) + .4 * peak(1830, 30)(f)) * s.wander(T, 3, .4, 1)
+    return out + .25 * s.noise(T, band(1500, 7000, 1)) * s.wander(T, 5, .2, 1) ** 2
+
+
+@sound("robot", "pickup", variants=2, db=-4)
+def pickup(s, v):
+    """Something with corners dropped into a wire basket."""
+    n = .6
+    out = s.modes(n, s.plate(640 + 130 * v, 9, 14, .05, .5))
+    add(out, s.modes(.3, s.plate(980, 7, 12, .03, .5)), .085, .5)
+    add(out, s.burst(.2, pink(200, 3000), .001, .012), 0, .6)
+    return fade_out(out, .2)
+
+
+@sound("robot", "snip", db=-5)
+def snip(s, v):
+    n = .5
+    out = s.modes(n, [(3300, 1, .006), (5100, .7, .004), (1250, .6, .012)])
+    add(out, s.modes(.35, [(705, .5, .07), (1420, .35, .05), (2210, .2, .03)]), .012, .7)  # the wire lets go
+    return fade_out(out, .15)
+
+
+@sound("robot", "charge_beep", db=-6)
+def charge_beep(s, v):
+    m = int(.09 * SR)
+    t = np.arange(m) / SR
+    return (np.sin(TAU * 2100 * t) + .3 * np.sin(TAU * 4200 * t)) * np.sin(np.pi * t / .09) ** .4
+
+
+@sound("world", "door_open", variants=2, db=-2)
+def door_open(s, v):
+    """The wheel's bolts draw back, the leaf swings on a dry hinge and knocks against the wall."""
+    n = 2.2
+    out = np.zeros(int(n * SR))
+    add(out, s.modes(.5, s.plate(260 + 40 * v, 10, 12, .06, .5)), 0, .9)
+    add(out, s.modes(.3, s.plate(380, 8, 10, .04, .5)), .16, .6)
+    add(out, shot_filter(door_creak(Synth(90 + v), v), band(150, 3500, 1))[: int(1.0 * SR)], .25, .35)
+    add(out, s.modes(.9, s.plate(74, 14, 28, .22, .6)) + .4 * s.burst(.9, pink(50, 1800), .001, .05), 1.15, 1.0)
+    return fade_out(out, .5)
+
+
+@sound("world", "collapse", variants=2, db=-1)
+def collapse(s, v):
+    """A steel leaf goes over, broken concrete after it."""
+    n = 2.8
+    out = np.zeros(int(n * SR))
+    add(out, s.modes(1.6, s.plate(58, 18, 34, .35, .7)) + .8 * s.burst(1.6, pink(35, 2200), .001, .10), .05, 1.0)
+    add(out, s.modes(.9, s.plate(83, 14, 30, .2, .6)), .38, .5)
+    add(out, rubble(Synth(140 + v), 0), .2, .5)
+    add(out, rubble(Synth(150 + v), 0), .5, .4)
+    return fade_out(drive(out, 1.4), .7)
+
+
 # ================================================================ writing and measuring
 def write_wav(path, x):
     with wave.open(path, "wb") as w:

@@ -51,6 +51,37 @@ public sealed class BunkerLevel
     public IReadOnlyList<Hazard> Hazards { get; init; } = Array.Empty<Hazard>();
     /// <summary>What each room was for, in the order of <see cref="Rooms"/> (empty: an undressed bunker).</summary>
     public IReadOnlyList<RoomUse> Uses { get; init; } = Array.Empty<RoomUse>();
+    /// <summary>Doors across corridors, shut at the start.</summary>
+    public IReadOnlyList<Door> Doors { get; init; } = Array.Empty<Door>();
+    /// <summary>Things worth carrying out.</summary>
+    public IReadOnlyList<SalvageItem> Salvage { get; init; } = Array.Empty<SalvageItem>();
+    /// <summary>Rooms that cannot be reached without opening a door, in the order of <see cref="Rooms"/> (empty: none).</summary>
+    public IReadOnlyList<bool> Sealed { get; init; } = Array.Empty<bool>();
+    public bool IsSealed(Room r)
+    {
+        for (int i = 0; i < Sealed.Count; i++) if (Sealed[i] && ReferenceEquals(Rooms[i], r)) return true;
+        return false;
+    }
+
+    private Vec3[]? _homes;
+    private bool[]? _openThen;
+
+    /// <summary>Remembers the level as generated.</summary>
+    public BunkerLevel Keep()
+    {
+        _homes = new Vec3[Terrain.Prims.Count];
+        for (int i = 0; i < _homes.Length; i++) _homes[i] = Terrain.Prims[i].Center;
+        _openThen = (bool[])Open.Clone();
+        return this;
+    }
+
+    /// <summary>Puts back everything that was opened, blown up or taken: a new run on the same level.</summary>
+    public void Restore()
+    {
+        if (_homes is null) return;
+        for (int i = 0; i < _homes.Length; i++) if (Terrain.Prims[i].Center != _homes[i]) Terrain.MovePrim(i, _homes[i]);
+        _openThen!.CopyTo(Open, 0);
+    }
 }
 
 /// <summary>
@@ -67,6 +98,12 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     /// <summary>How much furniture, broken concrete, pipework and litter the rooms hold (<see cref="BunkerDresser"/>, its
     /// own random stream; 0 = none, 1 = usual).</summary>
     public double Dressing { get; init; }
+    /// <summary>Doors across corridors (<see cref="DoorPlanner"/>).</summary>
+    public int Doors { get; init; }
+    /// <summary>Things worth carrying out, besides those behind doors (<see cref="SalvagePlanner"/>).</summary>
+    public int Salvage { get; init; }
+    /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
+    public int Floor { get; init; }
 
     /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
     public double Size => Rooms * 4.0 + 4;
@@ -299,14 +336,17 @@ public static class BunkerGenerator
         if (options.Dressing > 0) (uses, lanes) = BunkerDresser.Dress(ter, open, n, g, rooms, startRoom, options.Dressing, options.Debris, seed);
         ter.BuildGrid();
         var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes);
+        var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed);
+        List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
         return new BunkerLevel
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
+            Doors = doors, Salvage = salvage, Sealed = locked,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
-        };
+        }.Keep();
     }
 
     /// <summary>

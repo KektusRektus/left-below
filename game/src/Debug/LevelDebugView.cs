@@ -57,6 +57,15 @@ public partial class LevelDebugView : Node3D
         Rebuild();
     }
 
+    /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
+    private readonly List<(MeshInstance3D Node, Prim Prim)> _loose = new();
+
+    public override void _Process(double delta)
+    {
+        if (!_showTruth) return;
+        foreach (var (node, prim) in _loose) node.Position = SimConvert.ToGodot(prim.Center);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
@@ -102,6 +111,7 @@ public partial class LevelDebugView : Node3D
         _ceiling.Clear();
         _truth.Clear();
         _markers.Clear();
+        _loose.Clear();
         _levelRoot = new Node3D { Name = "Level" };
         AddChild(_levelRoot);
 
@@ -117,6 +127,7 @@ public partial class LevelDebugView : Node3D
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             _levelRoot.AddChild(mi);
+            if (p.Kind is "door" or "salvage" or "barricade" or "prop") _loose.Add((mi, p));
             if (p.Kind == "ceiling") _ceiling.Add(mi);
             else _truth.Add(mi);
         }
@@ -142,7 +153,8 @@ public partial class LevelDebugView : Node3D
         ApplyCameraMode();
 
         GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
-                 $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms");
+                 $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
+                 string.Join("  ", System.Linq.Enumerable.Select(level.Doors, d => $"{d.Lock} ({d.At.X:F1}, {d.At.Y:F1})")));
         UpdateHelp();
         Rebuilt?.Invoke();
     }

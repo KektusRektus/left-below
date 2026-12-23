@@ -205,7 +205,8 @@ public static class DesignBuilder
         else if (load > 0.85 * payload) problems.Add(new(0, "close to the most it carries", false));
 
         PlacedPart? head = null, lidar = null, gun = null;
-        int decoys = 0, mines = 0, relays = 0;
+        int decoys = 0, mines = 0, relays = 0, charges = 0;
+        ArmParams? arm = null;
         SirenParams? siren = null;
         FlamerParams? flamer = null;
         TurretParams? turret = null;
@@ -228,6 +229,11 @@ public static class DesignBuilder
                     break;
                 case PartCatalogue.Decoy: decoys = mounted.Count; break;
                 case PartCatalogue.Mine: mines = mounted.Count; break;
+                case PartCatalogue.Charge: charges = mounted.Count; break;
+                case PartCatalogue.UtilityArm or PartCatalogue.SalvageArm:
+                    if (arm is not null) problems.Add(new(first.Feature, "two arms: only one fits the controller", true));
+                    arm = c.Id == PartCatalogue.UtilityArm ? ArmParams.Utility : ArmParams.Salvage;
+                    break;
                 case PartCatalogue.Relay: relays = mounted.Count; break;
                 case PartCatalogue.Siren: siren = new(); break;
                 case PartCatalogue.Flamer: flamer = new(); break;
@@ -294,7 +300,7 @@ public static class DesignBuilder
             Tof = new TofParams { Position = head.At - origin + new Vec3(head.Part.Size.X / 2, 0, 0), Depression = head.Tilt },
             Lidar = new LidarParams { Position = lidar is null ? new Vec3(0, 0, 0.1) : lidar.At - origin },
             Shotgun = weapon,
-            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Siren = siren, Flamer = flamer, Turret = turret },
+            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Siren = siren, Flamer = flamer, Turret = turret },
         };
         if (chassis is QuadrupedParams quad) unit = unit with { Body = quad };
         return built with { Chassis = chassis, Unit = unit };

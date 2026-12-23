@@ -241,6 +241,11 @@ public partial class TerminalView : Control
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
+        if (Setup.Outfit?.Loadout.Arm is not null)
+        {
+            v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Salvage), "salvage"));
+            v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Door), "door (bars: how shut)"));
+        }
         p.AddChild(v);
         return p;
     }
@@ -310,7 +315,7 @@ public partial class TerminalView : Control
         };
         var fire = Setup.Outfit?.Shotgun is null ? System.Array.Empty<(string, string)>() : new[] { ("K K", "fire") };
         var unitKeys = Setup.Unit.Walker
-            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") }.Concat(special).Concat(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") }).Concat(fire).Append(("T", "reset")).ToArray()
+            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") }.Concat(special).Concat(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") }).Concat(fire).Concat(Setup.Outfit?.Loadout.Arm is null ? System.Array.Empty<(string, string)>() : new[] { ("R", "arm") }).Append(("T", "reset")).ToArray()
             : new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset") };
         foreach (var (key, what) in System.Linq.Enumerable.Concat(unitKeys, new[] { ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug") }))
         {
@@ -440,6 +445,7 @@ public partial class TerminalView : Control
             double away = (ev.At - r.Position).Length;
             if (ev.Kind == "tripwire" && away < 2) Report("A click. Something pulled tight against the unit");
             else if (ev.Kind == "blast") Report(away < 4 ? "Blast at the unit" : "A blast somewhere in the bunker");
+            else if (ev.Kind == "collapse" && away < 8) Report("Something came down: the way may be open");
             else if (ev.Kind == "upset") Report("Unit restarted itself: memory errors");
         }
         if (r.Integrity <= 0 && !_wasDestroyed) Report("Unit destroyed");
@@ -522,7 +528,7 @@ public partial class TerminalView : Control
     }
 
     /// <summary>What the unit can still drop and fire, with the key for each.</summary>
-    private static string LoadText(WalkerRobot w)
+    private string LoadText(WalkerRobot w)
     {
         var l = w.Params.Loadout;
         var s = new List<string>();
@@ -531,6 +537,8 @@ public partial class TerminalView : Control
         if (l.Flamer is not null) s.Add(w.FlamerSpent ? "3 flame spent" : "3 flame");
         if (l.Siren is not null) s.Add(w.SirenOn ? "4 SIREN ON" : "4 siren");
         if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
+        if (l.Charges > 0) s.Add($"6 charge {w.ChargesLeft}");
+        if (l.Arm is { } arm) s.Add(w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }
 

@@ -5,13 +5,16 @@ using Saltopto.Sim.Protocol;
 
 namespace Saltopto.Base;
 
-public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic }
+public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door }
 
 /// <summary>Something an instrument told about a place on the map.</summary>
 /// <param name="Point">Radar: where it moves; sound: where the unit heard it from; the rest: where it was measured.</param>
 /// <param name="Direction">Sound: which way it came from (unit vector); otherwise zero.</param>
-/// <param name="Value">Counts, percent, µT; radar: closing speed.</param>
-public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, double Value, double Time);
+/// <param name="Value">Counts, percent, µT; radar: closing speed; salvage: worth; door: 0 shut, 1 rusted, 2 welded.</param>
+public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, double Value, double Time)
+{
+    public string Name { get; init; } = "";
+}
 
 /// <summary>
 /// The last reading of every small instrument, a minute of counts, and marks on the map: moving radar targets, sound
@@ -96,8 +99,30 @@ public sealed class InstrumentLog
             if (m > 75) Place(MarkKind.Magnetic, at, m, p.Time);
         }
         if (p.Thermal is { } th) { Thermal = th; ThermalWidth = p.ThermalWidth; }
+        if (p.Finds is { } finds) Note(finds, at, q, p.Time);
         // radar and sound fade, bad places stay on the map
         _marks.RemoveAll(k => k.Kind is MarkKind.Radar ? p.Time - k.Time > 3 : k.Kind is MarkKind.Sound && p.Time - k.Time > 4);
+    }
+
+    /// <summary>What the arm's camera recognised goes on the map; what it no longer sees right in front of it comes off.</summary>
+    private void Note(Find[] finds, Vec3 at, Quat q, double time)
+    {
+        Mat3 r = Mat3.FromQuat(q);
+        foreach (Find f in finds)
+        {
+            Vec3 p = at + r * f.At;
+            MarkKind kind = f.Kind == FindKind.Door ? MarkKind.Door : MarkKind.Salvage;
+            int i = _marks.FindIndex(k => k.Kind == kind && MathUtil.Hypot(k.Point.X - p.X, k.Point.Y - p.Y) < (kind == MarkKind.Door ? 0.9 : 0.35));
+            var mark = new Mark(kind, p, Vec3.Zero, f.Value, time) { Name = f.Name };
+            if (i < 0) _marks.Add(mark); else _marks[i] = mark;
+        }
+        _marks.RemoveAll(k =>
+        {
+            if (k.Kind is not (MarkKind.Salvage or MarkKind.Door) || k.Time >= time - 1.2) return false;
+            Vec3 l = r.TransposeMultiply(k.Point - at);
+            double d = MathUtil.Hypot(l.X, l.Y);
+            return d < 1.0 && l.X > 0.75 * d;
+        });
     }
 
     /// <summary>One mark per half metre, the highest reading there.</summary>

@@ -165,6 +165,20 @@ public sealed class HazardField
         if (r.Airborne) r.Foul(0.6);
     }
 
+    /// <summary>Someone cut the wire.</summary>
+    internal void Disarm(Hazard h) => _spent.Add(h);
+
+    /// <summary>A blast at <paramref name="at"/>: mines close to it go too, a moment later.</summary>
+    internal void SetOff(Vec3 at, double size, double time)
+    {
+        foreach (Hazard h in Hazards)
+        {
+            if (h.Kind != HazardKind.Tripwire || Spent(h) || (h.At - at).Length > size) continue;
+            _spent.Add(h);
+            _fuses.Add((h.At, time + 0.12));
+        }
+    }
+
     /// <summary>A flash or a flame at <paramref name="p"/>: gas there goes off.</summary>
     internal void Ignite(Vec3 p, World world)
     {

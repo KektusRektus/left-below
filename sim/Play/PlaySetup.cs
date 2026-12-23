@@ -93,13 +93,18 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public bool Turret { get; init; }
     public bool Siren { get; init; }
     public bool Autoloader { get; init; }
+    /// <summary>A manipulator; it goes on before anything else.</summary>
+    public ArmParams? Arm { get; init; }
+    public int Charges { get; init; }
 
     public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
     public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Decoys = 1 };
     public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "heat, ears, radar; finds what lives there") { Decoys = 2 };
     public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines, a siren") { Decoys = 3, Mines = 2, Siren = true };
     public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Autoloader = true, Flamer = true, Turret = true };
-    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault };
+    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Arm = ArmParams.Utility, Charges = 3 };
+    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Arm = ArmParams.Salvage, Charges = 1 };
+    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager };
 
     /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
     public WalkerParams Fit(WalkerParams unit)
@@ -111,9 +116,11 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
             left -= kg;
             return true;
         }
+        ArmParams? arm = Arm is null ? null : Take(Arm.Mass) ? Arm : Take(ArmParams.Utility.Mass) ? ArmParams.Utility : null;
         var fitted = new List<InstrumentKind>();
         foreach (InstrumentKind k in Instruments) if (Take(InstrumentParams.Of(k).Mass)) fitted.Add(k);
-        int decoys = 0, mines = 0;
+        int decoys = 0, mines = 0, charges = 0;
+        for (int i = 0; i < Charges; i++) if (Take(Loadout.ChargeMass)) charges++;
         for (int i = 0; i < Decoys; i++) if (Take(Loadout.DecoyMass)) decoys++;
         for (int i = 0; i < Mines; i++) if (Take(Loadout.MineMass)) mines++;
         SirenParams siren = new();
@@ -122,7 +129,7 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
         ShotgunParams auto = ShotgunParams.Autoloader;
         var load = new Loadout
         {
-            Instruments = fitted, Decoys = decoys, Mines = mines,
+            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm,
             Siren = Siren && Take(siren.Mass) ? siren : null,
             Flamer = Flamer && Take(flamer.Mass) ? flamer : null,
             Turret = Turret && Take(turret.Mass) ? turret : null,
@@ -151,6 +158,9 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public HazardLevel Hazards { get; init; } = HazardLevel.Few;
     /// <summary>Furniture, rubble, pipework and litter (0 = the bare bunker of the reference).</summary>
     public double Dressing { get; init; } = 1;
+    /// <summary>Doors across corridors and things to carry out.</summary>
+    public int Doors { get; init; } = 5;
+    public int Salvage { get; init; } = 12;
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
@@ -161,5 +171,5 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
-    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count) { Dressing = Dressing };
+    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count) { Dressing = Dressing, Doors = Doors, Salvage = Salvage };
 }

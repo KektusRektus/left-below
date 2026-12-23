@@ -160,7 +160,7 @@ public partial class UnitAudio : Node
     /// <summary>The unit's own machinery.</summary>
     private void Drive(HopperDebugView h, float on)
     {
-        double wheels = 0, tracks = 0, servos = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0;
+        double wheels = 0, tracks = 0, servos = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0, arm = 0;
         if (h.Walker is { } w)
         {
             ChassisParams c = w.Params.Chassis;
@@ -178,6 +178,7 @@ public partial class UnitAudio : Node
             turret = w.Turret is { On: true } t ? t.Tracking ? 0.7 : 0.35 : 0;
             flame = h.World.Time < w.FlameUntil ? 1 : 0;
             siren = w.SirenOn ? 0.55 : 0;
+            arm = w.ArmJob is not null ? 0.6 : 0;
         }
         else if (h.Robot is { } hp)
             ratchet = hp.Armed && !hp.Fallen && !hp.Airborne && hp.Hops > 0 && MathUtil.Hypot(hp.Velocity.X, hp.Velocity.Y) < 0.2 && hp.Power.Total > 1.5 ? 0.4 : 0;
@@ -190,6 +191,7 @@ public partial class UnitAudio : Node
         Set("turret_loop", turret * on);
         Set("flame_loop", flame * on);
         Set("siren_loop", siren * on);
+        Set("arm_loop", arm * on);
     }
 
     /// <summary>The bunker where the unit is, and noises from nobody knows where.</summary>
@@ -269,6 +271,12 @@ public partial class UnitAudio : Node
             case "strobe": At(h, "strobe_fire", e.At, 2); break;
             case "decoy": At(h, "decoy_chirp", e.At, -4); break;
             case "tripwire": At(h, "tripwire", e.At, 0); break;
+            case "beep": At(h, "charge_beep", e.At, -6); break;
+            case "creak": At(h, "door_creak", e.At, -2); break;
+            case "door": At(h, "door_open", e.At, 0); break;
+            case "snip": Own("snip", -4); break;
+            case "pickup": Own("pickup", -5); break;
+            case "collapse": At(h, "collapse", e.At, 4); break;
             case "voice": At(h, "whisper", e.At, -2); break;
             case "upset": _bank!.Play("glitch", -4); break;
         }

@@ -25,7 +25,7 @@ public sealed class Instruments
     private readonly Rng _rng;
     private readonly Vec3 _nose;
     private readonly double[] _due;
-    private double _gas;
+    private double _gas, _lookDue = 0.3;
     private int _sequence, _eventsHeard;
 
     /// <param name="nose">Where they look out from, in the body frame.</param>
@@ -55,6 +55,8 @@ public sealed class Instruments
     {
         bool any = false;
         foreach (double d in _due) any |= time >= d;
+        bool look = _load.Arm is not null && time >= _lookDue;
+        any |= look;
         if (!any || !w.Armed) return null;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 head = w.Position + r * _nose;
@@ -98,12 +100,18 @@ public sealed class Instruments
                 case InstrumentKind.Thermal: thermal = Heat(eye, r); break;
             }
         }
+        Find[]? finds = null;
+        if (look)
+        {
+            _lookDue = time + 0.5;
+            finds = world.Look(w).ToArray();
+        }
         var est = w.Estimator;
         return new InstrumentPacket
         {
             Time = time, Sequence = ++_sequence, EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, AppliedCorrection = w.AppliedCorrection,
             Sonar = sonar, Rangefinder = finder, Radar = radar, SoundLevel = level, SoundBearing = bearing, Counts = counts, Temperature = temp,
-            Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : ThermalWidth,
+            Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : ThermalWidth, Finds = finds,
         };
     }
 
@@ -212,7 +220,7 @@ public sealed class Instruments
         {
             WorldEvent e = world.Events[_eventsHeard];
             if (time - e.Time > 0.5) continue;
-            Hear(e.At, e.Kind switch { "blast" => 120, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, _ => 30 });
+            Hear(e.At, e.Kind switch { "blast" => 120, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "door" => 64, "collapse" => 95, "beep" => 50, _ => 30 });
         }
         if (best < own + 3) return (Math.Max(loud, best), null);
         double az = Math.Atan2(from.Y - eye.Y, from.X - eye.X) - w.Attitude.Yaw + 9 * MathUtil.Deg * _rng.NextGaussian();

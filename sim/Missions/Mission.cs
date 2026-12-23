@@ -49,10 +49,10 @@ public sealed class Mission
         _terrain = level.Terrain;
         var far = new List<Room>();
         foreach (Room rm in level.Rooms)
-            if (rm.Big && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 10) far.Add(rm);
+            if (rm.Big && !level.IsSealed(rm) && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 10) far.Add(rm);
         if (far.Count == 0)
             foreach (Room rm in level.Rooms)
-                if (rm.I != level.Rooms[level.StartRoom].I || rm.J != level.Rooms[level.StartRoom].J) far.Add(rm);
+                if (!level.IsSealed(rm) && (rm.I != level.Rooms[level.StartRoom].I || rm.J != level.Rooms[level.StartRoom].J)) far.Add(rm);
         Room room = far[(int)Math.Floor(rng.NextDouble() * far.Count)];
         Vec2 at = FreeSpot(level, room.Center);
         double yaw = rng.NextDouble() * Math.PI;
@@ -93,6 +93,7 @@ public sealed class Mission
                 double a = k * Math.Tau / Math.Max(1, (int)(r * 12));
                 var p = new Vec2(c.X + Math.Cos(a) * r, c.Y + Math.Sin(a) * r);
                 bool clear = true;
+                foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > 0.5;
                 for (double dx = -0.45; dx <= 0.45 && clear; dx += 0.15)
                     for (double dy = -0.45; dy <= 0.45 && clear; dy += 0.15)
                     {

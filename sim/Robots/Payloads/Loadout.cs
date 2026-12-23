@@ -61,6 +61,28 @@ public sealed record SirenParams
     public double Mass { get; init; } = 0.12;
 }
 
+/// <summary>A manipulator: reaches out in front of the unit, turns door wheels, picks things up into its basket. A
+/// little camera on its wrist recognises what is worth having.</summary>
+public sealed record ArmParams
+{
+    public string Name { get; init; } = "Salvage arm";
+    /// <summary>From the front of the body [m].</summary>
+    public double Reach { get; init; } = 0.45;
+    /// <summary>What the basket holds [kg].</summary>
+    public double Basket { get; init; } = 2.5;
+    /// <summary>How long a door wheel takes [s]; one that is rusted in, four times that.</summary>
+    public double Turn { get; init; } = 5;
+    /// <summary>How long a pick-up takes [s].</summary>
+    public double Grab { get; init; } = 3;
+    /// <summary>Has side cutters and a feel for it: cuts trip wires (null: cannot) [s].</summary>
+    public double? Cut { get; init; }
+    public double Power { get; init; } = 8;
+    public double Mass { get; init; } = 0.45;
+
+    public static readonly ArmParams Salvage = new();
+    public static readonly ArmParams Utility = new() { Name = "Utility arm", Reach = 0.40, Basket = 0.6, Turn = 3, Grab = 2.5, Cut = 4, Power = 5, Mass = 0.28 };
+}
+
 /// <summary>What a unit carries besides its sensor head. Data only: the world and the instruments do the rest.</summary>
 public sealed record Loadout
 {
@@ -74,15 +96,18 @@ public sealed record Loadout
     public FlamerParams? Flamer { get; init; }
     public TurretParams? Turret { get; init; }
     public SirenParams? Siren { get; init; }
+    /// <summary>Breaching charges: set down, off after <see cref="World.ChargeDelay"/>.</summary>
+    public int Charges { get; init; }
+    public ArmParams? Arm { get; init; }
 
-    public const double DecoyMass = 0.06, MineMass = 0.18;
+    public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.25;
 
     /// <summary>Everything here together [kg].</summary>
     public double Mass
     {
         get
         {
-            double m = Decoys * DecoyMass + Mines * MineMass + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
             foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
             return m;
         }

@@ -238,35 +238,38 @@ public static class HazardPlanner
     public static bool Around(bool[] open, int coarse, double coarseCell, double o, IReadOnlyList<Room> rooms, Room start, Slice s)
     {
         int n = (int)Math.Round(Math.Sqrt(open.Length)), per = n / coarse;
-        double g = coarseCell / per;
-        int Cell(Vec2 p) => (int)Math.Floor((p.Y - o) / g) * n + (int)Math.Floor((p.X - o) / g);
-        bool[]? Flood(bool closed)
-        {
-            var seen = new bool[n * n];
-            if (closed)
-                for (int k = 0; k < s.Cells * per; k++)
-                    for (int q0 = 0; q0 < per; q0++) seen[s.AlongX ? (s.J * per + k) * n + s.I * per + q0 : (s.J * per + q0) * n + s.I * per + k] = true;
-            var q = new Queue<int>();
-            int a = Cell(start.Center);
-            if (seen[a]) return null;
-            seen[a] = true;
-            q.Enqueue(a);
-            while (q.Count > 0)
-            {
-                int c = q.Dequeue();
-                for (int d = 0; d < 4; d++)
-                {
-                    int m = c + d switch { 0 => 1, 1 => -1, 2 => n, _ => -n };
-                    if (m < 0 || m >= n * n || seen[m] || !open[m]) continue;
-                    seen[m] = true;
-                    q.Enqueue(m);
-                }
-            }
-            return seen;
-        }
-        if (Flood(true) is not { } with || Flood(false) is not { } without) return false;
-        foreach (Room r in rooms) if (Enter(without, n, g, o, r) && !Enter(with, n, g, o, r)) return false;
+        var closed = (bool[])open.Clone();
+        for (int k = 0; k < s.Cells * per; k++)
+            for (int q = 0; q < per; q++) closed[s.AlongX ? (s.J * per + k) * n + s.I * per + q : (s.J * per + q) * n + s.I * per + k] = false;
+        bool[] before = Rooms(open, coarse, coarseCell, o, rooms, start), after = Rooms(closed, coarse, coarseCell, o, rooms, start);
+        for (int i = 0; i < before.Length; i++) if (before[i] && !after[i]) return false;
         return true;
+    }
+
+    /// <summary>The rooms that can be reached from the start over the cells of <paramref name="open"/>.</summary>
+    public static bool[] Rooms(bool[] open, int coarse, double coarseCell, double o, IReadOnlyList<Room> rooms, Room start)
+    {
+        int n = (int)Math.Round(Math.Sqrt(open.Length)), per = n / coarse;
+        double g = coarseCell / per;
+        var seen = new bool[n * n];
+        var q = new Queue<int>();
+        int a = (int)Math.Floor((start.Center.Y - o) / g) * n + (int)Math.Floor((start.Center.X - o) / g);
+        seen[a] = true;
+        q.Enqueue(a);
+        while (q.Count > 0)
+        {
+            int c = q.Dequeue();
+            for (int d = 0; d < 4; d++)
+            {
+                int m = c + d switch { 0 => 1, 1 => -1, 2 => n, _ => -n };
+                if (m < 0 || m >= n * n || seen[m] || !open[m]) continue;
+                seen[m] = true;
+                q.Enqueue(m);
+            }
+        }
+        var got = new bool[rooms.Count];
+        for (int i = 0; i < got.Length; i++) got[i] = Enter(seen, n, g, o, rooms[i]);
+        return got;
     }
 
     /// <summary>Whether any seen cell lies well inside the room.</summary>

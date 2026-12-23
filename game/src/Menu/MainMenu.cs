@@ -170,6 +170,8 @@ public partial class MainMenu : Control
         var l = o.Loadout;
         var s = new List<string>();
         foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
+        if (l.Arm is { } arm) s.Add(arm.Name.ToLowerInvariant());
+        if (l.Charges > 0) s.Add($"{l.Charges} charge{(l.Charges > 1 ? "s" : "")}");
         if (l.Decoys > 0) s.Add($"{l.Decoys} decoy{(l.Decoys > 1 ? "s" : "")}");
         if (l.Mines > 0) s.Add($"{l.Mines} mine{(l.Mines > 1 ? "s" : "")}");
         if (l.Siren is not null) s.Add("siren");

@@ -18,6 +18,8 @@ public partial class InstrumentMarksView : MeshInstance3D
         MarkKind.Sound => new Color("#3fc6ff"),
         MarkKind.Dose => new Color("#7dff3f"),
         MarkKind.Gas => new Color("#ffd400"),
+        MarkKind.Salvage => new Color("#ffb000"),
+        MarkKind.Door => new Color("#ff5823"),
         _ => new Color("#d65cff"),
     };
 
@@ -57,6 +59,21 @@ public partial class InstrumentMarksView : MeshInstance3D
             }
             Vec3 at = new(m.Point.X, m.Point.Y, floor);
             if (m.Kind == MarkKind.Sound) { Line(at + m.Direction * 0.3, at + m.Direction * 2.5); continue; }
+            if (m.Kind == MarkKind.Salvage)
+            {
+                // a diamond standing on the floor, taller for what is worth more
+                double h = MathUtil.Clamp(0.15 + m.Value / 400, 0.15, 0.6), s = 0.07;
+                Vec3 top = at + new Vec3(0, 0, h);
+                foreach (Vec3 k in new[] { new Vec3(s, 0, h / 2), new Vec3(0, s, h / 2), new Vec3(-s, 0, h / 2), new Vec3(0, -s, h / 2) }) { Line(at, at + k); Line(at + k, top); }
+                continue;
+            }
+            if (m.Kind == MarkKind.Door)
+            {
+                // a post, with a bar for each degree of shut
+                Line(at, at + new Vec3(0, 0, 1.0));
+                for (int i = 0; i <= (int)m.Value; i++) { double z = 1.0 - 0.15 * i; Line(at + new Vec3(-0.15, 0, z), at + new Vec3(0.15, 0, z)); Line(at + new Vec3(0, -0.15, z), at + new Vec3(0, 0.15, z)); }
+                continue;
+            }
             // the higher the reading, the bigger the ring
             double r = m.Kind switch
             {

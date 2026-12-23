@@ -6,6 +6,12 @@ namespace Saltopto.Sim.Protocol;
 /// <summary>Something the radar saw move: range [m], bearing in the body frame (left +) [rad], speed toward the unit [m/s].</summary>
 public readonly record struct RadarTarget(double Range, double Bearing, double Closing);
 
+public enum FindKind { Salvage, Door }
+
+/// <summary>Something the arm's camera recognised: where in the body frame [m], what it is, its worth [scrap] (a door: how
+/// it is shut, 0 to 2).</summary>
+public readonly record struct Find(FindKind Kind, Vec3 At, double Value, string Name);
+
 /// <summary>
 /// Readings of the small instruments, whatever was due since the last one (null: nothing new from it), with the pose
 /// they were taken at. A few tens of bytes, several times a second.
@@ -39,7 +45,10 @@ public sealed class InstrumentPacket : Packet
     public float[]? Thermal { get; init; }
     public int ThermalWidth { get; init; }
 
+    /// <summary>What the arm's camera recognises now (empty: nothing; null: did not look).</summary>
+    public Find[]? Finds { get; init; }
+
     public override int Bytes => 30 + (Sonar is null ? 0 : 2) + (Rangefinder is null ? 0 : 2) + (Radar is null ? 0 : 1 + 5 * Radar.Length)
         + (SoundLevel is null ? 0 : 1) + (SoundBearing is null ? 0 : 2) + (Counts is null ? 0 : 2) + (Temperature is null ? 0 : 7)
-        + (Magnetic is null ? 0 : 2) + (Thermal is null ? 0 : 2 * Thermal.Length);
+        + (Magnetic is null ? 0 : 2) + (Thermal is null ? 0 : 2 * Thermal.Length) + (Finds is null ? 0 : 1 + 8 * Finds.Length);
 }
