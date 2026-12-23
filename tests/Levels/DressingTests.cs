@@ -96,7 +96,7 @@ public class DressingTests
             {
                 double x = l.Terrain.Origin + (i + 0.5) * q, y = l.Terrain.Origin + (j + 0.5) * q;
                 solid[j * m + i] = l.Terrain.Height(x, y) < -0.1;
-                for (double z = 0.10; z < 0.41; z += 0.05) solid[j * m + i] |= l.Terrain.SolidAt(new Vec3(x, y, z));
+                for (double z = 0.10; z < 0.41 && !solid[j * m + i]; z += 0.05) solid[j * m + i] = l.Terrain.SolidAt(new Vec3(x, y, z));
             }
         int Cell(Vec2 p) => (int)((p.Y - l.Terrain.Origin) / q) * m + (int)((p.X - l.Terrain.Origin) / q);
         bool Fits(int c)
