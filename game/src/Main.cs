@@ -41,8 +41,9 @@ public partial class Main : Node
         bool explicitStart = false;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
-            if (a is "--play" or "--intro" or "--menu" or "--editor") { start = a[2..]; explicitStart = true; }
+            if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
+            else if (a.StartsWith("--career=")) CareerFile.Path = a["--career=".Length..];
             else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
             else if (a.StartsWith("--edit=")) edit = a["--edit=".Length..];
             else if (a.StartsWith("--design=")) LoadDesign(a["--design=".Length..]);
@@ -62,6 +63,7 @@ public partial class Main : Node
             case "play": ShowTerminal(); break;
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
+            case "depot": OpenDepot(); break;
             default: ShowMenu(); break;
         }
     }
@@ -86,8 +88,40 @@ public partial class Main : Node
             _setup = s;
             CallDeferred(MethodName.ShowIntro);
         };
+        menu.OpenDepot += () => CallDeferred(MethodName.OpenDepot);
         menu.OpenEditor += () => CallDeferred(MethodName.OpenEditor);
         Show(menu);
+    }
+
+    private Job? _job;
+    private Settlement? _bill;
+
+    /// <summary>The career's depot; the last run's bill is shown once.</summary>
+    private void OpenDepot()
+    {
+        _music.Play(MusicDirector.Menu);
+        Career career = CareerFile.Load() ?? new Career { Seed = (int)(GD.Randi() % 100000) };
+        CareerFile.Save(career);
+        var depot = new Depot(career, _sounds, _bill);
+        _bill = null;
+        depot.Leave += () => CallDeferred(MethodName.ShowMenu);
+        depot.Deploy += job =>
+        {
+            _job = job;
+            CallDeferred(career.Runs == 0 ? MethodName.ShowIntro : MethodName.ShowTerminal);
+        };
+        Show(depot);
+    }
+
+    /// <summary>A career run is over, or the operator walked away from it.</summary>
+    private void Settle(TerminalView terminal)
+    {
+        if (_job is not { } job || CareerFile.Load() is not { } career) return;
+        (Career next, _bill) = career.Settle(job.Contract, terminal.Run, job.Used, terminal.Mapped);
+        CareerFile.Save(next);
+        _job = null;
+        _music.FadeOut(0.8);
+        CallDeferred(MethodName.OpenDepot);
     }
 
     private RobotDesign _design = DesignTemplates.Rover;
@@ -135,9 +169,11 @@ public partial class Main : Node
     {
         // the ambience starts as the terminal fills the window (the intro track fades out under it)
         _music.StartAmbience();
-        var terminal = new TerminalView { Setup = _setup, Music = _music, Sounds = _sounds };
+        bool career = _job is not null;
+        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Career = career, Music = _music, Sounds = _sounds };
         terminal.QuitToMenu += () =>
         {
+            if (career) { Settle(terminal); return; }
             _music.FadeOut(0.8);
             CallDeferred(MethodName.ShowMenu);
         };

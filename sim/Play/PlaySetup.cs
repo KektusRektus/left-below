@@ -56,16 +56,18 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
 {
     /// <summary>Built in the editor: goes in with what is on it, no kit.</summary>
     public bool AsBuilt { get; init; }
+    /// <summary>In the depot [scrap].</summary>
+    public int Price { get; init; }
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
-    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "fast, loud, jumps; line laser");
-    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "steady, climbs, squeezes through holes; lidar, shotgun");
-    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "quick, quiet, long endurance; a brick stops it");
-    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "climbs rubble, steady gun platform; slow and loud");
-    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "always on three legs, carries much; wide and slow");
-    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "tall, narrow, looks over things; easily knocked over");
-    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "flies over everything, about ten minutes; everything hears it");
+    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "fast, loud, jumps; line laser") { Price = 110 };
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "steady, climbs, squeezes through holes; lidar, shotgun") { Price = 340 };
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "quick, quiet, long endurance; a brick stops it") { Price = 150 };
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "climbs rubble, steady gun platform; slow and loud") { Price = 420 };
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "always on three legs, carries much; wide and slow") { Price = 380 };
+    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "tall, narrow, looks over things; easily knocked over") { Price = 230 };
+    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "flies over everything, about ten minutes; everything hears it") { Price = 190 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
@@ -87,6 +89,8 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
 /// it can carry (<see cref="Fit"/>).</summary>
 public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments, string Note)
 {
+    /// <summary>In the depot, once and for all units [scrap].</summary>
+    public int Price { get; init; }
     public int Decoys { get; init; }
     public int Mines { get; init; }
     public bool Flamer { get; init; }
@@ -99,13 +103,13 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public FibreParams? Fibre { get; init; }
 
     public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
-    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Decoys = 1 };
-    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "heat, ears, radar; finds what lives there") { Decoys = 2 };
-    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines, a siren") { Decoys = 3, Mines = 2, Siren = true };
-    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Autoloader = true, Flamer = true, Turret = true };
-    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Arm = ArmParams.Utility, Charges = 3 };
-    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Arm = ArmParams.Salvage, Charges = 1 };
-    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre to the way in: a perfect link, and a base station for the other unit") { Fibre = new FibreParams(), Decoys = 1 };
+    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Price = 50, Decoys = 1 };
+    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "heat, ears, radar; finds what lives there") { Price = 140, Decoys = 2 };
+    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines, a siren") { Price = 210, Decoys = 3, Mines = 2, Siren = true };
+    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Price = 390, Autoloader = true, Flamer = true, Turret = true };
+    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Price = 150, Arm = ArmParams.Utility, Charges = 3 };
+    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Price = 90, Arm = ArmParams.Salvage, Charges = 1 };
+    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre to the way in: a perfect link, and a base station for the other unit") { Price = 130, Fibre = new FibreParams(), Decoys = 1 };
     public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether };
 
     /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
@@ -163,14 +167,21 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public double Dressing { get; init; } = 1;
     /// <summary>Doors across corridors and things to carry out.</summary>
     public int Doors { get; init; } = 5;
-    public int Salvage { get; init; } = 12;
+    public int Salvage { get; init; } = 8;
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
     /// <summary>What it takes along (the hopper has no mounts for it).</summary>
     public Kit Kit { get; init; } = Kit.Recon;
     /// <summary>The unit with its kit on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? Outfit => Unit.Design is { } d ? Unit.AsBuilt ? d : Kit.Fit(d) : null;
+    public WalkerParams? Outfit => Unit.Design is { } d ? Better(Unit.AsBuilt ? d : Kit.Fit(d)) : null;
+    /// <summary>What the depot does to every unit (null: nothing).</summary>
+    public Func<WalkerParams, WalkerParams>? Improve { get; init; }
+    private WalkerParams Better(WalkerParams p) => Improve?.Invoke(p) ?? p;
+    public int ExtraRelays { get; init; }
+    /// <summary>How whole each unit is when it goes in.</summary>
+    public double Condition { get; init; } = 1;
+    public double SecondCondition { get; init; } = 1;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
@@ -181,7 +192,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>A second unit on the same radio (null: one goes alone), and what it takes along.</summary>
     public UnitKind? Second { get; init; }
     public Kit SecondKit { get; init; } = Kit.Tether;
-    public WalkerParams? SecondOutfit => Second?.Design is { } d ? Second.AsBuilt ? d : SecondKit.Fit(d) : null;
+    public WalkerParams? SecondOutfit => Second?.Design is { } d ? Better(Second.AsBuilt ? d : SecondKit.Fit(d)) : null;
 
     public BunkerOptions Bunker => BunkerAt(0);
 

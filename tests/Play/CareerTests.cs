@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+using System.Linq;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Missions;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
+using Saltopto.Sim.Robots.Walkers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Saltopto.Tests.Play;
+
+/// <summary>The depot: money, offers, what a run changes.</summary>
+public class CareerTests
+{
+    private readonly ITestOutputHelper _out;
+    public CareerTests(ITestOutputHelper output) => _out = output;
+
+    [Fact]
+    public void Offers_stay_the_same_until_a_run_and_pay_more_for_more()
+    {
+        var c = new Career { Seed = 9 };
+        Assert.Equal(c.Offers().Select(o => (o.Site, o.Pay, o.Where.Seed)), c.Offers().Select(o => (o.Site, o.Pay, o.Where.Seed)));
+        Assert.NotEqual(c.Offers()[0].Where.Seed, (c with { Runs = 1 }).Offers()[0].Where.Seed);
+        double[] pay = new double[3], late = new double[3];
+        for (int r = 0; r < 40; r++)
+            for (int t = 0; t < 3; t++)
+            {
+                pay[t] += (c with { Runs = r }).Offers()[t].Pay / 40.0;
+                late[t] += (c with { Runs = r, Completed = 8 }).Offers()[t].Pay / 40.0;
+            }
+        _out.WriteLine($"> pay at first {string.Join(" / ", pay.Select(p => $"{p:F0}"))}, later {string.Join(" / ", late.Select(p => $"{p:F0}"))}");
+        Assert.True(pay[0] < pay[1] && pay[1] < pay[2]);
+        for (int t = 0; t < 3; t++) Assert.True(late[t] > pay[t]);
+        Assert.Equal(1, c.Offers()[0].Where.Floors);
+        Assert.Equal(3, c.Offers()[2].Where.Floors);
+    }
+
+    [Fact]
+    public void The_shop_takes_what_things_cost_and_no_more_than_there_is()
+    {
+        var c = new Career { Scrap = 200 };
+        Assert.Null(c.Buy(UnitKind.Tracks));
+        Career after = c.Buy(UnitKind.Rover)!;
+        Assert.Equal(200 - UnitKind.Rover.Price, after.Scrap);
+        Assert.Equal(3, after.Units.Count);
+        Assert.Null(c.Buy(Kit.Recon)); // owned
+        Assert.True(c.Buy(Kit.Salvager)!.Has(Kit.Salvager));
+        Career up = c.Buy(Upgrade.Cells)!;
+        Assert.Equal(1, up.StepOf(Upgrade.Cells));
+        Assert.Equal(0, c.StepOf(Upgrade.Cells));
+        Assert.Equal(1.2 * UnitKind.Rover.Design!.CapacityAh, up.Improve(UnitKind.Rover.Design!).CapacityAh, 9);
+        Assert.All(UnitKind.All, u => Assert.True(Career.PriceOf(u) > 0));
+        Assert.All(Kit.All.Where(k => k != Kit.Bare), k => Assert.True(k.Price > 0));
+    }
+
+    [Fact]
+    public void It_survives_the_file()
+    {
+        Career c = new Career { Scrap = 999 }.Buy(Upgrade.Hands)!.Buy(Kit.Tether)!.Buy(UnitKind.Biped)!;
+        Career back = Career.Read(c.Write())!;
+        Assert.Equal(c.Write(), back.Write());
+        Assert.Equal(c.Units, back.Units);
+        Assert.Equal(1, back.StepOf(Upgrade.Hands));
+        Assert.Null(Career.Read("{ nonsense"));
+        Assert.Null(Career.Read("{}") is { Units.Count: 0 } x ? x : null);
+    }
+
+    private static MissionEvidence Everything(Site s) => new(50, (_, _) => 9999, (_, _) => 9999);
+
+    [Fact]
+    public void A_good_run_pays_and_a_lost_unit_is_gone()
+    {
+        var c = new Career { Scrap = 0, Upgrades = new() { ["plating"] = 1 } };
+        Contract job = c.Offers()[0];
+        PlaySetup go = c.Go(job, UnitKind.Rover, 0.8, Kit.Bare, UnitKind.Hopper);
+        var x = new Expedition(go);
+        Assert.Equal(0.8, x.Team[0].Robot.Integrity, 6);
+        Assert.Equal(1.25, ((WalkerRobot)x.Team[0].Robot).Params.Toughness);
+        x.Check(Everything);
+        Assert.True(x.GoalMet);
+        x.Team[0].Site.World.Run(0.2);
+        x.Use(x.Team[0]);
+        Assert.Contains("is out", x.Use(x.Team[0]));
+        Assert.Equal(MissionResult.Running, x.Result);
+        // the hopper stays below
+        var (next, bill) = c.Settle(job, x, new[] { 1, 0 }, 50);
+        _out.WriteLine("> " + string.Join(", ", bill.Lines.Select(l => $"{l.What} {l.Scrap:F0}")));
+        Assert.Equal(MissionResult.Complete, bill.Result);
+        Assert.Equal(job.Pay + 25, next.Scrap);
+        Owned left = Assert.Single(next.Units);
+        Assert.Equal(new Owned("Rover", 0.8), left);
+        Assert.True(Career.RepairOf(left, UnitKind.Rover) > 0);
+        Assert.Equal(1, next.Lost);
+
+        // everything lost: there is still something to go on with
+        var y = new Expedition(next.Go(next.Offers()[0], UnitKind.Rover, 0.8, Kit.Bare));
+        y.Team[0].Robot.Hurt(5);
+        y.Check(_ => new MissionEvidence(0, (_, _) => 0));
+        var (poor, _) = next.Settle(next.Offers()[0], y, new[] { 0 }, 0);
+        Assert.Single(poor.Units);
+        Assert.Equal(next.Scrap, poor.Scrap);
+    }
+}

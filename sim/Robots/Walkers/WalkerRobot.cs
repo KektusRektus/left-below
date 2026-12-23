@@ -87,6 +87,7 @@ public sealed class WalkerRobot : IRobot
     /// <summary>Takes over what <paramref name="o"/> (the same unit on another floor) still had on it.</summary>
     internal void TakeOver(WalkerRobot o)
     {
+        Integrity = o.Integrity;
         (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (o.DecoysLeft, o.MinesLeft, o.ChargesLeft, o.FlamerSpent);
         if (Gun is { } g && o.Gun is { } og) g.Shells = og.Shells;
         if (Turret is { } t && o.Turret is { } ot) t.Rounds = ot.Rounds;
@@ -121,7 +122,7 @@ public sealed class WalkerRobot : IRobot
     public double Integrity { get; private set; } = 1;
     public void Hurt(double share)
     {
-        Integrity = Math.Max(0, Integrity - share);
+        Integrity = Math.Max(0, Integrity - share / Params.Toughness);
         if (Integrity <= 0) Armed = false;
     }
     public void Foul(double seconds) => (Drive as Scout)?.Foul(seconds);

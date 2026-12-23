@@ -8,6 +8,8 @@ namespace Saltopto.Game.Menu;
 public partial class PauseMenu : Control
 {
     public event Action? Resume, Abandon;
+    /// <summary>Walking away settles the run: units still below are lost.</summary>
+    public bool Career { get; init; }
 
     public override void _Ready()
     {
@@ -30,7 +32,7 @@ public partial class PauseMenu : Control
         v.AddChild(resume);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 6);
-        var abandon = new RibbonKey("abandon · main menu");
+        var abandon = new RibbonKey(Career ? "abandon · units below are lost" : "abandon · main menu");
         abandon.Pressed += () => Abandon?.Invoke();
         var quit = new RibbonKey("quit");
         quit.Pressed += () => GetTree().Quit();

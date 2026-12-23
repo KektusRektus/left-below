@@ -74,7 +74,9 @@ public partial class ReviewPanel : PanelContainer
     private readonly Label _title, _body;
     private Mission? _shownFor;
 
-    public ReviewPanel()
+    public ReviewPanel() : this(false) { }
+
+    public ReviewPanel(bool career)
     {
         Visible = false;
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.97f }, TerminalStyle.Acc, 1, 18, 14));
@@ -88,9 +90,12 @@ public partial class ReviewPanel : PanelContainer
         var keys = new HBoxContainer();
         keys.AddThemeConstantOverride("separation", 6);
         keys.AddChild(TerminalStyle.Kbd("ENTER"));
-        keys.AddChild(TerminalStyle.Text("NEXT BUNKER  ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
-        keys.AddChild(TerminalStyle.Kbd("T"));
-        keys.AddChild(TerminalStyle.Text("SAME BUNKER AGAIN", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        keys.AddChild(TerminalStyle.Text(career ? "BACK TO THE DEPOT" : "NEXT BUNKER  ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        if (!career)
+        {
+            keys.AddChild(TerminalStyle.Kbd("T"));
+            keys.AddChild(TerminalStyle.Text("SAME BUNKER AGAIN", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        }
         v.AddChild(keys);
     }
 

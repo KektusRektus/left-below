@@ -117,7 +117,7 @@ public sealed class Expedition
             {
                 WalkerRobot w = site.World.AddWalker(design, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
                     lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-                site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays }, new Rng(LinkRngSeed + k), level.Base);
+                site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays }, new Rng(LinkRngSeed + k), level.Base);
                 if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
                 body = w;
             }
@@ -125,8 +125,13 @@ public sealed class Expedition
             {
                 Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
                     cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
-                site.World.FitRadio(h, new LinkParams(), new Rng(LinkRngSeed + k), level.Base);
+                site.World.FitRadio(h, new LinkParams { MaxRelays = u.Kind.Relays + Setup.ExtraRelays }, new Rng(LinkRngSeed + k), level.Base);
                 body = h;
+            }
+            if (before is null)
+            {
+                double whole = u.Index == 0 ? Setup.Condition : Setup.SecondCondition;
+                if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : 1));
             }
             u.Bodies[site.Floor] = body;
         }
@@ -156,10 +161,10 @@ public sealed class Expedition
     private static void Carry(IRobot from, IRobot to)
     {
         to.Battery.Set(from.Battery.Soc);
-        if (to.Integrity > from.Integrity) to.Hurt(to.Integrity - from.Integrity);
         if (from.Radio is { } a && to.Radio is { } b) b.Stock(a.RelaysLeft);
         to.Configure(from.Modules);
         if (from is WalkerRobot f && to is WalkerRobot t) t.TakeOver(f);
+        else if (to.Integrity > from.Integrity) to.Hurt(to.Integrity - from.Integrity);
     }
 
     /// <summary>What the place a unit stands on offers.</summary>

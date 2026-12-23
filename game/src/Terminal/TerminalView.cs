@@ -21,6 +21,11 @@ namespace Saltopto.Game.Terminal;
 public partial class TerminalView : Control
 {
     /// <summary>The run chosen in the Play menu (set before the view enters the tree).</summary>
+    /// <summary>A run of the career: no second try, and its end leads back to the depot.</summary>
+    public bool Career { get; set; }
+    public Saltopto.Sim.Play.Expedition Run => _level.Run;
+    /// <summary>Floor on the maps, all levels together [m²].</summary>
+    public double Mapped => _level.Mapped;
     public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
     /// <summary>The operator abandoned the run from the pause menu.</summary>
     public event System.Action? QuitToMenu;
@@ -97,7 +102,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(container);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
         container.AddChild(viewport);
-        _level = new LevelDebugView { OperatorView = true, Setup = Setup, Seed = Setup.Seed };
+        _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed };
         _level.Rebuilt += AttachSession;
         _level.Arrived += OnArrived;
         viewport.AddChild(_level);
@@ -108,7 +113,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(MapLegend());
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
-        _review = new ReviewPanel();
+        _review = new ReviewPanel(Career);
         reviewBox.AddChild(_review);
         mapArea.AddChild(reviewBox);
         _debug = new DebugPanel(_level);
@@ -332,7 +337,8 @@ public partial class TerminalView : Control
         else keys.AddRange(new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
-        keys.AddRange(new[] { ("T", "restart"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        keys.AddRange(new[] { ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
             row.AddChild(TerminalStyle.Kbd(key));
@@ -398,7 +404,8 @@ public partial class TerminalView : Control
                 _debug.SetTruth(!_level.TruthShown);
                 break;
             case Key.Enter or Key.KpEnter when _review.Visible:
-                _level.NextSeed(1);
+                if (Career) QuitToMenu?.Invoke();
+                else _level.NextSeed(1);
                 break;
             case Key.F12:
                 _debug.Visible = !_debug.Visible;
@@ -616,7 +623,7 @@ public partial class TerminalView : Control
         Music?.SetPaused(paused);
         if (paused)
         {
-            _pause = new Saltopto.Game.Menu.PauseMenu();
+            _pause = new Saltopto.Game.Menu.PauseMenu { Career = Career };
             _pause.Resume += () => SetPaused(false);
             _pause.Abandon += () => QuitToMenu?.Invoke();
             AddChild(_pause);

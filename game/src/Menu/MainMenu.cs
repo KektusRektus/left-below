@@ -25,7 +25,7 @@ public partial class MainMenu : Control
     /// <summary>The operator chose a run.</summary>
     public event Action<PlaySetup>? Deploy;
     /// <summary>To the robot editor.</summary>
-    public event Action? OpenEditor;
+    public event Action? OpenEditor, OpenDepot;
 
     public MainMenu() : this(PlaySetup.Default(), null) { }
 
@@ -114,6 +114,9 @@ public partial class MainMenu : Control
         actions.AddChild(deploy);
         var editor = new RibbonKey("workshop · build a unit") { TooltipText = "The robot editor: undercarriage, bodies, components" };
         editor.Pressed += () => OpenEditor?.Invoke();
+        var depot = new RibbonKey("depot · career") { TooltipText = "Contracts, scrap, a shop: units and kits have to be earned", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        depot.Pressed += () => OpenDepot?.Invoke();
+        actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -123,7 +126,7 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · W workshop · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · C career · W workshop · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
@@ -186,7 +189,7 @@ public partial class MainMenu : Control
     }
 
     /// <summary>What of the kit this unit really takes along, and how much of its load that is.</summary>
-    private static string KitText(UnitKind unit, WalkerParams? outfit, Kit kit)
+    internal static string KitText(UnitKind unit, WalkerParams? outfit, Kit kit)
     {
         if (outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
         if (unit.AsBuilt) return "Kit: goes in with what was built onto it";
@@ -220,6 +223,7 @@ public partial class MainMenu : Control
             case Key.Enter or Key.KpEnter when !key.Echo: DoDeploy(); break;
             case Key.Left: Seed(_setup.Seed - 1); break;
             case Key.Right: Seed(_setup.Seed + 1); break;
+            case Key.C when !key.Echo: OpenDepot?.Invoke(); break;
             case Key.W when !key.Echo: OpenEditor?.Invoke(); break;
             case Key.Escape when !key.Echo: GetTree().Quit(); break;
             default: return;

@@ -41,6 +41,9 @@ public sealed record WalkerParams
         return Drive is { } d ? p with { Drive = d with { BodyMass = m } } : p with { Body = Body with { BodyMass = m } };
     }
 
+    /// <summary>How much it takes, against an ordinary unit.</summary>
+    public double Toughness { get; init; } = 1;
+
     /// <summary>Stills while it walks (it never flies): the blur limit decides.</summary>
     public CameraParams Camera { get; init; } = new() { When = CameraWhen.Stance, SpinPause = false };
 

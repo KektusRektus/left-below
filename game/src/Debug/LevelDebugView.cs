@@ -132,7 +132,25 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>The same bunker from the start (T).</summary>
-    public void Restart() => Rebuild();
+    public void Restart()
+    {
+        if (Once) { if (_hopper is not null) _hopper.CommandReport = "There is no second try here"; return; }
+        Rebuild();
+    }
+
+    /// <summary>A run of the career: it cannot be started again.</summary>
+    public bool Once { get; set; }
+
+    /// <summary>Floor on the base station's maps, all levels together [m²].</summary>
+    public double Mapped
+    {
+        get
+        {
+            double a = 0;
+            foreach (Storey f in _storeys) a += Evidence(f.Site).MappedFloorArea;
+            return a;
+        }
+    }
 
     /// <summary>Tab: the operator takes the other unit.</summary>
     public void NextUnit()
@@ -215,6 +233,7 @@ public partial class LevelDebugView : Node3D
     /// <summary>Generates another bunker (R / Shift+R).</summary>
     public void NextSeed(int step)
     {
+        if (Once) return;
         Seed += step;
         Rebuild();
     }
