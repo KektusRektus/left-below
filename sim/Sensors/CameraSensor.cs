@@ -164,7 +164,7 @@ public sealed class CameraSensor
         TofPose truth = shot.Truth;
         int w = _p.Width, h = _p.Height;
         Mat3 r = Mat3.FromQuat(truth.Attitude);
-        double cd = Math.Cos(_mount.Depression), sd = Math.Sin(_mount.Depression);
+        double down = _mount.Depression - _p.Tilt, cd = Math.Cos(down), sd = Math.Sin(down);
         Vec3 o = truth.Position + r * _mount.Position;
         double th = Math.Tan(_p.HorizontalFov / 2), tv = th * h / w;
         double amb = _p.Ambient;

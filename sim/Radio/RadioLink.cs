@@ -10,8 +10,12 @@ namespace Saltopto.Sim.Radio;
 public readonly record struct HopLoss(double Rssi, double Obstruction, double Distance);
 
 /// <summary>One hop of the way a unit's packets take: the node they reach (0 = base station, i = relay i - 1, own ones first,
-/// then <see cref="RadioLink.SharedRelays"/>, then <see cref="RadioLink.WiredNode"/>) and the signal it hears [dBm].</summary>
+/// then <see cref="RadioLink.SharedRelays"/>, <see cref="RadioLink.Mates"/>, <see cref="RadioLink.WiredNode"/>) and the
+/// signal it hears [dBm].</summary>
 public readonly record struct RadioHop(int Node, double Rssi);
+
+/// <summary>Another unit as a node of the mesh: its radio, its antenna, and what the place it is in takes away [dB].</summary>
+public readonly record struct RadioMate(RadioLink Link, Vec3 At, double Loss);
 
 /// <summary>
 /// The robot's radio link to the base station (optionally through relays): log-distance path loss plus the solid
@@ -44,6 +48,7 @@ public sealed class RadioLink
     private Vec3[] _nodes = [];
     private int[] _nodeNext = [];
     private double[] _nodeHears = [];
+    private Dictionary<(Vec3, Vec3), double> _traced = new();
     private double _firstHop = -40;
 
     public RadioLink(LinkParams p, ITerrain terrain, Rng rng, Vec2 basePosition)
@@ -82,8 +87,22 @@ public sealed class RadioLink
     public bool ViaShared => Via > Relays.Count && Via <= Relays.Count + _shared.Length;
     internal void SetShared(List<Vec3> relays)
     {
-        if (relays.Count == _shared.Length) return; // they are only ever added
+        if (_shared.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(relays))) return;
         _shared = relays.ToArray();
+        RelayVersion++;
+    }
+    private RadioMate[] _mates = [];
+    /// <summary>The other running units on the floor: every one passes on what it hears, like a relay on legs.</summary>
+    public IReadOnlyList<RadioMate> Mates => _mates;
+    /// <summary>The unit whose radio carries the signal on; null when it is none.</summary>
+    public RadioMate? ViaMate => Via - 1 - Relays.Count - _shared.Length is >= 0 and var k && k < _mates.Length ? _mates[k] : null;
+    internal void SetMates(List<RadioMate> mates)
+    {
+        bool same = mates.Count == _mates.Length;
+        for (int i = 0; same && i < _mates.Length; i++)
+            same = ReferenceEquals(mates[i].Link, _mates[i].Link) && (mates[i].At - _mates[i].At).Length < 0.25 && Math.Abs(mates[i].Loss - _mates[i].Loss) < 2;
+        if (same) return;
+        _mates = mates.ToArray();
         RelayVersion++;
     }
     /// <summary>The unit hangs on a fibre back to the base: nothing gets in the way of that.</summary>
@@ -97,7 +116,7 @@ public sealed class RadioLink
         RelayVersion++;
     }
     /// <summary>The signal goes through the other unit's fibre.</summary>
-    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + 1;
+    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + _mates.Length + 1;
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
     /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
@@ -155,6 +174,8 @@ public sealed class RadioLink
             var nodes = new List<Vec3> { new(BasePosition.X, BasePosition.Y, _terrain.Height(BasePosition.X, BasePosition.Y) + _p.BaseAntennaHeight) };
             nodes.AddRange(Relays);
             nodes.AddRange(_shared);
+            int mates = nodes.Count;
+            foreach (RadioMate u in _mates) nodes.Add(u.At);
             if (WiredNode is { } wired) nodes.Add(wired);
             int m = nodes.Count;
             var best = new double[m];
@@ -163,8 +184,17 @@ public sealed class RadioLink
             best[0] = 99;
             if (WiredNode is not null) best[m - 1] = 99;
             var l = new double[m, m];
+            // (units move, relays do not: what is between two places looked at before need not be traced again)
+            var traced = new Dictionary<(Vec3, Vec3), double>();
+            double Between(Vec3 from, Vec3 to)
+            {
+                if (!_traced.TryGetValue((from, to), out double v)) v = Hop(from, to, true).Rssi;
+                return traced[(from, to)] = v;
+            }
+            double Loss(int i) => i >= mates && i < mates + _mates.Length ? _mates[i - mates].Loss : 0;
             for (int i = 0; i < m; i++)
-                for (int j = 0; j < m; j++) l[i, j] = i == j ? 99 : Hop(nodes[i], nodes[j], true).Rssi;
+                for (int j = 0; j < m; j++) l[i, j] = i == j ? 99 : Between(nodes[i], nodes[j]) - Loss(i) - Loss(j);
+            _traced = traced;
             for (int it = 0; it < m; it++)
                 for (int i = 1; i < m; i++)
                     for (int j = 0; j < m; j++)
@@ -188,6 +218,8 @@ public sealed class RadioLink
             // even with nothing in the way it could not beat what there is: no need to trace the walls
             if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) <= bestR) continue;
             HopLoss h = Hop(a, _nodes[i], ground);
+            int u = i - 1 - Relays.Count - _shared.Length;
+            if (u >= 0 && u < _mates.Length) h = h with { Rssi = h.Rssi - _mates[u].Loss };
             double v = Math.Min(h.Rssi, _nodeBest[i]);
             if (i == 0) h0 = h;
             if (v > bestR)

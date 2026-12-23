@@ -13,7 +13,7 @@ public enum CameraWhen { Both, Apex, Stance }
 
 /// <summary>
 /// ESP32-CAM (OV2640) setup. It sits with the dToF and looks the same way (<see cref="TofParams.Position"/> and
-/// <see cref="TofParams.Depression"/>). Reference: <c>camMode, camRes, camHfov, camLed, camLedK, camMaxGain,
+/// <see cref="TofParams.Depression"/>), unless it is tilted (<see cref="Tilt"/>). Reference: <c>camMode, camRes, camHfov, camLed, camLedK, camMaxGain,
 /// camPeriod, camGX, camWhen, camMaxExp, camReadout, camMaxBlur, camSpinPause, camCycPx</c>.
 /// </summary>
 public sealed record CameraParams
@@ -21,6 +21,10 @@ public sealed record CameraParams
     public CameraResolution Resolution { get; init; } = CameraResolution.Qqvga;
     /// <summary>Horizontal field of view [rad].</summary>
     public double HorizontalFov { get; init; } = 62 * MathUtil.Deg;
+    /// <summary>A little servo turns the camera and its LED up (+) or down (-) from where the dToF looks [rad]. Only the
+    /// camera: the dToF stays, and for a laser sweep the camera is level with it again. Not in the reference (there 0).</summary>
+    public double Tilt { get; init; }
+    public const double MaxTilt = 60 * MathUtil.Deg;
     public CameraLed Led { get; init; } = CameraLed.Auto;
     /// <summary>LED brightness: irradiance of a surface 1 m away, facing it (scene units, 1 = daylight).</summary>
     public double LedK { get; init; } = 0.9;

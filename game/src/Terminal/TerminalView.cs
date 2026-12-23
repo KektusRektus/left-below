@@ -246,6 +246,7 @@ public partial class TerminalView : Control
         v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
         v.AddChild(Swatch(RadioPathView.Good, "radio path (dBm)"));
         v.AddChild(Swatch(HopperDebugView.MovingColour, "moving"));
+        if (Setup.Mates.Count > 0) v.AddChild(Swatch(HopperDebugView.UnitColour, "our units"));
         v.AddChild(Swatch(EchoView.Colour, "sounder echo"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Sound), "sound from"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
@@ -357,7 +358,7 @@ public partial class TerminalView : Control
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
@@ -611,7 +612,7 @@ public partial class TerminalView : Control
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via the tied unit" : l.ViaShared ? "  via another unit's relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm" + (l.PacketErrorRate >= 0.005 ? $"  loss {l.PacketErrorRate * 100:F0} %" : "") : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via tied unit" : l.ViaMate is { } on ? $"  via {h.NameOf(on.Link)}" : l.ViaShared ? "  via team relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  {l.RelaysLeft} left", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {
@@ -630,7 +631,7 @@ public partial class TerminalView : Control
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
         }
-        Set("MAP", b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted);
+        Set("MAP", b.Relocating ? "UNIT LOST ITS PLACE: TURN ON THE SPOT (C)" : b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);

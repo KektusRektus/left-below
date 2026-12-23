@@ -97,7 +97,7 @@ public sealed class Instruments
             {
                 case InstrumentKind.Sonar: sonar = Sonar(eye, r, hz, other); break;
                 case InstrumentKind.Rangefinder: finder = Finder(eye, r); break;
-                case InstrumentKind.Radar: radar = Radar(eye, w, world.Things, other); break;
+                case InstrumentKind.Radar: radar = Radar(eye, w, world, other); break;
                 case InstrumentKind.Microphone: (level, bearing) = Listen(time, eye, w, world, other); break;
                 case InstrumentKind.Geiger:
                 {
@@ -191,22 +191,23 @@ public sealed class Instruments
 
     /// <summary>Radar at 60 GHz: things that move, also through up to a third of a metre of wall. Its own motion hides
     /// them in clutter; now and then it sees something that is not there.</summary>
-    private RadarTarget[] Radar(Vec3 eye, WalkerRobot w, IReadOnlyList<Thing> things, bool keen)
+    private RadarTarget[] Radar(Vec3 eye, WalkerRobot w, World world, bool keen)
     {
         double far = keen ? 11 : 8;
         var found = new List<RadarTarget>();
         double yaw = w.Attitude.Yaw, own = MathUtil.Hypot(w.Velocity.X, w.Velocity.Y) + 0.3 * w.AngularVelocity.Length;
-        foreach (Thing th in things)
+        void Look(Vec3 at, Vec3 middle, bool moving, double girth)
         {
-            if (th.Dead) continue;
-            Vec3 d = th.Position + new Vec3(0, 0, 0.2) - eye;
+            Vec3 d = middle - eye;
             double range = MathUtil.Hypot(d.X, d.Y), az = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, 2 * Math.PI);
-            if (range > far || Math.Abs(az) > 60 * MathUtil.Deg) continue;
-            double solid = SolidOn(eye, th.Position);
-            double chance = (th.Moving ? 0.9 : 0.12) * Math.Min(1, th.Girth / 0.15) * (1 - range / (1.25 * far)) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
+            if (range > far || Math.Abs(az) > 60 * MathUtil.Deg) return;
+            double solid = SolidOn(eye, at);
+            double chance = (moving ? 0.9 : 0.12) * Math.Min(1, girth / 0.15) * (1 - range / (1.25 * far)) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
             if (_rng.NextDouble() < chance)
-                found.Add(new RadarTarget(range + 0.05 * _rng.NextGaussian(), az + 4 * MathUtil.Deg * _rng.NextGaussian(), th.Moving ? 0.3 + 0.1 * _rng.NextGaussian() : 0));
+                found.Add(new RadarTarget(range + 0.05 * _rng.NextGaussian(), az + 4 * MathUtil.Deg * _rng.NextGaussian(), moving ? 0.3 + 0.1 * _rng.NextGaussian() : 0));
         }
+        foreach (Thing th in world.Things) if (!th.Dead) Look(th.Position, th.Position + new Vec3(0, 0, 0.2), th.Moving, th.Girth);
+        foreach (IRobot o in world.Units) if (!ReferenceEquals(o, w)) Look(o.Position, o.Position, o.Velocity.Length > 0.05, o is WalkerRobot b ? b.Params.Chassis.BodySize.Y : 0.09);
         if (_rng.NextDouble() < (keen ? 0.02 : 0.002)) found.Add(new RadarTarget(1 + 6 * _rng.NextDouble(), (_rng.NextDouble() - 0.5) * 2, 0.2));
         return found.ToArray();
     }
@@ -240,6 +241,10 @@ public sealed class Instruments
         }
         foreach (Thing th in world.Things)
             if (!th.Dead && (th.Moving || th.State != ThingState.Lurk)) Hear(th.Position, th.Breed.Mind == Mind.Swarm ? 44 : th.Moving ? th.State == ThingState.Attack ? 62 : 52 : 33);
+        // the other units' drives; parked ones are silent
+        foreach (IRobot o in world.Units)
+            if (!ReferenceEquals(o, w) && o.Armed && (o.Airborne || o.Velocity.Length > 0.05))
+                Hear(o.Position, o is WalkerRobot b ? b.Airborne ? 74 : 30 + 26 * Math.Min(1, b.Velocity.Length / Math.Max(0.05, b.Params.Chassis.TopSpeed)) * (0.5 + 0.5 * b.Drive.StepLoudness) : 60);
         for (; _eventsHeard < world.Events.Count; _eventsHeard++)
         {
             WorldEvent e = world.Events[_eventsHeard];
@@ -277,6 +282,7 @@ public sealed class Instruments
                     t = hit.Material switch
                     {
                         Materials.Unknown => CreatureTemperature + 0.25 * hit.T, // fades into the air with distance
+                        Materials.Machine => Ambient + Math.Max(1, 9 - 0.6 * hit.T), // motors and electronics
                         Materials.Water => Ambient - 1.2,
                         Materials.RustySteel or Materials.PaintedSteel => Ambient - 0.5,
                         _ => Ambient + 0.15 * (hit.Normal.Z < -0.5 ? 1 : 0),

@@ -12,7 +12,11 @@ B="$N~.LocalizationBenchmarkTests."
 { part "$N~.Walkers.|$N~.Hazards.|$N~.Payloads."; part "$N~.Sensors.|$N~.Radio.|$N~.Creatures.|$N~.Missions."; } &
 { part "$N~.Locomotion."; } &
 { part "$N~.Editor."; part "$N~.Levels.|$N~.Play."; } &
-{ part "$N~.Mapping.|$N~.PoseGraphTests|$N~.StanceFloorTests|$N~.SpinScanTests|$N~.LoopClosure"
+# the scout's long flights, each on its own
+E="$N~.ExplorerTests."
+{ part "$E&DisplayName~seed: 12" 1; } &
+{ part "$E&DisplayName!~seed: 12" 1; } &
+{ part "($N~.Mapping.&$N!~.ExplorerTests.)|$N~.PoseGraphTests|$N~.StanceFloorTests|$N~.SpinScanTests|$N~.LoopClosure"
   part "$N!~.Walkers.&$N!~.Locomotion.&$N!~.Hazards.&$N!~.Payloads.&$N!~.Editor.&$N!~.Sensors.&$N!~.Radio.&$N!~.Levels.&$N!~.Creatures.&$N!~.Missions.&$N!~.Localization.&$N!~.Mapping.&$N!~.Play.&$N!~.Performance."; } &
 wait
 # speed is measured with nothing else running

@@ -54,9 +54,10 @@ public sealed partial class World
         Rng? cameraRng = null, Rng? laserRng = null)
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
-        if (tofRng != null) h.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
-        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
-        if (laserRng != null) h.Laser = new LaserLine(p.Laser, Terrain, laserRng);
+        var sight = new UnitSight(this) { Owner = h };
+        if (tofRng != null) h.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
+        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, sight, cameraRng) { CreatureSeen = ThingSeen };
+        if (laserRng != null) h.Laser = new LaserLine(p.Laser, sight, laserRng);
         _robots.Add(h);
         AddUnit(h);
         return h;
@@ -72,11 +73,12 @@ public sealed partial class World
         Rng? cameraRng = null, Rng? lidarRng = null, Rng? instrumentRng = null)
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
-        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, Terrain, lidarRng) { CreatureHit = ThingSeen };
-        if (tofRng != null) w.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
-        if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
+        var sight = new UnitSight(this) { Owner = w };
+        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, sight, lidarRng) { CreatureHit = ThingSeen };
+        if (tofRng != null) w.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
+        if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, sight, cameraRng) { CreatureSeen = ThingSeen };
         if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
-            w.Instruments = new Robots.Payloads.Instruments(p.Loadout, Terrain, instrumentRng ?? new Rng(6151), p.Tof.Position);
+            w.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _walkers.Add(w);
         AddUnit(w);
         return w;
@@ -476,7 +478,7 @@ public sealed partial class World
             Time = taken, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = false,
-            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression, EstimatedPosition = at,
+            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression - p.Tilt, EstimatedPosition = at,
             EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
         });
     }
@@ -514,7 +516,7 @@ public sealed partial class World
             Time = taken, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = s.AtApex,
-            MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression, EstimatedPosition = at,
+            MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression - p.Tilt, EstimatedPosition = at,
             EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
         });
     }

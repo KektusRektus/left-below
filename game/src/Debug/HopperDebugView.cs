@@ -30,15 +30,21 @@ public partial class HopperDebugView : Node3D
 {
     private readonly EchoView _echoView = new();
     private int _echoSeen;
-    private MultiMeshInstance3D _movers = null!;
+    private MultiMeshInstance3D _movers = null!, _unitDots = null!;
     /// <summary>Returns from moving things on the map (base station's motion detector).</summary>
     public static readonly Color MovingColour = new("#ff1f3d");
+    /// <summary>What the sensors see of our own units.</summary>
+    public static readonly Color UnitColour = new("#2effc0");
 
-    /// <summary>Moving returns of the last 2.5 s, shrinking as they age.</summary>
+    /// <summary>Returns of the last 2.5 s from what moves and from our own units, shrinking as they age.</summary>
     private void UpdateMovers()
     {
-        MultiMesh mm = _movers.Multimesh;
-        var list = _station.Moving;
+        ShowDots(_movers.Multimesh, _station.Moving);
+        ShowDots(_unitDots.Multimesh, _station.OnUnits);
+    }
+
+    private void ShowDots(MultiMesh mm, IReadOnlyList<(Vec3 Point, double Time)> list)
+    {
         int n = 0;
         for (int i = list.Count - 1; i >= 0 && n < mm.InstanceCount; i--, n++)
         {
@@ -130,6 +136,37 @@ public partial class HopperDebugView : Node3D
     public void Reset() => _host.Restart();
     /// <summary>The unit this view belongs to, on this view's floor.</summary>
     public Saltopto.Sim.Play.TeamUnit Member { get; }
+    /// <summary>What one press takes back [s].</summary>
+    private const double EraseSeconds = 5;
+
+    /// <summary>The unit tumbled: what it recorded meanwhile comes out of the map.</summary>
+    private void EraseLast()
+    {
+        var (frames, points) = _station.Erase(EraseSeconds);
+        _frames.Clear();
+        _cloudDirty = true;
+        CommandReport = frames + points == 0 ? "Nothing on record to erase"
+            : _station.Relocating ? $"Last {EraseSeconds:F0} s erased ({frames} frames). Turn on the spot: the unit looks for its place" : $"Last {EraseSeconds:F0} s erased ({frames} frames)";
+    }
+
+    /// <summary>The camera's servo, by a command over the radio.</summary>
+    private void TiltCamera(double degrees)
+    {
+        if (_unit.Modules.Camera is not { } cam) { CommandReport = "This unit has no camera"; return; }
+        double max = Saltopto.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(cam.Tilt + degrees * MathUtil.Deg, -max, max);
+        if (System.Math.Abs(to - cam.Tilt) < 1e-6) { CommandReport = "The camera is at its stop"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Camera tilt failed: no ack from the unit"; return; }
+        _unit.Configure(_unit.Modules with { Camera = cam with { Tilt = to } });
+        double deg = System.Math.Round(to / MathUtil.Deg);
+        CommandReport = deg == 0 ? "Camera level with the dToF" : $"Camera {System.Math.Abs(deg):F0}° {(deg > 0 ? "up" : "down")}";
+    }
+
+    /// <summary>What the terminal calls the unit this radio is on.</summary>
+    public string NameOf(Saltopto.Sim.Radio.RadioLink link)
+    {
+        foreach (HopperDebugView v in _host.On(Site)) if (ReferenceEquals(v._link, link)) return v.Member.Kind.Code;
+        return "another unit";
+    }
     public IReadOnlyList<Saltopto.Sim.Play.TeamUnit> Team => _host.Run.Team;
     public Saltopto.Sim.Play.Site Site { get; }
     /// <summary>The unit is on this floor now.</summary>
@@ -223,6 +260,14 @@ public partial class HopperDebugView : Node3D
         _mission = Site.Mission;
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true },
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
+        if (_walker is { } body)
+        {
+            Vec3 size = body.Params.Chassis.BodySize;
+            bool legs = body.Params.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams { Balancing: false };
+            _station.Reach = 0.5 * MathUtil.Hypot(size.X, size.Y) + (legs ? 0.12 : 0.05);
+            _station.Stands = body.Params.Chassis.RideHeight;
+        }
+        else (_station.Reach, _station.Stands) = (0.1, 0.1);
         _host.CloudOf(Site).Map.Join(_station);
         // the live dToF points are what reached the base (placed with its correction): no link, no points
         _link.Delivered = (p, t) =>
@@ -268,6 +313,9 @@ public partial class HopperDebugView : Node3D
             case Key.P: Paused = !Paused; break;
             case Key.U: UseLift(); break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
+            case Key.Backspace: EraseLast(); break;
+            case Key.Pageup: TiltCamera(15); break;
+            case Key.Pagedown: TiltCamera(-15); break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B: _mapView?.NextMode(); break;
             case Key.Key1 when _walker is not null: DropDecoy(); break;
@@ -576,7 +624,7 @@ public partial class HopperDebugView : Node3D
     }
 
     /// <summary>Where on a relay its line ends: the top.</summary>
-    private static readonly Vector3 Antenna = new(0, 0.09f, 0);
+    private static readonly Vector3 Antenna = new(0, 0.027f, 0);
 
     /// <summary>Where the operator has a node of the network: the antenna, a relay as it is marked, the unit on the fibre.</summary>
     private Vector3 NodeOnMap(int node)
@@ -591,6 +639,14 @@ public partial class HopperDebugView : Node3D
             foreach (HopperDebugView v in _host.On(Site))
                 if (v._link.Relays.IndexOf(there) is >= 0 and var k && k < v._relayMarkers.Count) return v._relayMarkers[k].Position + Antenna;
             return SimConvert.ToGodot(there);
+        }
+        shared -= _link.SharedRelays.Count;
+        if (shared < _link.Mates.Count)
+        {
+            Saltopto.Sim.Radio.RadioMate mate = _link.Mates[shared];
+            foreach (HopperDebugView v in _host.On(Site))
+                if (ReferenceEquals(v._link, mate.Link) && v._station.LastFrame is { } seen) return SimConvert.ToGodot(seen.Position);
+            return SimConvert.ToGodot(mate.At);
         }
         foreach (HopperDebugView v in _host.On(Site))
             if (!ReferenceEquals(v, this) && v._link.Wired && v._station.LastFrame is { } tied) return SimConvert.ToGodot(tied.Position);
@@ -874,6 +930,14 @@ public partial class HopperDebugView : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_movers);
+        _unitDots = new MultiMeshInstance3D
+        {
+            Name = "MovingPoints",
+            Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new BoxMesh { Size = new Vector3(0.04f, 0.04f, 0.04f) }, InstanceCount = 512, VisibleInstanceCount = 0 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = UnitColour },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_unitDots);
         _targetMarker = new MeshInstance3D
         {
             Name = "Target",

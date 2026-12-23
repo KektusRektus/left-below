@@ -36,10 +36,21 @@ public sealed class SiteMap
         {
             o.Matcher.Mates.Add(() => s.Nav);
             s.Matcher.Mates.Add(() => o.Nav);
+            o.Others.Add(s);
+            s.Others.Add(o);
         }
         _stations.Add(s);
         Plan ??= new FloorPlan(s.Bounds);
         s.Looked += (from, ends) => { if (FloorZ is double z) Plan.See(from, ends, z); };
+        s.Erased += Replan;
+    }
+
+    /// <summary>A unit's last seconds were erased: the plan again from what all of them have left.</summary>
+    private void Replan()
+    {
+        Plan!.Clear();
+        if (FloorZ is not double z) return;
+        foreach (BaseStation s in _stations) s.EveryLook((from, ends) => Plan.See(from, ends, z));
     }
 
     /// <summary>The floor's height, from the first unit that knows it.</summary>

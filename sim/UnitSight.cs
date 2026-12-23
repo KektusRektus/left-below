@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Locomotion;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Sim;
+
+/// <summary>
+/// The world as one unit's sensors see it: the terrain (creatures are in it) and the bodies of the other units, so every
+/// ray of the dToF, lidar, camera, laser line, sounder and the small instruments ends on them too. Alone on a floor it is
+/// the terrain itself, to the last bit. The other units stand in nobody's way: this is for looking only.
+/// </summary>
+public sealed class UnitSight : ITerrain
+{
+    private readonly World _world;
+    private readonly ITerrain _t;
+    /// <summary>Whose sensors look (it does not see itself).</summary>
+    public IRobot? Owner { get; init; }
+
+    public UnitSight(World world)
+    {
+        _world = world;
+        _t = world.Terrain;
+    }
+
+    public double Height(double x, double y) => _t.Height(x, y);
+    public Vec3 Normal(double x, double y) => _t.Normal(x, y);
+    public int MaterialAt(double x, double y) => _t.MaterialAt(x, y);
+    public Contact? Contact(Vec3 p) => _t.Contact(p);
+    public bool SolidAt(Vec3 p) => _t.SolidAt(p);
+    public double TopAt(double x, double y) => _t.TopAt(x, y);
+
+    public RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng)
+    {
+        RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
+        if (_world.Units.Count < 2) return hit;
+        foreach (IRobot o in _world.Units)
+            if (!ReferenceEquals(o, Owner) && _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
+        return hit;
+    }
+
+    public IRayBatch? Batch()
+    {
+        if (_t.Batch() is not { } batch) return null;
+        if (_world.Units.Count < 2) return batch;
+        var others = new List<UnitShape>();
+        foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
+        return new WithUnits(batch, others);
+    }
+
+    private sealed class WithUnits(IRayBatch terrain, List<UnitShape> units) : IRayBatch
+    {
+        public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
+        {
+            RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
+            foreach (UnitShape u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
+            return hit;
+        }
+    }
+}
+
+/// <summary>A unit's body for rays: its simple shapes (<see cref="BodyPart"/>) where it is now. The legs are looked up again
+/// every <see cref="Fresh"/>, and only when a ray comes near.</summary>
+public sealed class UnitShape
+{
+    private const double Fresh = 0.02;
+    private readonly World _world;
+    private readonly IRobot _unit;
+    private readonly List<BodyPart> _parts = new();
+    private readonly double _reach;
+    private double _at = double.NegativeInfinity;
+
+    internal UnitShape(World world, IRobot unit)
+    {
+        _world = world;
+        _unit = unit;
+        // nothing on it is further from its middle than this
+        _reach = unit is WalkerRobot w ? 0.12 + 0.5 * w.Params.Chassis.BodySize.Length + w.Params.Chassis.RideHeight : 0.16;
+    }
+
+    /// <summary>Its shapes looked up for this moment, so that several threads may ask.</summary>
+    internal UnitShape Now()
+    {
+        Look();
+        return this;
+    }
+
+    private void Look()
+    {
+        if (_world.Time - _at < Fresh) return;
+        _at = _world.Time;
+        _parts.Clear();
+        Mat3 r = Mat3.FromQuat(_unit.Attitude);
+        if (_unit is WalkerRobot w)
+        {
+            var feet = new Vec3[w.Drive.Feet.Count];
+            for (int i = 0; i < feet.Length; i++) feet[i] = r.TransposeMultiply(w.Drive.Feet[i].World - w.Position);
+            _parts.AddRange(w.Params.Chassis.Parts(feet));
+        }
+        else if (_unit is Hopper h)
+        {
+            // hub, leg, and the four small props standing on edge around it
+            _parts.Add(BodyPart.Rod(new Vec3(0, 0, -0.0125), new Vec3(0, 0, 0.0125), 0.018));
+            _parts.Add(BodyPart.Rod(Vec3.Zero, r.TransposeMultiply(h.FootPosition - h.Position), 0.005));
+            foreach (Prop p in h.Props.Props)
+            {
+                _parts.Add(BodyPart.Rod(p.Position - p.Direction * 0.004, p.Position + p.Direction * 0.004, 0.017));
+                _parts.Add(BodyPart.Rod(Vec3.Zero, p.Position, 0.003));
+            }
+        }
+    }
+
+    /// <summary>Where a ray meets it before <paramref name="tMax"/>.</summary>
+    public RayHit? Hit(Vec3 origin, Vec3 dir, double tMax)
+    {
+        Vec3 c = _unit.Position - origin;
+        double along = Vec3.Dot(c, dir);
+        if (along < -_reach || along > tMax + _reach || Vec3.Dot(c, c) - along * along > _reach * _reach) return null;
+        Look();
+        Mat3 r = Mat3.FromQuat(_unit.Attitude);
+        Vec3 o = r.TransposeMultiply(c * -1), d = r.TransposeMultiply(dir), n = default;
+        double best = tMax;
+        bool hit = false;
+        foreach (BodyPart p in _parts)
+        {
+            if (p.Shape == PartShape.Box ? !Geometry.RayBox(o, d, p.A, p.Size * 0.5, best, out double t, out Vec3 at) : !Geometry.RayRod(o, d, p.A, p.B, p.Radius, best, out t, out at)) continue;
+            (best, n, hit) = (t, at, true);
+        }
+        // one that runs is warm from its motors
+        return hit ? new RayHit(best, r * n, _unit.Battery.Soc > 0.001 && _unit.Integrity > 0 ? Materials.Machine : Materials.PaintedSteel, false) : null;
+    }
+}
+
+public sealed partial class World
+{
+    private readonly List<(IRobot Unit, UnitShape Shape)> _shapes = new();
+
+    /// <summary>The body of a unit as the others' sensors meet it.</summary>
+    internal UnitShape ShapeOf(IRobot r)
+    {
+        foreach (var (u, s) in _shapes) if (ReferenceEquals(u, r)) return s;
+        var shape = new UnitShape(this, r);
+        _shapes.Add((r, shape));
+        return shape;
+    }
+}

@@ -103,13 +103,170 @@ public sealed class BaseStation
         _spin.Clear(); _spinFix.Clear();
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
         _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
+        _erased.Clear(); _since.Clear(); _relocate = 0;
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
+    }
+
+    // ---- the other units on the floor
+
+    /// <summary>The base stations of the other units here (<see cref="SiteMap.Join"/>).</summary>
+    internal List<BaseStation> Others { get; } = new();
+    /// <summary>The unit is not on this floor now (lift, on another's back, out).</summary>
+    public bool Away { get; set; }
+    /// <summary>How far its body reaches from its middle, across and up [m].</summary>
+    public double Reach { get; set; } = 0.25;
+    /// <summary>Its middle over the floor as it stands [m].</summary>
+    public double Stands { get; set; } = 0.11;
+    /// <summary>What the two units' positions may be off by, together [m].</summary>
+    private const double UnitMargin = 0.12;
+
+    private readonly List<(Vec3 Point, double Time)> _onUnits = new();
+    /// <summary>Returns from other units in the last <see cref="MovingMemory"/> s (map frame), oldest first.</summary>
+    public IReadOnlyList<(Vec3 Point, double Time)> OnUnits => _onUnits;
+    public int UnitReturns { get; private set; }
+
+    /// <summary>The point is where another unit says it is. What is seen there is that unit, and it moves on: it does not go
+    /// into the map.</summary>
+    /// <param name="flat">Only a direction and a distance are known, not the height.</param>
+    private bool Ours(Vec3 p, double more = 0, bool flat = false)
+    {
+        foreach (BaseStation o in Others)
+        {
+            if (o.Away || o.LastFrame is not { } f) continue;
+            double r = o.Reach + UnitMargin + more;
+            if (MathUtil.Hypot(p.X - f.Position.X, p.Y - f.Position.Y) < r && (flat || (p.Z < f.Position.Z + r && p.Z > f.Position.Z - o.Stands + 0.04))) return true;
+        }
+        return false;
+    }
+
+    private void SawUnit(Vec3 p, double time)
+    {
+        int old = 0;
+        while (old < _onUnits.Count && time - _onUnits[old].Time > MovingMemory) old++;
+        if (old > 0) _onUnits.RemoveRange(0, old);
+        _onUnits.Add((p, time));
+        UnitReturns++;
+    }
+
+    /// <summary>The packet without what came back from other units.</summary>
+    private Packet WithoutUnits(Packet packet, double time)
+    {
+        if (packet is TofPacket f)
+        {
+            PlacedFrame g = _p.ScanMatch ? Matcher.Correct(f) : new PlacedFrame(f, f.EstimatedPosition, f.EstimatedAttitude);
+            byte[]? valid = null;
+            var pts = Mapper.FramePoints(f, g.Position, g.Attitude);
+            for (int k = 0, i = 0; k < f.Valid.Length; k++)
+            {
+                if (f.Valid[k] != 1) continue;
+                Vec3 p = pts[i++].Point;
+                if (!Ours(p)) continue;
+                (valid ??= (byte[])f.Valid.Clone())[k] = TofPacket.OnUnit;
+                SawUnit(p, time);
+            }
+            return valid is null ? f : f.With(valid);
+        }
+        if (packet is LidarPacket d)
+        {
+            var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
+            Vec3[] pts = d.Place(p, q);
+            bool[]? keep = null;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                if (!Ours(pts[i])) continue;
+                if (keep is null) { keep = new bool[pts.Length]; Array.Fill(keep, true); }
+                keep[i] = false;
+                SawUnit(pts[i], time);
+            }
+            return keep is null ? d : d.With(keep);
+        }
+        return packet;
+    }
+
+    // ---- taking back the last seconds
+
+    /// <summary>Raised after <see cref="Erase"/>.</summary>
+    public event Action? Erased;
+    private readonly List<(double From, double To)> _erased = new();
+    private double _newest;
+    private MapCorrection _before;
+    private int _relocate;
+    /// <summary>After an erased piece the unit's place on the map is being looked for: nothing goes into the map yet.</summary>
+    public bool Relocating => _relocate > 0;
+
+    /// <summary>
+    /// Takes the last <paramref name="seconds"/> of the record out of the map again, whichever sensor made it: a unit that
+    /// tumbles measures well but does not know from where, and no matching mends that. Pressed again it takes the seconds
+    /// before those. The map is made anew from the frames that are left. Then the unit's place is looked for afresh, as its
+    /// odometry went through the same tumble. Returns the frames and points taken out. Not in the reference.
+    /// </summary>
+    public (int Frames, int Points) Erase(double seconds)
+    {
+        if (!_p.ScanMatch || seconds <= 0) return (0, 0);
+        // seconds that were recorded, not the holes from before
+        double cut = _newest, left = seconds;
+        for (int i = _erased.Count - 1; i >= 0 && cut - _erased[i].To < left; i--)
+        {
+            left -= Math.Max(0, cut - _erased[i].To);
+            cut = _erased[i].From;
+        }
+        cut -= left;
+        _erased.RemoveAll(e => e.To > cut);
+        _erased.Add((cut, _newest));
+
+        _before = Matcher.Correction;
+        int frames = _spin.Count + Matcher.Forget(cut), points = 0;
+        _spin.Clear(); _spinFix.Clear();
+        foreach (LaserPacket l in _laserLog) if (l.Time > cut) points += l.Height;
+        foreach (LidarPacket d in _lidarLog) if (d.Time > cut) { points += d.Count; if (d.Echo) LastEcho = null; }
+        _laserLog.RemoveAll(l => l.Time > cut);
+        _lidarLog.RemoveAll(d => d.Time > cut);
+        Instruments.Forget(cut);
+        _motion = new MotionDetector();
+        _moving.Clear();
+        _onUnits.Clear();
+        if (Matcher.Graph is not null)
+        {
+            _anchorNodes.RemoveAll(n => n > Matcher.LastNode);
+            AnchorScans = _anchorNodes.Count;
+            if (AnchorScans == 0) Anchors = null;
+        }
+        if (LastSpinPath > Matcher.Path) LastSpinPath = null;
+        RebuildMaps();
+        MapRebuilt?.Invoke();
+        BatchDone(true);
+        _since.Clear();
+        _relocate = Map.Count >= 200 ? RelocateBatches : 0;
+        Erased?.Invoke();
+        return (frames, points);
+    }
+
+    /// <summary>So many batches it looks for its place before it goes on with the correction from before the gap.</summary>
+    private const int RelocateBatches = 30;
+    private readonly List<TofPacket> _since = new();
+
+    /// <summary>Everything the ranging sensors saw and that is still on record, look by look (see <see cref="Looked"/>).</summary>
+    internal void EveryLook(Action<Vec3, IReadOnlyList<Vec3>> look)
+    {
+        foreach (Matcher.LogEntry e in Matcher.Log)
+        {
+            PlacedFrame f = Matcher.Place(e);
+            look(f.Position + Mat3.FromQuat(f.Attitude) * f.Packet.MountPosition, Mapper.FramePoints(f.Packet, f.Position, f.Attitude).ConvertAll(x => x.Point));
+        }
+        foreach (LidarPacket d in _lidarLog)
+        {
+            var (p, q) = Matcher.Correct(d);
+            look(p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q));
+        }
     }
 
     /// <summary>A packet arrived over the radio at <paramref name="time"/>.</summary>
     public void Receive(Packet packet, double time)
     {
+        _newest = Math.Max(_newest, packet.Time);
+        if (_erased.Count > 0 && packet.Time <= _erased[^1].To && packet.Time > _erased[^1].From && packet is not CameraPacket) return; // (it was still on its way)
+        if (Others.Count > 0) packet = WithoutUnits(packet, time);
         if (packet is TofPacket f)
         {
             if (_p.DetectMotion) DetectMotion(f, time);
@@ -121,14 +278,14 @@ public sealed class BaseStation
         else if (packet is InstrumentPacket i)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(i) : (i.EstimatedPosition, i.EstimatedAttitude);
-            Instruments.Add(i, p, q, time);
+            Instruments.Add(i, p, q, time, x => Ours(x, 0.4, flat: true));
         }
     }
 
     /// <summary>What the small instruments said.</summary>
     public InstrumentLog Instruments { get; } = new();
 
-    private readonly MotionDetector _motion = new();
+    private MotionDetector _motion = new();
     private readonly List<(Vec3 Point, double Time)> _moving = new();
 
     /// <summary>Returns from moving things in the last <see cref="MovingMemory"/> s (map frame), oldest first.</summary>
@@ -295,6 +452,25 @@ public sealed class BaseStation
         m.Batch.Add(fc);
         if (m.Batch.Count < _p.Batch) return;
 
+        if (_relocate > 0)
+        {
+            // the odometry went through what was erased: where is it now?
+            // (one look at one wall does not tell: everything since then together)
+            _since.AddRange(m.RawBatch);
+            var look = new List<TofPacket>(); // (some sixty of them do)
+            for (int i = 0; i < _since.Count; i += 1 + _since.Count / 60) look.Add(_since[i]);
+            if (m.Relocate(Nav, look, _before))
+            {
+                _relocate = 0;
+                m.Batch.Clear(); m.RawBatch.Clear();
+                Commit(new List<TofPacket>(_since), _since.ConvertAll(x => Matcher.RefineZ(Nav, m.Correct(x), -1)));
+                _since.Clear();
+                return;
+            }
+            if (--_relocate > 0) { m.Batch.Clear(); m.RawBatch.Clear(); return; }
+            _since.Clear();
+            for (int i = 0; i < m.Batch.Count; i++) m.Batch[i] = m.Correct(m.RawBatch[i]);
+        }
         MapCorrection before = m.Correction;
         List<PlacedFrame> fix = m.Register(Nav, new List<PlacedFrame>(m.Batch));
         if (_p.StanceFloor) fix = StanceFloorFix(fix);

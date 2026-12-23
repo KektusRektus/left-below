@@ -15,6 +15,7 @@ public partial class InstrumentMarksView : MeshInstance3D
     public static Color ColourOf(MarkKind k) => k switch
     {
         MarkKind.Radar => HopperDebugView.MovingColour,
+        MarkKind.Unit => HopperDebugView.UnitColour,
         MarkKind.Sound => new Color("#3fc6ff"),
         MarkKind.Dose => new Color("#7dff3f"),
         MarkKind.Gas => new Color("#ffd400"),
@@ -77,7 +78,7 @@ public partial class InstrumentMarksView : MeshInstance3D
             // the higher the reading, the bigger the ring
             double r = m.Kind switch
             {
-                MarkKind.Radar => 0.15,
+                MarkKind.Radar or MarkKind.Unit => 0.15,
                 MarkKind.Dose => MathUtil.Clamp(0.08 * System.Math.Log10(m.Value), 0.08, 0.4),
                 MarkKind.Gas => MathUtil.Clamp(m.Value / 300, 0.08, 0.4),
                 _ => MathUtil.Clamp(m.Value / 1000, 0.08, 0.4),
@@ -88,7 +89,7 @@ public partial class InstrumentMarksView : MeshInstance3D
                 double a = 2 * System.Math.PI * i / n, b = 2 * System.Math.PI * (i + 1) / n;
                 Line(at + new Vec3(r * System.Math.Cos(a), r * System.Math.Sin(a), 0), at + new Vec3(r * System.Math.Cos(b), r * System.Math.Sin(b), 0));
             }
-            if (m.Kind == MarkKind.Radar) Line(at, at + new Vec3(0, 0, 0.5));
+            if (m.Kind is MarkKind.Radar or MarkKind.Unit) Line(at, at + new Vec3(0, 0, 0.5));
         }
         _mesh.SurfaceEnd();
     }

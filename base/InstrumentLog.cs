@@ -5,10 +5,10 @@ using Saltopto.Sim.Protocol;
 
 namespace Saltopto.Base;
 
-public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door }
+public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door, Unit }
 
 /// <summary>Something an instrument told about a place on the map.</summary>
-/// <param name="Point">Radar: where it moves; sound: where the unit heard it from; the rest: where it was measured.</param>
+/// <param name="Point">Radar (and Unit: the radar saw one of ours): where it moves; sound: where the unit heard it from; the rest: where it was measured.</param>
 /// <param name="Direction">Sound: which way it came from (unit vector); otherwise zero.</param>
 /// <param name="Value">Counts, percent, µT; radar: closing speed; salvage: worth; door: 0 shut, 1 rusted, 2 welded.</param>
 public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, double Value, double Time)
@@ -31,6 +31,8 @@ public sealed class InstrumentLog
     public double? Sonar { get; private set; }
     public double? Rangefinder { get; private set; }
     public IReadOnlyList<RadarTarget>? Radar { get; private set; }
+    /// <summary>Of the radar's last look: what moved where one of our own units is.</summary>
+    public IReadOnlyList<RadarTarget> RadarUnits { get; private set; } = Array.Empty<RadarTarget>();
     public double? SoundLevel { get; private set; }
     /// <summary>Bearing of the last sound that stood out [rad, body frame, left +] and when.</summary>
     public (double Bearing, double Time)? Sound { get; private set; }
@@ -59,7 +61,7 @@ public sealed class InstrumentLog
         if (Sonar < 0.35) yield return "CLOSE AHEAD";
     }
 
-    internal void Add(InstrumentPacket p, Vec3 at, Quat q, double time)
+    internal void Add(InstrumentPacket p, Vec3 at, Quat q, double time, Func<Vec3, bool>? ours = null)
     {
         Received++;
         LastTime = p.Time;
@@ -69,8 +71,16 @@ public sealed class InstrumentLog
         Rangefinder = p.Rangefinder ?? Rangefinder;
         if (p.Radar is { } targets)
         {
-            Radar = targets;
-            foreach (RadarTarget t in targets) _marks.Add(new Mark(MarkKind.Radar, at + Way(t.Bearing) * t.Range, Vec3.Zero, t.Closing, p.Time));
+            var strange = new List<RadarTarget>();
+            var known = new List<RadarTarget>();
+            foreach (RadarTarget t in targets)
+            {
+                Vec3 there = at + Way(t.Bearing) * t.Range;
+                bool unit = ours?.Invoke(there) ?? false;
+                (unit ? known : strange).Add(t);
+                _marks.Add(new Mark(unit ? MarkKind.Unit : MarkKind.Radar, there, Vec3.Zero, t.Closing, p.Time));
+            }
+            (Radar, RadarUnits) = (strange, known);
         }
         SoundLevel = p.SoundLevel ?? SoundLevel;
         if (p.SoundBearing is double b)
@@ -101,7 +111,14 @@ public sealed class InstrumentLog
         if (p.Thermal is { } th) { Thermal = th; ThermalWidth = p.ThermalWidth; }
         if (p.Finds is { } finds) Note(finds, at, q, p.Time);
         // radar and sound fade, bad places stay on the map
-        _marks.RemoveAll(k => k.Kind is MarkKind.Radar ? p.Time - k.Time > 3 : k.Kind is MarkKind.Sound && p.Time - k.Time > 4);
+        _marks.RemoveAll(k => k.Kind is MarkKind.Radar or MarkKind.Unit ? p.Time - k.Time > 3 : k.Kind is MarkKind.Sound && p.Time - k.Time > 4);
+    }
+
+    /// <summary>Takes the marks made after <paramref name="time"/> off the map.</summary>
+    internal void Forget(double time)
+    {
+        _marks.RemoveAll(k => k.Time > time);
+        Received++; // (the view draws them again)
     }
 
     /// <summary>What the arm's camera recognised goes on the map; what it no longer sees right in front of it comes off.</summary>

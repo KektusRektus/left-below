@@ -120,7 +120,11 @@ public partial class LevelDebugView : Node3D
             }
         }
         if (_hopper is { Station.LastFrame: { } seen }) CloudOf(_hopper.Site).Centre = seen.Position;
-        foreach (HopperDebugView v in _views.Values) if (v.Present || v.IsVisibleInTree()) v.UpdateVisuals();
+        foreach (HopperDebugView v in _views.Values)
+        {
+            v.Station.Away = !v.Afoot;
+            if (v.Present || v.IsVisibleInTree()) v.UpdateVisuals();
+        }
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);

@@ -115,6 +115,7 @@ public sealed partial class World
         Mat3 r = Mat3.FromQuat(w.Attitude);
         var mount = new Vec3(0, 0, w.Params.Chassis.BodySize.Z / 2 + 0.05);
         Vec3 o = w.Position + r * mount;
+        var sight = new UnitSight(this) { Owner = w };
         var head = new List<float>();
         var fast = new List<float>();
         var range = new List<float>();
@@ -125,7 +126,7 @@ public sealed partial class World
             {
                 double az = 2 * Math.PI * (i + _payloadRng.NextDouble()) / s.Around;
                 Vec3 d = r * LidarGeometry.Direction(az, -el, 0);
-                if (Terrain.RayAll(o, d, s.Range, null) is not { } hit || hit.T < 0.15) continue;
+                if (sight.RayAll(o, d, s.Range, null) is not { } hit || hit.T < 0.15) continue;
                 // a smooth face sends the sound on its way unless it stands nearly square to it; rough things scatter it
                 double square = Math.Abs(Vec3.Dot(d, hit.Normal));
                 bool soft = hit.Leaf || hit.Material == Materials.Unknown;

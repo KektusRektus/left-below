@@ -30,6 +30,12 @@ public sealed class FloorPlan
         _floor = new bool[_n * _n];
     }
 
+    public void Clear()
+    {
+        Array.Clear(_score);
+        Array.Clear(_floor);
+    }
+
     /// <summary>Squares a side.</summary>
     public int Side => _n;
     public int Index(Vec2 p)

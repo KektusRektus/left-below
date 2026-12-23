@@ -71,6 +71,19 @@ A thin line from the driven unit over the relays to the antenna (`RadioPathView`
 the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:
 more than half are. No link: broken red line and "NO LINK". The other units have a faint line without numbers.
 
+Every running unit passes the others' signals on, like a relay: LINK then says "via H-01" (the unit), "via R2" (own
+relay) or "via team relay"; "5 left" is the relays still on board.
+
+## Our own units on the map
+What a sensor sees where another unit says it stands is that unit, not a wall: it is drawn for 2.5 s as mint dots ("our
+units"), never enters the map, and on the radar it is a square that raises no alarm.
+
+## Camera tilt and erasing
+**PgUp / PgDn** tilt the camera in steps of 15° (60° at most either way; CAM ribbon, row TILT, for the usual ones). It is
+a command over the radio and fails without a link. **Backspace** takes the last 5 s of the driven unit's record out of
+the map; pressed again, the 5 s before those. The unit then looks for its place: MAP says "UNIT LOST ITS PLACE" and draws
+nothing new until it has found it (turning on the spot helps), for at most 30 batches of frames (about 12 s). Photos stay.
+
 ## Debug panel (F12)
 `DebugPanel` floats over the map with a warning-tone (`Bad`) frame and legend, and a "DEBUG · …" line over the map
 lists every switch that is on, so a screenshot never passes for the real game. Switches: true level, ideal radio

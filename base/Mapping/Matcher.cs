@@ -103,8 +103,11 @@ public sealed class Matcher
         {
             var prev = _nodes[n - 1];
             double d = MathUtil.Hypot(rp.X - prev.RawP.X, rp.Y - prev.RawP.Y), turn = Math.Abs(Pose4.Wrap(ryaw - prev.RawYaw));
-            _lastSeqEdge = Graph.AddRelative(n - 1, n, Pose4.Between(Graph[n - 1], pose), OdometrySigma(d, turn));
+            PoseSigma sure = OdometrySigma(d, turn);
+            if (_gap) sure = new PoseSigma(sure.Xy + 0.15, sure.Z + 0.05, sure.Yaw + 5 * MathUtil.Deg); // a piece of the record is missing
+            _lastSeqEdge = Graph.AddRelative(n - 1, n, Pose4.Between(Graph[n - 1], pose), sure);
         }
+        _gap = false;
         _newSegment = false;
     }
 
@@ -193,6 +196,7 @@ public sealed class Matcher
         T = Vec3.Zero; Theta = 0; Batch.Clear(); RawBatch.Clear(); Runs = 0; Accepted = 0; Last = null;
         Log.Clear(); Keys.Clear(); Path = 0; Loops = 0; LoopTries = 0; LoopCandidatePath = null; _coolS = -1e9;
         if (Graph is not null) { Graph = new PoseGraph(); _nodes.Clear(); }
+        _gap = false;
     }
 
     /// <summary>The robot was reset: its odometry restarted at the true pose; the map stays.</summary>
@@ -200,6 +204,64 @@ public sealed class Matcher
     {
         T = Vec3.Zero; Theta = 0; Batch.Clear(); RawBatch.Clear(); _lastPos = null;
         _newSegment = true;
+    }
+
+    private bool _gap;
+
+    /// <summary>Forgets every frame made after <paramref name="time"/> (whole batches), and goes back to the correction from
+    /// before. Returns how many frames went.</summary>
+    internal int Forget(double time)
+    {
+        int keep = Log.Count;
+        if (Graph is not null)
+        {
+            int n = _nodes.Count;
+            while (n > 0 && Log[_nodes[n - 1].First + _nodes[n - 1].Count - 1].Frame.Time > time) n--;
+            if (n < _nodes.Count)
+            {
+                keep = _nodes[n].First;
+                _nodes.RemoveRange(n, _nodes.Count - n);
+                Graph.Truncate(n);
+                _lastSeqEdge = -1;
+            }
+        }
+        else while (keep > 0 && Log[keep - 1].Frame.Time > time) keep--;
+        int gone = Log.Count - keep + Batch.Count;
+        Batch.Clear();
+        RawBatch.Clear();
+        _pendingLoop = null;
+        if (keep == Log.Count) return gone;
+        Log.RemoveRange(keep, Log.Count - keep);
+        Keys.RemoveAll(k => k.I >= keep);
+        Path = keep > 0 ? Log[^1].S : 0;
+        _coolS = Math.Min(_coolS, Path + 1.5);
+        if (LoopCandidatePath > Path) LoopCandidatePath = null;
+        _lastPos = keep > 0 ? Place(Log[^1]).Position : null;
+        _gap = keep > 0;
+        if (keep > 0 && Log[^1].Frame.ResetCount == ResetCount) (T, Theta) = (Log[^1].T.T, Log[^1].T.Theta);
+        else if (keep == 0) (T, Theta) = (Vec3.Zero, 0);
+        return gone;
+    }
+
+    /// <summary>After a gap in the record (a tumble): the unit's own odometry may be well off, so the batch is looked for in
+    /// a wider area than usual, from the correction before the gap and from <paramref name="other"/>. True: found, and the
+    /// correction is set.</summary>
+    internal bool Relocate(Mapper mapper, List<TofPacket> frames, MapCorrection other)
+    {
+        MatchResult? best = null;
+        var from = (T, Theta);
+        foreach (var c in new[] { (T, Theta), (other.Translation, other.Theta) })
+        {
+            var placed = frames.ConvertAll(f => Apply(c.Item1, c.Item2, f));
+            MatchResult r = Solve(mapper, placed, new[] { 0.6, 0.45, 0.34, 0.26, 0.19, 0.14, 0.1, 0.08 }, 0.8, 15 * MathUtil.Deg, 1, 60, 0.04, -1, mates: true);
+            if (!r.Ok || r.Used < 0.5 * r.Points || r.Information < _p.MinInformation || (best is not null && r.Rms >= best.Rms)) continue;
+            best = r;
+            from = c;
+        }
+        if (best is null) return false;
+        (T, Theta) = from;
+        ApplyResult(best, frames.ConvertAll(Correct));
+        return true;
     }
 
     /// <summary>A frame's pose in raw odometry: undoes the correction the robot had already applied.</summary>

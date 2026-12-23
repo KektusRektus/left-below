@@ -35,7 +35,20 @@ public sealed class TofPacket : Packet
     /// <summary>Sensor position in the body frame [m].</summary>
     public required Vec3 MountPosition { get; init; }
     public required float[] Ranges { get; init; }
+    /// <summary>1: the zone measured something, 0: no return.</summary>
     public required byte[] Valid { get; init; }
+    /// <summary>In <see cref="Valid"/>, set by the base station: the return came from another unit of the team, so it says
+    /// nothing about the place.</summary>
+    public const byte OnUnit = 2;
+
+    /// <summary>The same frame with other validity.</summary>
+    public TofPacket With(byte[] valid) => new()
+    {
+        Time = Time, Sequence = Sequence, Zones = Zones, FieldOfView = FieldOfView, Depression = Depression, MountPosition = MountPosition, Ranges = Ranges,
+        Valid = valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma, TargetSignal = TargetSignal,
+        TargetReflectance = TargetReflectance, EstimatedPosition = EstimatedPosition, EstimatedAttitude = EstimatedAttitude, GyroRate = GyroRate,
+        ResetCount = ResetCount, AppliedCorrection = AppliedCorrection, StanceFoot = StanceFoot, Feet = Feet, FeetStance = FeetStance,
+    };
     public required byte[] TargetCount { get; init; }
     public required float[] TargetDistance { get; init; }
     public required float[] TargetSigma { get; init; }

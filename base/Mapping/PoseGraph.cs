@@ -63,6 +63,14 @@ public sealed class PoseGraph
 
     public void AddPrior(int i, Pose4 z, PoseSigma s) => _prior.Add((i, z, s));
 
+    /// <summary>Forgets the nodes from <paramref name="count"/> on and what was measured from or to them.</summary>
+    public void Truncate(int count)
+    {
+        if (count < _x.Count) _x.RemoveRange(count, _x.Count - count);
+        _rel.RemoveAll(e => e.I >= count || e.J >= count);
+        _prior.RemoveAll(e => e.I >= count);
+    }
+
     /// <summary>Total weighted squared error.</summary>
     public double Cost()
     {

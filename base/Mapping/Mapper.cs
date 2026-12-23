@@ -703,6 +703,7 @@ public sealed class Mapper
             for (int j = 0; j < nZ; j++)
             {
                 int k = i * nZ + j;
+                if (f.Valid[k] == TofPacket.OnUnit) continue;
                 list.Add((RayDirection(rot, cd, sd, (j - half) * zw, (half - i) * zw), f.Valid[k] == 0 ? double.NaN : f.Ranges[k]));
             }
         return list;
@@ -720,7 +721,7 @@ public sealed class Mapper
             for (int j = 0; j < nZ; j++)
             {
                 int k = i * nZ + j;
-                if (f.Valid[k] == 0) continue;
+                if (f.Valid[k] != 1) continue;
                 Vec3 d = RayDirection(rot, cd, sd, (j - half) * zw, (half - i) * zw);
                 list.Add((o + d * (double)f.Ranges[k], f.Ranges[k]));
             }
@@ -749,7 +750,7 @@ public sealed class Mapper
             for (int j = 0; j < nZ; j++)
             {
                 int k = i * nZ + j;
-                if (f.Valid[k] == 0) continue; // no return: a dark surface or nothing; do not carve
+                if (f.Valid[k] != 1) continue; // no return: a dark surface or nothing; do not carve (nor one of our own units)
                 double az = (j - half) * zw, el = (half - i) * zw;
                 Vec3 d = RayDirection(rot, cd, sd, az, el);
                 double r0 = f.Ranges[k];

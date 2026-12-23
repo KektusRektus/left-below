@@ -99,6 +99,7 @@ public sealed partial class World
                 if (!ReferenceEquals(w, r) && w.Armed && w.Fibre is { Whole: true }) { node = w.Position + new Vec3(0, 0, 0.12); break; }
             link.SetWiredNode(node);
         }
+        StepMesh();
         // and every relay carries every unit
         if (_links.Count < 2) return;
         foreach (RadioLink l in _links)
@@ -106,6 +107,22 @@ public sealed partial class World
             var others = new List<Vec3>();
             foreach (RadioLink o in _links) if (!ReferenceEquals(o, l)) others.AddRange(o.Relays);
             l.SetShared(others);
+        }
+    }
+
+    /// <summary>One network: every unit whose radio works passes on what the others send. One that is destroyed, has no
+    /// power or is jammed does not.</summary>
+    private void StepMesh()
+    {
+        if (_units.Count < 2 && _links.Count < 2) return;
+        foreach (IRobot r in _units)
+        {
+            if (r.Radio is not { } link) continue;
+            var mates = new List<RadioMate>();
+            foreach (IRobot o in _units)
+                if (!ReferenceEquals(o, r) && o.Radio is { } on && o.Integrity > 0 && o.Battery.Soc > 0.001 && Time >= on.JamUntil)
+                    mates.Add(new RadioMate(on, o.Position + new Vec3(0, 0, 0.08), on.ExtraLoss));
+            link.SetMates(mates);
         }
     }
 }

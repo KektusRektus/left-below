@@ -40,7 +40,7 @@ public partial class ModuleBay : PanelContainer
     private readonly List<(Page Page, Control Panel)> _paged = new();
     private readonly List<(Page Page, RibbonKey Key)> _pageKeys = new();
     private Page _page, _building;
-    private double _smoothPower = -1;
+    private double _smoothPower = -1, _tilt;
     private string? _report;
 
     public override void _Ready()
@@ -122,6 +122,9 @@ public partial class ModuleBay : PanelContainer
             Row(cam, Module.Camera, "Max gain", new[] { "4×", "16×", "32×" }, c => c.Camera!.MaxGain < 8 ? 0 : c.Camera!.MaxGain < 24 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { MaxGain = i == 0 ? 4 : i == 1 ? 16 : 32 } },
                 new[] { "Low gain: clean but dark", "Balanced", "High gain: sees further into the dark, grainy" });
+            Row(cam, Module.Camera, "Tilt", new[] { "−45°", "0°", "+30°", "+60°" }, c => c.Camera!.Tilt < -0.39 ? 0 : c.Camera!.Tilt < 0.26 ? 1 : c.Camera!.Tilt < 0.78 ? 2 : 3,
+                (c, i) => c with { Camera = c.Camera! with { Tilt = (i == 0 ? -45 : i == 1 ? 0 : i == 2 ? 30 : 60) * Math.PI / 180 } },
+                new[] { "Down at the floor right in front of the unit", "Where the dToF looks: 15° down", "Up: walls and what is on tables", "Far up: ceilings, pipes, openings above. PGUP and PGDN move it in steps of 15°" });
             if (hopper)
                 Row(cam, Module.Camera, "Shoot", new[] { "Both", "Apex", "Stand" }, c => (int)c.Camera!.When,
                     (c, i) => c with { Camera = c.Camera! with { When = (CameraWhen)i } },
@@ -493,6 +496,12 @@ public partial class ModuleBay : PanelContainer
     {
         if (_robot is null || _session is null) return;
         ModuleSettings applied = _robot.Modules;
+        // the camera also tilts with its own keys: the ribbon follows
+        if (applied.Camera is { } now0 && now0.Tilt != _tilt)
+        {
+            _tilt = now0.Tilt;
+            if (_staged.Camera is { } cam) _staged = _staged with { Camera = cam with { Tilt = _tilt } };
+        }
         foreach (var (_, get, keys) in _rows)
         {
             int want = get(_staged), now = get(applied);

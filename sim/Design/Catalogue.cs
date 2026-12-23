@@ -37,7 +37,7 @@ public static class PartCatalogue
         l.Add(new("cell_1500", "Power", "Pack 1.5 Ah", 0.032, 0, new Vec3(0.06, 0.034, 0.010), "for small ground units", 6) { CapacityAh = 1.5 });
         l.Add(new("cell_3000", "Power", "Pack 3 Ah", 0.048, 0, new Vec3(0.065, 0.018, 0.018), "for medium ground units", 8) { CapacityAh = 3.0 });
         l.Add(new("cell_5000", "Power", "Pack 5 Ah", 0.070, 0, new Vec3(0.07, 0.021, 0.021), "for long runs", 8) { CapacityAh = 5.0 });
-        l.Add(new(Relay, "Payload", "Relay", 0.016, 0, new Vec3(0.03, 0.03, 0.02), "radio repeater, dropped on the way", 12));
+        l.Add(new(Relay, "Payload", "Relay", 0.016, 0, new Vec3(0.03, 0.03, 0.027), "radio repeater, dropped on the way", 12));
         l.Add(new(Decoy, "Payload", "Decoy", Loadout.DecoyMass, 0, new Vec3(0.045, 0.045, 0.03), "chirps for a minute and draws creatures away", 6));
         l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.03, 0.09, 0.05), "set down facing forward, live after 4 s", 4));
         l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.06, 0.05), "keeps creatures away while it sounds; everything hears where the unit is"));

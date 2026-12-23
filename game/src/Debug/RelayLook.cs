@@ -4,6 +4,7 @@ using Godot;
 namespace Saltopto.Game.Debug;
 
 /// <summary>A dropped relay: Patrik's model (assets-src/props/relay.obj), solid in the truth view, its edges on the map.
+/// Drawn at 100 mm, scaled to the 30 mm the part has in the catalogue.
 /// The origin is on the floor.</summary>
 public static class RelayLook
 {
@@ -28,7 +29,7 @@ public static class RelayLook
             scene.QueueFree();
             if (mesh is not null) return mesh;
         }
-        return new BoxMesh { Size = new Vector3(0.1f, 0.09f, 0.1f) };
+        return new BoxMesh { Size = new Vector3(0.03f, 0.027f, 0.03f) };
     }
 
     private static MeshInstance3D? Find(Node n)

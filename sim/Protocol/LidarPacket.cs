@@ -51,6 +51,23 @@ public sealed class LidarPacket : Packet
     /// <summary>Header and pose, then 7 bytes a point (age 1, two angles 2 each, range 2).</summary>
     public override int Bytes => 64 + Count * 7;
 
+    /// <summary>The same window with only the points <paramref name="keep"/> says.</summary>
+    public LidarPacket With(bool[] keep)
+    {
+        float[] Of(float[] a)
+        {
+            var l = new System.Collections.Generic.List<float>(a.Length);
+            for (int i = 0; i < a.Length; i++) if (keep[i]) l.Add(a[i]);
+            return l.ToArray();
+        }
+        return new LidarPacket
+        {
+            Time = Time, Sequence = Sequence, Echo = Echo, Age = Of(Age), Head = Of(Head), Fast = Of(Fast), Range = Of(Range), MountPosition = MountPosition, Tilt = Tilt,
+            EstimatedPosition = EstimatedPosition, EstimatedAttitude = EstimatedAttitude, EstimatedVelocity = EstimatedVelocity, Gyro = Gyro, ResetCount = ResetCount,
+            AppliedCorrection = AppliedCorrection,
+        };
+    }
+
     /// <summary>The points in the world, for a robot pose <paramref name="p"/>, <paramref name="q"/> at the end of the
     /// window: each moved back along the velocity and gyro by its age.</summary>
     public Vec3[] Place(Vec3 p, Quat q)

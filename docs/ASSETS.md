@@ -35,10 +35,41 @@ game/assets/audio/world/        world events: impacts, explosions, the creatures
 For parts that need no texture and no bending: draw it in mm with z up and the origin where it stands or turns, export
 as OBJ, put the file in `assets-src/`, then
 
-    blender --background --python tools/models/obj_to_glb.py -- assets-src/props/relay.obj game/assets/models/props/relay.glb
+    blender --background --python tools/models/obj_to_glb.py -- assets-src/props/relay.obj game/assets/models/props/relay.glb 0.3
 
-It turns millimetres into metres and prints the size and the number of triangles. `RelayLook` shows how a model is used:
+It turns millimetres into metres (times the last number, if there is one) and prints the size and the number of triangles. `RelayLook` shows how a model is used:
 solid in the truth view, its edges on the map.
+
+### Envelope sizes (length x width x height, mm; x points forward)
+Read from the simulation (`ChassisParams.Parts`, `PartCatalogue`); if a number changes there, that one is right.
+
+Units standing, with legs or wheels, without load, lidar or gun:
+
+| Unit | All of it | Body alone | Body middle above the floor |
+| --- | --- | --- | --- |
+| Hopper | 94 x 94 x 169 | hub dia. 36 x 25 | 100 |
+| Walker | 300 x 234 x 255 | 300 x 160 x 80 | 210 |
+| Rover | 320 x 245 x 120 | 260 x 150 x 70 | 70 |
+| Tracks | 410 x 250 x 125 | 280 x 130 x 70 | 65 |
+| Hexapod | 402 x 432 x 165 | 340 x 140 x 70 | 130 |
+| Biped | 201 x 146 x 369 | 140 x 130 x 130 | 300 |
+| Scout | 110 x 110 x 35 | 45 x 30 x 20 | 18 (landed) |
+| Heavy | 480 x 374 x 408 | 480 x 256 x 128 | 336 |
+
+| Module | Size | Module | Size |
+| --- | --- | --- | --- |
+| Sensor head | 22 x 50 x 30 | Siren | 50 x 60 x 50 |
+| Lidar | 65 x 65 x 60 | Breaching charge | 70 x 70 x 40 |
+| Each small instrument | 16 x 30 x 20 | Utility arm, folded (reach 400) | 90 x 50 x 50 |
+| Cell 0.3 Ah | 40 x 12 x 7 | Salvage arm, folded (reach 450) | 120 x 90 x 70 |
+| Cell 0.6 Ah | 55 x 20 x 8 | Fibre spool | 70 x 50 x 70 |
+| Pack 1.5 Ah | 60 x 34 x 10 | Flashbang | 35 x 35 x 70 |
+| Pack 3 Ah | 65 x 18 x 18 | Sounder | 50 x 50 x 30 |
+| Pack 5 Ah | 70 x 21 x 21 | Utility pack | 80 x 60 x 50 |
+| Relay | 30 x 30 x 27 | Grenade launcher | 160 x 50 x 60 |
+| Decoy | 45 x 45 x 30 | Shotgun, one shell / five | 140 x 22 x 22 / 180 x 50 x 45 |
+| Directional mine | 30 x 90 x 50 | Flamethrower | 120 x 50 x 50 |
+| | | Turret | 100 x 80 x 90 |
 
 ## Sounds
 - Short effects: **.wav**, mono, 44.1 or 48 kHz, 16 or 24 bit. Long loops and ambience: **.ogg**.

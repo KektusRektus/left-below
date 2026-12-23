@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using System.Linq;
 using Saltopto.Sim;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
 using Saltopto.Sim.Radio;
+using Saltopto.Sim.Robots.Walkers;
 using Xunit;
 
 namespace Saltopto.Tests.Radio;
@@ -53,6 +56,41 @@ public class RelayTests
         }
         Assert.True(relayed > 10, $"{relayed} rooms over a relay");
         Assert.True(longest > 2, $"longest way {longest} hops");
+    }
+
+    /// <summary>The mesh: a unit in between carries one that is out of reach, without a single relay, and it need not be the
+    /// next one to the base.</summary>
+    [Fact]
+    public void Units_carry_each_other()
+    {
+        var t = new Terrain(60, 0.1);
+        t.BuildGrid();
+        var w = new World(t);
+        var team = new List<WalkerRobot>();
+        foreach (double x in new[] { 26.0, 10.0, -6.0 })
+        {
+            WalkerRobot u = w.AddWalker(UnitKind.Rover.Design!, new Rng(3), new Vec2(x, 0), 0);
+            w.FitRadio(u, new LinkParams { FadingSigma = 0, PathLossExponent = 4.2 }, new Rng(4), new Vec2(-22, 0));
+            team.Add(u);
+        }
+        w.Run(0.2);
+        RadioLink far = team[0].Radio!;
+        double with = far.Rssi;
+        Assert.Same(team[1].Radio, far.ViaMate!.Value.Link);
+        var way = far.Route();
+        Assert.Equal(3, way.Count); // unit, unit, base
+        Assert.Equal(0, way[^1].Node);
+        Assert.Equal(with, way.Min(h => h.Rssi), 9);
+        // jammed, the one in the middle carries nobody
+        team[1].Radio!.JamUntil = w.Time + 5;
+        w.Run(0.2);
+        Assert.NotSame(team[1].Radio, far.ViaMate?.Link);
+        // and with both wrecked it is on its own
+        team[1].Hurt(1);
+        team[2].Hurt(1);
+        w.Run(0.2);
+        Assert.Null(far.ViaMate);
+        Assert.True(with > far.Rssi + 5, $"{far.Rssi:F0} dBm alone, {with:F0} dBm with the others");
     }
 
     [Fact]

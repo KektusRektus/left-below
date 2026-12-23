@@ -63,7 +63,7 @@ public partial class InstrumentPanel : VBoxContainer
         if (l.Has(InstrumentKind.Rangefinder)) s.Append($"RANGE {Metres(log.Rangefinder)}");
         s.Append('\n');
         if (l.Has(InstrumentKind.Microphone)) s.Append($"SOUND {log.SoundLevel ?? 0:F0} dB{(log.Sound is { } b && now - b.Time < 2 ? $" from {Mathf.RadToDeg(-b.Bearing):+0;-0}°" : "")}  ");
-        if (l.Has(InstrumentKind.Radar)) s.Append($"RADAR {log.Radar?.Count ?? 0}");
+        if (l.Has(InstrumentKind.Radar)) s.Append($"RADAR {log.Radar?.Count ?? 0}{(log.RadarUnits.Count > 0 ? $" +{log.RadarUnits.Count} OURS" : "")}");
         s.Append('\n');
         if (l.Has(InstrumentKind.Geiger)) s.Append($"DOSE {log.Dose ?? 0:F1} µSv/h  ");
         if (l.Has(InstrumentKind.Magnetometer)) s.Append($"FIELD {log.Magnetic ?? 0:F0} µT");
@@ -134,6 +134,8 @@ public partial class InstrumentPanel : VBoxContainer
             if (_log.Radar is { } radar)
                 foreach (RadarTarget t in radar)
                     DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), TerminalStyle.Bad);
+            foreach (RadarTarget t in _log.RadarUnits)
+                DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), Saltopto.Game.Debug.HopperDebugView.UnitColour);
             DrawColoredPolygon(new[] { c + new Vector2(0, -5), c + new Vector2(4, 4), c + new Vector2(-4, 4) }, TerminalStyle.Ink);
         }
     }
