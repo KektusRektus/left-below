@@ -36,4 +36,22 @@ public interface ITerrain
     RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng);
     /// <summary>Top surface (ground or solid/leafy primitive, ignoring the ceiling) at (x, y) [m].</summary>
     double TopAt(double x, double y);
+    /// <summary>For very many rays at one moment (a camera picture), from several threads: gives the same hits as
+    /// <see cref="RayAll"/>. Null when rays need random numbers here (vegetation) and have to be cast one after
+    /// another. Good only until something in the world moves.</summary>
+    IRayBatch? Batch() => null;
+}
+
+/// <summary>See <see cref="ITerrain.Batch"/>.</summary>
+public interface IRayBatch
+{
+    /// <summary>Like <see cref="ITerrain.RayAll"/>; every thread brings its own <paramref name="notes"/>.</summary>
+    RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes);
+}
+
+/// <summary>What one thread remembers while it casts: which primitives this ray has already been tested against.</summary>
+public sealed class RayNotes
+{
+    internal int[] Stamp = System.Array.Empty<int>();
+    internal int Id;
 }

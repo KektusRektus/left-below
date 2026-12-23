@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 
@@ -70,6 +71,9 @@ public sealed class CameraSensor
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
     private double? _exposure;
+    private bool _drawn;
+    private float[] _img = Array.Empty<float>();
+    private double[] _light = Array.Empty<double>(), _jitter = Array.Empty<double>(), _draws = Array.Empty<double>();
 
     public CameraSensor(CameraParams p, TofParams mount, ITerrain terrain, Rng rng)
     {
@@ -100,33 +104,90 @@ public sealed class CameraSensor
     /// <summary>Expected motion blur of a still taken now [px] at angular rate <paramref name="gyroRate"/> [rad/s].</summary>
     public double ExpectedBlur(double gyroRate) => gyroRate * Exposure / (_p.HorizontalFov / _p.Width);
 
+    /// <summary>One whole still at once.</summary>
     public CameraStill Capture(double time, TofPose truth, bool inFlight, double heightAboveFoot)
     {
+        Begin(time, truth, inFlight, heightAboveFoot);
+        return Continue(double.PositiveInfinity)!;
+    }
+
+    /// <summary>How long the rows of one still take to come in when it is taken with <see cref="Begin"/> and
+    /// <see cref="Continue"/> [s]: shorter than the shortest grab with the LED.</summary>
+    public const double RowsTime = 0.048;
+    private const int Slices = 8;
+
+    private sealed record Shot(double Time, TofPose Truth, bool InFlight, double Height, CameraParams P, double Exposure, bool Led);
+    private Shot? _shot;
+    private int _rows;
+
+    /// <summary>A still is being taken.</summary>
+    public bool Shooting => _shot is not null;
+    /// <summary>The camera works on a still.</summary>
+    public bool Working(double time) => Shooting || (Last is not null && time < BusyUntil);
+    /// <summary>The LED is on: while the picture is grabbed.</summary>
+    public bool Lit(double time) => _shot is { } s ? s.Led : Last is { Led: true } l && time < LastTime + l.Timing.Grab;
+
+    /// <summary>Starts a still from this pose, with these settings. Its rows come in over the next
+    /// <see cref="RowsTime"/> (<see cref="Continue"/>): casting them all in one go would stop the game for a moment.</summary>
+    public void Begin(double time, TofPose truth, bool inFlight, double heightAboveFoot)
+    {
+        CameraParams p = _p;
+        _shot = new Shot(time, truth, inFlight, heightAboveFoot, p, _exposure ?? 0.004, p.Led == CameraLed.On || (p.Led == CameraLed.Auto && p.Ambient < 0.3));
+        _rows = 0;
+        LastTime = time;
+        BusyUntil = double.PositiveInfinity;
+        int n = p.Width * p.Height;
+        // (work arrays are kept: a picture's worth of them every time would only feed the garbage collector)
+        if (_light.Length != n) { _img = new float[n * 3]; _light = new double[n]; _jitter = new double[n]; _draws = new double[n * 6]; }
+        // Tens of thousands of rays: where they need no random numbers of their own, the rows go to all processor cores.
+        // Random numbers are drawn beforehand in the same order, so the picture does not depend on how many there are.
+        _drawn = _terrain.Batch() is not null;
+        if (_drawn) for (int k = 0; k < n; k++) _jitter[k] = _rng.NextDouble();
+    }
+
+    /// <summary>Takes the rows due by <paramref name="time"/>; the finished still once all are in, else null.</summary>
+    public CameraStill? Continue(double time)
+    {
+        if (_shot is not { } shot) return null;
+        int h = shot.P.Height, slice = (int)Math.Min(Slices, Math.Floor((time - shot.Time) / RowsTime * Slices + 1e-6));
+        int to = _drawn ? h * slice / Slices : h; // (with vegetation all at once: its rays draw from the same stream)
+        if (to > _rows) { Expose(shot, _rows, to); _rows = to; }
+        if (_rows < h) return null;
+        _shot = null;
+        return Develop(shot);
+    }
+
+    /// <summary>Casts the rows from <paramref name="y0"/> up to <paramref name="y1"/>.</summary>
+    private void Expose(Shot shot, int y0, int y1)
+    {
+        CameraParams _p = shot.P;
+        TofPose truth = shot.Truth;
         int w = _p.Width, h = _p.Height;
         Mat3 r = Mat3.FromQuat(truth.Attitude);
         double cd = Math.Cos(_mount.Depression), sd = Math.Sin(_mount.Depression);
         Vec3 o = truth.Position + r * _mount.Position;
         double th = Math.Tan(_p.HorizontalFov / 2), tv = th * h / w;
         double amb = _p.Ambient;
-        bool led = _p.Led == CameraLed.On || (_p.Led == CameraLed.Auto && amb < 0.3);
-        double ledOn = led ? 1 : 0;
-        var img = new float[w * h * 3]; // Float32Array in the reference: every stored value is rounded to float
-        double lum = 0;
+        double ledOn = shot.Led ? 1 : 0;
+        float[] img = _img; // Float32Array in the reference: every stored value is rounded to float
+        double[] light = _light, jitter = _jitter;
         // rolling shutter: rows are read out one after another; each pixel also integrates over the exposure (from
         // the previous auto-exposure state, as a real camera does), so motion smears and skews
-        double te = _exposure ?? 0.004, ro = _p.Readout;
+        double te = shot.Exposure, ro = _p.Readout;
         Vec3 wb = truth.AngularVelocity, vw = truth.Velocity;
-        for (int y = 0; y < h; y++)
+        IRayBatch? batch = _drawn ? _terrain.Batch() : null;
+        void Row(int y, RayNotes? notes, System.Collections.Generic.List<Vec3>? seen)
+        {
             for (int x = 0; x < w; x++)
             {
-                double dt = ((y + 0.5) / h - 0.5) * ro + (_rng.NextDouble() - 0.5) * te;
+                double dt = ((y + 0.5) / h - 0.5) * ro + ((_drawn ? jitter[y * w + x] : _rng.NextDouble()) - 0.5) * te;
                 Vec3 dc = new Vec3(1, -((x + 0.5) / w * 2 - 1) * th, -((y + 0.5) / h * 2 - 1) * tv).Normalized();
                 Vec3 db = new(dc.X * cd + dc.Z * sd, dc.Y, -dc.X * sd + dc.Z * cd);
                 db += Vec3.Cross(wb, db) * dt;
                 Vec3 d = (r * db).Normalized(), os = o + vw * dt;
                 int k = (y * w + x) * 3;
                 double c0, c1, c2;
-                if (_terrain.RayAll(os, d, 9, _rng) is not { } hit)
+                if ((notes is null ? _terrain.RayAll(os, d, 9, _drawn ? null : _rng) : batch!.Cast(os, d, 9, notes)) is not { } hit)
                 {
                     if (amb > 0.3) { c0 = 0.62 * amb; c1 = 0.72 * amb; c2 = 0.86 * amb; }
                     else c0 = c1 = c2 = 0;
@@ -152,14 +213,33 @@ public sealed class CameraSensor
                     {
                         a0 *= 0.85 + 0.3 * nz; a1 *= 0.85 + 0.3 * nz; a2 *= 0.85 + 0.3 * nz;
                     }
-                    if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0) CreatureSeen?.Invoke(hp);
+                    if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0) { if (seen is null) CreatureSeen?.Invoke(hp); else seen.Add(hp); }
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (hit.T * hit.T + 0.05);
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;
                 }
                 img[k] = (float)c0; img[k + 1] = (float)c1; img[k + 2] = (float)c2;
-                lum += (c0 + c1 + c2) / 3;
+                light[y * w + x] = (c0 + c1 + c2) / 3;
             }
+        }
+        if (batch is null) for (int y = y0; y < y1; y++) Row(y, null, null);
+        else
+        {
+            var seen = new System.Collections.Generic.List<Vec3>[y1 - y0];
+            Parallel.For(y0, y1, () => new RayNotes(), (y, _, notes) => { Row(y, notes, seen[y - y0] = new()); return notes; }, _ => { });
+            foreach (var row in seen) foreach (Vec3 p in row) CreatureSeen?.Invoke(p);
+        }
+    }
+
+    /// <summary>All rows are in: exposure for the next still, noise, gamma, features and the thumbnail.</summary>
+    private CameraStill Develop(Shot shot)
+    {
+        CameraParams _p = shot.P;
+        int w = _p.Width, h = _p.Height;
+        float[] img = _img;
+        double[] draws = _draws;
+        double lum = 0;
+        foreach (double l in _light) lum += l;
 
         // auto exposure: mean towards mid grey, but keep the brightest tenth out of clipping (LED right in front of a wall)
         lum /= w * h;
@@ -187,13 +267,19 @@ public sealed class CameraSensor
                 for (int j = 0; j < len && x + j < w; j++) for (int ch = 0; ch < 3; ch++) img[(y * w + x + j) * 3 + ch] = v;
             }
         }
-        for (int k = 0; k < img.Length; k++)
+        // (the two uniform numbers of each normal one: Rng.NextGaussian, drawn in order)
+        for (int k = 0; k < draws.Length; k++) do draws[k] = _rng.NextDouble(); while (draws[k] == 0);
+        Parallel.For(0, h, y =>
         {
-            double q = k % 3 == 1 ? 63 : 31;
-            // sensor noise on the linear signal, then the sensor's gamma curve (~1/2.2), then RGB565
-            double lin = MathUtil.Clamp(img[k] * gain + _rng.NextGaussian() * nsd, 0, 1);
-            img[k] = (float)(MathUtil.JsRound(Math.Pow(lin, 1 / 2.2) * q) / q);
-        }
+            for (int k = y * w * 3; k < (y + 1) * w * 3; k++)
+            {
+                double q = k % 3 == 1 ? 63 : 31;
+                // sensor noise on the linear signal, then the sensor's gamma curve (~1/2.2), then RGB565
+                double noise = Math.Sqrt(-2 * Math.Log(draws[2 * k])) * Math.Cos(2 * Math.PI * draws[2 * k + 1]);
+                double lin = MathUtil.Clamp(img[k] * gain + noise * nsd, 0, 1);
+                img[k] = (float)(MathUtil.JsRound(Math.Pow(lin, 1 / 2.2) * q) / q);
+            }
+        });
 
         // on-board features on a tile grid over the whole picture (20x15 by default)
         int gx = _p.TilesX, gy = (int)MathUtil.JsRound(_p.TilesX * 0.75);
@@ -256,22 +342,21 @@ public sealed class CameraSensor
                 }
 
         // time on the ESP32 (estimates): grab with flash (2 frames to settle exposure), features, JPEG
-        double tGrab = (w > 200 ? 0.05 : 0.03) * (led ? 2 : 1.3) + teNew;
+        double tGrab = (w > 200 ? 0.05 : 0.03) * (shot.Led ? 2 : 1.3) + teNew;
         double tFeat = px * _p.CyclesPerPixel / 240e6 + w * h * 2 / 40e6;
         double tJpeg = tw * thh * 150 / 240e6;
         double tTot = tGrab + tFeat + tJpeg;
         Captures++;
-        LastTime = time;
-        BusyUntil = time + tTot;
+        BusyUntil = shot.Time + tTot;
         double pxAngle = _p.HorizontalFov / w;
         var full = new byte[img.Length];
         for (int i = 0; i < full.Length; i++) full[i] = (byte)MathUtil.JsRound(MathUtil.Clamp(img[i], 0, 1) * 255);
         Last = new CameraStill
         {
-            Time = time, Width = w, Height = h, Image = full, Thumb = thumb, TilesX = gx, TilesY = gy, Labels = labels,
-            Confidence = conf, Tiles = tiles.ToArray(), Gain = gain, Exposure = teNew, AnalogGain = ga, Led = led,
-            BlurPx = wb.Length * teNew / pxAngle, SkewPx = Math.Abs(wb.Z) * ro / pxAngle, PixelsUsed = px,
-            Timing = new CameraTiming(tGrab, tFeat, tJpeg, tTot), AtApex = inFlight, HeightAboveFoot = heightAboveFoot,
+            Time = shot.Time, Width = w, Height = h, Image = full, Thumb = thumb, TilesX = gx, TilesY = gy, Labels = labels,
+            Confidence = conf, Tiles = tiles.ToArray(), Gain = gain, Exposure = teNew, AnalogGain = ga, Led = shot.Led,
+            BlurPx = shot.Truth.AngularVelocity.Length * teNew / pxAngle, SkewPx = Math.Abs(shot.Truth.AngularVelocity.Z) * _p.Readout / pxAngle, PixelsUsed = px,
+            Timing = new CameraTiming(tGrab, tFeat, tJpeg, tTot), AtApex = shot.InFlight, HeightAboveFoot = shot.Height,
         };
         return Last;
     }

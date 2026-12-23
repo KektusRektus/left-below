@@ -456,23 +456,29 @@ public sealed partial class World
     /// <summary>The walker's stills: one per period whenever the expected blur allows (it walks smoothly; no apex).</summary>
     private void ScheduleCamera(WalkerRobot w, CameraSensor cam)
     {
+        if (cam.Shooting)
+        {
+            if (cam.Continue(Time) is { } done) w.StillDone?.Invoke(done);
+            return;
+        }
         CameraParams p = cam.Params;
         WalkerEstimator est = w.Estimator;
         bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period;
         if (!due || w.Tof?.Last is null || w.Fallen) return;
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur) return;
-        CameraStill s = cam.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false,
-            w.HeightAboveFeet ?? w.Params.Chassis.RideHeight);
-        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(cam.Params).SeenRange, Time);
-        var packet = new CameraPacket
+        double taken = Time;
+        cam.Begin(taken, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false, w.HeightAboveFeet ?? w.Params.Chassis.RideHeight);
+        if (cam.Lit(taken)) foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(cam.Params).SeenRange, Time);
+        // where the unit believed to be at that moment; the picture itself follows
+        var (at, attitude, gyro, resets, correction) = (est.Position, est.Attitude, est.Gyro, w.ResetCount, w.AppliedCorrection);
+        w.StillDone = s => Queue(w.CameraOut, taken + s.Timing.Total, new CameraPacket
         {
-            Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
+            Time = taken, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = false,
-            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression, EstimatedPosition = est.Position,
-            EstimatedAttitude = est.Attitude, Gyro = est.Gyro, ResetCount = w.ResetCount, AppliedCorrection = w.AppliedCorrection,
-        };
-        Queue(w.CameraOut, Time + s.Timing.Total, packet);
+            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression, EstimatedPosition = at,
+            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
+        });
     }
 
     /// <summary>The ESP32 times its stills itself (checked every firmware tick): one per period, at the top of a hop
@@ -485,26 +491,32 @@ public sealed partial class World
         bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period && h.Laser is not { Busy: true };
         bool hopping = h.Firmware.Chaining || h.Input.Scan || h.Input.Jump || h.Input.SpinContinuous;
         h.Input.CameraDue = due && hopping && p.SpinPause && p.When != CameraWhen.Stance;
+        if (cam.Shooting)
+        {
+            if (cam.Continue(Time) is not { } done) return;
+            CameraStillTaken?.Invoke(h, done);
+            h.StillDone?.Invoke(done);
+            return;
+        }
         if (!due || h.Tof?.Last is null) return;
         double blur = cam.ExpectedBlur(est.Gyro.Length);
         bool apex = p.When != CameraWhen.Stance && h.Phase == Firmware.HopPhase.Flight && System.Math.Abs(est.Velocity.Z) < 0.3
             && MathUtil.Hypot(est.Velocity.X, est.Velocity.Y) < 0.8;
         bool stand = (p.When == CameraWhen.Stance || (p.When == CameraWhen.Both && !hopping)) && h.Contact && h.Phase == Firmware.HopPhase.Locked;
         if (!(apex || stand) || blur >= p.MaxBlur) return;
-        CameraStill s = cam.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight,
-            h.Position.Z - est.LastFootZ);
-        CameraStillTaken?.Invoke(h, s);
-        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(h.Position, LedParams.Of(cam.Params).SeenRange, Time);
-        var packet = new CameraPacket
+        double taken = Time;
+        cam.Begin(taken, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight, h.Position.Z - est.LastFootZ);
+        if (cam.Lit(taken)) foreach (Creatures.Thing th in _things) th.Light(h.Position, LedParams.Of(cam.Params).SeenRange, Time);
+        // where the unit believed to be at that moment; the picture itself follows
+        var (at, attitude, gyro, resets, correction) = (est.Position, est.Attitude, est.Gyro, h.ResetCount, h.AppliedCorrection);
+        h.StillDone = s => Queue(h.CameraOut, taken + s.Timing.Total, new CameraPacket
         {
-            Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
+            Time = taken, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = s.AtApex,
-            MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression, EstimatedPosition = est.Position,
-            EstimatedAttitude = est.Attitude, Gyro = est.Gyro, ResetCount = h.ResetCount, AppliedCorrection = h.AppliedCorrection,
-        };
-        double ready = Time + s.Timing.Total;
-        Queue(h, ready, packet);
+            MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression, EstimatedPosition = at,
+            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
+        });
     }
 
     /// <summary>A camera or laser packet leaves the ESP32 at <paramref name="ready"/> (kept in time order).</summary>

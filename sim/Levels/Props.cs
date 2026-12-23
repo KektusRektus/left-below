@@ -354,7 +354,19 @@ public sealed class PropWorld : ITerrain, IPropSupport
 
     public RayHit? RayAll(Vec3 o, Vec3 d, double tMax, Rng? rng)
     {
-        RayHit? best = _ground.RayAll(o, d, tMax, rng);
+        return Loose(_ground.RayAll(o, d, tMax, rng), o, d, tMax);
+    }
+
+    public IRayBatch? Batch() => _ground.Batch() is { } ground ? new Rays(this, ground) : null;
+
+    private sealed record Rays(PropWorld Props, IRayBatch Ground) : IRayBatch
+    {
+        public RayHit? Cast(Vec3 o, Vec3 d, double tMax, RayNotes notes) => Props.Loose(Ground.Cast(o, d, tMax, notes), o, d, tMax);
+    }
+
+    /// <summary>The nearer of <paramref name="best"/> and the loose objects.</summary>
+    private RayHit? Loose(RayHit? best, Vec3 o, Vec3 d, double tMax)
+    {
         double tBest = best?.T ?? tMax;
         for (int i = 0; i < Props.Count; i++)
         {

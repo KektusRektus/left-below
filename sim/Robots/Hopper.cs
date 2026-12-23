@@ -81,6 +81,8 @@ public sealed class Hopper : IHopperSensors, IRobot
     public Sensors.CameraSensor? Camera { get; internal set; }
     /// <summary>Stills being processed on the ESP32, sent when ready (ordered by ready time).</summary>
     internal List<(double Ready, Protocol.Packet Packet)> CameraOut { get; } = new();
+    /// <summary>What becomes of the still being taken.</summary>
+    internal Action<Sensors.CameraStill>? StillDone { get; set; }
 
     /// <summary>The line laser next to the camera (null = not fitted).</summary>
     public Sensors.LaserLine? Laser { get; set; }
@@ -592,8 +594,8 @@ public sealed class Hopper : IHopperSensors, IRobot
         double Ptof = P.PowerTof;
         double Prad = Radio?.Power(clock.T) ?? 0;
         double Pcam = P.PowerCameraIdle;
-        if (Camera is { Last: { } still } cam && clock.T < cam.BusyUntil)
-            Pcam += P.PowerCameraActive + (still.Led && clock.T < cam.LastTime + still.Timing.Grab ? LedParams.Of(P.Camera).Power(P.PowerCameraLed) : 0);
+        if (Camera is { } cam && cam.Working(clock.T))
+            Pcam += P.PowerCameraActive + (cam.Lit(clock.T) ? LedParams.Of(P.Camera).Power(P.PowerCameraLed) : 0);
         if (clock.T < StrobeReadyAt) Pcam += P.PowerStrobe; // the payload (camera and strobe) on one line
         double Ptot = Pel + Pp + Pw + Ptof + Prad + Pcam;
         Power = new PowerBreakdown(Pel, Pp, Pw, Ptof, Prad, Pcam);

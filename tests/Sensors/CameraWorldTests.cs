@@ -83,4 +83,30 @@ public class CameraWorldTests
         Assert.False(h.Input.CameraDue);
         Assert.Equal(0.08, h.Power.Camera, 9);
     }
+
+    /// <summary>The game takes a still in slices, so it never stops for it; the picture is the one taken in one go.</summary>
+    [Fact]
+    public void A_still_taken_in_slices_is_the_same_as_one_taken_at_once()
+    {
+        BunkerLevel level = BunkerGenerator.Generate(7);
+        CameraSensor New() => new(new CameraParams { Resolution = CameraResolution.Qvga }, new TofParams(), level.Terrain, new Rng(5));
+        CameraSensor a = New(), b = New();
+        for (int k = 0; k < 3; k++)
+        {
+            double t = 1 + k;
+            var pose = new TofPose(new Vec3(level.Spawn.X, level.Spawn.Y, 0.25), Quat.Identity, new Vec3(0.2, 0, 0), new Vec3(0, 0, 0.3 * k));
+            CameraStill whole = a.Capture(t, pose, false, 0.2);
+            b.Begin(t, pose, false, 0.2);
+            Assert.True(b.Shooting && b.Lit(t));
+            CameraStill? sliced = null;
+            int waits = 0;
+            for (double at = t; (sliced = b.Continue(at)) is null; at += 0.001) waits++;
+            Assert.InRange(waits, 40, 50);
+            Assert.Equal(whole.Image, sliced.Image);
+            Assert.Equal(whole.Labels, sliced.Labels);
+            Assert.Equal(whole.Exposure, sliced.Exposure);
+            Assert.Equal(a.BusyUntil, b.BusyUntil);
+            Assert.True(sliced.Timing.Grab > CameraSensor.RowsTime);
+        }
+    }
 }

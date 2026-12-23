@@ -193,6 +193,8 @@ public sealed class WalkerRobot : IRobot
     internal double ChannelLastTime { get; set; }
     internal double CorrectionLastTime { get; set; }
     internal List<(double Ready, Packet Packet)> CameraOut { get; } = new();
+    /// <summary>What becomes of the still being taken.</summary>
+    internal Action<Sensors.CameraStill>? StillDone { get; set; }
 
     /// <summary>Puts the walker standing at <paramref name="spawn"/>; the filter restarts from this pose and the gyro
     /// is calibrated again.</summary>
@@ -357,8 +359,8 @@ public sealed class WalkerRobot : IRobot
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;
         double rad = Radio?.Power(time) ?? 0;
         double cam = Armed && Camera is not null ? e.PowerCameraIdle : 0;
-        if (Camera is { Last: { } still } c && time < c.BusyUntil)
-            cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
+        if (Camera is { } c && c.Working(time))
+            cam += e.PowerCameraActive + (c.Lit(time) ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
             + (Sounder?.Power ?? 0) + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);

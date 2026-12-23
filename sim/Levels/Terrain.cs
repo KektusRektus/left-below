@@ -554,6 +554,132 @@ public sealed class Terrain : ITerrain
         return best;
     }
 
+    public IRayBatch? Batch()
+    {
+        foreach (Prim p in _prims) if (p.Type == PrimType.Leaf) return null;
+        if (Array.IndexOf(Materials, (byte)Levels.Materials.TallGrass) >= 0) return null;
+        if (_gridN == 0) return null;
+        // the highest floor in every 1 m square, its edges included (a node counts for each square it touches)
+        var top = new float[_gridN * _gridN];
+        Array.Fill(top, float.NegativeInfinity);
+        for (int iy = 0; iy < N; iy++)
+        {
+            int j0 = Math.Clamp((int)((iy - 1) * Resolution - 1e-9), 0, _gridN - 1), j1 = Math.Clamp((int)((iy + 1) * Resolution + 1e-9), 0, _gridN - 1);
+            for (int ix = 0; ix < N; ix++)
+            {
+                float h = Heights[iy * N + ix];
+                int i0 = Math.Clamp((int)((ix - 1) * Resolution - 1e-9), 0, _gridN - 1), i1 = Math.Clamp((int)((ix + 1) * Resolution + 1e-9), 0, _gridN - 1);
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++) if (h > top[j * _gridN + i]) top[j * _gridN + i] = h;
+            }
+        }
+        return new Rays(this, top);
+    }
+
+    /// <summary>The same as <see cref="RayAll"/> without vegetation, quicker: primitives whose bounds the ray misses are
+    /// skipped, and the march over the floor does not look at it while the ray is above all of it in that square. The steps are the
+    /// same, so the hits are the same to the last bit.</summary>
+    private sealed class Rays : IRayBatch
+    {
+        private readonly Terrain _t;
+        private readonly float[] _top;
+
+        public Rays(Terrain t, float[] top)
+        {
+            _t = t;
+            _top = top;
+        }
+
+        /// <summary>How far along the ray, from <paramref name="at"/> on, it surely stays so high above the floor that the
+        /// march takes its longest step (0.03).</summary>
+        private double ClearTo(Vec3 o, Vec3 d, double ix, double iy, double iz, double at)
+        {
+            double x = o.X + d.X * at - _t.Origin, y = o.Y + d.Y * at - _t.Origin;
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(y), n = _t._gridN;
+            if (i < 0 || j < 0 || i >= n || j >= n) return at;
+            double clear = _top[j * n + i] + 0.0601;
+            if (o.Z + d.Z * at <= clear) return at;
+            double to = double.MaxValue;
+            if (d.X != 0) to = Math.Min(to, ((d.X > 0 ? i + 1 : i) + _t.Origin - o.X) * ix);
+            if (d.Y != 0) to = Math.Min(to, ((d.Y > 0 ? j + 1 : j) + _t.Origin - o.Y) * iy);
+            if (d.Z < 0) to = Math.Min(to, (clear - o.Z) * iz);
+            return to - 1e-9;
+        }
+
+        public RayHit? Cast(Vec3 o, Vec3 d, double tMax, RayNotes notes)
+        {
+            Terrain t = _t;
+            if (notes.Stamp.Length < t._prims.Count) { notes.Stamp = new int[t._prims.Count + 16]; notes.Id = 0; }
+            int[] stamp = notes.Stamp;
+            int id = ++notes.Id;
+            RayHit? best = null;
+            double lim = tMax, ix = 1 / d.X, iy = 1 / d.Y, iz = 1 / d.Z;
+            List<int>? last = null;
+            int steps = (int)Math.Ceiling(tMax / 0.1);
+            for (int s = 0; s <= steps; s++)
+            {
+                double at = Math.Min(tMax, s * 0.1);
+                List<int> cell = t.CellList(o.X + d.X * at, o.Y + d.Y * at);
+                if (ReferenceEquals(cell, last)) continue;
+                last = cell;
+                foreach (int pi in cell)
+                {
+                    if (stamp[pi] == id) continue;
+                    stamp[pi] = id;
+                    Prim q = t._prims[pi];
+                    if (Misses(q.Bounds, o, d, ix, iy, iz, lim)) continue;
+                    if (RayPrim(o, d, q, lim, null) is { } h) { best = h; lim = h.T; }
+                }
+            }
+            double tt = 0.01, prev = tt;
+            for (int it = 0; it < 500 && tt < lim; it++)
+            {
+                double sure = Math.Min(lim, ClearTo(o, d, ix, iy, iz, tt));
+                if (tt < sure)
+                {
+                    for (; tt < sure && it < 500; it++) { prev = tt; tt += 0.03; }
+                    it--;
+                    continue;
+                }
+                double gap = o.Z + d.Z * tt - t.Height(o.X + d.X * tt, o.Y + d.Y * tt);
+                if (gap <= 0)
+                {
+                    double a = prev, b = tt;
+                    for (int k = 0; k < 7; k++)
+                    {
+                        double m = (a + b) / 2;
+                        if (o.Z + d.Z * m - t.Height(o.X + d.X * m, o.Y + d.Y * m) > 0) a = m; else b = m;
+                    }
+                    double hx = o.X + d.X * b, hy = o.Y + d.Y * b;
+                    return new RayHit(b, t.Normal(hx, hy), t.MaterialAt(hx, hy), false);
+                }
+                prev = tt;
+                tt += MathUtil.Clamp(gap * 0.5, 0.008, 0.03);
+            }
+            return best;
+        }
+
+        /// <summary>The ray misses the box (made a little bigger, so rounding never decides).</summary>
+        private static bool Misses(Aabb b, Vec3 o, Vec3 d, double ix, double iy, double iz, double tMax)
+        {
+            const double pad = 1e-6;
+            double t0 = -pad, t1 = tMax + pad;
+            return Slab(b.X0 - pad - o.X, b.X1 + pad - o.X, d.X, ix, ref t0, ref t1)
+                || Slab(b.Y0 - pad - o.Y, b.Y1 + pad - o.Y, d.Y, iy, ref t0, ref t1)
+                || Slab(b.Z0 - pad - o.Z, b.Z1 + pad - o.Z, d.Z, iz, ref t0, ref t1);
+        }
+
+        private static bool Slab(double lo, double hi, double d, double inv, ref double t0, ref double t1)
+        {
+            if (Math.Abs(d) < 1e-9) return lo > 1e-6 || hi < -1e-6; // along the faces
+            double a = lo * inv, b = hi * inv;
+            if (a > b) (a, b) = (b, a);
+            if (a > t0) t0 = a;
+            if (b < t1) t1 = b;
+            return t0 > t1;
+        }
+    }
+
     /// <summary>Distance to the first hit, or -1. Reference: <c>raycast(o, d, tmax)</c>.</summary>
     public double Raycast(Vec3 o, Vec3 d, double tMax) => RayAll(o, d, tMax, null)?.T ?? -1;
 
