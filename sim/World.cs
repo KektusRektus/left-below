@@ -101,6 +101,49 @@ public sealed class World
         return h.Radio;
     }
 
+    private Hazards.HazardField? _hazards;
+    private double _hazardClock;
+    private readonly List<Hazards.WorldEvent> _events = new();
+    /// <summary>The level's traps and bad places (null: none).</summary>
+    public Hazards.HazardField? Hazards => _hazards;
+    /// <summary>What happened so far that makes a sound or a light (truth side), oldest first.</summary>
+    public IReadOnlyList<Hazards.WorldEvent> Events => _events;
+    internal void Report(Hazards.WorldEvent e) => _events.Add(e);
+
+    /// <summary>Puts the level's hazards to work. <paramref name="rng"/> is their own random stream.</summary>
+    public void AddHazards(Levels.BunkerLevel level, Rng rng)
+    {
+        if (level.Hazards.Count > 0) _hazards = new Hazards.HazardField(level.Hazards, Terrain, rng);
+    }
+
+    /// <summary>Something explodes at <paramref name="at"/> (<paramref name="size"/> 1 = a hand-sized mine): shoves and
+    /// damages units with a clear line to it, kills creatures close by, is heard everywhere.</summary>
+    public void Blast(Vec3 at, double size)
+    {
+        Report(new Hazards.WorldEvent(Time, "blast", at));
+        foreach (IRobot r in _units)
+        {
+            Vec3 d = r.Position + new Vec3(0, 0, 0.03) - at;
+            double l = System.Math.Max(0.15, d.Length);
+            if (l > 3 * size || Shielded(at, d, l)) continue;
+            Vec3 dir = (d * (1 / l) + new Vec3(0, 0, 0.5)).Normalized();
+            double dv = System.Math.Min(7, 1.3 * size / (l * l + 0.12));
+            r.Kick(dir * dv, new Vec3(dir.Y * 2.5 * dv, -dir.X * 2.5 * dv, 0.5 * dv));
+            r.Hurt(MathUtil.Clamp(1.15 - l / (1.35 * size), 0, 1));
+            r.Camera?.Rush();
+        }
+        foreach (Creatures.Thing th in _things)
+        {
+            Vec3 d = th.Position - at;
+            double l = MathUtil.Hypot(d.X, d.Y);
+            if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Kill();
+            else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
+        }
+    }
+
+    private bool Shielded(Vec3 from, Vec3 d, double l) =>
+        l > 0.3 && Terrain.RayAll(from + d * (0.12 / l), d * (1 / l), l - 0.25, null) is { } hit && hit.Material != Levels.Materials.Unknown;
+
     private readonly List<Creatures.Thing> _things = new();
     private double _thingClock;
     public IReadOnlyList<Creatures.Thing> Things => _things;
@@ -154,6 +197,8 @@ public sealed class World
         foreach (Creatures.Thing th in _things)
             if (!th.Flash(from, h.StrobeRange, Time)) th.Light(from, 15, Time); // out of reach, the flash still shows
         h.Camera?.Rush();
+        Report(new Hazards.WorldEvent(Time, "strobe", from));
+        _hazards?.Ignite(from, this);
         return true;
     }
 
@@ -192,6 +237,8 @@ public sealed class World
         // the tube sits above the centre of mass: the kick also pitches the nose up
         w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
         w.Camera?.Rush();
+        Report(new Hazards.WorldEvent(Time, "shot", muzzle));
+        _hazards?.Ignite(muzzle, this);
         return killed;
     }
 
@@ -206,6 +253,11 @@ public sealed class World
         if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
         Time += Dt;
         Steps++;
+        if (_hazards is { } hz && Time - _hazardClock >= Saltopto.Sim.Hazards.HazardField.Period)
+        {
+            _hazardClock = Time;
+            hz.Step(Time, this);
+        }
         if (_things.Count > 0 && _units.Count > 0 && Time - _thingClock >= 0.05)
         {
             _thingClock = Time;

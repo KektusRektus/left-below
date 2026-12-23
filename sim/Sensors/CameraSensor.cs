@@ -82,6 +82,8 @@ public sealed class CameraSensor
     /// <summary>Settings; the operator may change them between stills (the exposure state stays).</summary>
     public CameraParams Params { get => _p; set => _p = value; }
     public int Captures { get; private set; }
+    /// <summary>Dose rate at the chip [µSv/h]: grain and white specks (from about 1 mSv/h).</summary>
+    public double Radiation { get; set; }
     public CameraStill? Last { get; private set; }
     /// <summary>Exposure the next still starts from [s] (auto exposure state).</summary>
     public double Exposure => _exposure ?? 0.004;
@@ -172,6 +174,19 @@ public sealed class CameraSensor
         double teNew = MathUtil.Clamp(gain * 0.002, 0.0001, _p.MaxExposure), ga = Math.Max(1, gain * 0.002 / teNew);
         _exposure = teNew;
         double nsd = 0.004 + 0.004 * ga;
+        if (Radiation > 1000)
+        {
+            // each particle lights a pixel or a short streak; the electronics hiss
+            double hot = Math.Min(0.12, Radiation / 1.5e6);
+            nsd += Math.Min(0.25, Radiation / 6e5);
+            int hits = (int)(hot * w * h);
+            for (int s = 0; s < hits; s++)
+            {
+                int x = (int)(_rng.NextDouble() * w), y = (int)(_rng.NextDouble() * h), len = 1 + (int)(_rng.NextDouble() * _rng.NextDouble() * 6);
+                float v = (float)(2 / Math.Max(gain, 1e-3));
+                for (int j = 0; j < len && x + j < w; j++) for (int ch = 0; ch < 3; ch++) img[(y * w + x + j) * 3 + ch] = v;
+            }
+        }
         for (int k = 0; k < img.Length; k++)
         {
             double q = k % 3 == 1 ? 63 : 31;

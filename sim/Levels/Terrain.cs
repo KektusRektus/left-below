@@ -74,6 +74,15 @@ public sealed class Terrain : ITerrain
             Material = material, Kind = kind,
         });
 
+    /// <summary>A wire, a root: a thin rod from <paramref name="a"/> to <paramref name="b"/> that light hits and bodies pass (the
+    /// hazards see to what it does to them).</summary>
+    public int AddThin(Vec3 a, Vec3 b, double radius, int material, string kind) =>
+        Add(new Prim
+        {
+            Type = PrimType.Cylinder, Center = (a + b) * 0.5, Axis = (b - a).Normalized(), Radius = radius, HalfLength = (b - a).Length / 2,
+            Material = material, Kind = kind, Porous = true,
+        });
+
     public int AddRing(Vec3 center, Vec3 axis, double outerRadius, double innerRadius, double width, int material, string kind) =>
         Add(new Prim
         {
@@ -437,7 +446,7 @@ public sealed class Terrain : ITerrain
         foreach (int i in CellList(x, y))
         {
             Prim q = _prims[i];
-            if (q.Kind is "ceiling" or "thing") continue;
+            if (q.Kind is "ceiling" or "thing" || (q.Porous && q.Type == PrimType.Cylinder)) continue;
             if (q.Type == PrimType.Leaf)
             {
                 double dx = x - q.Center.X, dy = y - q.Center.Y, r2 = q.Radius * q.Radius - dx * dx - dy * dy;

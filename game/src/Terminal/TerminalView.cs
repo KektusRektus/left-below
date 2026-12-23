@@ -360,6 +360,8 @@ public partial class TerminalView : Control
         if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
     }
 
+    private int _eventsSeen;
+    private bool _wasDestroyed;
     private bool _wasFallen, _wasTrapped, _wasLinked = true;
     private int _hitsSeen;
     private bool _spinAsked;
@@ -375,6 +377,7 @@ public partial class TerminalView : Control
             _robotSeen = r;
             _photosSeen = 0;
             _hitsSeen = 0;
+            _eventsSeen = 0;
             _recoverySeen = null;
         }
         if (h.Station.Photos.Count > _photosSeen)
@@ -390,6 +393,17 @@ public partial class TerminalView : Control
         _wasFallen = r.Fallen;
         if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit caught: down a hole among the rebar" : "Unit caught: the leg is snagged in rebar down a hole");
         _wasTrapped = r.Trapped;
+        // what the unit itself feels: its own shock sensor and its own restarts
+        for (; _eventsSeen < h.World.Events.Count; _eventsSeen++)
+        {
+            var ev = h.World.Events[_eventsSeen];
+            double away = (ev.At - r.Position).Length;
+            if (ev.Kind == "tripwire" && away < 2) Report("A click. Something pulled tight against the unit");
+            else if (ev.Kind == "blast") Report(away < 4 ? "Blast at the unit" : "A blast somewhere in the bunker");
+            else if (ev.Kind == "upset") Report("Unit restarted itself: memory errors");
+        }
+        if (r.Integrity <= 0 && !_wasDestroyed) Report("Unit destroyed");
+        _wasDestroyed = r.Integrity <= 0;
         if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
         _spinAsked = h.Station.SpinWanted;
         var rs = h.Robot?.Recovery?.State;
@@ -433,7 +447,7 @@ public partial class TerminalView : Control
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
+            Set("UNIT", r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On ? $"lidar {ld.Params.SendRate / 1000:F0}k pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"

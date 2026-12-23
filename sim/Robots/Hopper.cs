@@ -173,6 +173,20 @@ public sealed class Hopper : IHopperSensors, IRobot
         Velocity += dv;
         AngularVelocity += dw;
     }
+    public double Integrity { get; private set; } = 1;
+    public void Hurt(double share)
+    {
+        Integrity = Math.Max(0, Integrity - share);
+        if (Integrity > 0 || Broken) return;
+        Fallen = Broken = true;
+        Armed = false;
+    }
+    /// <summary>Its props are shrouded; a hop is only knocked askew.</summary>
+    public void Foul(double seconds) { }
+    public bool Airborne => Phase == HopPhase.Flight;
+    public bool Touches(Vec3 a, Vec3 b, double margin) => Geometry.Distance(a, b, FootPosition, Position) < 0.008 + margin
+        || Geometry.Distance(a, b, Position, Position + new Vec3(0, 0, 0.03)) < 0.045 + margin;
+    public double GyroDisturbance { set => Imu.Disturbance = value; }
     public bool Broken { get; private set; }
     public bool Slipping { get; private set; }
     /// <summary>Normal force on the foot [N], and the full contact force (world).</summary>
@@ -216,6 +230,7 @@ public sealed class Hopper : IHopperSensors, IRobot
         AppliedCorrection = PendingCorrection = null;
         Armed = true;
         Fallen = Broken = Trapped = false;
+        Integrity = 1;
         _fallT = 0;
         Contact = true;
         FootForce = Vec3.Zero;
@@ -320,9 +335,10 @@ public sealed class Hopper : IHopperSensors, IRobot
             Vec3 vt = vf - n * vn;
             Vec3 Ft = disp * -P.FootTangentStiffness - vt * P.FootTangentDamping;
             double ftl = Ft.Length;
-            if (ftl > P.FootFriction * Fn)
+            double mu = P.FootFriction * Levels.Materials.Grip(_terrain.MaterialAt(fp.X, fp.Y));
+            if (ftl > mu * Fn)
             {
-                Ft = Ft * ((P.FootFriction * Fn) / MathUtil.OrOne(ftl));
+                Ft = Ft * ((mu * Fn) / MathUtil.OrOne(ftl));
                 _footAnchor = fp + Ft * (1 / P.FootTangentStiffness);
                 Slipping = Fn > 0.05;
             }

@@ -12,7 +12,10 @@ public sealed record Material(string Name, double Reflectance, Vec3 Color);
 public static class Materials
 {
     public const int Dirt = 0, Gravel = 1, DarkRock = 2, Concrete = 3, TallGrass = 4, RustySteel = 5, Brick = 6,
-        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14;
+        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14, Oil = 15;
+
+    /// <summary>Share of the usual friction left on it.</summary>
+    public static double Grip(int material) => material == Oil ? 0.12 : 1;
 
     public static readonly IReadOnlyList<Material> All = new[]
     {
@@ -31,5 +34,6 @@ public static class Materials
         new Material("painted steel", 0.55, new(0.45, 0.52, 0.55)),
         new Material("concrete floor", 0.50, new(0.52, 0.51, 0.48)),
         new Material("???", 0.07, new(0.10, 0.10, 0.12)),             // whatever lives down there: dull, absorbs IR
+        new Material("oil", 0.03, new(0.06, 0.05, 0.05)),             // slick on the floor (not in the reference)
     };
 }

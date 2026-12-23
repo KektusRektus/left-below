@@ -120,6 +120,20 @@ public partial class LevelDebugView : Node3D
             if (p.Kind == "ceiling") _ceiling.Add(mi);
             else _truth.Add(mi);
         }
+        foreach (Hazard h in level.Hazards)
+        {
+            if (ZoneColour(h.Kind) is not { } zone) continue;
+            var ball = new MeshInstance3D
+            {
+                Name = h.Kind.ToString(),
+                Mesh = new CylinderMesh { TopRadius = (float)System.Math.Min(h.Radius, 2.5), BottomRadius = (float)System.Math.Min(h.Radius, 2.5), Height = 0.02f },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = zone, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(h.At.X, h.At.Y), 0.03),
+            };
+            _levelRoot.AddChild(ball);
+            _truth.Add(ball);
+        }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
         _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit) { HudVisible = !OperatorView };
@@ -132,6 +146,17 @@ public partial class LevelDebugView : Node3D
         UpdateHelp();
         Rebuilt?.Invoke();
     }
+
+    /// <summary>Truth view: how far a place that cannot be seen reaches (null: it has a shape of its own).</summary>
+    private static Color? ZoneColour(HazardKind k) => k switch
+    {
+        HazardKind.Radiation => new Color(0.5f, 1f, 0.2f, 0.18f),
+        HazardKind.Gas => new Color(1f, 0.8f, 0.1f, 0.18f),
+        HazardKind.RadioShadow => new Color(0.4f, 0.4f, 1f, 0.18f),
+        HazardKind.Magnetic => new Color(0.9f, 0.3f, 1f, 0.18f),
+        HazardKind.Voices => new Color(1f, 1f, 1f, 0.10f),
+        _ => null,
+    };
 
     /// <summary>Shows or hides the true level and robot (the operator sees only the base station's map).</summary>
     public void SetTruth(bool shown)

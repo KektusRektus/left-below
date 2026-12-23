@@ -36,6 +36,16 @@ public sealed record PitLevel(string Name, int Count)
     public static readonly PitLevel[] All = { None, Few, Many };
 }
 
+/// <summary>How many traps and bad places the bunker has (tripwires, roots, radiation, oil, gas, anomalies...).</summary>
+public sealed record HazardLevel(string Name, int Count)
+{
+    public static readonly HazardLevel None = new("None", 0);
+    public static readonly HazardLevel Few = new("Few", 5);
+    public static readonly HazardLevel Many = new("Many", 11);
+    public static readonly HazardLevel Cursed = new("Cursed", 20);
+    public static readonly HazardLevel[] All = { None, Few, Many, Cursed };
+}
+
 /// <summary>Which unit goes in: the hopper (its own body and firmware) or any unit built on an undercarriage.</summary>
 /// <param name="Code">Its designation on the terminal.</param>
 /// <param name="Design">Null: the hopper.</param>
@@ -84,10 +94,12 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 {
     /// <summary>Rebar pits (an init property so older call sites keep working).</summary>
     public PitLevel Pits { get; init; } = PitLevel.Few;
+    /// <summary>Traps and bad places.</summary>
+    public HazardLevel Hazards { get; init; } = HazardLevel.Few;
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
-    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count);
+    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count);
 }

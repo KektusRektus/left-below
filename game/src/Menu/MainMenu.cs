@@ -62,6 +62,7 @@ public partial class MainMenu : Control
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
+        Choice(rows, "Hazards", HazardLevel.All, h => h.Name, () => _setup.Hazards, h => _setup = _setup with { Hazards = h });
         Choice(rows, "Bunker size", BunkerSize.All, s => s.Name, () => _setup.Size, s => _setup = _setup with { Size = s });
 
         rows.AddChild(TerminalStyle.Text("SITE SEED", TerminalStyle.Type.Micro, TerminalStyle.Muted));
@@ -136,7 +137,7 @@ public partial class MainMenu : Control
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
         _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}\n{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
-                        $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}";
+                        $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
     }
 
     private void DoDeploy()

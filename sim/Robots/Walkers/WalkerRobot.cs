@@ -73,6 +73,29 @@ public sealed class WalkerRobot : IRobot
     public bool Fallen => Drive.Fallen;
     public bool Trapped => Drive.Trapped;
     public bool Armed { get; private set; } = true;
+    public double Integrity { get; private set; } = 1;
+    public void Hurt(double share)
+    {
+        Integrity = Math.Max(0, Integrity - share);
+        if (Integrity <= 0) Armed = false;
+    }
+    public void Foul(double seconds) => (Drive as Scout)?.Foul(seconds);
+    public bool Airborne => Drive is Scout { Landed: false };
+    public double GyroDisturbance { set => Imu.Disturbance = value; }
+    /// <summary>Against the shapes it is drawn with.</summary>
+    public bool Touches(Vec3 a, Vec3 b, double margin)
+    {
+        Mat3 r = Mat3.FromQuat(Attitude);
+        Vec3 la = r.TransposeMultiply(a - Position), lb = r.TransposeMultiply(b - Position);
+        var feet = new Vec3[Drive.Feet.Count];
+        for (int i = 0; i < feet.Length; i++) feet[i] = r.TransposeMultiply(Drive.Feet[i].World - Position);
+        foreach (BodyPart p in Params.Chassis.Parts(feet))
+        {
+            if (p.Shape == PartShape.Cylinder ? Geometry.Distance(la, lb, p.A, p.B) < p.Radius + margin
+                : Geometry.CrossesBox(la, lb, p.A, p.Size * 0.5 + new Vec3(margin, margin, margin))) return true;
+        }
+        return false;
+    }
 
     public double StrobeReadyAt { get; set; }
     public int StrobeFlashes { get; set; }
@@ -106,6 +129,7 @@ public sealed class WalkerRobot : IRobot
     public void Reset(Vec2 spawn, double yaw)
     {
         Drive.Reset(spawn, yaw);
+        Integrity = 1;
         ResetCount++;
         AppliedCorrection = PendingCorrection = null;
         Armed = true;

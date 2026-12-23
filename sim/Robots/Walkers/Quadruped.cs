@@ -376,7 +376,7 @@ public sealed partial class Quadruped : ILocomotion
         else
         {
             Vec3 ft = f - n * fn;
-            double lim = P.Friction * fn;
+            double lim = P.Friction * Materials.Grip(_terrain.MaterialAt(l.Foot.X, l.Foot.Y)) * fn;
             if (ft.Length > lim)
             {
                 f = n * fn + ft * (lim / ft.Length);

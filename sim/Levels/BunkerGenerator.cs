@@ -47,6 +47,8 @@ public sealed class BunkerLevel
     public required IReadOnlyList<LevelLabel> Labels { get; init; }
     /// <summary>Rebar pits (none in the reference bunker).</summary>
     public IReadOnlyList<Pit> Pits { get; init; } = Array.Empty<Pit>();
+    /// <summary>Traps and bad places (none in the reference bunker).</summary>
+    public IReadOnlyList<Hazard> Hazards { get; init; } = Array.Empty<Hazard>();
 }
 
 /// <summary>
@@ -57,7 +59,8 @@ public sealed class BunkerLevel
 /// <param name="Rooms">Rooms per side of the square grid (4 m cells).</param>
 /// <param name="Debris">Scales the chance of fallen ceiling slabs and rubble heaps per room (1 = reference).</param>
 /// <param name="Pits">Rebar pits to dig (from their own random stream, so the rest of the bunker is the same).</param>
-public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits = 0)
+/// <param name="Hazards">Traps and bad places (<see cref="HazardPlanner"/>, their own random stream too).</param>
+public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits = 0, int Hazards = 0)
 {
     /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
     public double Size => Rooms * 4.0 + 4;
@@ -286,12 +289,13 @@ public static class BunkerGenerator
 
         var pits = DigPits(ter, open, n, g, rooms, startRoom, options.Pits, seed);
         ter.BuildGrid();
+        var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed);
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
         return new BunkerLevel
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
-            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits,
+            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         };
     }

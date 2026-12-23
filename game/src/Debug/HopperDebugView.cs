@@ -260,6 +260,7 @@ public partial class HopperDebugView : Node3D
             _lastFrameAt = _world.Time;
             _cloudDirty = true;
         };
+        _world.AddHazards(_level, new Rng(_level.Seed * 37 + 11));
         var thingRng = new Rng(ThingRngSeed);
         for (int i = 0; i < _difficulty.Things; i++) _world.AddThing(_level, thingRng, p: _difficulty.Thing);
         _paused = false;

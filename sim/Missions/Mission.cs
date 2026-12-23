@@ -128,6 +128,7 @@ public sealed class Mission
         if (scanned && mapped) End(MissionResult.Complete, null, time);
         else if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);
         else if (contacts >= MaxContacts) End(MissionResult.Failed, "Unit lost: something got to it", time);
+        else if (unit.Integrity <= 0) End(MissionResult.Failed, "Unit lost: destroyed", time);
         else if (unit.Trapped) End(MissionResult.Failed, "Unit lost: caught in a rebar pit", time);
     }
 

@@ -138,6 +138,7 @@ public class LocomotionTests
         _out.WriteLine($"{kind}: tipped to {worst:F0} deg, recoveries {b.Recoveries}, tilt now {Tilt(b):F1}, z {b.Position.Z:F2}");
         Assert.False(b.Fallen);
         Assert.True(Tilt(b) < 8);
+        Assert.True(b.Position.Z > 0.8 * p.RideHeight, "it lies on its belly");
     }
 
     [Fact]

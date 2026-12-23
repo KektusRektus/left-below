@@ -67,6 +67,8 @@ public sealed class RadioLink
     }
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
+    /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
+    public double ExtraLoss { get; set; }
 
     /// <summary>Called at the base station side for every packet that arrived, with the arrival time.</summary>
     public Action<Packet, double>? Delivered { get; set; }
@@ -151,6 +153,7 @@ public sealed class RadioLink
         Distance = h0.Distance;
         Via = via;
         Rssi = bestR + Fade;
+        Rssi -= ExtraLoss;
         if (time < JamUntil) Rssi = -120;
         PacketErrorRate = 1 / (1 + Math.Exp((Rssi + 91) / 2));
         if (Ideal)

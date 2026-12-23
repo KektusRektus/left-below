@@ -68,13 +68,18 @@ public sealed class Scout : ChassisBody
     public double Altitude { get; private set; }
     public bool Landed => _landed;
     protected override double RightingTorque => 1.5 * _p.BodyMass * G * _p.BodySize.X;
+    private double _foulUntil;
+    /// <summary>Something in the rotors: no thrust for this long.</summary>
+    public void Foul(double seconds) => _foulUntil = Math.Max(_foulUntil, Time + seconds);
+    public bool Fouled => Time < _foulUntil;
     public override bool Resting => _landed || Fallen;
-    public override string Status => _landed ? "landed" : $"flying {Altitude * 100:F0} cm up";
+    public override string Status => Fouled ? "rotors fouled" : _landed ? "landed" : $"flying {Altitude * 100:F0} cm up";
 
     protected override void OnReset()
     {
         _landed = true;
         _spool = 0;
+        _foulUntil = 0;
         _vel = new Vec2(0, 0);
         _hold = new Vec2(Position.X, Position.Y);
         _floor = Position.Z - _p.RideHeight;
@@ -107,6 +112,13 @@ public sealed class Scout : ChassisBody
         if (land && ShellContact && Altitude < _p.RideHeight + 0.02) _landed = true;
         if (!land) _landed = false;
         if (_landed) { _spool = 0; _hold = new Vec2(Position.X, Position.Y); _yaw = Attitude.Yaw; _vel = new Vec2(0, 0); Stalled = false; return; }
+        if (Fouled)
+        {
+            _spool = 0;
+            _vel = new Vec2(0, 0);
+            _hold = new Vec2(Position.X, Position.Y);
+            return;
+        }
         _spool = Math.Min(1, _spool + Dt / 0.3);
 
         double c = Math.Cos(_yaw), s = Math.Sin(_yaw);

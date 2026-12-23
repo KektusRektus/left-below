@@ -79,6 +79,8 @@ public abstract class ChassisBody : ILocomotion
     protected abstract void OnReset();
     /// <summary>The undercarriage's forces (<see cref="Push"/>, <see cref="Twist"/>) for this step.</summary>
     protected abstract void Drive(Mat3 r, Vec3 wWorld);
+    /// <summary>Upright, but its legs no longer hold it up.</summary>
+    protected virtual bool Collapsed => false;
     /// <summary>It has just rolled back upright.</summary>
     protected virtual void OnUpright() { }
 
@@ -113,7 +115,7 @@ public abstract class ChassisBody : ILocomotion
         Time += Dt;
 
         double up = r.M22;
-        _fallT = up < 0.55 && ShellContact ? _fallT + Dt : 0;
+        _fallT = (up < 0.55 || Collapsed) && ShellContact ? _fallT + Dt : 0;
         if (!Fallen && _fallT > 0.3) { Fallen = true; _downT = 0; }
         if (!Trapped && Position.Z < 0 && Terrain.Height(Position.X, Position.Y) < -Hopper.TrapDepth) Trapped = true;
     }

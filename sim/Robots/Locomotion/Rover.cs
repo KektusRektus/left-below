@@ -213,7 +213,7 @@ public sealed class Rover : ChassisBody
                 Vec3 z = _bristle[i, j] + slip * Dt;
                 z -= nn * Vec3.Dot(z, nn);
                 Vec3 f = z * -k - slip * c;
-                double mu = _p.Friction, lim = mu * fn, fl = f.Length;
+                double mu = _p.Friction * Materials.Grip(Terrain.MaterialAt(at.X, at.Y)), lim = mu * fn, fl = f.Length;
                 if (fl > lim) { f *= lim / MathUtil.OrOne(fl); z = f * (-1 / k); }
                 double push = Vec3.Dot(f, along);
                 if (Math.Abs(push) > share)

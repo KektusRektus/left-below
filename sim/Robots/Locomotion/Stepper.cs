@@ -118,7 +118,7 @@ public sealed class Stepper : ChassisBody
     private Vec2 _vel, _goal;
     private double _turn, _yaw, _height, _ground;
     private int _swinging = -1, _next;
-    private double _phaseT;
+    private double _phaseT, _swing;
 
     public Stepper(StepperParams p, ITerrain terrain, Vec2 spawn, double yaw) : base(p, terrain)
     {
@@ -138,6 +138,8 @@ public sealed class Stepper : ChassisBody
     public override string Status => Stalled ? "no way ahead" : _swinging < 0 ? "standing" : $"walking {_vel.Length * 100:F0} cm/s";
     /// <summary>Times a foot lost its place (out of reach).</summary>
     public int Slips { get; private set; }
+
+    protected override bool Collapsed => _swinging < 0 && _height > 0.6 * _p.Stand && Position.Z - _ground < 0.55 * _p.Stand;
 
     protected override void OnReset()
     {
@@ -269,7 +271,7 @@ public sealed class Stepper : ChassisBody
         _phaseT += Dt;
         if (_swinging >= 0)
         {
-            double k = _phaseT / _p.SwingTime;
+            double k = _phaseT / _swing;
             if (_p.Balancing && k < 0.75) Aim(_swinging); // a biped keeps correcting where it will step
             bool down = k >= 1;
             for (int i = 0; i < _legs.Length; i++)
@@ -293,8 +295,21 @@ public sealed class Stepper : ChassisBody
             _next = 1 - _next;
             return;
         }
+        bool was = _stepping;
         if (_phaseT < _p.DoubleTime || !NeedsStep(r)) return;
-        if (_p.Balancing && !Shifted() && _phaseT < 0.6) return; // first the weight goes over the foot that stays
+        _swing = _p.SwingTime;
+        if (_p.Balancing)
+        {
+            if (!was) _phaseT = 0; // from a stand: time to shift the weight first
+            int out_ = Toppling();
+            if (out_ >= 0)
+            {
+                // it is going over a foot's outer edge: a quick step to that side, no time for anything else
+                _next = _p.Legs[out_].Group;
+                _swing = 0.55 * _p.SwingTime;
+            }
+            else if (!Shifted() && _phaseT < 0.6) return; // first the weight goes over the foot that stays
+        }
         _swinging = _next;
         _phaseT = 0;
         for (int i = 0; i < _legs.Length; i++)
@@ -304,6 +319,19 @@ public sealed class Stepper : ChassisBody
 
     /// <summary>Biped: how far beside the standing foot the capture point is when a step starts in a steady gait [m].</summary>
     private double SideOffset => 2 * Math.Abs(_p.Legs[0].Home.Y) / (1 + Math.Exp(Omega * (_p.SwingTime + _p.DoubleTime)));
+
+    /// <summary>Biped: the leg on whose outer side the capture point has left the feet; -1: it has not.</summary>
+    private int Toppling()
+    {
+        Vec2 xi = Capture();
+        for (int i = 0; i < 2; i++)
+        {
+            double side = _p.Legs[i].Home.Y > 0 ? 1 : -1;
+            double off = side * (-Math.Sin(_yaw) * (xi.X - _legs[i].Foot.X) + Math.Cos(_yaw) * (xi.Y - _legs[i].Foot.Y));
+            if (off > 0.6 * _p.Sole.Y) return i;
+        }
+        return -1;
+    }
 
     private bool Shifted()
     {
@@ -337,7 +365,7 @@ public sealed class Stepper : ChassisBody
         double x0 = X(xi), y0 = Y(xi);
         if (_swinging >= 0)
         {
-            double back = Math.Exp(-w * Math.Max(0, period - _phaseT));
+            double back = Math.Exp(-w * Math.Max(0, _swing + _p.DoubleTime - _phaseT));
             // capture point at the end of the step in a steady walk, brought back to now
             double refX = vx * period * e / (e - 1) * back, refY = (vy * period * e / (e - 1) - side * width * e / (1 + e)) * back;
             return World(MathUtil.Clamp(2.5 * (x0 - refX), -_p.Sole.X, _p.Sole.X), MathUtil.Clamp(2.5 * (y0 - refY), -_p.Sole.Y, _p.Sole.Y));
@@ -392,7 +420,7 @@ public sealed class Stepper : ChassisBody
     /// <summary>Chooses where the swinging feet of <paramref name="group"/> come down.</summary>
     private void Aim(int group)
     {
-        double left = Math.Max(0, _p.SwingTime - _phaseT);
+        double left = Math.Max(0, _swing - _phaseT);
         for (int i = 0; i < _legs.Length; i++)
         {
             if (_p.Legs[i].Group != group) continue;
@@ -411,7 +439,7 @@ public sealed class Stepper : ChassisBody
                 want = new Vec2(pred.X - (c * bx - s * by), pred.Y - (s * bx + c * by));
                 // the feet do not cross, and the leg reaches only so far from the standing one
                 double dx = want.X - st.Foot.X, dy = want.Y - st.Foot.Y;
-                double fx = MathUtil.Clamp(c * dx + s * dy, -0.24, 0.24), fy = side * MathUtil.Clamp(side * (-s * dx + c * dy), 0.75 * width, 0.24);
+                double fx = MathUtil.Clamp(c * dx + s * dy, -0.24, 0.24), fy = side * MathUtil.Clamp(side * (-s * dx + c * dy), 0.75 * width, 0.28);
                 want = new Vec2(st.Foot.X + c * fx - s * fy, st.Foot.Y + s * fx + c * fy);
             }
             else
@@ -510,7 +538,26 @@ public sealed class Stepper : ChassisBody
         double iMax = Math.Max(i0.X, Math.Max(i0.Y, i0.Z));
         Vec3 torque = (err * 180 + (new Vec3(0, 0, _turn) - wW) * 26) * iMax;
         _share.Solve(Position, new Vec3(acc.X, acc.Y, acc.Z + G) * m, torque, _p.Balancing ? 0.2 : 0.5, 0.12);
-        for (int k = 0; k < n; k++) Push(_share.At[k], _share.Force[k]);
+        for (int k = 0; k < n; k++)
+        {
+            Vec3 f = _share.Force[k], nn = _share.Normal[k];
+            Leg l = _legs[_owner[k]];
+            double grip = Materials.Grip(Terrain.MaterialAt(l.Foot.X, l.Foot.Y));
+            if (grip < 1)
+            {
+                // the firmware does not know the floor is slick: what it pushes sideways slides the foot away
+                double fn = Vec3.Dot(f, nn), lim = grip * _p.Friction * fn;
+                Vec3 ft = f - nn * fn;
+                double fl = ft.Length;
+                if (fl > lim && fl > 1e-9)
+                {
+                    f = nn * fn + ft * (lim / fl);
+                    l.Foot -= ft * ((fl - lim) / fl * 0.05 * Dt / Math.Max(0.2, fn / (m * G)) / Math.Max(1, n / stands));
+                    Slips++;
+                }
+            }
+            Push(_share.At[k], f);
+        }
     }
 
     private void Contact(int slot, int leg, Vec3 at, Vec3 normal, double max)

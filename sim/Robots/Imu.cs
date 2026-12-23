@@ -30,6 +30,8 @@ public sealed class Imu
     public Vec3 Gyro { get; private set; }
     /// <summary>Latest specific force reading, body frame [m/s^2] (reads +g up when at rest).</summary>
     public Vec3 Acc { get; private set; } = new(0, 0, 9.81);
+    /// <summary>Something outside turns the yaw axis [rad/s] (a magnetic anomaly; 0 = nothing).</summary>
+    public double Disturbance { get; set; }
     /// <summary>The last reading hit the accelerometer's range.</summary>
     public bool Clipped { get; private set; }
 
@@ -50,7 +52,7 @@ public sealed class Imu
         double gx = MathUtil.Clamp(omegaBody.X + _gyroBias.X + _rng.NextGaussian() * _p.GyroNoise, -GyroRange, GyroRange);
         double gy = MathUtil.Clamp(omegaBody.Y + _gyroBias.Y + _rng.NextGaussian() * _p.GyroNoise, -GyroRange, GyroRange);
         double gz = MathUtil.Clamp(omegaBody.Z + _gyroBias.Z + _rng.NextGaussian() * _p.GyroNoise, -GyroRange, GyroRange);
-        Gyro = new(gx, gy, gz);
+        Gyro = new(gx, gy, gz + Disturbance);
 
         Vec3 fb = Mat3.FromQuat(attitude).TransposeMultiply(accelWorld - new Vec3(0, 0, -_p.G));
         double ax = fb.X + _accBias.X + _rng.NextGaussian() * _p.AccNoise;

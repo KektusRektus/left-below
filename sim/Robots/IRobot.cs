@@ -34,6 +34,18 @@ public interface IRobot
 
     /// <summary>Something hit it: velocity change [m/s] and spin change [rad/s].</summary>
     void Kick(Vec3 dv, Vec3 dw);
+    /// <summary>1 = whole, 0 = destroyed.</summary>
+    double Integrity { get; }
+    /// <summary>Damage: takes <paramref name="share"/> of a whole unit; at 0 it is dead for good.</summary>
+    void Hurt(double share);
+    /// <summary>In the air (a hop, a flying drone).</summary>
+    bool Airborne { get; }
+    /// <summary>Something got into its rotors: they stop for a moment (nothing on a unit without rotors).</summary>
+    void Foul(double seconds);
+    /// <summary>A line from <paramref name="a"/> to <paramref name="b"/> (a wire) comes within <paramref name="margin"/> of its body or legs.</summary>
+    bool Touches(Vec3 a, Vec3 b, double margin);
+    /// <summary>What turns its gyro here [rad/s].</summary>
+    double GyroDisturbance { set; }
 
     /// <summary>Times its odometry restarted (packets carry it).</summary>
     int ResetCount { get; }
