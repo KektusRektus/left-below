@@ -15,6 +15,8 @@ public sealed class Turret
     public int Rounds { get; internal set; }
     /// <summary>Barrel in the body frame, left + [rad].</summary>
     public double Bearing { get; internal set; }
+    /// <summary>Barrel over the level [rad].</summary>
+    public double Elevation { get; internal set; }
     public bool Tracking { get; internal set; }
     internal double ReadyAt;
 }

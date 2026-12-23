@@ -29,6 +29,7 @@ public sealed class Site
         var otherRng = new Rng(unchecked(Level.Seed * 41 + 19));
         foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
         Mission = new Mission(Level, new Rng(Level.Seed * 31 + 5), laser, scanner, final: floor == setup.Floors - 1, back: setup.Return);
+        World.Marked = Mission.Cabinet;
     }
 
     public PlaySetup Setup { get; }

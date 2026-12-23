@@ -1,37 +1,77 @@
 using Godot;
+using Saltopto.Sim.Looks;
 using Saltopto.Sim.Numerics;
 
 namespace Saltopto.Game.Debug;
 
-/// <summary>The lidar: Patrik's model (assets-src/LIDAR.obj, origin under the tower). The tower turns about the vertical;
-/// the head sits on its slanted face and turns about an axis of its own that the tower carries round.</summary>
+/// <summary>Patrik's drawings of what is mounted on a unit, in the colours the simulated cameras see too
+/// (<see cref="Paints"/>).</summary>
+public static class ModuleMesh
+{
+    private static readonly System.Collections.Generic.Dictionary<int, StandardMaterial3D> Made = new();
+
+    public static StandardMaterial3D Paint(int paint)
+    {
+        if (Made.TryGetValue(paint, out var m)) return m;
+        var (r, g, b) = Paints.Screen(paint);
+        return Made[paint] = new StandardMaterial3D { AlbedoColor = new Color((float)r, (float)g, (float)b), Roughness = paint == Paints.TurretLens ? 0.1f : 0.5f, Metallic = 0.2f };
+    }
+
+    /// <summary>A model with its bodies painted by body and material name.</summary>
+    public static Node3D? Load(string path, System.Func<string, string, int> paint)
+    {
+        if (GD.Load<PackedScene>(path)?.Instantiate() is not Node3D model) return null;
+        foreach (Node n in model.GetChildren())
+            if (n is MeshInstance3D m)
+                for (int i = 0; i < m.Mesh.GetSurfaceCount(); i++)
+                    m.SetSurfaceOverrideMaterial(i, Paint(paint(m.Name, m.Mesh.SurfaceGetMaterial(i)?.ResourceName ?? "")));
+        return model;
+    }
+
+    /// <summary>A turn given in the simulation's axes.</summary>
+    public static Basis Turn(Mat3 r) => SimConvert.ToGodot(r);
+}
+
+/// <summary>The lidar (assets-src/LIDAR.obj, origin under the tower): the tower turns about the vertical, the head sits on
+/// its slanted face and turns about an axis of its own that the tower carries round.</summary>
 public partial class LidarLook : Node3D
 {
-    private const string Path = "res://assets/models/robots/lidar.glb";
-    /// <summary>Where the head's axis goes through the tower's, over the bottom [m], and its angle to the floor.</summary>
-    public const double AxisHeight = 0.036, AxisAngle = 53.5 * MathUtil.Deg;
-    /// <summary>Turns a second to look at. The real ones (11 and 180) would only flicker on a screen.</summary>
-    private const double TowerTurns = 1.1, HeadTurns = 3.7;
-
-    private static readonly Vector3 Axis = SimConvert.ToGodot(new Vec3(0, -System.Math.Cos(AxisAngle), System.Math.Sin(AxisAngle))).Normalized();
-    private static readonly StandardMaterial3D Housing = new() { AlbedoColor = new Color(0.12f, 0.12f, 0.14f), Roughness = 0.35f, Metallic = 0.3f };
-    private static readonly StandardMaterial3D HeadMaterial = new() { AlbedoColor = new Color(0.32f, 0.33f, 0.35f), Roughness = 0.4f, Metallic = 0.4f };
-    private Node3D? _tower, _head;
+    private readonly Node3D? _tower, _head;
+    private static readonly Vector3 Axis = SimConvert.ToGodot(LidarModel.Axis).Normalized();
 
     public LidarLook()
     {
         Name = "Lidar";
-        if (GD.Load<PackedScene>(Path)?.Instantiate() is not Node3D model) return;
-        AddChild(_tower = model);
-        _head = model.FindChild("head", owned: false) as Node3D;
-        if (model.FindChild("tower", owned: false) is MeshInstance3D t) t.MaterialOverride = Housing;
-        if (_head is MeshInstance3D m) m.MaterialOverride = HeadMaterial;
+        if ((_tower = ModuleMesh.Load("res://assets/models/robots/lidar.glb", Paints.Lidar)) is null) return;
+        AddChild(_tower);
+        _head = _tower.FindChild("head", owned: false) as Node3D;
     }
 
     /// <summary>Turns both to where they are at <paramref name="time"/> [s].</summary>
     public void Turn(double time)
     {
-        if (_tower is not null) _tower.Basis = new Basis(Vector3.Up, (float)(time * TowerTurns % 1 * System.Math.Tau));
-        if (_head is not null) _head.Basis = new Basis(Axis, (float)(time * HeadTurns % 1 * System.Math.Tau));
+        if (_tower is not null) _tower.Basis = new Basis(Vector3.Up, (float)LidarModel.Tower(time));
+        if (_head is not null) _head.Basis = new Basis(Axis, (float)LidarModel.Head(time));
+    }
+}
+
+/// <summary>The turret (assets-src/Turret_.obj): all of it turns, the head with the gun rises.</summary>
+public partial class TurretLook : Node3D
+{
+    private readonly Node3D? _model, _head;
+
+    public TurretLook()
+    {
+        Name = "Turret";
+        if ((_model = ModuleMesh.Load("res://assets/models/robots/turret.glb", Paints.Turret)) is null) return;
+        AddChild(_model);
+        _head = _model.FindChild(TurretModel.HeadBody, owned: false) as Node3D;
+        Point(0, 0);
+    }
+
+    public void Point(double bearing, double elevation)
+    {
+        if (_model is not null) _model.Basis = ModuleMesh.Turn(TurretModel.Turn(bearing));
+        if (_head is not null) _head.Basis = ModuleMesh.Turn(TurretModel.Raise(elevation));
     }
 }

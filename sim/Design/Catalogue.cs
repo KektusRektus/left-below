@@ -52,7 +52,7 @@ public static class PartCatalogue
         l.Add(new(Shotgun, "Weapons", "Shotgun, one shell", new ShotgunParams().Mass, 0, new Vec3(0.14, 0.022, 0.022), "aimed by turning the unit; strong recoil"));
         l.Add(new(Autoloader, "Weapons", "Shotgun, five shells", ShotgunParams.Autoloader.Mass, 0, new Vec3(0.18, 0.05, 0.045), "1.6 s between shots"));
         l.Add(new(Flamer, "Weapons", "Flamethrower", new FlamerParams().Mass, 0, new Vec3(0.12, 0.05, 0.05), "one burst of 2.5 s; explodes in gas"));
-        l.Add(new(Turret, "Weapons", "Turret", new TurretParams().Mass, 0, new Vec3(0.10, 0.08, 0.09), "aims itself, 24 rounds"));
+        l.Add(new(Turret, "Weapons", "Turret", new TurretParams().Mass, 0, new Vec3(0.099, 0.055, 0.076), "aims itself, 24 rounds"));
         return l;
     }
 

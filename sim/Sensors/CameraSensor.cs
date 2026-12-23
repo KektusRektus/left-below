@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Protocol;
 
 namespace Saltopto.Sim.Sensors;
 
@@ -49,6 +50,8 @@ public sealed class CameraStill
     public required bool AtApex { get; init; }
     /// <summary>Height of the body above the last foothold [m].</summary>
     public required double HeightAboveFoot { get; init; }
+    /// <summary>What was recognised in it, the surest first.</summary>
+    public Detection[] Detections { get; init; } = Array.Empty<Detection>();
     /// <summary>Size on the radio [bytes]: header, two bytes per tile and the thumbnail.</summary>
     public int Bytes => 16 + TilesX * TilesY * 2 + 2500;
 }
@@ -98,6 +101,31 @@ public sealed class CameraSensor
     /// <summary>The next still is due now (the strobe went off), whatever the period.</summary>
     public void Rush() => LastTime = -9;
 
+    /// <summary>Something flashes: whatever it was working on is dropped, the shutter opens at once, blurred or not. The
+    /// firmware watches a light sensor for that. At most every 0.4 s.</summary>
+    public void Snap(double time)
+    {
+        if (time - _snapped < 0.4) return;
+        _snapped = time;
+        _shot = null;
+        BusyUntil = time;
+        LastTime = -9;
+        Urgent = true;
+    }
+
+    private double _snapped = -9;
+    /// <summary>The next still does not wait for a steady moment.</summary>
+    public bool Urgent { get; private set; }
+
+    /// <summary>Fire and flashes in the world at a moment; null: none.</summary>
+    public Func<double, Fire?>? Fires { get; set; }
+    /// <summary>What there is to recognise near the camera (the recogniser goes by the pixels that show it).</summary>
+    public Func<Vec3, System.Collections.Generic.List<Target>>? Targets { get; set; }
+    /// <summary>The recogniser's own random stream.</summary>
+    public Rng? Recogniser { get; set; }
+    private System.Collections.Generic.List<Target> _targets = new();
+    private Recognised[] _found = Array.Empty<Recognised>();
+
     /// <summary>Called with the world point of every eighth pixel that sees a creature (reference: <c>sim.thingSeen</c>).</summary>
     public Action<Vec3>? CreatureSeen { get; set; }
 
@@ -134,6 +162,9 @@ public sealed class CameraSensor
         CameraParams p = _p;
         _shot = new Shot(time, truth, inFlight, heightAboveFoot, p, _exposure ?? 0.004, p.Led == CameraLed.On || (p.Led == CameraLed.Auto && p.Ambient < 0.3));
         _rows = 0;
+        Urgent = false;
+        _targets = Targets?.Invoke(truth.Position) ?? new();
+        _found = new Recognised[_targets.Count * p.Height];
         LastTime = time;
         BusyUntil = double.PositiveInfinity;
         int n = p.Width * p.Height;
@@ -176,6 +207,9 @@ public sealed class CameraSensor
         double te = shot.Exposure, ro = _p.Readout;
         Vec3 wb = truth.AngularVelocity, vw = truth.Velocity;
         IRayBatch? batch = _drawn ? _terrain.Batch() : null;
+        Fire? fire = Fires?.Invoke(shot.Time + (_drawn ? RowsTime * y0 / h : 0));
+        var targets = _targets;
+        Recognised[] found = _found;
         void Row(int y, RayNotes? notes, System.Collections.Generic.List<Vec3>? seen)
         {
             for (int x = 0; x < w; x++)
@@ -191,11 +225,12 @@ public sealed class CameraSensor
                 {
                     if (amb > 0.3) { c0 = 0.62 * amb; c1 = 0.72 * amb; c2 = 0.86 * amb; }
                     else c0 = c1 = c2 = 0;
+                    if (fire is not null) (c0, c1, c2) = fire.Through(os, d, 9, new Vec3(c0, c1, c2), ledOn * _p.LedK);
                 }
                 else
                 {
                     Vec3 hp = os + d * hit.T;
-                    Vec3 col = Materials.All[hit.Material].Color;
+                    Vec3 col = hit.Paint != 0 ? Looks.Paints.Linear(hit.Paint) : Materials.All[hit.Material].Color;
                     double a0 = col.X, a1 = col.Y, a2 = col.Z;
                     // surface texture: grass blades vary, wood has grain, stone and concrete are speckled
                     double nz = Hash3(Math.Floor(hp.X * 90), Math.Floor(hp.Y * 90), Math.Floor(hp.Z * 90));
@@ -217,6 +252,12 @@ public sealed class CameraSensor
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (hit.T * hit.T + 0.05);
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;
+                    if (fire is not null)
+                    {
+                        Vec3 lit = fire.On(hp, hit.Normal, (from, way, far) => batch is null ? _terrain.RayAll(from, way, far, null) : batch.Cast(from, way, far, notes!));
+                        (c0, c1, c2) = fire.Through(os, d, hit.T, new Vec3(c0 + a0 * lit.X, c1 + a1 * lit.Y, c2 + a2 * lit.Z), ledOn * _p.LedK);
+                    }
+                    for (int i = 0; i < targets.Count; i++) if (targets[i].Has(hp, hit)) { found[i * h + y].Add(x); break; }
                 }
                 img[k] = (float)c0; img[k + 1] = (float)c1; img[k + 2] = (float)c2;
                 light[y * w + x] = (c0 + c1 + c2) / 3;
@@ -280,6 +321,8 @@ public sealed class CameraSensor
                 img[k] = (float)(MathUtil.JsRound(Math.Pow(lin, 1 / 2.2) * q) / q);
             }
         });
+
+        Detection[] detections = Recognise(w, h);
 
         // on-board features on a tile grid over the whole picture (20x15 by default)
         int gx = _p.TilesX, gy = (int)MathUtil.JsRound(_p.TilesX * 0.75);
@@ -356,9 +399,43 @@ public sealed class CameraSensor
             Time = shot.Time, Width = w, Height = h, Image = full, Thumb = thumb, TilesX = gx, TilesY = gy, Labels = labels,
             Confidence = conf, Tiles = tiles.ToArray(), Gain = gain, Exposure = teNew, AnalogGain = ga, Led = shot.Led,
             BlurPx = shot.Truth.AngularVelocity.Length * teNew / pxAngle, SkewPx = Math.Abs(shot.Truth.AngularVelocity.Z) * _p.Readout / pxAngle, PixelsUsed = px,
-            Timing = new CameraTiming(tGrab, tFeat, tJpeg, tTot), AtApex = shot.InFlight, HeightAboveFoot = shot.Height,
+            Timing = new CameraTiming(tGrab, tFeat, tJpeg, tTot), AtApex = shot.InFlight, HeightAboveFoot = shot.Height, Detections = detections,
         };
         return Last;
+    }
+
+    /// <summary>Boxes around what shows. The bigger and the brighter it is, the surer; the less sure, the more often it takes
+    /// one thing for another.</summary>
+    private Detection[] Recognise(int w, int h)
+    {
+        if (_targets.Count == 0 || Recogniser is not { } rng) return Array.Empty<Detection>();
+        var all = new System.Collections.Generic.List<Detection>();
+        for (int i = 0; i < _targets.Count; i++)
+        {
+            int n = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
+            double light = 0;
+            for (int y = 0; y < h; y++)
+            {
+                Recognised r = _found[i * h + y];
+                if (r.Count == 0) continue;
+                n += r.Count;
+                (x0, x1, y0, y1) = (Math.Min(x0, r.First), Math.Max(x1, r.Last), Math.Min(y0, y), y);
+                for (int x = r.First; x <= r.Last; x++) light += L(_img, (y * w + x) * 3) / 3 * r.Count / (r.Last - r.First + 1);
+            }
+            double size = n * (160.0 * 120) / (w * h);
+            if (size < 8) continue;
+            double sure = Math.Min(1, 0.30 + 0.12 * Math.Log2(size / 8)) * MathUtil.Clamp(0.45 + 2.2 * light / n, 0, 1) + 0.05 * rng.NextGaussian();
+            double slip = rng.NextDouble();
+            int other = 1 + (int)(3 * rng.NextDouble());
+            if (sure < 0.25) continue;
+            sure = Math.Min(sure, 0.99);
+            Sighting what = _targets[i].What;
+            if (slip < 0.02 + 0.35 * (1 - sure) * (1 - sure)) what = (Sighting)(((int)what + other) % 4);
+            all.Add(new Detection(what, (float)sure, (float)x0 / w, (float)y0 / h, (float)(x1 + 1) / w, (float)(y1 + 1) / h));
+        }
+        all.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
+        if (all.Count > 8) all.RemoveRange(8, all.Count - 8);
+        return all.ToArray();
     }
 
     private static double L(float[] img, int k) => (double)img[k] + img[k + 1] + img[k + 2];

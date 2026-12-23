@@ -19,6 +19,8 @@ public sealed class UnitSight : ITerrain
     private readonly ITerrain _t;
     /// <summary>Whose sensors look (it does not see itself).</summary>
     public IRobot? Owner { get; init; }
+    /// <summary>For a camera: the others in every detail and colour (<see cref="Looks.UnitLook"/>).</summary>
+    public bool Detailed { get; init; }
 
     public UnitSight(World world)
     {
@@ -38,7 +40,7 @@ public sealed class UnitSight : ITerrain
         RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
         if (_world.Units.Count < 2) return hit;
         foreach (IRobot o in _world.Units)
-            if (!ReferenceEquals(o, Owner) && _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
+            if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
         return hit;
     }
 
@@ -46,9 +48,25 @@ public sealed class UnitSight : ITerrain
     {
         if (_t.Batch() is not { } batch) return null;
         if (_world.Units.Count < 2) return batch;
+        if (Detailed)
+        {
+            var looks = new List<Looks.UnitLook>();
+            foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
+            return new WithLooks(batch, looks);
+        }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others);
+    }
+
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units) : IRayBatch
+    {
+        public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
+        {
+            RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
+            foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
+            return hit;
+        }
     }
 
     private sealed class WithUnits(IRayBatch terrain, List<UnitShape> units) : IRayBatch
@@ -137,6 +155,17 @@ public sealed class UnitShape
 public sealed partial class World
 {
     private readonly List<(IRobot Unit, UnitShape Shape)> _shapes = new();
+
+    private readonly List<Looks.UnitLook> _looks = new();
+
+    /// <summary>A unit as the others' cameras see it.</summary>
+    internal Looks.UnitLook LookOf(IRobot r)
+    {
+        foreach (Looks.UnitLook l in _looks) if (ReferenceEquals(l.Unit, r)) return l;
+        var look = new Looks.UnitLook(this, r);
+        _looks.Add(look);
+        return look;
+    }
 
     /// <summary>The body of a unit as the others' sensors meet it.</summary>
     internal UnitShape ShapeOf(IRobot r)

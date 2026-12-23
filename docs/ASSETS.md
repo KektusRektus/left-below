@@ -41,7 +41,16 @@ A part that turns about a point other than the file's origin gets its own with `
 
     blender --background --python tools/models/obj_to_glb.py -- assets-src/LIDAR.obj game/assets/models/robots/lidar.glb head=0,0,36
 
-The angle of a slanted axis is not in the file but in the code that turns it (`LidarLook`).
+The angle of a slanted axis is not in the file but in the code that turns it (`LidarModel`). The turret:
+
+    blender --background --python tools/models/obj_to_glb.py -- assets-src/Turret_.obj game/assets/models/robots/turret.glb "Turret head=-20,35,60"
+
+The simulated cameras look at the same parts. After a change of a model on a unit, make its triangles anew as well:
+
+    python tools/models/obj_to_look.py assets-src/Turret_.obj sim/Looks/turret.look
+    python tools/models/obj_to_look.py assets-src/LIDAR.obj sim/Looks/lidar.look
+
+Colours go by body and material name (`sim/Looks/Paints.cs`).
 
 It turns millimetres into metres (times the last number, if there is one) and prints the size and the number of triangles. `RelayLook` shows how a model is used:
 solid in the truth view, its edges on the map.
@@ -75,7 +84,7 @@ Units standing, with legs or wheels, without load, lidar or gun:
 | Relay | 30 x 30 x 27 | Grenade launcher | 160 x 50 x 60 |
 | Decoy | 45 x 45 x 30 | Shotgun, one shell / five | 140 x 22 x 22 / 180 x 50 x 45 |
 | Directional mine | 30 x 90 x 50 | Flamethrower | 120 x 50 x 50 |
-| | | Turret | 100 x 80 x 90 |
+| | | Turret | 99 x 55 x 76 |
 
 ## Sounds
 - Short effects: **.wav**, mono, 44.1 or 48 kHz, 16 or 24 bit. Long loops and ambience: **.ogg**.

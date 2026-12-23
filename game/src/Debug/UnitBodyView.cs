@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Saltopto.Sim.Looks;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Locomotion;
@@ -124,15 +125,9 @@ public partial class UnitBodyView : Node3D
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.24f, 0.22f), Metallic = 0.7f, Roughness = 0.4f },
                 Position = SimConvert.ToGodot(gun.Params.Muzzle - new Vec3(0.07, 0, 0)),
             });
-        if (w.Turret is not null)
-        {
-            _turret = new Node3D { Position = SimConvert.ToGodot(new Vec3(-0.05, 0, w.Params.Chassis.BodySize.Z / 2 + 0.04)) };
-            _turret.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.028f, BottomRadius = 0.035f, Height = 0.05f, RadialSegments = 12 }, MaterialOverride = LimbMaterial });
-            _turret.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.12, 0.012, 0.012)).Abs() }, MaterialOverride = LimbMaterial, Position = SimConvert.ToGodot(new Vec3(0.06, 0, 0.015)) });
-            _body.AddChild(_turret);
-        }
+        if (w.Turret is not null) _body.AddChild(_turret = new TurretLook { Position = SimConvert.ToGodot(TurretModel.Mount(w.Params.Chassis.BodySize)) });
         if (w.Lidar is not null)
-            _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarLook.AxisHeight)) });
+            _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight)) });
         _nodes.Add(_body);
         if (w.Quad is null)
         {
@@ -158,7 +153,7 @@ public partial class UnitBodyView : Node3D
         }
     }
 
-    private Node3D? _turret;
+    private TurretLook? _turret;
     private LidarLook? _lidar;
     private readonly MeshInstance3D[] _armRods = new MeshInstance3D[2];
     private Vec3 _hand;
@@ -202,7 +197,7 @@ public partial class UnitBodyView : Node3D
     private void UpdateWalker(WalkerRobot w)
     {
         if (w.Armed && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
-        if (_turret is not null && w.Turret is { } tu) _turret.Rotation = new Vector3(0, (float)tu.Bearing, 0);
+        if (_turret is not null && w.Turret is { } tu) _turret.Point(tu.Bearing, tu.Elevation);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
         UpdateArm(w);
         Mat3 r = Mat3.FromQuat(w.Attitude);

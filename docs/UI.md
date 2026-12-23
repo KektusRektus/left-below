@@ -78,6 +78,11 @@ relay) or "via team relay"; "5 left" is the relays still on board.
 What a sensor sees where another unit says it stands is that unit, not a wall: it is drawn for 2.5 s as mint dots ("our
 units"), never enters the map, and on the radar it is a square that raises no alarm.
 
+## Boxes in the camera picture
+The unit's own recogniser draws boxes over the still (`SightBoxes`): FRIEND mint, HOSTILE red, TARGET amber, ITEM blue, each
+with how sure it is. It is wrong now and then, most often about what is small or dark. A flash (shot, blast, flame) triggers a
+still at once.
+
 ## Camera tilt and erasing
 **PgUp / PgDn** tilt the camera in steps of 15° (60° at most either way; CAM ribbon, row TILT, for the usual ones). It is
 a command over the radio and fails without a link. **Backspace** takes the last 5 s of the driven unit's record out of

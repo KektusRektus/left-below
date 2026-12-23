@@ -26,7 +26,7 @@ public class PayloadTests
     private static readonly (Vec3, Vec3)[] NoLines = Array.Empty<(Vec3, Vec3)>();
     private static readonly Loadout All = new() { Instruments = InstrumentParams.All.Select(i => i.Kind).ToArray() };
 
-    private static BunkerLevel Room(params Hazard[] hazards)
+    internal static BunkerLevel Room(params Hazard[] hazards)
     {
         var t = new Terrain(12, 0.05);
         t.BuildGrid();

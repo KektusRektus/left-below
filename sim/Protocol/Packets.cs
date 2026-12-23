@@ -86,6 +86,14 @@ public sealed class TofPacket : Packet
     }
 }
 
+/// <summary>What the picture's recogniser says it sees.</summary>
+public enum Sighting { Unit, Hostile, Objective, Item }
+
+/// <summary>Something recognised in a still. The recogniser is sometimes wrong about what it is.</summary>
+/// <param name="Confidence">How sure it is, 0..1.</param>
+/// <param name="X0">The box around it, as parts of the picture's width and height, from the top left.</param>
+public readonly record struct Detection(Sighting What, float Confidence, float X0, float Y0, float X1, float Y1);
+
 /// <summary>
 /// One camera still as sent by the robot: the 80x60 thumbnail (a ~2.5 kB JPEG on the air), the on-board vegetation
 /// label and confidence per tile, how it was exposed, and the robot's pose estimate when it was taken. The full
@@ -125,7 +133,10 @@ public sealed class CameraPacket : Packet
     public required MapCorrection? AppliedCorrection { get; init; }
 
     /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>.</summary>
-    public override int Bytes => 16 + TilesX * TilesY * 2 + 2500;
+    public override int Bytes => 16 + TilesX * TilesY * 2 + 2500 + 6 * Detections.Length;
+
+    /// <summary>What the unit's own recogniser made out in the picture.</summary>
+    public Detection[] Detections { get; init; } = System.Array.Empty<Detection>();
 }
 
 /// <summary>

@@ -14,6 +14,7 @@ public partial class PhotoMonitor : VBoxContainer
     private const int StripLength = 6;
 
     private readonly TextureRect _big;
+    private readonly SightBoxes _boxes;
     private readonly Label _caption;
     private readonly Label _wait;
     private readonly HBoxContainer _strip;
@@ -41,6 +42,9 @@ public partial class PhotoMonitor : VBoxContainer
         _big.SetAnchorsPreset(LayoutPreset.FullRect);
         _big.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true }) { _held = null; Refresh(); } };
         frame.AddChild(_big);
+        _boxes = new SightBoxes { MouseFilter = MouseFilterEnum.Ignore };
+        _boxes.SetAnchorsPreset(LayoutPreset.FullRect);
+        frame.AddChild(_boxes);
         _wait = TerminalStyle.Text("NO STILLS YET", TerminalStyle.Type.Label, TerminalStyle.WsMuted);
         _wait.SetAnchorsPreset(LayoutPreset.Center);
         _wait.GrowHorizontal = GrowDirection.Both;
@@ -121,11 +125,13 @@ public partial class PhotoMonitor : VBoxContainer
         if (_shown.Count == 0)
         {
             _big.Texture = null;
+            _boxes.Show(null);
             _caption.Text = "> Camera idle";
             return;
         }
         var (photo, tex) = _shown[_held ?? _shown.Count - 1];
         _big.Texture = tex;
+        _boxes.Show(photo.Packet);
         var pk = photo.Packet;
         _caption.Text = $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
                         (pk.Led ? " · LED" : "") + $" · BLUR {pk.BlurPx:F1} PX · " + (_held is null ? "LIVE" : "HOLD");

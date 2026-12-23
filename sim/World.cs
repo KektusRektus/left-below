@@ -56,7 +56,7 @@ public sealed partial class World
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         var sight = new UnitSight(this) { Owner = h };
         if (tofRng != null) h.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
-        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, sight, cameraRng) { CreatureSeen = ThingSeen };
+        if (cameraRng != null) h.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = h, Detailed = true }, cameraRng), h);
         if (laserRng != null) h.Laser = new LaserLine(p.Laser, sight, laserRng);
         _robots.Add(h);
         AddUnit(h);
@@ -76,7 +76,7 @@ public sealed partial class World
         var sight = new UnitSight(this) { Owner = w };
         if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, sight, lidarRng) { CreatureHit = ThingSeen };
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
-        if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, sight, cameraRng) { CreatureSeen = ThingSeen };
+        if (cameraRng != null) w.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = w, Detailed = true }, cameraRng), w);
         if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
             w.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _walkers.Add(w);
@@ -151,6 +151,7 @@ public sealed partial class World
             if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Kill();
             else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
         }
+        Shine(new Glow(GlowKind.Blast, at, size, Time));
         Breach(at, size);
         foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "the blast");
     }
@@ -325,6 +326,7 @@ public sealed partial class World
         w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
         w.Camera?.Rush();
         Report(new Hazards.WorldEvent(Time, "shot", muzzle));
+        Shine(new Glow(GlowKind.Muzzle, muzzle + axis * 0.22, 0.07, Time));
         _hazards?.Ignite(muzzle, this);
         return killed;
     }
@@ -466,8 +468,8 @@ public sealed partial class World
         CameraParams p = cam.Params;
         WalkerEstimator est = w.Estimator;
         bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period;
-        if (!due || w.Tof?.Last is null || w.Fallen) return;
-        if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur) return;
+        if (!due || w.Tof?.Last is null || (w.Fallen && !cam.Urgent)) return;
+        if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur && !cam.Urgent) return;
         double taken = Time;
         cam.Begin(taken, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false, w.HeightAboveFeet ?? w.Params.Chassis.RideHeight);
         if (cam.Lit(taken)) foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(cam.Params).SeenRange, Time);
@@ -479,7 +481,7 @@ public sealed partial class World
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = false,
             MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression - p.Tilt, EstimatedPosition = at,
-            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
+            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction, Detections = s.Detections,
         });
     }
 
@@ -505,7 +507,7 @@ public sealed partial class World
         bool apex = p.When != CameraWhen.Stance && h.Phase == Firmware.HopPhase.Flight && System.Math.Abs(est.Velocity.Z) < 0.3
             && MathUtil.Hypot(est.Velocity.X, est.Velocity.Y) < 0.8;
         bool stand = (p.When == CameraWhen.Stance || (p.When == CameraWhen.Both && !hopping)) && h.Contact && h.Phase == Firmware.HopPhase.Locked;
-        if (!(apex || stand) || blur >= p.MaxBlur) return;
+        if ((!(apex || stand) || blur >= p.MaxBlur) && !cam.Urgent) return;
         double taken = Time;
         cam.Begin(taken, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight, h.Position.Z - est.LastFootZ);
         if (cam.Lit(taken)) foreach (Creatures.Thing th in _things) th.Light(h.Position, LedParams.Of(cam.Params).SeenRange, Time);
@@ -517,7 +519,7 @@ public sealed partial class World
             Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
             Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = s.AtApex,
             MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression - p.Tilt, EstimatedPosition = at,
-            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction,
+            EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction, Detections = s.Detections,
         });
     }
 

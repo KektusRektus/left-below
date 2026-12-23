@@ -126,6 +126,7 @@ public sealed partial class World
             Vec3 fwd = r * Vec3.UnitX, eye = w.Position + r * w.Params.Tof.Position;
             if (Time < w.FlameUntil && w.Params.Loadout.Flamer is { } f)
             {
+                Snap(eye + fwd);
                 foreach (Thing th in _things)
                 {
                     Vec3 d = th.Position - eye;
@@ -172,6 +173,8 @@ public sealed partial class World
         double want = target is null ? 0 : Math.IEEERemainder(Math.Atan2(target.Position.Y - top.Y, target.Position.X - top.X) - w.Attitude.Yaw, 2 * Math.PI);
         double e = Math.IEEERemainder(want - t.Bearing, 2 * Math.PI);
         t.Bearing = Math.IEEERemainder(t.Bearing + MathUtil.Clamp(e, -p.Slew * dt, p.Slew * dt), 2 * Math.PI);
+        double up = target is null ? 0 : MathUtil.Clamp(Math.Atan2(target.Position.Z - top.Z, Math.Max(0.1, best)), Looks.TurretModel.Lowest, Looks.TurretModel.Highest);
+        t.Elevation += MathUtil.Clamp(up - t.Elevation, -p.Slew * dt, p.Slew * dt);
         if (target is null || Math.Abs(e) > 0.06 || t.Rounds <= 0 || Time < t.ReadyAt) return;
         t.ReadyAt = Time + p.Cycle;
         t.Rounds--;
@@ -181,6 +184,8 @@ public sealed partial class World
         double a = w.Attitude.Yaw + t.Bearing;
         w.Kick(new Vec3(-Math.Cos(a), -Math.Sin(a), 0) * (0.12 / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "turret", top));
+        Mat3 att = Mat3.FromQuat(w.Attitude);
+        Shine(new Glow(GlowKind.Muzzle, w.Position + att * (Looks.TurretModel.Muzzle(w.Params.Chassis.BodySize, t.Bearing, t.Elevation) + Looks.TurretModel.Aim(t.Bearing, t.Elevation) * 0.04), 0.045, Time));
         foreach (Thing th in _things) th.Hear(top, Time, 15);
         _hazards?.Ignite(top, this);
     }

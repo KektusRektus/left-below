@@ -57,6 +57,7 @@ public sealed partial class World
         _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Size = l.Size });
         w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "launch", from));
+        Shine(new Glow(GlowKind.Muzzle, from + dir * 0.06, 0.04, Time));
         foreach (Thing th in _things) th.Hear(from, Time, 12);
         _hazards?.Ignite(from, this);
         return true;
@@ -103,6 +104,7 @@ public sealed partial class World
         foreach (Thing th in _things)
             if (!th.Flash(at, FlashRange, Time)) { th.Hear(at, Time, 20); th.Light(at, 15, Time); }
         foreach (Robots.IRobot r in _units) r.Camera?.Rush();
+        Shine(new Glow(GlowKind.Flash, at, 0.12, Time));
         _hazards?.Ignite(at, this);
     }
 

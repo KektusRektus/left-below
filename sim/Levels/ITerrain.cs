@@ -11,7 +11,8 @@ public readonly record struct Contact(double Depth, Vec3 Normal);
 /// <param name="Normal">Surface normal at the hit.</param>
 /// <param name="Material">Index into <see cref="Materials.All"/>.</param>
 /// <param name="Leaf">True for hits in porous vegetation.</param>
-public readonly record struct RayHit(double T, Vec3 Normal, int Material, bool Leaf);
+/// <param name="Paint">A colour of its own instead of the material's (<see cref="Looks.Paints"/>), 0 = none.</param>
+public readonly record struct RayHit(double T, Vec3 Normal, int Material, bool Leaf, int Paint = 0);
 
 /// <summary>
 /// Everything the simulation may ask about the static (and slowly moving) world. All terrain queries go through
