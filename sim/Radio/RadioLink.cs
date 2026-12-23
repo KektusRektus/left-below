@@ -54,17 +54,32 @@ public sealed class RadioLink
     public int RelayVersion { get; set; }
 
     /// <summary>Relays still carried by the robot.</summary>
-    public int RelaysLeft => _p.MaxRelays - Relays.Count;
+    public int RelaysLeft => _p.MaxRelays + _more - Relays.Count;
+    private int _more;
+    /// <summary>Sets how many it still carries (it came from another floor).</summary>
+    internal void Stock(int left) => _more += left - RelaysLeft;
 
     /// <summary>The robot drops a relay where it stands (antenna 6 cm above the ground); false when none are left.
     /// Reference: <c>Sim.dropRelay</c>.</summary>
     public bool DropRelay(Vec3 robotPosition)
     {
-        if (Relays.Count >= _p.MaxRelays) return false;
+        if (RelaysLeft <= 0) return false;
         Relays.Add(new Vec3(robotPosition.X, robotPosition.Y, _terrain.Height(robotPosition.X, robotPosition.Y) + 0.06));
         RelayVersion++;
         return true;
     }
+    /// <summary>The unit hangs on a fibre back to the base: nothing gets in the way of that.</summary>
+    public bool Wired { get; internal set; }
+    /// <summary>Antenna of another unit that hangs on a fibre (null: none): as good as the base station itself.</summary>
+    public Vec3? WiredNode { get; private set; }
+    internal void SetWiredNode(Vec3? at)
+    {
+        if (at is null == WiredNode is null && (at is null || (at.Value - WiredNode!.Value).Length < 0.25)) return;
+        WiredNode = at;
+        RelayVersion++;
+    }
+    /// <summary>The signal goes through the other unit's fibre.</summary>
+    public bool ViaWired => WiredNode is not null && Via == Relays.Count + 1;
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
     /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
@@ -119,10 +134,12 @@ public sealed class RadioLink
             _relayVersionSeen = RelayVersion;
             var nodes = new List<Vec3> { new(BasePosition.X, BasePosition.Y, _terrain.Height(BasePosition.X, BasePosition.Y) + _p.BaseAntennaHeight) };
             nodes.AddRange(Relays);
+            if (WiredNode is { } wired) nodes.Add(wired);
             int m = nodes.Count;
             var best = new double[m];
             Array.Fill(best, -999);
             best[0] = 99;
+            if (WiredNode is not null) best[m - 1] = 99;
             var l = new double[m, m];
             for (int i = 0; i < m; i++)
                 for (int j = 0; j < m; j++) l[i, j] = i == j ? 99 : Hop(nodes[i], nodes[j], true).Rssi;
@@ -156,7 +173,7 @@ public sealed class RadioLink
         Rssi -= ExtraLoss;
         if (time < JamUntil) Rssi = -120;
         PacketErrorRate = 1 / (1 + Math.Exp((Rssi + 91) / 2));
-        if (Ideal)
+        if (Ideal || Wired)
         {
             Rssi = -40;
             PacketErrorRate = 0;

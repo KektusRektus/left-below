@@ -220,7 +220,7 @@ public sealed class Instruments
         {
             WorldEvent e = world.Events[_eventsHeard];
             if (time - e.Time > 0.5) continue;
-            Hear(e.At, e.Kind switch { "blast" => 120, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "door" => 64, "collapse" => 95, "beep" => 50, _ => 30 });
+            Hear(e.At, e.Kind switch { "blast" => 120, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "lift" => 78, "door" => 64, "collapse" => 95, "beep" => 50, _ => 30 });
         }
         if (best < own + 3) return (Math.Max(loud, best), null);
         double az = Math.Atan2(from.Y - eye.Y, from.X - eye.X) - w.Attitude.Yaw + 9 * MathUtil.Deg * _rng.NextGaussian();

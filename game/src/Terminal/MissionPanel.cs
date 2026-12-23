@@ -8,6 +8,7 @@ namespace Saltopto.Game.Terminal;
 /// <summary>The mission's objectives: a checkbox, the text, a dashed progress bar and its note.</summary>
 public partial class MissionPanel : VBoxContainer
 {
+    private readonly List<(Control Row, Control BarRow)> _lines = new();
     private readonly List<(Label Box, Label Text, DashBar Bar, Label Note)> _rows = new();
     private Label _state = null!;
 
@@ -16,7 +17,7 @@ public partial class MissionPanel : VBoxContainer
         AddThemeConstantOverride("separation", 4);
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -37,12 +38,14 @@ public partial class MissionPanel : VBoxContainer
             bar.AddChild(note);
             AddChild(bar);
             _rows.Add((box, text, dash, note));
+            _lines.Add((row, bar));
         }
     }
 
-    public void Show(Mission m)
+    public void Show(Mission m, Saltopto.Sim.Play.Expedition run, int floor)
     {
-        _state.Text = m.Result switch
+        string where = run.Floors > 1 ? $"LEVEL {floor + 1}/{run.Floors} · " : "";
+        _state.Text = where + m.Result switch
         {
             MissionResult.Complete => "COMPLETE",
             MissionResult.Failed => "FAILED · " + m.FailReason?.ToUpperInvariant(),
@@ -52,6 +55,8 @@ public partial class MissionPanel : VBoxContainer
         for (int i = 0; i < _rows.Count; i++)
         {
             var (box, text, bar, note) = _rows[i];
+            bool used = i < System.Math.Max(1, m.Objectives.Count);
+            _lines[i].Row.Visible = _lines[i].BarRow.Visible = used;
             if (i >= m.Objectives.Count) { text.Text = "…"; continue; }
             Objective o = m.Objectives[i];
             box.Text = o.Done ? "[x]" : "[ ]";
@@ -89,14 +94,14 @@ public partial class ReviewPanel : PanelContainer
         v.AddChild(keys);
     }
 
-    public void Show(HopperDebugView h)
+    public void Show(HopperDebugView h, Saltopto.Sim.Play.Expedition run)
     {
         Mission m = h.Mission;
-        if (m.Result == MissionResult.Running) { Visible = false; _shownFor = null; return; }
+        if (run.Result == MissionResult.Running) { Visible = false; _shownFor = null; return; }
         Visible = true;
         if (ReferenceEquals(_shownFor, m)) return; // written once
         _shownFor = m;
-        bool ok = m.Result == MissionResult.Complete;
+        bool ok = run.Result == MissionResult.Complete;
         _title.Text = ok ? "▌ MISSION COMPLETE" : "▌ MISSION FAILED";
         _title.AddThemeColorOverride("font_color", ok ? TerminalStyle.Acc : TerminalStyle.Bad);
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.97f }, ok ? TerminalStyle.Acc : TerminalStyle.Bad, 1, 18, 14));
@@ -104,7 +109,7 @@ public partial class ReviewPanel : PanelContainer
         var s = h.Station;
         int contacts = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks), sightings = System.Linq.Enumerable.Sum(h.Things, t => t.SeenCount);
         var lines = new List<string>();
-        if (!ok) lines.Add("> " + m.FailReason);
+        if (!ok) lines.Add("> " + run.FailReason);
         foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}  ({o.Note})");
         lines.Add("");
         lines.Add($"Time            T+{m.EndTime:F0} s");
@@ -116,6 +121,8 @@ public partial class ReviewPanel : PanelContainer
         lines.Add($"Relays dropped  {h.Link.Relays.Count}");
         lines.Add($"Strobe flashes  {r.StrobeFlashes}");
         if (h.Walker?.Gun is { } gun) lines.Add($"Shots fired     {gun.Fired}");
+        if (run.Setup.Return) lines.Add($"Brought out     {run.Hauled.Count} finds worth {run.HauledValue:F0}");
+        if (run.Floors > 1) lines.Add($"Deepest level   {run.Deepest + 1} of {run.Floors}");
         lines.Add($"Unexplained     {sightings} returns, {contacts} contacts");
         _body.Text = string.Join("\n", lines);
     }

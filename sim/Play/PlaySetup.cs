@@ -96,6 +96,7 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     /// <summary>A manipulator; it goes on before anything else.</summary>
     public ArmParams? Arm { get; init; }
     public int Charges { get; init; }
+    public FibreParams? Fibre { get; init; }
 
     public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
     public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Decoys = 1 };
@@ -104,7 +105,8 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Autoloader = true, Flamer = true, Turret = true };
     public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Arm = ArmParams.Utility, Charges = 3 };
     public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Arm = ArmParams.Salvage, Charges = 1 };
-    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager };
+    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre to the way in: a perfect link, and a base station for the other unit") { Fibre = new FibreParams(), Decoys = 1 };
+    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether };
 
     /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
     public WalkerParams Fit(WalkerParams unit)
@@ -117,6 +119,7 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
             return true;
         }
         ArmParams? arm = Arm is null ? null : Take(Arm.Mass) ? Arm : Take(ArmParams.Utility.Mass) ? ArmParams.Utility : null;
+        FibreParams? fibre = Fibre is { } line && Take(line.Mass) ? line : null;
         var fitted = new List<InstrumentKind>();
         foreach (InstrumentKind k in Instruments) if (Take(InstrumentParams.Of(k).Mass)) fitted.Add(k);
         int decoys = 0, mines = 0, charges = 0;
@@ -129,7 +132,7 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
         ShotgunParams auto = ShotgunParams.Autoloader;
         var load = new Loadout
         {
-            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm,
+            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre,
             Siren = Siren && Take(siren.Mass) ? siren : null,
             Flamer = Flamer && Take(flamer.Mass) ? flamer : null,
             Turret = Turret && Take(turret.Mass) ? turret : null,
@@ -171,5 +174,24 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
-    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count, Hazards.Count) { Dressing = Dressing, Doors = Doors, Salvage = Salvage };
+    /// <summary>Floors one under another; the target is on the last one.</summary>
+    public int Floors { get; init; } = 1;
+    /// <summary>The unit has to come back out with what it found (false: the target ends the run).</summary>
+    public bool Return { get; init; }
+    /// <summary>A second unit on the same radio (null: one goes alone), and what it takes along.</summary>
+    public UnitKind? Second { get; init; }
+    public Kit SecondKit { get; init; } = Kit.Tether;
+    public WalkerParams? SecondOutfit => Second?.Design is { } d ? Second.AsBuilt ? d : SecondKit.Fit(d) : null;
+
+    public BunkerOptions Bunker => BunkerAt(0);
+
+    /// <summary>A floor's own seed (the top one: the seed itself).</summary>
+    public int SeedOf(int floor) => unchecked(Seed + 100003 * floor);
+    /// <summary>Every second floor down has one creature more.</summary>
+    public int ThingsAt(int floor) => Difficulty.Things + (floor + 1) / 2;
+    /// <summary>Further down: more broken, more traps, better finds.</summary>
+    public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
+    {
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor : 0), Floor = floor, Lift = floor < Floors - 1,
+    };
 }

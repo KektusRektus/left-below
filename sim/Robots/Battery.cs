@@ -50,6 +50,9 @@ public sealed class Battery
         return 4.35;
     }
 
+    /// <summary>Another pack, or this one carried over to another floor.</summary>
+    internal void Set(double soc) => Soc = MathUtil.Clamp(soc, 0, 1);
+
     /// <summary>Terminal voltage for this step, from last step's load (sag through the internal resistance).</summary>
     public double UpdateVoltage()
     {

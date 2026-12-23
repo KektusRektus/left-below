@@ -58,6 +58,7 @@ public partial class SoundBank : Node
         ("pickup", "Sfx", "something lands in the basket"),
         ("snip", "Sfx", "a trip wire is cut"),
         ("charge_beep", "Sfx", "a breaching charge counts down"),
+        ("lift", "Sfx", "the freight lift starts and stops"),
         ("door_open", "Sfx", "a steel door is unlatched and swings"),
         ("collapse", "Sfx", "a door or barricade comes down"),
         ("bunker_loop", "Ambience", "the bunker's air (loop)"),

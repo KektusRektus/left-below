@@ -143,6 +143,7 @@ public sealed partial class World
             else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
         }
         Breach(at, size);
+        foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "the blast");
     }
 
     private bool Shielded(Vec3 from, Vec3 d, double l) =>
@@ -182,6 +183,43 @@ public sealed partial class World
         var th = new Creatures.Thing(level, room.Center, rng, reuse, p);
         _things.Add(th);
         return th;
+    }
+
+    /// <summary>The unit a creature is after: the one it stalks already, else the nearest that still runs.</summary>
+    private IRobot PreyOf(Creatures.Thing th)
+    {
+        if (_units.Count == 1) return _units[0];
+        if (th.State is Creatures.ThingState.Stalk or Creatures.ThingState.Attack && th.Prey is { Armed: true } same && _units.Contains(same)) return same;
+        IRobot best = _units[0];
+        double bd = double.MaxValue;
+        foreach (IRobot r in _units)
+        {
+            double d = MathUtil.Hypot(r.Position.X - th.Position.X, r.Position.Y - th.Position.Y) + (r.Armed ? 0 : 1000);
+            if (d >= bd) continue;
+            bd = d;
+            best = r;
+        }
+        return best;
+    }
+
+    /// <summary>The unit leaves this floor (its body stays as it is until it comes back).</summary>
+    internal void Leave(IRobot r)
+    {
+        int i = _units.IndexOf(r);
+        if (i < 0) return;
+        _units.RemoveAt(i);
+        _heard.RemoveAt(i);
+        if (r is Hopper h) _robots.Remove(h);
+        if (r is WalkerRobot w) _walkers.Remove(w);
+    }
+
+    /// <summary>A unit that left comes back to where it stood.</summary>
+    internal void Return(IRobot r)
+    {
+        if (_units.Contains(r)) return;
+        AddUnit(r);
+        if (r is Hopper h) _robots.Add(h);
+        if (r is WalkerRobot w) _walkers.Add(w);
     }
 
     /// <summary>A sensor return hit the Thing's material at <paramref name="p"/>.</summary>
@@ -270,13 +308,13 @@ public sealed partial class World
         if (_things.Count > 0 && _units.Count > 0 && Time - _thingClock >= 0.05)
         {
             _thingClock = Time;
-            IRobot prey = _units[0]; // VS1: one robot to hunt
-            if (prey.Noises != _heard[0])
+            for (int i = 0; i < _units.Count; i++)
             {
-                _heard[0] = prey.Noises;
-                foreach (Creatures.Thing th in _things) th.Hear(prey.Position, Time);
+                if (_units[i].Noises == _heard[i]) continue;
+                _heard[i] = _units[i].Noises;
+                foreach (Creatures.Thing th in _things) th.Hear(_units[i].Position, Time);
             }
-            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, prey);
+            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, PreyOf(th));
         }
         foreach (Hopper h in _robots)
         {

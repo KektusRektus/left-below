@@ -51,6 +51,9 @@ public partial class Main : Node
                 foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
             else if (a.StartsWith("--kit=")) // --kit=assault
                 foreach (Kit k in Kit.All) { if (k.Name.Equals(a["--kit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Kit = k }; }
+            else if (a.StartsWith("--second=")) // --second=walker
+                foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--second=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Second = u }; }
+            else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";

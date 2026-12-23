@@ -6,6 +6,7 @@ using Saltopto.Game.Editor;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
 using Saltopto.Sim.Play;
+using Saltopto.Sim.Robots.Walkers;
 
 namespace Saltopto.Game.Menu;
 
@@ -46,7 +47,7 @@ public partial class MainMenu : Control
         var center = new CenterContainer();
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var column = new VBoxContainer { CustomMinimumSize = new Vector2(720, 0) };
+        var column = new VBoxContainer { CustomMinimumSize = new Vector2(1240, 0) };
         column.AddThemeConstantOverride("separation", 14);
         center.AddChild(column);
 
@@ -56,15 +57,31 @@ public partial class MainMenu : Control
         column.AddChild(title);
         column.AddChild(TerminalStyle.Text("FIELD TERMINAL · OPERATOR CONSOLE · SELECT OPERATION", TerminalStyle.Type.Micro, TerminalStyle.Muted));
 
-        var play = new TerminalPanel("Play · new operation");
-        column.AddChild(play);
-        var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", 10);
-        play.Content.AddChild(rows);
+        var both = new HBoxContainer();
+        both.AddThemeConstantOverride("separation", 14);
+        column.AddChild(both);
+        VBoxContainer Side(string legend)
+        {
+            var panel = new TerminalPanel(legend) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            both.AddChild(panel);
+            var v = new VBoxContainer();
+            v.AddThemeConstantOverride("separation", 10);
+            panel.Content.AddChild(v);
+            return v;
+        }
+        VBoxContainer team = Side("Play · who goes in"), rows = Side("Play · where to");
 
-        Choice(rows, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u });
-        Built(rows);
-        Choice(rows, "Kit", Kit.All, k => k.Name, () => _setup.Kit, k => _setup = _setup with { Kit = k });
+        Choice(team, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u }, wrap: true);
+        Built(team);
+        Choice(team, "Kit", Kit.All, k => k.Name, () => _setup.Kit, k => _setup = _setup with { Kit = k }, wrap: true);
+        var others = new List<Other> { Other.None };
+        foreach (UnitKind u in UnitKind.All) others.Add(new Other(u.Name, u));
+        Choice(team, "Second unit (Tab switches)", others.ToArray(), o => o.Name, () => others.Find(o => ReferenceEquals(o.Unit, _setup.Second)) ?? Other.None, o => _setup = _setup with { Second = o.Unit }, wrap: true);
+        Choice(team, "Its kit", Kit.All, k => k.Name, () => _setup.SecondKit, k => _setup = _setup with { SecondKit = k }, wrap: true);
+
+        Choice(rows, "Levels, one under another", Depth.All, d => d.Name, () => System.Array.Find(Depth.All, d => d.Floors == _setup.Floors) ?? Depth.All[0],
+            d => _setup = _setup with { Floors = d.Floors, Return = _setup.Return || d.Floors > 1 });
+        Choice(rows, "The run ends", Ending.All, e => e.Name, () => Ending.All[_setup.Return ? 1 : 0], e => _setup = _setup with { Return = e.Return });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
@@ -87,7 +104,8 @@ public partial class MainMenu : Control
         rows.AddChild(seedRow);
 
         _summary = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
-        rows.AddChild(_summary);
+        _summary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        column.AddChild(_summary);
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
@@ -108,6 +126,10 @@ public partial class MainMenu : Control
         column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · W workshop · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
+
+    private sealed record Other(string Name, UnitKind? Unit) { public static readonly Other None = new("None", null); }
+    private sealed record Depth(string Name, int Floors) { public static readonly Depth[] All = { new("One", 1), new("Two", 2), new("Three", 3), new("Five", 5) }; }
+    private sealed record Ending(string Name, bool Return) { public static readonly Ending[] All = { new("At the target", false), new("Back outside", true) }; }
 
     /// <summary>The units built in the workshop that can go in (the newest list from disk), if there are any.</summary>
     private void Built(VBoxContainer rows)
@@ -158,28 +180,30 @@ public partial class MainMenu : Control
         _seed.Text = $"  {_setup.Seed:D5}";
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
-        _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}\n{KitText()}\n{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
+        string second = _setup.Second is { } two ? $"{two.Name}: {two.Note}. {KitText(two, _setup.SecondOutfit, _setup.SecondKit)}\n" : "";
+        _summary.Text = $"{_setup.Unit.Name}: {_setup.Unit.Note}. {KitText(_setup.Unit, _setup.Outfit, _setup.Kit)}\n{second}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
                         $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
     }
 
     /// <summary>What of the kit this unit really takes along, and how much of its load that is.</summary>
-    private string KitText()
+    private static string KitText(UnitKind unit, WalkerParams? outfit, Kit kit)
     {
-        if (_setup.Outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
-        if (_setup.Unit.AsBuilt) return "Kit: goes in with what was built onto it";
+        if (outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
+        if (unit.AsBuilt) return "Kit: goes in with what was built onto it";
         var l = o.Loadout;
         var s = new List<string>();
         foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
         if (l.Arm is { } arm) s.Add(arm.Name.ToLowerInvariant());
         if (l.Charges > 0) s.Add($"{l.Charges} charge{(l.Charges > 1 ? "s" : "")}");
+        if (l.Fibre is { } f) s.Add($"fibre {f.Length:F0} m");
         if (l.Decoys > 0) s.Add($"{l.Decoys} decoy{(l.Decoys > 1 ? "s" : "")}");
         if (l.Mines > 0) s.Add($"{l.Mines} mine{(l.Mines > 1 ? "s" : "")}");
         if (l.Siren is not null) s.Add("siren");
         if (l.Flamer is not null) s.Add("flamethrower");
         if (l.Turret is not null) s.Add("turret");
         if (o.Shotgun is { Shells: > 1 }) s.Add("autoloader");
-        double kg = o.Chassis.BodyMass - _setup.Unit.Design!.Chassis.BodyMass;
-        return $"Kit: {(s.Count == 0 ? _setup.Kit.Note : string.Join(", ", s))}  ({kg * 1000:F0} g of {o.Chassis.Payload * 1000:F0})";
+        double kg = o.Chassis.BodyMass - unit.Design!.Chassis.BodyMass;
+        return $"Kit: {(s.Count == 0 ? kit.Note : string.Join(", ", s))}  ({kg * 1000:F0} g of {o.Chassis.Payload * 1000:F0})";
     }
 
     private void DoDeploy()

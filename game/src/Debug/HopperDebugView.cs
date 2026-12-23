@@ -28,13 +28,6 @@ namespace Saltopto.Game.Debug;
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
-    private const int RngSeed = 4242;
-    private const int TofRngSeed = 5150;
-    private const int LinkRngSeed = 777;
-    private const int CameraRngSeed = 6060;
-    private const int ThingRngSeed = 1313;
-    private const int LaserRngSeed = 3030;
-    private const int LidarRngSeed = 8080;
     private readonly LaserCloudView _laserView = new();
     public LaserCloudView LaserView => _laserView;
     private MultiMeshInstance3D _movers = null!;
@@ -67,7 +60,6 @@ public partial class HopperDebugView : Node3D
     private Hopper? _hopper;
     private WalkerRobot? _walker;
     private IRobot _unit = null!;
-    private readonly Saltopto.Sim.Play.UnitKind _kind;
     private readonly List<(MeshInstance3D Mesh, BodyPart Part)> _parts = new();
     private WalkerGait _walkerGait = WalkerGait.Auto;
     private bool _sitUp;
@@ -77,10 +69,8 @@ public partial class HopperDebugView : Node3D
     private RadioLink _link = null!;
     private BaseStation _station = null!;
     private BaseMapView? _mapView;
-    private double _accumulator;
     private int _tourLeg;
     private double _tourNext;
-    private bool _paused;
 
     private Node3D _body = null!;
     private MeshInstance3D _leg = null!;
@@ -111,19 +101,7 @@ public partial class HopperDebugView : Node3D
     public IReadOnlyList<Saltopto.Sim.Creatures.Thing> Things => _world.Things;
     public Saltopto.Sim.Missions.Mission Mission => _mission;
     private Saltopto.Sim.Missions.Mission _mission = null!;
-    private double _missionClock;
     private MeshInstance3D? _cabinetView;
-
-    /// <summary>Checks the mission twice a second (simulated time) against what the base station has.</summary>
-    private void UpdateMission()
-    {
-        if (_world.Time - _missionClock < 0.5) return;
-        _missionClock = _world.Time;
-        var was = _mission.Result;
-        _mission.Update(_world.Time, _unit, _world.Things,
-            new Saltopto.Sim.Missions.MissionEvidence(_station.Map.FloorArea(), _station.Laser.CountIn, _station.Map.CountIn));
-        if (was == Saltopto.Sim.Missions.MissionResult.Running && _mission.Result != was) _paused = true;
-    }
 
     /// <summary>The cabinet in the truth view (the level's meshes were built before the mission placed it).</summary>
     private void UpdateCabinet()
@@ -144,23 +122,27 @@ public partial class HopperDebugView : Node3D
         if (cab is null) return;
         _cabinetView.Position = SimConvert.ToGodot(cab.Center);
         _cabinetView.Basis = new Basis(Vector3.Up, (float)System.Math.Atan2(cab.Rotation.M10, cab.Rotation.M00));
-        _cabinetView.Visible = _truthShown;
+        _cabinetView.Visible = SharedShown;
     }
     public BaseStation Station => _station;
     public BunkerLevel Level => _level;
     /// <summary>The unit put something down (true: a mine).</summary>
     public event System.Action<bool>? PutDown;
-    public bool Paused
-    {
-        get => _paused;
-        set => _paused = value;
-    }
+    public bool Paused { get => _host.Paused; set => _host.Paused = value; }
 
     /// <summary>Simulated seconds per real second (debug: M toggles 0.1, the terminal's debug panel sets others).</summary>
-    public double TimeScale { get; set; } = 1.0;
+    public double TimeScale { get => _host.TimeScale; set => _host.TimeScale = value; }
 
-    /// <summary>Puts a new robot at the start (T).</summary>
-    public void Reset() => ResetRobot();
+    /// <summary>The run from the start (T).</summary>
+    public void Reset() => _host.Restart();
+    /// <summary>The unit this view belongs to, on this view's floor.</summary>
+    public Saltopto.Sim.Play.TeamUnit Member { get; }
+    public Saltopto.Sim.Play.Site Site { get; }
+    /// <summary>The unit is on this floor now.</summary>
+    public bool Present => ReferenceEquals(Member.Site, Site) && !Member.Out;
+    /// <summary>Draws what the floor's units share: creatures, the cabinet.</summary>
+    private readonly bool _primary;
+    private readonly LevelDebugView _host;
 
     /// <summary>Whether the debug telemetry line is drawn (the terminal has its own).</summary>
     public bool HudVisible
@@ -194,31 +176,29 @@ public partial class HopperDebugView : Node3D
         }
     }
     private bool _truthShown = true;
+    /// <summary>Whether the creatures and the cabinet are drawn (they stay when this unit leaves the floor).</summary>
+    public bool SharedShown { get; set; } = true;
 
-    private readonly Saltopto.Sim.Play.Difficulty _difficulty;
-    private readonly WalkerParams? _outfit;
-    private const int InstrumentRngSeed = 9091;
     private readonly InstrumentMarksView _marksView = new();
 
-    /// <param name="unit">The unit that goes in (null: the hopper).</param>
-    /// <param name="outfit">The unit with its kit on (null: the unit as designed).</param>
-    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null, Saltopto.Sim.Play.UnitKind? unit = null,
-        WalkerParams? outfit = null)
+    /// <param name="primary">The first unit on this floor: draws the creatures too.</param>
+    public HopperDebugView(LevelDebugView host, Saltopto.Sim.Play.TeamUnit member, Saltopto.Sim.Play.Site site, Camera3D camera, bool primary)
     {
-        _outfit = outfit;
-        _level = level;
-        _kind = unit ?? Saltopto.Sim.Play.UnitKind.Hopper;
-        _difficulty = difficulty ?? Saltopto.Sim.Play.Difficulty.Normal;
+        _host = host;
+        Member = member;
+        Site = site;
+        _level = site?.Level!;
         _camera = camera;
-        Name = "Hopper";
+        _primary = primary;
+        Name = "Unit" + (member?.Index ?? 0);
     }
 
     // Godot needs a parameterless constructor for scripts; this view is only created from code.
-    public HopperDebugView() : this(null!, null!) { }
+    public HopperDebugView() : this(null!, null!, null!, null!, true) { }
 
     public override void _Ready()
     {
-        ResetRobot();
+        Connect();
         BuildVisuals();
         _mapView = new BaseMapView(_station) { Design = _walker?.Params.Chassis };
         AddChild(_mapView);
@@ -234,28 +214,16 @@ public partial class HopperDebugView : Node3D
         UpdateVisuals();
     }
 
-    private void ResetRobot()
+    /// <summary>Takes the unit on this floor and gives it a base station of its own: it maps from packets only, and its
+    /// correction goes back over the same radio.</summary>
+    private void Connect()
     {
-        _world = new World(_level.Terrain);
-        // radio to the way in, where the operator's base station sits; the base maps from packets only and its
-        // correction goes back over the same radio
-        if ((_outfit ?? _kind.Design) is { } design)
-        {
-            _hopper = null;
-            _walker = _world.AddWalker(design, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed),
-                lidarRng: _kind.Lidar ? new Rng(LidarRngSeed) : null, instrumentRng: new Rng(InstrumentRngSeed));
-            _unit = _walker;
-            _link = _world.FitRadio(_walker, new LinkParams { MaxRelays = _kind.Relays }, new Rng(LinkRngSeed), _level.Base);
-            _sitUp = false;
-        }
-        else
-        {
-            _walker = null;
-            _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
-                cameraRng: new Rng(CameraRngSeed), laserRng: new Rng(LaserRngSeed));
-            _unit = _hopper;
-            _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
-        }
+        _world = Site.World;
+        _unit = Member.Robot;
+        _hopper = _unit as Hopper;
+        _walker = _unit as WalkerRobot;
+        _link = Member.Link;
+        _mission = Site.Mission;
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true },
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
         // the live dToF points are what reached the base (placed with its correction): no link, no points
@@ -269,29 +237,13 @@ public partial class HopperDebugView : Node3D
             _lastFrameAt = _world.Time;
             _cloudDirty = true;
         };
-        _world.AddFixtures(_level);
-        _world.AddHazards(_level, new Rng(_level.Seed * 37 + 11));
-        var thingRng = new Rng(ThingRngSeed);
-        for (int i = 0; i < _difficulty.Things; i++) _world.AddThing(_level, thingRng, p: _difficulty.Thing);
-        _paused = false;
-        _spinUntil = 0;
-        _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5), laser: _hopper?.Laser is not null || _walker?.Lidar is not null,
-            scanner: _walker is not null ? "lidar" : "laser");
-        if (_mapView is not null) _mapView.Design = _walker?.Params.Chassis;
-        _missionClock = 0;
-        UpdateCabinet();
+        if (_primary) UpdateCabinet();
         _laserView.Attach(_station);
         _marksView.Attach(_station);
 
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
-        foreach (MeshInstance3D m in _relayMarkers) m.QueueFree();
-        _relayMarkers.Clear();
-        _tourLeg = 0;
-        _tourNext = 0;
-        _frames.Clear();
         _cloudDirty = true;
-        _accumulator = 0;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -306,12 +258,13 @@ public partial class HopperDebugView : Node3D
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.Keycode)
         {
-            case Key.T: ResetRobot(); break;
+            case Key.T: _host.Restart(); break;
             case Key.X: DropRelay(); break;
             case Key.L: FireStrobe(); break;
             case Key.Z: LaserSweep(); break;
             case Key.C: ScanSpin(); break;
-            case Key.P: _paused = !_paused; break;
+            case Key.P: Paused = !Paused; break;
+            case Key.U: UseLift(); break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B: _mapView?.NextMode(); break;
@@ -320,6 +273,7 @@ public partial class HopperDebugView : Node3D
             case Key.Key3 when _walker is not null: LightFlamer(); break;
             case Key.Key4 when _walker is not null: SwitchSiren(); break;
             case Key.Key5 when _walker is not null: SwitchTurret(); break;
+            case Key.Key7 when _walker is not null: ReleaseFibre(); break;
             case Key.Key6 when _walker is not null: SetCharge(); break;
             case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
             case Key.G when _walker?.Quad is not null:
@@ -508,6 +462,20 @@ public partial class HopperDebugView : Node3D
         CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
     }
 
+    /// <summary>U: the freight lift, or the way in.</summary>
+    public void UseLift()
+    {
+        if (!_link.SendCommand()) { CommandReport = "Command lost: no link"; return; }
+        CommandReport = _host.Run.Use(Member);
+    }
+
+    /// <summary>7: lets the fibre go.</summary>
+    public void ReleaseFibre()
+    {
+        if (_walker is not { } w || w.Params.Loadout.Fibre is null) { CommandReport = "No fibre fitted"; return; }
+        CommandReport = _world.ReleaseFibre(w) ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
+    }
+
     /// <summary>R: the arm does what is nearest to it (door, find, trip wire); again: it gives up.</summary>
     public void UseArm()
     {
@@ -516,10 +484,42 @@ public partial class HopperDebugView : Node3D
         CommandReport = _world.UseArm(w);
     }
 
+    private readonly List<Vector3> _fibreTrail = new();
+    private MeshInstance3D? _fibreView;
+    private bool _fibreCut;
+
+    /// <summary>The fibre behind the unit, as the base believes it lies: along the places it was seen at.</summary>
+    private void UpdateFibre()
+    {
+        if (_walker?.Fibre is not { } f) return;
+        bool grew = false;
+        if (f.Whole && Present && _station.LastFrame is { } at)
+        {
+            Vector3 p = SimConvert.ToGodot(new Vec2(at.Position.X, at.Position.Y), (_station.Map.FloorZ ?? 0) + 0.02);
+            if (_fibreTrail.Count == 0) _fibreTrail.Add(SimConvert.ToGodot(_level.Base, 0.02));
+            if (_fibreTrail[^1].DistanceTo(p) > 0.12f) { _fibreTrail.Add(p); grew = true; }
+        }
+        if (!grew && _fibreCut == !f.Whole) return;
+        if (!f.Whole && !_fibreCut) CommandReport = $"Fibre gone: {f.Cut}. On the radio now";
+        _fibreCut = !f.Whole;
+        if (_fibreView is null)
+        {
+            _fibreView = new MeshInstance3D { Name = "Fibre", Mesh = new ImmediateMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
+            AddChild(_fibreView);
+        }
+        ((StandardMaterial3D)_fibreView.MaterialOverride).AlbedoColor = _fibreCut ? new Color("#5a4632") : new Color("#9ad8ff");
+        var mesh = (ImmediateMesh)_fibreView.Mesh;
+        mesh.ClearSurfaces();
+        if (_fibreTrail.Count < 2) return;
+        mesh.SurfaceBegin(Mesh.PrimitiveType.LineStrip);
+        foreach (Vector3 v in _fibreTrail) mesh.SurfaceAddVertex(v);
+        mesh.SurfaceEnd();
+    }
+
     /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
     private void UpdateThing()
     {
-        for (int i = 0; i < _thingViews.Count; i++) _thingViews[i].Visible = i < _world.Things.Count && _truthShown;
+        for (int i = 0; i < _thingViews.Count; i++) _thingViews[i].Visible = i < _world.Things.Count && SharedShown;
         for (int i = 0; i < _world.Things.Count; i++) UpdateThing(_world.Things[i], i);
     }
 
@@ -540,7 +540,7 @@ public partial class HopperDebugView : Node3D
             _thingViews.Add(_thingView);
         }
         Node3D view = _thingViews[index];
-        view.Visible = _truthShown;
+        view.Visible = SharedShown;
         Vec3 p = thing.Position;
         if (thing.Dead)
         {
@@ -579,25 +579,8 @@ public partial class HopperDebugView : Node3D
         return null;
     }
 
-    public override void _PhysicsProcess(double delta)
-    {
-        ReadKeyboard();
-        if (!_paused)
-        {
-            _accumulator += delta * TimeScale;
-            int steps = 0;
-            while (_accumulator >= World.Dt && steps < MaxStepsPerFrame)
-            {
-                _world.Step();
-                _accumulator -= World.Dt;
-                steps++;
-            }
-            if (steps == MaxStepsPerFrame) _accumulator = 0; // too slow: drop time rather than spiral
-        }
-        UpdateVisuals();
-    }
-
-    private void ReadKeyboard()
+    /// <summary>The operator's keys, before the simulation goes on (the host calls it every frame).</summary>
+    public void ReadKeyboard()
     {
         if (_walker is { } walker) { ReadWalkerKeys(walker); return; }
         if (_hopper is null) return;
@@ -670,6 +653,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>The walker is driven in its own frame (W forward, A / D sideways, Q / E turn), like a vehicle.</summary>
     private void ReadWalkerKeys(WalkerRobot w)
     {
+        if (Member.Ride is not null) { w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
         WalkerInput input = w.Input;
         ChassisParams p = w.Params.Chassis;
         input.Gait = _walkerGait;
@@ -892,6 +876,16 @@ public partial class HopperDebugView : Node3D
     /// <summary>What both units share: the dToF cloud, the laser cloud, moving returns, the go-to target.</summary>
     private void BuildOverlays()
     {
+        // the way in is known: a frame on the floor
+        var frame = new ImmediateMesh();
+        frame.SurfaceBegin(Mesh.PrimitiveType.LineStrip);
+        foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1) }) frame.SurfaceAddVertex(SimConvert.ToGodot(new Vec2(_level.Spawn.X + 0.6 * x, _level.Spawn.Y + 0.6 * y), 0.02));
+        frame.SurfaceEnd();
+        AddChild(new MeshInstance3D
+        {
+            Name = "WayIn", Mesh = frame, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#7c8b99") },
+        });
 
         _cloud = new MultiMeshInstance3D
         {
@@ -929,15 +923,16 @@ public partial class HopperDebugView : Node3D
         AddChild(_targetMarker);
     }
 
-    private void UpdateVisuals()
+    /// <summary>Draws the state after the simulation went on (the host calls it every frame).</summary>
+    public void UpdateVisuals()
     {
         if (_body == null) return;
         UpdateCloud();
         UpdateTarget();
-        UpdateThing();
-        UpdateMission();
+        if (_primary) UpdateThing();
+        UpdateFibre();
         UpdateMovers();
-        if (_cabinetView is not null) _cabinetView.Visible = _truthShown;
+        if (_cabinetView is not null) _cabinetView.Visible = SharedShown;
         if (_walker is { } w)
         {
             if (w.ArmReport is { } said) { CommandReport = said; w.ArmReport = null; }
@@ -968,7 +963,7 @@ public partial class HopperDebugView : Node3D
         _hud.Text =
             $"t {_world.Time,6:F2} s   {h.Phase,-8} lift-offs {h.Hops,3}   last apex {h.LastApex * 100,5:F1} cm  hop {h.LastHopLength * 100,5:F1} cm   " +
             $"battery {h.Battery.Soc * 100,5:F1} %  {h.Battery.Voltage:F2} V  {h.Power.Total:F2} W" +
-            (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +
+            (h.Fallen ? "   FALLEN (T: reset)" : "") + (Paused ? "   PAUSED" : "") + (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +
             $"dToF {h.Tof?.Last?.ValidCount ?? 0,2}/64 zones   assist {h.Assist.State}" +
             (h.Assist.Target is { } tg ? $" to ({tg.X:F2}, {tg.Y:F2})" : "") +
             (h.Assist.Lean is { } ln ? $"  lean {Mathf.RadToDeg(ln):F1} deg" : "") + $"   learned hop k {h.Assist.HopK:F2} m\n" +
@@ -981,7 +976,7 @@ public partial class HopperDebugView : Node3D
         WalkerEstimator e = w.Estimator;
         return $"t {_world.Time,6:F2} s   {q.Status}" +
                $"  speed {MathUtil.Hypot(q.Velocity.X, q.Velocity.Y) * 100,3:F0} cm/s   battery {w.Battery.Soc * 100,5:F1} %  {w.Power.Total:F2} W" +
-               (w.Fallen ? "   FALLEN (getting up)" : "") + (q.Stalled ? "   NO FOOTHOLD" : "") + (_paused ? "   PAUSED" : "") +
+               (w.Fallen ? "   FALLEN (getting up)" : "") + (q.Stalled ? "   NO FOOTHOLD" : "") + (Paused ? "   PAUSED" : "") +
                (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +
                $"dToF {w.Tof?.Last?.ValidCount ?? 0,2}/64 zones   Kalman: ±{e.PositionSigma * 100:F1} cm ±{Mathf.RadToDeg(e.YawSigma):F1}°  " +
                $"legs {e.LegUpdates}  still {e.StillUpdates}  slam {e.SlamUpdates}   debug: off by {(e.Position - w.Position).Length * 100:F1} cm\n";

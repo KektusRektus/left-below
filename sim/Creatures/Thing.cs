@@ -91,6 +91,8 @@ public sealed class Thing
     }
 
     public ThingParams Params { get; }
+    /// <summary>The unit it dealt with last.</summary>
+    public IRobot? Prey { get; private set; }
     public Vec3 Position => _terrain.Prims[_prim].Center;
     public double SeenTime { get; private set; } = -9;
     public int Attacks { get; private set; }
@@ -226,6 +228,7 @@ public sealed class Thing
     public void Update(double dt, double time, IRobot r)
     {
         Moving = false;
+        Prey = r;
         if (Dead) return;
         bool watched = time - SeenTime < WatchHold;
         if (time < _stunUntil) { State = ThingState.Stunned; StrikeAt = null; return; }

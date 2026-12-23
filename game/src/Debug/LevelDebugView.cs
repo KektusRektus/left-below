@@ -20,24 +20,48 @@ public partial class LevelDebugView : Node3D
     /// <summary>Start with the true level hidden (only the base station's map) and without the help text.</summary>
     [Export] public bool OperatorView;
 
-    /// <summary>The hopper of the current level (replaced on a new seed).</summary>
-    public HopperDebugView? Hopper => _hopper;
-    /// <summary>Raised after a new level was built.</summary>
-    public event System.Action? Rebuilt;
-    public bool TruthShown => _showTruth;
+    /// <summary>What is drawn of one floor.</summary>
+    private sealed class Storey
+    {
+        public required Saltopto.Sim.Play.Site Site;
+        public required Node3D Root;
+        public readonly List<Node3D> Ceiling = new();
+        /// <summary>The true geometry (heightfield and prims other than the ceiling).</summary>
+        public readonly List<Node3D> Truth = new();
+        /// <summary>Spawn / way-in markers: sized for the whole level, so hidden while the camera is at robot scale.</summary>
+        public readonly List<Node3D> Markers = new();
+        /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
+        public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
+        public double Accumulator;
+    }
 
+    private const int MaxStepsPerFrame = 4000;
+
+    /// <summary>The unit the operator drives now (replaced on a new seed, another unit, another floor).</summary>
+    public HopperDebugView? Hopper => _hopper;
+    /// <summary>The run: floors, units, what was brought out.</summary>
+    public Saltopto.Sim.Play.Expedition Run => _run;
+    /// <summary>Raised after a new level was built or the operator's view went to another unit or floor.</summary>
+    public event System.Action? Rebuilt;
+    /// <summary>Raised when a unit came to another floor.</summary>
+    public event System.Action<Saltopto.Sim.Play.TeamUnit>? Arrived;
+    public bool TruthShown => _showTruth;
+    public bool Paused { get; set; }
+    /// <summary>Simulated seconds per real second.</summary>
+    public double TimeScale { get; set; } = 1.0;
+
+    private Saltopto.Sim.Play.Expedition _run = null!;
     private Node3D? _levelRoot;
-    private readonly List<Node3D> _ceiling = new();
+    private readonly List<Storey> _storeys = new();
+    private readonly Dictionary<(int Unit, int Floor), HopperDebugView> _views = new();
+    private int _active;
+    private double _checkDue;
     private bool _showCeiling;
-    /// <summary>The true geometry (heightfield and prims other than the ceiling).</summary>
-    private readonly List<Node3D> _truth = new();
     private bool _showTruth = true;
     private Label? _help;
     private OrbitCamera _camera = null!;
     private HopperDebugView? _hopper;
     private bool _follow = true;
-    /// <summary>Spawn / way-in markers: sized for the whole level, so hidden while the camera is at robot scale.</summary>
-    private readonly List<Node3D> _markers = new();
     private readonly Dictionary<int, StandardMaterial3D> _materials = new();
 
     public override void _Ready()
@@ -57,13 +81,99 @@ public partial class LevelDebugView : Node3D
         Rebuild();
     }
 
-    /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
-    private readonly List<(MeshInstance3D Node, Prim Prim)> _loose = new();
-
-    public override void _Process(double delta)
+    public override void _PhysicsProcess(double delta)
     {
+        foreach (HopperDebugView v in _views.Values) if (v.Present) v.ReadKeyboard();
+        if (!Paused)
+        {
+            foreach (Storey f in _storeys)
+            {
+                if (f.Site.World.Units.Count == 0) continue; // nobody there: it stands still
+                f.Accumulator += delta * TimeScale;
+                int steps = 0;
+                while (f.Accumulator >= Saltopto.Sim.World.Dt && steps < MaxStepsPerFrame)
+                {
+                    f.Site.World.Step();
+                    f.Accumulator -= Saltopto.Sim.World.Dt;
+                    steps++;
+                }
+                if (steps == MaxStepsPerFrame) f.Accumulator = 0; // too slow: drop time rather than spiral
+            }
+            if (_run.Step() is { } moved)
+            {
+                ViewOf(moved);
+                if (moved.Index == _active) Activate(_active);
+                Arrived?.Invoke(moved);
+            }
+            _checkDue -= delta * TimeScale;
+            if (_checkDue <= 0)
+            {
+                _checkDue = 0.5;
+                var was = _run.Result;
+                _run.Check(Evidence);
+                if (_run.Result != was) Paused = true;
+            }
+        }
+        foreach (HopperDebugView v in _views.Values) if (v.Present || v.IsVisibleInTree()) v.UpdateVisuals();
         if (!_showTruth) return;
-        foreach (var (node, prim) in _loose) node.Position = SimConvert.ToGodot(prim.Center);
+        foreach (Storey f in _storeys)
+            if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
+    }
+
+    /// <summary>What the base station has of a floor, from every unit that was on it.</summary>
+    private Saltopto.Sim.Missions.MissionEvidence Evidence(Saltopto.Sim.Play.Site site)
+    {
+        var on = new List<HopperDebugView>();
+        foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) on.Add(v);
+        double area = 0;
+        foreach (HopperDebugView v in on) area = System.Math.Max(area, v.Station.Map.FloorArea());
+        return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
+            (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; });
+    }
+
+    /// <summary>The same bunker from the start (T).</summary>
+    public void Restart() => Rebuild();
+
+    /// <summary>Tab: the operator takes the other unit.</summary>
+    public void NextUnit()
+    {
+        for (int k = 1; k < _run.Team.Count; k++)
+        {
+            int i = (_active + k) % _run.Team.Count;
+            if (_run.Team[i].Out) continue;
+            Activate(i);
+            return;
+        }
+    }
+
+    private Storey StoreyOf(Saltopto.Sim.Play.Site site)
+    {
+        foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) return f;
+        return BuildStorey(site);
+    }
+
+    private HopperDebugView ViewOf(Saltopto.Sim.Play.TeamUnit u)
+    {
+        if (_views.TryGetValue((u.Index, u.Site.Floor), out HopperDebugView? v)) return v;
+        Storey f = StoreyOf(u.Site);
+        bool first = true;
+        foreach (HopperDebugView o in _views.Values) first &= !ReferenceEquals(o.Site, u.Site);
+        v = new HopperDebugView(this, u, u.Site, _camera, first) { HudVisible = false };
+        f.Root.AddChild(v);
+        _views[(u.Index, u.Site.Floor)] = v;
+        return v;
+    }
+
+    /// <summary>Shows the floor unit <paramref name="i"/> is on and gives it the keys.</summary>
+    private void Activate(int i)
+    {
+        _active = i;
+        _hopper = ViewOf(_run.Team[i]);
+        foreach (Storey f in _storeys) f.Root.Visible = ReferenceEquals(f.Site, _hopper.Site);
+        ApplyTruthVisibility();
+        ApplyCameraMode();
+        UpdateHelp();
+        Rebuilt?.Invoke();
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -87,6 +197,10 @@ public partial class LevelDebugView : Node3D
                 ApplyCameraMode();
                 UpdateHelp();
                 break;
+            case Key.Tab:
+                NextUnit();
+                GetViewport().SetInputAsHandled();
+                break;
             case Key.F:
                 _follow = !_follow;
                 ApplyCameraMode();
@@ -108,28 +222,42 @@ public partial class LevelDebugView : Node3D
     private void Rebuild()
     {
         _levelRoot?.QueueFree();
-        _ceiling.Clear();
-        _truth.Clear();
-        _markers.Clear();
-        _loose.Clear();
+        _storeys.Clear();
+        _views.Clear();
         _levelRoot = new Node3D { Name = "Level" };
         AddChild(_levelRoot);
+        Paused = false;
+        _checkDue = 0;
 
         ulong t0 = Time.GetTicksUsec();
-        BunkerLevel level = BunkerGenerator.Generate(Seed, Setup.Bunker);
+        _run = new Saltopto.Sim.Play.Expedition(Setup with { Seed = Seed });
         ulong t1 = Time.GetTicksUsec();
+        BunkerLevel level = _run.At(0).Level;
+        foreach (var u in _run.Team) ViewOf(u);
+        GD.Print($"Bunker seed {Seed}: {_run.Floors} floor(s), {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, {level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
+                 string.Join("  ", System.Linq.Enumerable.Select(level.Doors, d => $"{d.Lock} ({d.At.X:F1}, {d.At.Y:F1})")) + (level.Lift is { } lift ? $", lift ({lift.X:F1}, {lift.Y:F1})" : ""));
+        Activate(0);
+    }
+
+    /// <summary>The true level of a floor as meshes.</summary>
+    private Storey BuildStorey(Saltopto.Sim.Play.Site site)
+    {
+        BunkerLevel level = site.Level;
+        var f = new Storey { Site = site, Root = new Node3D { Name = "Floor" + site.Floor } };
+        _storeys.Add(f);
+        _levelRoot!.AddChild(f.Root);
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
-        _levelRoot.AddChild(field);
-        _truth.Add(field);
+        f.Root.AddChild(field);
+        f.Truth.Add(field);
         foreach (Prim p in level.Terrain.Prims)
         {
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
-            _levelRoot.AddChild(mi);
-            if (p.Kind is "door" or "salvage" or "barricade" or "prop") _loose.Add((mi, p));
-            if (p.Kind == "ceiling") _ceiling.Add(mi);
-            else _truth.Add(mi);
+            f.Root.AddChild(mi);
+            if (p.Kind is "door" or "salvage" or "barricade" or "prop") f.Loose.Add((mi, p));
+            if (p.Kind == "ceiling") f.Ceiling.Add(mi);
+            else f.Truth.Add(mi);
         }
         foreach (Hazard h in level.Hazards)
         {
@@ -142,21 +270,13 @@ public partial class LevelDebugView : Node3D
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(h.At.X, h.At.Y), 0.03),
             };
-            _levelRoot.AddChild(ball);
-            _truth.Add(ball);
+            f.Root.AddChild(ball);
+            f.Truth.Add(ball);
         }
-        AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
-        AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit, Setup.Outfit) { HudVisible = !OperatorView };
-        _levelRoot.AddChild(_hopper);
-        ApplyTruthVisibility();
-        ApplyCameraMode();
-
-        GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
-                 $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
-                 string.Join("  ", System.Linq.Enumerable.Select(level.Doors, d => $"{d.Lock} ({d.At.X:F1}, {d.At.Y:F1})")));
-        UpdateHelp();
-        Rebuilt?.Invoke();
+        AddMarker(f, level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
+        AddMarker(f, level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
+        if (level.Lift is { } lift) AddMarker(f, level.Terrain, lift, new Color(1f, 0.7f, 0.1f), "lift");
+        return f;
     }
 
     /// <summary>Truth view: how far a place that cannot be seen reaches (null: it has a shape of its own).</summary>
@@ -188,16 +308,24 @@ public partial class LevelDebugView : Node3D
 
     private void ApplyTruthVisibility()
     {
-        foreach (Node3D n in _truth) n.Visible = _showTruth;
-        foreach (Node3D n in _ceiling) n.Visible = _showTruth && _showCeiling;
-        if (_hopper != null) _hopper.TruthShown = _showTruth;
+        foreach (Storey f in _storeys)
+        {
+            foreach (Node3D n in f.Truth) n.Visible = _showTruth;
+            foreach (Node3D n in f.Ceiling) n.Visible = _showTruth && _showCeiling;
+        }
+        foreach (HopperDebugView v in _views.Values)
+        {
+            v.TruthShown = _showTruth && v.Present;
+            v.SharedShown = _showTruth;
+            v.HudVisible = !OperatorView && ReferenceEquals(v, _hopper);
+        }
     }
 
     private void ApplyCameraMode()
     {
         _camera.Follow = !_follow ? null : _showTruth ? _hopper?.Body : _hopper?.MapRobot ?? _hopper?.Body;
-        foreach (Node3D m in _markers) m.Visible = !_follow;
-        if (_hopper != null) _hopper.Controlled = _follow;
+        foreach (Storey f in _storeys) foreach (Node3D m in f.Markers) m.Visible = !_follow;
+        foreach (HopperDebugView v in _views.Values) v.Controlled = _follow && ReferenceEquals(v, _hopper);
         // `godot -- --look=x,y,distance,pitch,yaw`: a fixed look at the true level (screenshots)
         foreach (string a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--look="))
@@ -367,7 +495,7 @@ public partial class LevelDebugView : Node3D
         };
     }
 
-    private void AddMarker(Terrain t, Saltopto.Sim.Numerics.Vec2 at, Color color, string text)
+    private static void AddMarker(Storey f, Terrain t, Saltopto.Sim.Numerics.Vec2 at, Color color, string text)
     {
         double floor = t.Height(at.X, at.Y);
         var marker = new MeshInstance3D
@@ -376,15 +504,15 @@ public partial class LevelDebugView : Node3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = color, EmissionEnabled = true, Emission = color },
             Position = SimConvert.ToGodot(at, floor + 0.08),
         };
-        _levelRoot!.AddChild(marker);
+        f.Root.AddChild(marker);
         var label = new Label3D
         {
             Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = color, FontSize = 64, PixelSize = 0.008f, OutlineSize = 12,
             Position = SimConvert.ToGodot(at, floor + 0.35), NoDepthTest = true,
         };
-        _levelRoot.AddChild(label);
-        _markers.Add(marker);
-        _markers.Add(label);
+        f.Root.AddChild(label);
+        f.Markers.Add(marker);
+        f.Markers.Add(label);
     }
 
     private void AddEnvironment()

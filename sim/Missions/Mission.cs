@@ -39,11 +39,15 @@ public sealed class Mission
     private readonly string _scanner;
     private readonly Terrain _terrain;
 
+    /// <param name="final">The target is on this floor (false: the objective is the lift down).</param>
+    /// <param name="back">The unit has to come back out: the target alone does not end it.</param>
     /// <param name="rng">Placement only (a robot reset keeps the same cabinet: reuses its prim).</param>
     /// <param name="laser">The unit carries a laser or a lidar (false: the cabinet is mapped with the dToF instead).</param>
     /// <param name="scanner">What the briefing calls it ("laser", "lidar").</param>
-    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser")
+    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser", bool final = true, bool back = false)
     {
+        Final = final;
+        _back = back;
         Laser = laser;
         _scanner = scanner;
         _terrain = level.Terrain;
@@ -53,6 +57,12 @@ public sealed class Mission
         if (far.Count == 0)
             foreach (Room rm in level.Rooms)
                 if (!level.IsSealed(rm) && (rm.I != level.Rooms[level.StartRoom].I || rm.J != level.Rooms[level.StartRoom].J)) far.Add(rm);
+        if (!final && level.Lift is { } lift)
+        {
+            Vec2 to = new(lift.X - level.Base.X, lift.Y - level.Base.Y);
+            Hint = $"{MathUtil.JsRound(to.Length / 2) * 2:F0} m {Compass(Math.Atan2(to.Y, to.X))} of the entry";
+            return;
+        }
         Room room = far[(int)Math.Floor(rng.NextDouble() * far.Count)];
         Vec2 at = FreeSpot(level, room.Center);
         double yaw = rng.NextDouble() * Math.PI;
@@ -65,6 +75,12 @@ public sealed class Mission
         Vec2 d = new(at.X - level.Base.X, at.Y - level.Base.Y);
         Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of the entry";
     }
+
+    private readonly bool _back;
+    /// <summary>The target is on this floor (false: this floor only leads further down).</summary>
+    public bool Final { get; }
+    /// <summary>The target is done.</summary>
+    public bool GoalMet { get; private set; }
 
     /// <summary>The cabinet is swept with the laser (false: mapped with the dToF).</summary>
     public bool Laser { get; }
@@ -106,9 +122,19 @@ public sealed class Mission
     }
 
     /// <summary>Checks the objectives and the failure states (call a few times a second).</summary>
-    public void Update(double time, IRobot unit, IReadOnlyList<Thing> things, MissionEvidence seen)
+    public void Update(double time, IRobot unit, IReadOnlyList<Thing> things, MissionEvidence seen) => Update(time, new[] { unit }, things, seen);
+
+    /// <param name="units">Every unit on this floor.</param>
+    /// <param name="deeper">The floor below has been reached.</param>
+    public void Update(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things, MissionEvidence seen, bool deeper = false)
     {
         if (Result != MissionResult.Running) return;
+        if (!Final)
+        {
+            Objectives = new[] { new Objective($"Find the freight lift ({Hint}) and ride it down (U)", deeper, deeper ? 1 : 0, deeper ? "been below" : "") };
+            Judge(time, units, things);
+            return;
+        }
         Aabb b = Cabinet;
         var max = new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin);
         // laser points may sit a little below the cabinet's foot; dToF cells there would be the floor
@@ -124,11 +150,21 @@ public sealed class Mission
                 : new Objective($"Find the cabinet ({Hint}) and map it with the dToF", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
             new Objective($"Map {AreaGoal:F0} m² of floor", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
         };
+        GoalMet |= scanned && mapped;
+        if (_back) Objectives = new[] { Objectives[0], Objectives[1], new Objective("Bring the unit back to the way in and pull it out (U)", false, 0, "finds count only there") };
+        if (GoalMet && !_back) End(MissionResult.Complete, null, time);
+        else Judge(time, units, things);
+    }
+
+    /// <summary>Lost when no unit on this floor can go on.</summary>
+    private void Judge(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things)
+    {
         int contacts = 0;
         foreach (Thing th in things) contacts += th.Attacks;
-        if (scanned && mapped) End(MissionResult.Complete, null, time);
-        else if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);
-        else if (contacts >= MaxContacts) End(MissionResult.Failed, "Unit lost: something got to it", time);
+        IRobot unit = units[0];
+        foreach (IRobot r in units) if (r.Armed && r.Integrity > 0 && !r.Trapped) unit = r;
+        if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);
+        else if (contacts >= MaxContacts * units.Count) End(MissionResult.Failed, "Unit lost: something got to it", time);
         else if (unit.Integrity <= 0) End(MissionResult.Failed, "Unit lost: destroyed", time);
         else if (unit.Trapped) End(MissionResult.Failed, "Unit lost: caught in a rebar pit", time);
     }

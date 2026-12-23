@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Hazards;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Missions;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Radio;
+using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Sim.Play;
+
+/// <summary>One floor of a bunker: its level, what lives in it, and its own clock. It stands still while no unit is on
+/// it, and is as it was left when one comes back.</summary>
+public sealed class Site
+{
+    private const int ThingRngSeed = 1313;
+
+    public Site(PlaySetup setup, int floor, bool laser, string scanner)
+    {
+        Setup = setup;
+        Floor = floor;
+        Level = BunkerGenerator.Generate(setup.SeedOf(floor), setup.BunkerAt(floor));
+        World = new World(Level.Terrain);
+        World.AddFixtures(Level);
+        World.AddHazards(Level, new Rng(Level.Seed * 37 + 11));
+        var rng = new Rng(ThingRngSeed + 17 * floor);
+        for (int i = 0; i < setup.ThingsAt(floor); i++) World.AddThing(Level, rng, p: setup.Difficulty.Thing);
+        Mission = new Mission(Level, new Rng(Level.Seed * 31 + 5), laser, scanner, final: floor == setup.Floors - 1, back: setup.Return);
+    }
+
+    public PlaySetup Setup { get; }
+    /// <summary>0 = the top one.</summary>
+    public int Floor { get; }
+    public BunkerLevel Level { get; }
+    public World World { get; }
+    public Mission Mission { get; }
+}
+
+/// <summary>One unit of the team, on whichever floor it is. Each floor it has been on keeps its own body, radio and
+/// odometry for it; what it carries moves along.</summary>
+public sealed class TeamUnit
+{
+    internal readonly Dictionary<int, IRobot> Bodies = new();
+
+    public required UnitKind Kind { get; init; }
+    public WalkerParams? Outfit { get; init; }
+    public required int Index { get; init; }
+    public required Site Site { get; set; }
+    public IRobot Robot => Bodies[Site.Floor];
+    public RadioLink Link => Robot.Radio!;
+    /// <summary>The lift under it moves: to which floor, and when it is there (its floor's clock).</summary>
+    public (int To, double Done, Vec3 From)? Ride { get; internal set; }
+    /// <summary>Out of the bunker.</summary>
+    public bool Out { get; internal set; }
+    public bool Lost => !Out && (!Robot.Armed || Robot.Integrity <= 0 || Robot.Trapped);
+}
+
+/// <summary>What the lift or the way in does for a unit that stands there.</summary>
+public enum LiftUse { None, Down, Up, Out }
+
+/// <summary>
+/// One run into a bunker with one or two units: its floors (made when first reached), rides between them, what was
+/// brought out, and how it ended. No engine, no operator's view: the game asks and shows.
+/// </summary>
+public sealed class Expedition
+{
+    /// <summary>The lift takes this long [s].</summary>
+    public const double RideTime = 5;
+    private const int RngSeed = 4242, TofRngSeed = 5150, LinkRngSeed = 777, CameraRngSeed = 6060, LaserRngSeed = 3030, LidarRngSeed = 8080, InstrumentRngSeed = 9091;
+
+    private readonly Site?[] _sites;
+    private readonly List<TeamUnit> _team = new();
+    private readonly List<SalvageKind> _hauled = new();
+
+    public Expedition(PlaySetup setup)
+    {
+        Setup = setup;
+        _sites = new Site?[Math.Max(1, setup.Floors)];
+        _team.Add(new TeamUnit { Kind = setup.Unit, Outfit = setup.Outfit, Index = 0, Site = At(0) });
+        if (setup.Second is { } second) _team.Add(new TeamUnit { Kind = second, Outfit = setup.SecondOutfit, Index = 1, Site = At(0) });
+        foreach (TeamUnit u in _team) Enter(u, At(0));
+    }
+
+    public PlaySetup Setup { get; }
+    public int Floors => _sites.Length;
+    public IReadOnlyList<Site?> Sites => _sites;
+    public IReadOnlyList<TeamUnit> Team => _team;
+    /// <summary>Salvage brought to the way in.</summary>
+    public IReadOnlyList<SalvageKind> Hauled => _hauled;
+    public double HauledValue { get { double v = 0; foreach (SalvageKind k in _hauled) v += k.Value; return v; } }
+    /// <summary>The target on the last floor is done.</summary>
+    public bool GoalMet { get; private set; }
+    /// <summary>Deepest floor reached.</summary>
+    public int Deepest { get; private set; }
+    public MissionResult Result { get; private set; }
+    public string? FailReason { get; private set; }
+
+    private bool Laser => Setup.Unit.Design is null || Setup.Unit.Lidar || Setup.Second is { Lidar: true };
+
+    public Site At(int floor) => _sites[floor] ??= new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
+
+    /// <summary>Puts the unit on a floor: where it stood when it left it, or at the way in.</summary>
+    private void Enter(TeamUnit u, Site site)
+    {
+        BunkerLevel level = site.Level;
+        IRobot? before = u.Bodies.Count > 0 ? u.Robot : null;
+        u.Site = site;
+        Deepest = Math.Max(Deepest, site.Floor);
+        if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
+        else
+        {
+            // two units and several floors: streams of their own
+            int k = 1009 * u.Index + 101 * site.Floor;
+            Vec2 at = u.Index == 0 ? level.Spawn : Beside(site);
+            if (u.Outfit is { } design)
+            {
+                WalkerRobot w = site.World.AddWalker(design, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
+                    lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
+                site.World.FitRadio(w, new LinkParams { MaxRelays = u.Kind.Relays }, new Rng(LinkRngSeed + k), level.Base);
+                if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
+                body = w;
+            }
+            else
+            {
+                Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
+                    cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
+                site.World.FitRadio(h, new LinkParams(), new Rng(LinkRngSeed + k), level.Base);
+                body = h;
+            }
+            u.Bodies[site.Floor] = body;
+        }
+        if (before is not null && !ReferenceEquals(before, body)) Carry(before, body);
+    }
+
+    /// <summary>A free spot next to the way in for the second unit.</summary>
+    private static Vec2 Beside(Site site)
+    {
+        Vec2 c = site.Level.Spawn;
+        Terrain t = site.Level.Terrain;
+        for (double r = 0.65; r < 1.6; r += 0.12)
+            for (int k = 0; k < 16; k++)
+            {
+                double a = k * Math.Tau / 16;
+                var p = new Vec2(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a));
+                bool free = true;
+                for (double x = -0.27; x < 0.28 && free; x += 0.09)
+                    for (double y = -0.27; y < 0.28 && free; y += 0.09)
+                        free = Math.Abs(t.Height(p.X + x, p.Y + y)) < 0.04 && !t.SolidAt(new Vec3(p.X + x, p.Y + y, 0.07)) && !t.SolidAt(new Vec3(p.X + x, p.Y + y, 0.25));
+                if (free) return p;
+            }
+        return c + new Vec2(0.6, 0);
+    }
+
+    /// <summary>What a unit has on it goes with it to another floor.</summary>
+    private static void Carry(IRobot from, IRobot to)
+    {
+        to.Battery.Set(from.Battery.Soc);
+        if (to.Integrity > from.Integrity) to.Hurt(to.Integrity - from.Integrity);
+        if (from.Radio is { } a && to.Radio is { } b) b.Stock(a.RelaysLeft);
+        to.Configure(from.Modules);
+        if (from is WalkerRobot f && to is WalkerRobot t) t.TakeOver(f);
+    }
+
+    /// <summary>What the place a unit stands on offers.</summary>
+    public LiftUse Offers(TeamUnit u)
+    {
+        BunkerLevel l = u.Site.Level;
+        Vec3 p = u.Robot.Position;
+        double To(Vec2 c) => MathUtil.Hypot(p.X - c.X, p.Y - c.Y);
+        if (l.Lift is { } lift && To(lift) < LiftPlanner.Reach) return LiftUse.Down;
+        if (Math.Min(To(l.Spawn), To(l.Base)) < 0.9) return u.Site.Floor > 0 ? LiftUse.Up : LiftUse.Out;
+        return LiftUse.None;
+    }
+
+    private double _outAsked = -99;
+
+    /// <summary>The operator uses the lift, or the way in: there finds are handed over and the pack is changed; again
+    /// within 5 s pulls the unit out.</summary>
+    public string Use(TeamUnit u)
+    {
+        if (u.Ride is not null) return "The lift is moving";
+        double now = u.Site.World.Time;
+        if (u.Lost || u.Robot.Fallen) return "The unit cannot do that";
+        switch (Offers(u))
+        {
+            case LiftUse.None: return u.Site.Level.Lift is null ? "Not at the way in" : "Not on the lift, not at the way in";
+            case LiftUse.Out:
+                if (now - _outAsked < 5)
+                {
+                    u.Out = true;
+                    u.Site.World.Leave(u.Robot);
+                    bool more = _team.Exists(o => !o.Out && !o.Lost);
+                    if (!more) End();
+                    return more ? $"{u.Kind.Code} is out" : "The unit is out";
+                }
+                _outAsked = now;
+                int n = Unload(u);
+                u.Robot.Battery.Set(1);
+                return (n > 0 ? $"{n} find{(n == 1 ? "" : "s")} handed over, {HauledValue:F0} in all. " : "") + "Fresh pack. U again pulls the unit out";
+            default:
+                int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
+                u.Ride = (to, now + RideTime, u.Robot.Position);
+                Clank(u.Site.World, u.Robot.Position);
+                return $"The lift goes to level {to + 1}. Hold still";
+        }
+    }
+
+    private int Unload(TeamUnit u)
+    {
+        if (u.Robot is not WalkerRobot w) return 0;
+        int n = w.Basket.Count;
+        _hauled.AddRange(w.Basket);
+        w.Basket.Clear();
+        return n;
+    }
+
+    /// <summary>A freight lift is not quiet.</summary>
+    private static void Clank(World w, Vec3 at)
+    {
+        w.Report(new WorldEvent(w.Time, "lift", at));
+        foreach (Creatures.Thing th in w.Things) th.Hear(at, w.Time, 9);
+    }
+
+    /// <summary>Moves the lifts (call often).</summary>
+    /// <returns>The unit that has just come to another floor, if any.</returns>
+    public TeamUnit? Step()
+    {
+        foreach (TeamUnit u in _team)
+        {
+            if (u.Ride is not var (to, done, from) || u.Out) continue;
+            if ((u.Robot.Position - from).Length > 0.45) { u.Ride = null; continue; }
+            if (u.Site.World.Time < done) continue;
+            u.Ride = null;
+            u.Site.World.Leave(u.Robot);
+            Enter(u, At(to));
+            Clank(u.Site.World, u.Robot.Position);
+            return u;
+        }
+        return null;
+    }
+
+    /// <summary>Checks how the run stands (a few times a second); <paramref name="seen"/>: what the base station has of
+    /// a floor.</summary>
+    public void Check(Func<Site, MissionEvidence> seen)
+    {
+        if (Result != MissionResult.Running) return;
+        foreach (Site? s in _sites)
+        {
+            if (s is null) continue;
+            var here = new List<IRobot>();
+            foreach (TeamUnit u in _team) if (!u.Out && ReferenceEquals(u.Site, s)) here.Add(u.Robot);
+            if (here.Count == 0) continue;
+            s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
+            GoalMet |= s.Mission.GoalMet;
+        }
+        Site last = _team[0].Site;
+        bool any = false;
+        foreach (TeamUnit u in _team)
+        {
+            if (u.Out) { any = true; continue; }
+            if (!u.Lost && u.Site.Mission.Result != MissionResult.Failed) any = true;
+            else last = u.Site;
+        }
+        if (!any) (Result, FailReason) = (MissionResult.Failed, last.Mission.FailReason ?? "Unit lost");
+        else if (_team.TrueForAll(u => u.Out || u.Lost) && _team.Exists(u => u.Out)) End();
+        else if (!Setup.Return && GoalMet) Result = MissionResult.Complete;
+    }
+
+    private void End()
+    {
+        Result = GoalMet ? MissionResult.Complete : MissionResult.Failed;
+        FailReason = GoalMet ? null : "Pulled out before the work was done";
+    }
+}

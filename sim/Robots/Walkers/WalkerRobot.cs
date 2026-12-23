@@ -81,6 +81,28 @@ public sealed class WalkerRobot : IRobot
     public List<Levels.SalvageKind> Basket { get; } = new();
     public double Carried { get { double m = 0; foreach (var k in Basket) m += k.Mass; return m; } }
     public double CarriedValue { get { double v = 0; foreach (var k in Basket) v += k.Value; return v; } }
+    /// <summary>The fibre it pays out (null: none fitted, or it is gone).</summary>
+    public Fibre? Fibre { get; internal set; }
+
+    /// <summary>Takes over what <paramref name="o"/> (the same unit on another floor) still had on it.</summary>
+    internal void TakeOver(WalkerRobot o)
+    {
+        (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (o.DecoysLeft, o.MinesLeft, o.ChargesLeft, o.FlamerSpent);
+        if (Gun is { } g && o.Gun is { } og) g.Shells = og.Shells;
+        if (Turret is { } t && o.Turret is { } ot) t.Rounds = ot.Rounds;
+        Basket.Clear();
+        Basket.AddRange(o.Basket);
+        o.Basket.Clear();
+        if (Fibre is { } mine)
+        {
+            mine.Left = o.Fibre is { Whole: true } line ? line.Left : 0;
+            if (mine.Left <= 0) { Fibre = null; if (Radio is { } r) r.Wired = false; }
+        }
+        o.ArmJob = null;
+        o.SirenOn = false;
+        if (o.Turret is { } off) off.On = false;
+    }
+
     /// <summary>Flame until [s]; the tank is good for one burn.</summary>
     public double FlameUntil { get; internal set; } = -1;
     public bool FlamerSpent { get; internal set; }

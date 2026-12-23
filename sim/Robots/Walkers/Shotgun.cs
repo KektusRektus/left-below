@@ -39,7 +39,7 @@ public sealed class Shotgun
     }
 
     public ShotgunParams Params { get; }
-    public int Shells { get; private set; }
+    public int Shells { get; internal set; }
     public int Fired { get; private set; }
     public bool Loaded => Shells > 0;
 

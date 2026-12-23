@@ -83,6 +83,14 @@ public sealed record ArmParams
     public static readonly ArmParams Utility = new() { Name = "Utility arm", Reach = 0.40, Basket = 0.6, Turn = 3, Grab = 2.5, Cut = 4, Power = 5, Mass = 0.28 };
 }
 
+/// <summary>A spool of optical fibre paid out behind the unit: while it holds, the link is perfect, and other units can
+/// use this one as a base station.</summary>
+public sealed record FibreParams
+{
+    public double Length { get; init; } = 60;
+    public double Mass { get; init; } = 0.16;
+}
+
 /// <summary>What a unit carries besides its sensor head. Data only: the world and the instruments do the rest.</summary>
 public sealed record Loadout
 {
@@ -99,6 +107,7 @@ public sealed record Loadout
     /// <summary>Breaching charges: set down, off after <see cref="World.ChargeDelay"/>.</summary>
     public int Charges { get; init; }
     public ArmParams? Arm { get; init; }
+    public FibreParams? Fibre { get; init; }
 
     public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.25;
 
@@ -107,7 +116,7 @@ public sealed record Loadout
     {
         get
         {
-            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
             foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
             return m;
         }

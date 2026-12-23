@@ -271,6 +271,8 @@ public partial class UnitAudio : Node
             case "strobe": At(h, "strobe_fire", e.At, 2); break;
             case "decoy": At(h, "decoy_chirp", e.At, -4); break;
             case "tripwire": At(h, "tripwire", e.At, 0); break;
+            case "lift": At(h, "lift", e.At, 2); break;
+            case "fibre": Own("snip", -8); break;
             case "beep": At(h, "charge_beep", e.At, -6); break;
             case "creak": At(h, "door_creak", e.At, -2); break;
             case "door": At(h, "door_open", e.At, 0); break;

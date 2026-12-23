@@ -684,6 +684,26 @@ def collapse(s, v):
     return fade_out(drive(out, 1.4), .7)
 
 
+@sound("world", "lift", db=-2)
+def lift(s, v):
+    """A freight lift: the brake lets go, a motor under load, chain links over a sprocket, the stop."""
+    n = 5.2
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    run = env(N, [(0, 0), (.35, 0), (1.0, 1), (4.3, 1), (4.7, 0), (n, 0)])
+    out = np.zeros(N)
+    add(out, s.modes(.8, s.plate(120, 12, 22, .12, .6)) + .4 * s.burst(.8, pink(60, 2500), .001, .04), 0, .9)
+    p = np.cumsum(TAU * 47 * (.55 + .45 * run) / SR)
+    out += run * (.35 * np.sin(p) + .22 * np.sin(2 * p + .4) + .15 * np.sin(5 * p) + .10 * np.sin(11 * p + 1))
+    out += .22 * run * s.noise(n, pink(90, 1400))[:N]
+    k = .5
+    while k < 4.5:
+        add(out, s.modes(.22, s.plate(s.rng.uniform(300, 420), 7, 10, .03, .5)), k, .28)
+        k += .19 + .012 * s.rng.uniform(-1, 1)
+    add(out, s.modes(.6, s.plate(82, 14, 26, .18, .6)) + .5 * s.burst(.6, pink(45, 2000), .001, .05), 4.55, 1.0)
+    return fade_out(out, .15)
+
+
 # ================================================================ writing and measuring
 def write_wav(path, x):
     with wave.open(path, "wb") as w:

@@ -55,6 +55,8 @@ public sealed class BunkerLevel
     public IReadOnlyList<Door> Doors { get; init; } = Array.Empty<Door>();
     /// <summary>Things worth carrying out.</summary>
     public IReadOnlyList<SalvageItem> Salvage { get; init; } = Array.Empty<SalvageItem>();
+    /// <summary>The freight lift further down (null: none).</summary>
+    public Vec2? Lift { get; init; }
     /// <summary>Rooms that cannot be reached without opening a door, in the order of <see cref="Rooms"/> (empty: none).</summary>
     public IReadOnlyList<bool> Sealed { get; init; } = Array.Empty<bool>();
     public bool IsSealed(Room r)
@@ -102,6 +104,8 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public int Doors { get; init; }
     /// <summary>Things worth carrying out, besides those behind doors (<see cref="SalvagePlanner"/>).</summary>
     public int Salvage { get; init; }
+    /// <summary>A freight lift to the floor below (<see cref="LiftPlanner"/>).</summary>
+    public bool Lift { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
     public int Floor { get; init; }
 
@@ -337,6 +341,7 @@ public static class BunkerGenerator
         ter.BuildGrid();
         var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes);
         var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed);
+        Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed) : null;
         List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
@@ -344,7 +349,7 @@ public static class BunkerGenerator
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
-            Doors = doors, Salvage = salvage, Sealed = locked,
+            Lift = lift, Doors = doors, Salvage = salvage, Sealed = locked,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         }.Keep();
     }

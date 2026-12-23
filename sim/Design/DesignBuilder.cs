@@ -207,6 +207,7 @@ public static class DesignBuilder
         PlacedPart? head = null, lidar = null, gun = null;
         int decoys = 0, mines = 0, relays = 0, charges = 0;
         ArmParams? arm = null;
+        FibreParams? fibre = null;
         SirenParams? siren = null;
         FlamerParams? flamer = null;
         TurretParams? turret = null;
@@ -229,6 +230,7 @@ public static class DesignBuilder
                     break;
                 case PartCatalogue.Decoy: decoys = mounted.Count; break;
                 case PartCatalogue.Mine: mines = mounted.Count; break;
+                case PartCatalogue.Fibre: fibre = new(); break;
                 case PartCatalogue.Charge: charges = mounted.Count; break;
                 case PartCatalogue.UtilityArm or PartCatalogue.SalvageArm:
                     if (arm is not null) problems.Add(new(first.Feature, "two arms: only one fits the controller", true));
@@ -300,7 +302,7 @@ public static class DesignBuilder
             Tof = new TofParams { Position = head.At - origin + new Vec3(head.Part.Size.X / 2, 0, 0), Depression = head.Tilt },
             Lidar = new LidarParams { Position = lidar is null ? new Vec3(0, 0, 0.1) : lidar.At - origin },
             Shotgun = weapon,
-            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Siren = siren, Flamer = flamer, Turret = turret },
+            Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Siren = siren, Flamer = flamer, Turret = turret },
         };
         if (chassis is QuadrupedParams quad) unit = unit with { Body = quad };
         return built with { Chassis = chassis, Unit = unit };

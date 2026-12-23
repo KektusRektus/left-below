@@ -50,7 +50,7 @@ public partial class TerminalView : Control
     private double _camFlash;
     private double _telemetryDue;
     private bool _openDebug;
-    private double _laserAt = -1;
+    private double _laserAt = -1, _demoLift = -1;
     private double _elapsed;
     private int _photosSeen;
     private string _event = "Terminal up. Waiting for the unit";
@@ -99,6 +99,7 @@ public partial class TerminalView : Control
         container.AddChild(viewport);
         _level = new LevelDebugView { OperatorView = true, Setup = Setup, Seed = Setup.Seed };
         _level.Rebuilt += AttachSession;
+        _level.Arrived += OnArrived;
         viewport.AddChild(_level);
         _truthWarning = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
         _truthWarning.Position = new Vector2(10, 8);
@@ -131,10 +132,11 @@ public partial class TerminalView : Control
         right.AddChild(mission);
         _mission = new MissionPanel();
         mission.Content.AddChild(_mission);
-        if (Setup.Outfit is { Loadout.Instruments.Count: > 0 })
+        if (Setup.Outfit is { Loadout.Instruments.Count: > 0 } || Setup.SecondOutfit is { Loadout.Instruments.Count: > 0 })
         {
             var ins = new TerminalPanel("Instruments");
             right.AddChild(ins);
+            _instrumentPanel = ins;
             _instruments = new InstrumentPanel();
             ins.Content.AddChild(_instruments);
         }
@@ -178,7 +180,8 @@ public partial class TerminalView : Control
         cursorBox.AddChild(_cursor);
         title.AddChild(cursorBox);
         mark.AddChild(title);
-        mark.AddChild(TerminalStyle.Text($"FIELD TERMINAL · UNIT {Setup.Unit.Code} · {Setup.Unit.Name.ToUpperInvariant()}", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        _unitName = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.Muted);
+        mark.AddChild(_unitName);
         row.AddChild(mark);
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
@@ -241,7 +244,7 @@ public partial class TerminalView : Control
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
-        if (Setup.Outfit?.Loadout.Arm is not null)
+        if ((Setup.Outfit?.Loadout.Arm ?? Setup.SecondOutfit?.Loadout.Arm) is not null)
         {
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Salvage), "salvage"));
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Door), "door (bars: how shut)"));
@@ -304,25 +307,38 @@ public partial class TerminalView : Control
         _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_status);
-        var chassis = Setup.Outfit?.Chassis;
-        // what the same keys do differs with the undercarriage
-        var special = chassis switch
+        _keyRow = new HBoxContainer();
+        row.AddChild(_keyRow);
+        return bar;
+    }
+
+    /// <summary>The keys that do something on this unit.</summary>
+    private Control Keys(Saltopto.Sim.Play.TeamUnit unit)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        var keys = new List<(string, string)>();
+        if (unit.Outfit is { } o)
         {
-            QuadrupedParams => new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") },
-            Saltopto.Sim.Robots.Locomotion.ScoutParams => new[] { ("H", "land") },
-            Saltopto.Sim.Robots.Locomotion.StepperParams => new[] { ("H", "sit up") },
-            _ => System.Array.Empty<(string, string)>(),
-        };
-        var fire = Setup.Outfit?.Shotgun is null ? System.Array.Empty<(string, string)>() : new[] { ("K K", "fire") };
-        var unitKeys = Setup.Unit.Walker
-            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") }.Concat(special).Concat(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") }).Concat(fire).Concat(Setup.Outfit?.Loadout.Arm is null ? System.Array.Empty<(string, string)>() : new[] { ("R", "arm") }).Append(("T", "reset")).ToArray()
-            : new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset") };
-        foreach (var (key, what) in System.Linq.Enumerable.Concat(unitKeys, new[] { ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug") }))
+            keys.AddRange(new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") });
+            // what the same keys do differs with the undercarriage
+            if (o.Chassis is QuadrupedParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
+            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
+            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "sit up"));
+            keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe") });
+            if (o.Shotgun is not null) keys.Add(("K K", "fire"));
+            if (o.Loadout.Arm is not null) keys.Add(("R", "arm"));
+        }
+        else keys.AddRange(new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
+        if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
+        if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
+        keys.AddRange(new[] { ("T", "restart"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
+        foreach (var (key, what) in keys)
         {
             row.AddChild(TerminalStyle.Kbd(key));
             row.AddChild(TerminalStyle.Text(what.ToUpperInvariant() + " ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         }
-        return bar;
+        return row;
     }
 
     /// <summary>A new level or robot reset: follow the new session.</summary>
@@ -335,7 +351,36 @@ public partial class TerminalView : Control
         _photosSeen = 0;
         h.PutDown -= _audio.PutDown;
         h.PutDown += _audio.PutDown;
-        Report("Unit up. Find the cabinet, " + h.Mission.Hint);
+        var team = _level.Run.Team;
+        _unitName.Text = $"FIELD TERMINAL · UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
+                         + (_level.Run.Floors > 1 ? $" · LEVEL {h.Site.Floor + 1}" : "");
+        if (_instrumentPanel is not null) _instrumentPanel.Visible = h.Walker is { Params.Loadout.Instruments.Count: > 0 };
+        _keys?.QueueFree();
+        _keys = Keys(h.Member);
+        _keyRow.AddChild(_keys);
+        Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} on the line" : h.Mission.Final ? "Unit up. Find the cabinet, " + h.Mission.Hint : "Unit up. Find the lift down, " + h.Mission.Hint);
+    }
+
+    private Label _unitName = null!;
+    private Control? _instrumentPanel, _keys;
+    private HBoxContainer _keyRow = null!;
+    private Saltopto.Sim.Play.LiftUse _offered;
+
+    private void OnArrived(Saltopto.Sim.Play.TeamUnit u)
+    {
+        Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. The antenna came down the shaft with it");
+    }
+
+    /// <summary>Tells the operator once when the unit stands on the lift or at the way in.</summary>
+    private void OfferLift(HopperDebugView h)
+    {
+        var now = h.Present ? _level.Run.Offers(h.Member) : Saltopto.Sim.Play.LiftUse.None;
+        if (now == _offered) return;
+        _offered = now;
+        if (h.World.Time < 3) return;
+        if (now == Saltopto.Sim.Play.LiftUse.Down) Report("On the freight lift: U rides it down");
+        else if (now == Saltopto.Sim.Play.LiftUse.Up) Report("Under the shaft: U rides the lift up");
+        else if (now == Saltopto.Sim.Play.LiftUse.Out && Setup.Return) Report("At the way in: U hands the finds over and changes the pack");
     }
 
     private void Report(string text)
@@ -387,13 +432,14 @@ public partial class TerminalView : Control
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
-        _mission.Show(h.Mission);
-        _review.Show(h);
+        _mission.Show(h.Mission, _level.Run, h.Site.Floor);
+        _review.Show(h, _level.Run);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);
         _truthWarning.Visible = active.Length > 0;
         _truthWarning.Text = "DEBUG · " + active;
         UpdateReports(h);
+        OfferLift(h);
         _camFlash -= delta;
         _telemetryDue -= delta;
         if (_telemetryDue <= 0)
@@ -402,6 +448,12 @@ public partial class TerminalView : Control
             UpdateReadouts(h);
         }
         _status.Text = _event;
+        if (_demoLift >= 0 && _elapsed >= _demoLift && h.Walker is { } dw && h.Level.Lift is { } pad)
+        {
+            _demoLift = -1;
+            dw.Drive.Reset(pad, 0);
+            h.UseLift();
+        }
         if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
     }
 
@@ -464,7 +516,7 @@ public partial class TerminalView : Control
         int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks);
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         _hitsSeen = hits;
-        if (h.Paused && h.Mission.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
+        if (h.Paused && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
     }
 
     private void UpdateReadouts(HopperDebugView h)
@@ -489,7 +541,7 @@ public partial class TerminalView : Control
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via the tied unit" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {
@@ -538,6 +590,7 @@ public partial class TerminalView : Control
         if (l.Siren is not null) s.Add(w.SirenOn ? "4 SIREN ON" : "4 siren");
         if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
         if (l.Charges > 0) s.Add($"6 charge {w.ChargesLeft}");
+        if (l.Fibre is not null) s.Add(w.Fibre is { Whole: true } line ? $"7 fibre {line.Left:F0} m" : "fibre gone");
         if (l.Arm is { } arm) s.Add(w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }
@@ -606,6 +659,7 @@ public partial class TerminalView : Control
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a == "--debug") _openDebug = true;
+            else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
         }
     }

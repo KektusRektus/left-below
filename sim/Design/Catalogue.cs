@@ -19,7 +19,7 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", UtilityArm = "arm_utility", SalvageArm = "arm_salvage";
+        Charge = "charge", UtilityArm = "arm_utility", SalvageArm = "arm_salvage", Fibre = "fibre";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
 
@@ -44,6 +44,7 @@ public static class PartCatalogue
         l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.07, 0.07, 0.04), "goes off 8 s after it is set down; takes doors and barricades out", 4));
         l.Add(new(UtilityArm, "Payload", "Utility arm", ArmParams.Utility.Mass, 0.4, new Vec3(0.09, 0.05, 0.05), "opens doors, cuts trip wires, a pocket for small finds; at the front"));
         l.Add(new(SalvageArm, "Payload", "Salvage arm", ArmParams.Salvage.Mass, 0.4, new Vec3(0.12, 0.09, 0.07), "long reach and a basket for 2.5 kg; at the front"));
+        l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "paid out behind the unit: a perfect link, and a base station for a second unit"));
         l.Add(new(Shotgun, "Weapons", "Shotgun, one shell", new ShotgunParams().Mass, 0, new Vec3(0.14, 0.022, 0.022), "aimed with the whole unit; kicks"));
         l.Add(new(Autoloader, "Weapons", "Shotgun, five shells", ShotgunParams.Autoloader.Mass, 0, new Vec3(0.18, 0.05, 0.045), "1.6 s between shots"));
         l.Add(new(Flamer, "Weapons", "Flamethrower", new FlamerParams().Mass, 0, new Vec3(0.12, 0.05, 0.05), "one burn of 2.5 s; not in gas"));
