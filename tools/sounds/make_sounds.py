@@ -196,11 +196,26 @@ def explosion(s, n, base, bright, crack=1.0):
     return drive(1.2 * boom + 1.3 * body + crack * s.burst(n, band(1500, 11000), .0002, .009), 2.6)
 
 
+def heavy(s, x, sub, tail, dirt=1.6):
+    """Weight for a gun or a mine: a low thump under it, the walls slapping back, a rumble that rolls away, and a
+    microphone that cannot take it."""
+    N = len(x)
+    t = np.arange(N) / SR
+    x = x / np.abs(x).max()
+    out = x.copy()
+    p = np.cumsum(TAU * (sub + sub * 1.2 * np.exp(-t / .035)) / SR)
+    out += .9 * np.sin(p) * np.exp(-t / .16) * np.minimum(1, t / .003)
+    for at, g in ((.019, .45), (.034, .38), (.058, .30), (.091, .22), (.137, .15)):
+        add(out, x[: int(.5 * SR)] * np.linspace(1, 0, int(.5 * SR)), at * s.rng.uniform(.9, 1.1), g)
+    out += .55 * s.burst(N / SR, pink(30, 700), .03, tail)[:N]
+    return drive(out, dirt)
+
+
 @sound("world", "blast", variants=3, db=-0.5)
 def blast(s, v):
     """A mine: crack, pressure, then bits of concrete coming down."""
-    n = 2.6
-    out = explosion(s, n, 46, 3800)
+    n = 3.4
+    out = heavy(s, explosion(s, n, 42, 4200), 36, .75, 2.4)
     for i in range(45):
         add(out, s.modes(.06, s.plate(s.rng.uniform(700, 3000), 4, 4, .006)), .25 + s.rng.gamma(2, .28), s.rng.uniform(.02, .16))
     return fade_out(out, .5)
@@ -214,8 +229,8 @@ def blast_far(s, v):
 
 @sound("world", "shot", variants=3, db=-0.5)
 def shot(s, v):
-    n = 1.1
-    out = explosion(s, n, 92, 6500, 1.6)
+    n = 2.2
+    out = heavy(s, explosion(s, n, 70, 6500, 1.6), 52, .42, 2.0)
     add(out, s.modes(.3, s.plate(1500, 6, 5, .03)), .03, .12)
     return fade_out(out, .4)
 
@@ -233,8 +248,8 @@ def gun_reload(s, v):
 
 @sound("robot", "turret_shot", variants=4, db=-1)
 def turret_shot(s, v):
-    n = .45
-    out = explosion(s, n, 170, 8000, 1.8)
+    n = .9
+    out = heavy(s, explosion(s, n, 130, 8000, 1.8), 78, .14, 1.6)
     add(out, s.modes(.15, s.plate(2300, 5, 3, .012)), .05, .12)
     return fade_out(out, .2)
 
@@ -297,10 +312,11 @@ def chirp(s, v):
 @sound("robot", "launch", variants=2, db=-2)
 def launch(s, v):
     """A low hollow thump out of a tube."""
-    n = .6
+    n = 1.0
     out = 1.0 * s.modes(n, [(118 + 6 * v, 1, .05), (236, .5, .03), (410, .3, .02)]) + .6 * s.burst(n, pink(80, 1800), .001, .03)
+    out = heavy(s, out, 60, .18, 1.5)
     add(out, s.modes(.2, s.plate(1300, 5, 4, .015)), .05, .12)
-    return fade_out(out, .2)
+    return fade_out(out, .3)
 
 
 @sound("robot", "flashbang", db=-0.3)

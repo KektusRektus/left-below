@@ -121,7 +121,8 @@ public sealed partial class World
 
     /// <summary>Something explodes at <paramref name="at"/> (<paramref name="size"/> 1 = a hand-sized mine): shoves and
     /// damages units with a clear line to it, kills creatures close by, is heard everywhere.</summary>
-    public void Blast(Vec3 at, double size)
+    /// <param name="harm">How much worse it is for units than a bare charge of that size (a mine's fragments).</param>
+    public void Blast(Vec3 at, double size, double harm = 1)
     {
         Report(new Hazards.WorldEvent(Time, "blast", at));
         foreach (IRobot r in _units)
@@ -132,7 +133,9 @@ public sealed partial class World
             Vec3 dir = (d * (1 / l) + new Vec3(0, 0, 0.5)).Normalized();
             double dv = System.Math.Min(7, 1.3 * size / (l * l + 0.12));
             r.Kick(dir * dv, new Vec3(dir.Y * 2.5 * dv, -dir.X * 2.5 * dv, 0.5 * dv));
-            r.Hurt(MathUtil.Clamp(1.15 - l / (1.35 * size), 0, 1));
+            // twice what a unit has is the most: plating does not save one that stood at a mine, only a big one's armour does
+            double share = MathUtil.Clamp(harm * (1.15 - l / (1.35 * size)), 0, System.Math.Min(harm, 2));
+            r.Hurt(share * (r is WalkerRobot armoured ? armoured.Params.Chassis.BlastShare : 1));
             r.Camera?.Rush();
         }
         foreach (Creatures.Thing th in _things)

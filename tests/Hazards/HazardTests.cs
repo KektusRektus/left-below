@@ -78,8 +78,36 @@ public class HazardTests
         bool blast = w.Events.Any(e => e.Kind == "blast");
         _out.WriteLine($"> {kind}: x {u.Position.X:F2}, events {string.Join(",", w.Events.Select(e => $"{e.Kind}@{e.Time:F2}"))}, integrity {u.Integrity:F2}");
         Assert.Equal(caught, blast);
-        if (caught) Assert.True(u.Integrity < 0.9);
+        if (caught) Assert.Equal(0, u.Integrity);
         else Assert.Equal(1, u.Integrity);
+    }
+
+    [Theory]
+    [InlineData("walker", 0.45)]
+    [InlineData("walker", -0.45)]
+    [InlineData("rover", -0.45)]
+    [InlineData("tracks", -0.45)]
+    [InlineData("hexapod", -0.45)]
+    [InlineData("biped", -0.45)]
+    [InlineData("heavy", 0.3)]
+    [InlineData("heavy", -0.3)]
+    public void A_tripwire_mine_destroys_every_unit_but_the_heavy_one(string kind, double across)
+    {
+        ChassisParams? p = kind switch
+        {
+            "rover" => RoverParams.Wheeled, "tracks" => RoverParams.TrackedUnit, "hexapod" => StepperParams.Hexapod, "biped" => StepperParams.Biped, "heavy" => HeavyParams.Standard, _ => null,
+        };
+        var (w, u) = Go(Room(Wire(0.9)), p);
+        u.Reset(new Vec2(0, across), 0);
+        w.Run(0.5);
+        u.Input.Velocity = new Vec2(0.4, 0);
+        for (int i = 0; i < 80 && !w.Events.Any(e => e.Kind == "blast"); i++) w.Run(0.1);
+        w.Run(0.2);
+        _out.WriteLine($"> {kind} at {across:F2}: x {u.Position.X:F2}, integrity {u.Integrity:F2}");
+        Assert.Contains(w.Events, e => e.Kind == "blast");
+        if (kind == "heavy") Assert.InRange(u.Integrity, 0.2, 0.9);
+        else Assert.Equal(0, u.Integrity);
+        Assert.Equal(kind == "heavy", u.Armed);
     }
 
     [Fact]

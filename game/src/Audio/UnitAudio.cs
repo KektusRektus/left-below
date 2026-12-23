@@ -50,6 +50,10 @@ public partial class UnitAudio : Node
         // a small room of its own for left and right: the listener is the unit's microphone, nose along -Z
         _space = new SubViewport { OwnWorld3D = true, AudioListenerEnable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Size = new Vector2I(2, 2) };
         AddChild(_space);
+        // Godot mixes 3D sound only for viewports that have a camera: without this one nothing placed here is heard
+        var eye = new Camera3D();
+        _space.AddChild(eye);
+        eye.MakeCurrent();
         var ears = new AudioListener3D();
         _space.AddChild(ears);
         ears.MakeCurrent();
@@ -96,7 +100,7 @@ public partial class UnitAudio : Node
             var p = new AudioStreamPlayer3D
             {
                 Stream = s, Bus = wall ? "Muffled" : SoundBank.BusOf(cue), VolumeDb = db, Position = where, MaxDb = 6,
-                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, AttenuationFilterCutoffHz = 20500, PanningStrength = 1.6f,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, AttenuationFilterCutoffHz = 20500, PanningStrength = loud >= 5 ? 0.4f : 1.6f, // a bang fills both ears
                 PitchScale = _rng.RandfRange(0.96f, 1.04f),
             };
             _space.AddChild(p);
@@ -127,6 +131,7 @@ public partial class UnitAudio : Node
         Set("terminal_loop", 0.5);
         float on = still ? 0 : _radio;
 
+        Recover(delta);
         Drive(h, on);
         Place(h, on);
         if (still) return;
@@ -269,22 +274,50 @@ public partial class UnitAudio : Node
         if (mine) _armSound = _clock + Saltopto.Sim.World.ClaymoreDelay;
     }
 
+    private double _deaf;
+    private readonly Dictionary<string, float> _busLevels = new();
+
+    /// <summary>A gun or a blast overloads the microphone: everything else drops away and comes back slowly, which is
+    /// also what makes a bang loud when the output has no room left above it.</summary>
+    private void Deafen(double how) => _deaf = Math.Max(_deaf, MathUtil.Clamp(how, 0, 1));
+
+    private void Recover(double delta)
+    {
+        if (_deaf <= 0 && _busLevels.Count == 0) return;
+        foreach (string name in new[] { "Music", "Ambience" })
+        {
+            int bus = AudioServer.GetBusIndex(name);
+            if (bus < 0) continue;
+            if (!_busLevels.ContainsKey(name)) _busLevels[name] = AudioServer.GetBusVolumeDb(bus);
+            AudioServer.SetBusVolumeDb(bus, _busLevels[name] - 24 * (float)Math.Min(1, 1.4 * _deaf));
+        }
+        if (_deaf <= 0) _busLevels.Clear(); // back at their own level
+        _deaf = Math.Max(0, _deaf - delta / 2.2);
+    }
+
+    public override void _ExitTree()
+    {
+        foreach (var (name, db) in _busLevels) AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(name), db);
+        _busLevels.Clear();
+        _deaf = 0;
+    }
+
     private void Hear(HopperDebugView h, WorldEvent e)
     {
         double away = (e.At - h.Unit.Position).Length;
         switch (e.Kind)
         {
-            case "blast": At(h, away < 7 ? "blast" : "blast_far", e.At, away < 7 ? 3 : 12); break;
-            case "shot": At(h, "shot", e.At, 0); break;
-            case "turret": At(h, "turret_shot", e.At, -5); break;
+            case "blast": At(h, away < 7 ? "blast" : "blast_far", e.At, away < 7 ? 6 : 14); Deafen(1.3 - away / 8); break;
+            case "shot": At(h, "shot", e.At, 5); Deafen(1 - away / 8); break;
+            case "turret": At(h, "turret_shot", e.At, 0); Deafen(0.45 - away / 12); break;
             case "strobe": At(h, "strobe_fire", e.At, 2); break;
             case "decoy": At(h, "decoy_chirp", e.At, -4); break;
             case "tripwire": At(h, "tripwire", e.At, 0); break;
             case "lift": At(h, "lift", e.At, 2); break;
             case "fibre": Own("snip", -8); break;
             case "chirp": At(h, "chirp", e.At, 2); break;
-            case "launch": At(h, "launch", e.At, 0); break;
-            case "flashbang": At(h, "flashbang", e.At, 4); break;
+            case "launch": At(h, "launch", e.At, 3); Deafen(0.4 - away / 12); break;
+            case "flashbang": At(h, "flashbang", e.At, 6); Deafen(1.2 - away / 8); break;
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;
             case "beep": At(h, "charge_beep", e.At, -6); break;

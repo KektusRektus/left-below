@@ -681,6 +681,11 @@ public partial class TerminalView : Control
             if (a == "--debug") _openDebug = true;
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
+            else if (a.StartsWith("--demo-shot=")) // fires (or blasts) at these seconds, for listening and measuring
+                foreach (string at in a["--demo-shot=".Length..].Split(','))
+                    GetTree().CreateTimer(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => { _level.Hopper?.FireShotgun(); _level.Hopper?.FireShotgun(); };
+            else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
+                GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new Saltopto.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
         }

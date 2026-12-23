@@ -21,6 +21,8 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
   comes down, hops, falls, weapons. A weak link makes it quieter, no link silences it and static comes up.
 - **Around the unit**: each sound has a place. It arrives late (343 m/s), quieter with distance, dull through walls
   (bus `Muffled`), and from its side relative to the unit's nose (left and right are the unit's, not the camera's).
+- **Guns and blasts** overload the microphone: music and ambience drop by up to 24 dB and come back within about two
+  seconds. The output has no room above a bang, so this is what makes it loud.
 - **Creatures**: steps while they walk, breath within 4.5 m, a growl when one starts to stalk, a shriek when it attacks.
 - **The room**: rays round the unit give its size and openings; Sabine's formula turns that into the reverb of the `Sfx`
   bus, so a hall rings and a passage is dry. On the top level rain and thunder come down the way in.
@@ -30,5 +32,9 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
 - **The terminal**: hum, link lost and back, stills arriving, warnings, a click for every Geiger count.
 
 ## Measuring the mix
+The private 3D space of `UnitAudio` needs its `Camera3D`: Godot mixes placed sounds only for a viewport with a camera, and
+without one they are silent with no error. `--demo-shot=6` fires the shotgun and `--demo-mine` sets off a mine at 6 s; a shot
+should stand 12 dB or more over what plays around it.
+
 Godot's movie mode writes the sound of a run: `godot --path game --fixed-fps 30 --write-movie out.avi --quit-after 360
 -- --play --unit=tracks --demo-drive`.

@@ -71,6 +71,8 @@ public abstract record ChassisParams
     public Vec3 BodySize { get; init; } = new(0.30, 0.16, 0.08);
     /// <summary>What it carries on top of itself and still walks, drives or flies properly [kg].</summary>
     public double Payload { get; init; } = 0.6;
+    /// <summary>How much of a blast gets through to what matters (a big unit's frame and plates take the rest).</summary>
+    public double BlastShare { get; init; } = 1;
     /// <summary>Centre of mass over the middle of the body box [m] (a heavy payload on top raises it).</summary>
     public Vec3 CentreOfMass { get; init; } = Vec3.Zero;
     /// <summary>Body middle over the ground when standing [m].</summary>

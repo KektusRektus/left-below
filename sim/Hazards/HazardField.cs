@@ -18,6 +18,8 @@ public sealed class HazardField
 {
     public const double Period = 0.01;
     private const double Fuse = 0.35;
+    /// <summary>A tripwire's mine throws fragments: whatever pulled the wire, anywhere across a passage, is destroyed.</summary>
+    private const double MineHarm = 8;
 
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
@@ -143,7 +145,7 @@ public sealed class HazardField
             if (time < _fuses[i].When) continue;
             Vec3 at = _fuses[i].At;
             _fuses.RemoveAt(i);
-            world.Blast(at, 1.0);
+            world.Blast(at, 1.0, MineHarm);
         }
         if (time >= _nextVoice)
         {
