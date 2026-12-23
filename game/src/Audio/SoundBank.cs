@@ -26,6 +26,58 @@ public partial class SoundBank : Node
         ("hop_land", "Sfx", "intro: the robot lands a hop (3D, at the robot)"),
         ("door_creak", "Sfx", "intro: the wrecked bunker door moves as the robot passes"),
         ("screen_on", "Sfx", "intro: the operator's screen hums up"),
+        ("ui_deny", "Ui", "a command that cannot be done"),
+        ("thunder", "Ambience", "intro: thunder somewhere"),
+        ("drive_wheels_loop", "Sfx", "rover: motors (loop, pitch and level follow the speed)"),
+        ("drive_tracks_loop", "Sfx", "tracks: motors and links (loop)"),
+        ("drive_servos_loop", "Sfx", "legged units: servos working (loop)"),
+        ("drive_rotors_loop", "Sfx", "scout: rotors (loop)"),
+        ("ratchet_loop", "Sfx", "hopper: winds its spring (loop)"),
+        ("lidar_loop", "Sfx", "the lidar spins (loop)"),
+        ("step", "Sfx", "a light unit puts a foot down"),
+        ("step_heavy", "Sfx", "a heavy unit puts a foot down"),
+        ("hop_jump", "Sfx", "the hopper jumps"),
+        ("fall", "Sfx", "the unit falls over"),
+        ("hit", "Sfx", "a creature hits the unit"),
+        ("servo_strain", "Sfx", "the unit gets up"),
+        ("servo_move", "Sfx", "sit up, stand, gait"),
+        ("relay_drop", "Sfx", "a relay, decoy or mine is put down"),
+        ("mine_armed", "Sfx", "a mine set down goes live"),
+        ("blast", "Sfx", "an explosion near the unit"),
+        ("blast_far", "Sfx", "an explosion elsewhere in the bunker"),
+        ("shot", "Sfx", "the shotgun"),
+        ("gun_reload", "Sfx", "the autoloader cycles"),
+        ("turret_shot", "Sfx", "the turret fires"),
+        ("turret_loop", "Sfx", "the turret watches (loop)"),
+        ("flame_loop", "Sfx", "the flamethrower burns (loop)"),
+        ("siren_loop", "Sfx", "the siren (loop)"),
+        ("decoy_chirp", "Sfx", "a decoy calls"),
+        ("strobe_fire", "Sfx", "the strobe fires and recharges"),
+        ("tripwire", "Sfx", "a tripwire is pulled"),
+        ("bunker_loop", "Ambience", "the bunker's air (loop)"),
+        ("vent_loop", "Ambience", "a draught that moans (loop)"),
+        ("water_loop", "Ambience", "leaking water, near puddles (loop)"),
+        ("gas_loop", "Ambience", "leaking gas, in it (loop)"),
+        ("anomaly_loop", "Ambience", "near a magnetic or radio anomaly (loop)"),
+        ("drip", "Ambience", "a drop, now and then"),
+        ("groan", "Ambience", "steel under load, now and then"),
+        ("pipe_knock", "Ambience", "something knocks on a pipe, rarely"),
+        ("thud_far", "Ambience", "a thud a few rooms away, rarely"),
+        ("rubble", "Ambience", "crumbs of concrete, now and then"),
+        ("whisper", "Sfx", "the place where voices are heard"),
+        ("thing_step", "Sfx", "a creature walks"),
+        ("thing_breath", "Sfx", "a creature is close"),
+        ("thing_growl", "Sfx", "a creature starts to stalk the unit"),
+        ("thing_shriek", "Sfx", "a creature attacks"),
+        ("thing_dies", "Sfx", "a creature goes down"),
+        ("terminal_loop", "Ui", "the terminal hums (loop)"),
+        ("static_loop", "Ui", "the link gets bad (loop)"),
+        ("link_lost", "Ui", "no link"),
+        ("link_back", "Ui", "link restored"),
+        ("warning", "Ui", "an instrument warns"),
+        ("still_in", "Ui", "a still has arrived"),
+        ("geiger", "Ui", "one count"),
+        ("glitch", "Ui", "radiation upsets the unit"),
     };
 
     private static readonly string[] Extensions = { ".wav", ".ogg", ".mp3" };
@@ -56,7 +108,10 @@ public partial class SoundBank : Node
             foreach (string ext in Extensions)
             {
                 string path = "res://assets/audio/" + folder + name + ext;
-                if (ResourceLoader.Exists(path)) return GD.Load<AudioStream>(path);
+                if (!ResourceLoader.Exists(path)) continue;
+                var s = GD.Load<AudioStream>(path);
+                if (s is AudioStreamOggVorbis ogg && name.EndsWith("_loop")) ogg.Loop = true; // no import setting to forget
+                return s;
             }
         return null;
     }

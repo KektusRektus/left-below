@@ -30,6 +30,8 @@ public partial class IntroCutscene : Node3D
             robot.Landed += at => Sounds?.Play("hop_land", 0, this, at);
         Sounds?.StartLoop("engine_idle_loop", -14);
         Sounds?.StartLoop("rain_loop", MuffledDb);
+        foreach (var (at, db) in new[] { (2.5, -12f), (13.0, -8f), (24.0, -14f) })
+            GetTree().CreateTimer(at).Timeout += () => { if (IsInstanceValid(this) && IsInsideTree()) Sounds?.Play("thunder", db); };
         Sounds?.StartLoop("wind_loop", MuffledDb);
         player.Play("intro");
     }

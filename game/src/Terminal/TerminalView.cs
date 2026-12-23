@@ -26,6 +26,9 @@ public partial class TerminalView : Control
     public event System.Action? QuitToMenu;
     /// <summary>Music and ambience (set by Main; null = silent).</summary>
     public Saltopto.Game.Audio.MusicDirector? Music { get; set; }
+    /// <summary>The game's sounds (set by Main; null = silent).</summary>
+    public Saltopto.Game.Audio.SoundBank? Sounds { get; set; }
+    private Saltopto.Game.Audio.UnitAudio _audio = null!;
     private Saltopto.Game.Menu.PauseMenu? _pause;
     private int _attacksHeard;
     private bool _stingHit;
@@ -59,6 +62,8 @@ public partial class TerminalView : Control
         // numbers with a decimal point, whatever the PC's language; the UI is in English
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         ReadArgs();
+        _audio = new Saltopto.Game.Audio.UnitAudio(Sounds);
+        AddChild(_audio);
 
         var ground = new Panel { MouseFilter = MouseFilterEnum.Ignore };
         ground.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -323,6 +328,8 @@ public partial class TerminalView : Control
         _level.Background = TerminalStyle.View;
         if (h.MapView is { } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photosSeen = 0;
+        h.PutDown -= _audio.PutDown;
+        h.PutDown += _audio.PutDown;
         Report("Unit up. Find the cabinet, " + h.Mission.Hint);
     }
 
@@ -368,6 +375,7 @@ public partial class TerminalView : Control
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
         if (_pause is null) UpdateTension(h);
+        _audio.Update(h, _pause is null ? delta : 0);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photos.Attach(h.Station);
         _bay.Attach(h);

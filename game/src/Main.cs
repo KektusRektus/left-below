@@ -96,7 +96,7 @@ public partial class Main : Node
     {
         // the ambience starts as the terminal fills the window (the intro track fades out under it)
         _music.StartAmbience();
-        var terminal = new TerminalView { Setup = _setup, Music = _music };
+        var terminal = new TerminalView { Setup = _setup, Music = _music, Sounds = _sounds };
         terminal.QuitToMenu += () =>
         {
             _music.FadeOut(0.8);

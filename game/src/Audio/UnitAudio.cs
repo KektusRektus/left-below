@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Saltopto.Game.Debug;
+using Saltopto.Sim.Creatures;
+using Saltopto.Sim.Hazards;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Locomotion;
+using Saltopto.Sim.Robots.Walkers;
+
+namespace Saltopto.Game.Audio;
+
+/// <summary>
+/// What the operator hears: the unit's own microphone over the radio (its drive, its steps, what happens around it and
+/// how far away that is), the bunker's own noises, and the terminal. Sounds come from where they are relative to the
+/// unit's nose; with distance they get late (speed of sound), quiet, and dull behind walls. When the link goes, the
+/// unit's sound goes with it and static comes up. Reads the simulation only to make sound; nothing here acts on it.
+/// </summary>
+public partial class UnitAudio : Node
+{
+    private readonly SoundBank? _bank;
+    private readonly RandomNumberGenerator _rng = new() { Seed = 77 };
+    private SubViewport _space = null!;
+    private readonly Dictionary<string, Loop> _loops = new();
+    private readonly List<(double Due, Action Play)> _late = new();
+    private readonly List<double> _strides = new();
+    private readonly List<ThingState> _states = new();
+    private readonly List<double> _breaths = new();
+    private readonly List<bool> _stands = new();
+    private object? _session;
+    private int _events, _attacks, _stills, _shells;
+    private bool _airborne, _fallen, _linked = true;
+    private double _clock, _nextNoise = 4, _nextDrip = 2, _counts, _armSound = -1;
+    private float _radio = 1;
+    private string? _warning;
+
+    private sealed class Loop
+    {
+        public required AudioStreamPlayer Player;
+        public float Level, Pitch = 1;
+    }
+
+    public UnitAudio(SoundBank? bank) => _bank = bank;
+    public UnitAudio() : this(null) { }
+
+    public override void _Ready()
+    {
+        // a small room of its own for left and right: the listener is the unit's microphone, nose along -Z
+        _space = new SubViewport { OwnWorld3D = true, AudioListenerEnable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Size = new Vector2I(2, 2) };
+        AddChild(_space);
+        var ears = new AudioListener3D();
+        _space.AddChild(ears);
+        ears.MakeCurrent();
+    }
+
+    /// <summary>Sets a loop's level (0..1, made audible slowly) and pitch; the player starts when first needed.</summary>
+    private void Set(string cue, double level, double pitch = 1)
+    {
+        if (!_loops.TryGetValue(cue, out Loop? l))
+        {
+            if (level < 0.005 || _bank?.Stream(cue) is not { } s) return;
+            l = new Loop { Player = new AudioStreamPlayer { Stream = s, Bus = SoundBank.BusOf(cue), VolumeDb = -80 } };
+            AddChild(l.Player);
+            _loops[cue] = l;
+        }
+        l.Level = Mathf.Lerp(l.Level, (float)level, 0.15f);
+        l.Pitch = Mathf.Lerp(l.Pitch, (float)pitch, 0.15f);
+        bool on = l.Level > 0.004f;
+        if (on && !l.Player.Playing) l.Player.Play(_rng.RandfRange(0, 1.5f));
+        else if (!on && l.Player.Playing) l.Player.Stop();
+        l.Player.VolumeDb = Mathf.LinearToDb(Mathf.Max(l.Level, 0.0001f));
+        l.Player.PitchScale = Mathf.Max(0.1f, l.Pitch);
+    }
+
+    /// <summary>At the unit itself.</summary>
+    private void Own(string cue, float db = 0) => _bank?.Play(cue, db + Mathf.LinearToDb(Mathf.Max(_radio, 0.001f)));
+
+    /// <summary>At a place in the bunker: later, quieter and duller the farther and the more wall in between.</summary>
+    /// <param name="loud">Level one metre away [dB]; the ear adapts, so distance takes less than in the open.</param>
+    private void At(HopperDebugView h, string cue, Vec3 at, float loud)
+    {
+        IRobot r = h.Unit;
+        Vec3 d = at - r.Position;
+        double dist = d.Length, az = Math.Atan2(d.Y, d.X) - r.Attitude.Yaw;
+        float db = loud - 15f * (float)Math.Log10(Math.Max(1, dist)) + Mathf.LinearToDb(Mathf.Max(_radio, 0.001f));
+        bool wall = dist > 0.5 && h.World.Terrain.RayAll(r.Position + new Vec3(0, 0, 0.15), (d + new Vec3(0, 0, 0.2)) * (1 / dist), dist - 0.3, null) is { } hit && hit.Material != Materials.Unknown;
+        if (wall) db -= 6;
+        if (db < -50) return;
+        // nose along -Z, left along -X
+        Vector3 where = dist < 0.3 ? new Vector3(0, 0, -0.1f) : new Vector3(-(float)Math.Sin(az), 0, -(float)Math.Cos(az));
+        _late.Add((_clock + dist / 343.0, () =>
+        {
+            if (_bank?.Stream(cue) is not { } s) return;
+            var p = new AudioStreamPlayer3D
+            {
+                Stream = s, Bus = wall ? "Muffled" : SoundBank.BusOf(cue), VolumeDb = db, Position = where, MaxDb = 6,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, AttenuationFilterCutoffHz = 20500, PanningStrength = 1.6f,
+                PitchScale = _rng.RandfRange(0.96f, 1.04f),
+            };
+            _space.AddChild(p);
+            p.Finished += p.QueueFree;
+            p.Play();
+        }));
+    }
+
+    /// <summary>Call every frame while the run goes on.</summary>
+    public void Update(HopperDebugView h, double delta)
+    {
+        if (_bank is null) return;
+        IRobot r = h.Unit;
+        double now = h.World.Time;
+        if (!ReferenceEquals(r, _session)) Restart(h);
+        bool still = h.Paused || delta <= 0;
+        _clock += delta;
+        for (int i = _late.Count - 1; i >= 0; i--)
+            if (_clock >= _late[i].Due) { var p = _late[i].Play; _late.RemoveAt(i); p(); }
+
+        // the radio carries the unit's sound
+        bool linked = now - h.Link.LastAckTime < 0.5;
+        if (linked != _linked) _bank.Play(linked ? "link_back" : "link_lost");
+        _linked = linked;
+        double bad = linked ? MathUtil.Clamp(h.Link.PacketErrorRate, 0, 1) : 1;
+        _radio = Mathf.Lerp(_radio, linked && r.Armed ? (float)(1 - 0.5 * bad) : 0f, 0.2f);
+        Set("static_loop", still ? 0 : linked ? 0.35 * bad * bad + (_radio < 0.4 ? 0.1 : 0) : 0.22);
+        Set("terminal_loop", 0.5);
+        float on = still ? 0 : _radio;
+
+        Drive(h, on);
+        Place(h, on);
+        if (still) return;
+        Steps(h);
+        foreach (WorldEvent e in New(h)) Hear(h, e);
+        Creatures(h, delta);
+        Instruments(h, delta);
+    }
+
+    private void Restart(HopperDebugView h)
+    {
+        _session = h.Unit;
+        _events = 0;
+        _attacks = 0;
+        _stills = 0;
+        _shells = h.Walker?.Gun?.Shells ?? 0;
+        _airborne = _fallen = false;
+        _late.Clear();
+        _strides.Clear();
+        _states.Clear();
+        _breaths.Clear();
+        _stands.Clear();
+        _armSound = -1;
+    }
+
+    private IEnumerable<WorldEvent> New(HopperDebugView h)
+    {
+        for (; _events < h.World.Events.Count; _events++) yield return h.World.Events[_events];
+    }
+
+    /// <summary>The unit's own machinery.</summary>
+    private void Drive(HopperDebugView h, float on)
+    {
+        double wheels = 0, tracks = 0, servos = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0;
+        if (h.Walker is { } w)
+        {
+            ChassisParams c = w.Params.Chassis;
+            double turn = Math.Abs(w.AngularVelocity.Z) / Math.Max(0.1, c.TopTurn);
+            double go = MathUtil.Clamp(MathUtil.Hypot(w.Velocity.X, w.Velocity.Y) / Math.Max(0.05, c.TopSpeed) + 0.5 * turn, 0, 1.2);
+            bool alive = w.Armed;
+            switch (c)
+            {
+                case RoverParams { Tracked: true }: tracks = alive ? 0.75 * Math.Min(1, 1.5 * go) : 0; pitch = 0.45 + 0.6 * go; break;
+                case RoverParams: wheels = alive ? 0.6 * Math.Min(1, 1.5 * go) : 0; pitch = 0.5 + 0.6 * go; break;
+                case ScoutParams: rotors = alive && !w.Drive.Resting && !((Scout)w.Drive).Fouled ? 0.55 : 0; pitch = 0.95 + 0.12 * go + 0.05 * w.Velocity.Z; break;
+                default: servos = alive ? 0.08 + 0.5 * go + (w.Fallen ? 0.5 : 0) : 0; pitch = 0.85 + 0.35 * go; break;
+            }
+            lidar = alive && w.Lidar is { Params.On: true } ? 0.22 : 0;
+            turret = w.Turret is { On: true } t ? t.Tracking ? 0.7 : 0.35 : 0;
+            flame = h.World.Time < w.FlameUntil ? 1 : 0;
+            siren = w.SirenOn ? 0.55 : 0;
+        }
+        else if (h.Robot is { } hp)
+            ratchet = hp.Armed && !hp.Fallen && !hp.Airborne && hp.Hops > 0 && MathUtil.Hypot(hp.Velocity.X, hp.Velocity.Y) < 0.2 && hp.Power.Total > 1.5 ? 0.4 : 0;
+        Set("drive_wheels_loop", wheels * on, pitch);
+        Set("drive_tracks_loop", tracks * on, pitch);
+        Set("drive_servos_loop", servos * on, pitch);
+        Set("drive_rotors_loop", rotors * on, pitch);
+        Set("ratchet_loop", ratchet * on);
+        Set("lidar_loop", lidar * on);
+        Set("turret_loop", turret * on);
+        Set("flame_loop", flame * on);
+        Set("siren_loop", siren * on);
+    }
+
+    /// <summary>The bunker where the unit is, and noises from nobody knows where.</summary>
+    private void Place(HopperDebugView h, float on)
+    {
+        Vec3 p = h.Unit.Position;
+        HazardField? hz = h.World.Hazards;
+        double wet = 0;
+        foreach (Puddle q in h.Level.Puddles) wet = Math.Max(wet, 1 - MathUtil.Hypot(q.Center.X - p.X, q.Center.Y - p.Y) / 3.5);
+        Set("bunker_loop", 0.9 * on);
+        Set("vent_loop", 0.35 * on * (0.6 + 0.4 * Math.Sin(p.X * 0.7 + p.Y * 0.5)));
+        Set("water_loop", 0.5 * wet * on);
+        Set("gas_loop", 0.7 * Math.Min(1, hz?.Gas(p) ?? 0) * on);
+        double odd = hz is null ? 0 : Math.Max(MathUtil.Clamp((hz.Magnetic(p) - 55) / 200, 0, 1), MathUtil.Clamp(hz.RadioLoss(p) / 25, 0, 1));
+        Set("anomaly_loop", 0.8 * odd * on);
+        if (on <= 0) return;
+        if (_clock > _nextDrip)
+        {
+            _nextDrip = _clock + _rng.RandfRange(0.8f, 5f) * (wet > 0 ? 0.4 : 1);
+            At(h, "drip", p + Somewhere(1, 5), -12);
+        }
+        if (_clock < _nextNoise) return;
+        _nextNoise = _clock + _rng.RandfRange(9, 34);
+        float k = _rng.Randf();
+        At(h, k < 0.35f ? "groan" : k < 0.6f ? "rubble" : k < 0.82f ? "thud_far" : "pipe_knock", p + Somewhere(5, 13), k is > 0.35f and < 0.6f ? 2 : 6);
+    }
+
+    private Vec3 Somewhere(float near, float far)
+    {
+        float a = _rng.RandfRange(0, Mathf.Tau), d = _rng.RandfRange(near, far);
+        return new Vec3(d * Math.Cos(a), d * Math.Sin(a), 0.3);
+    }
+
+    private void Steps(HopperDebugView h)
+    {
+        IRobot r = h.Unit;
+        if (h.Robot is not null && r.Airborne != _airborne && !r.Fallen) Own(r.Airborne ? "hop_jump" : "hop_land", -5);
+        _airborne = r.Airborne;
+        if (h.Walker is { } w)
+        {
+            var feet = w.Drive.Feet;
+            bool heavy = w.Params.Chassis.BodyMass > 2.4;
+            float soft = Mathf.LinearToDb((float)MathUtil.Clamp(0.35 + w.Velocity.Length, 0.3, 1));
+            for (int i = 0; i < feet.Count; i++)
+            {
+                if (_stands.Count <= i) _stands.Add(true);
+                if (feet[i].Stands && !_stands[i] && !w.Fallen && w.Params.Chassis is not RoverParams) Own(heavy ? "step_heavy" : "step", soft - 7);
+                _stands[i] = feet[i].Stands;
+            }
+            if (w.Gun is { } g && g.Shells < _shells)
+            {
+                _shells = g.Shells;
+                if (g.Loaded && g.Params.Reload > 0) _late.Add((_clock + 0.35, () => Own("gun_reload", -4)));
+            }
+            if (_fallen && !w.Fallen) Own("servo_strain", -9);
+        }
+        if (r.Fallen && !_fallen) Own("fall", -3);
+        _fallen = r.Fallen;
+        if (_armSound > 0 && _clock > _armSound) { _armSound = -1; Own("mine_armed", -4); }
+    }
+
+    /// <summary>Something the unit put down (the terminal calls it with its report).</summary>
+    public void PutDown(bool mine)
+    {
+        Own("relay_drop", -5);
+        if (mine) _armSound = _clock + Saltopto.Sim.World.ClaymoreDelay;
+    }
+
+    private void Hear(HopperDebugView h, WorldEvent e)
+    {
+        double away = (e.At - h.Unit.Position).Length;
+        switch (e.Kind)
+        {
+            case "blast": At(h, away < 7 ? "blast" : "blast_far", e.At, away < 7 ? 3 : 12); break;
+            case "shot": At(h, "shot", e.At, 0); break;
+            case "turret": At(h, "turret_shot", e.At, -5); break;
+            case "strobe": At(h, "strobe_fire", e.At, 2); break;
+            case "decoy": At(h, "decoy_chirp", e.At, -4); break;
+            case "tripwire": At(h, "tripwire", e.At, 0); break;
+            case "voice": At(h, "whisper", e.At, -2); break;
+            case "upset": _bank!.Play("glitch", -4); break;
+        }
+    }
+
+    private void Creatures(HopperDebugView h, double delta)
+    {
+        for (int i = 0; i < h.Things.Count; i++)
+        {
+            Thing t = h.Things[i];
+            if (_states.Count <= i) { _states.Add(t.State); _strides.Add(0); _breaths.Add(3 + 2 * i); }
+            Vec3 mouth = t.Position + new Vec3(0, 0, 0.5);
+            double away = (t.Position - h.Unit.Position).Length;
+            if (t.State != _states[i])
+            {
+                if (t.State == ThingState.Attack) At(h, "thing_shriek", mouth, 2);
+                else if (t.State == ThingState.Stalk && _states[i] is ThingState.Hunt or ThingState.Roam) At(h, "thing_growl", mouth, 0);
+                else if (t.State == ThingState.Dead) At(h, "thing_dies", mouth, 1);
+                _states[i] = t.State;
+            }
+            if (t.Dead) continue;
+            if (t.Moving)
+            {
+                double speed = t.State is ThingState.Attack or ThingState.Fleeing ? 1.0 : 0.45;
+                _strides[i] += delta * h.TimeScale * speed;
+                if (_strides[i] > 0.52) { _strides[i] = 0; At(h, "thing_step", t.Position, t.State == ThingState.Attack ? 1 : -5); }
+            }
+            _breaths[i] -= delta;
+            if (_breaths[i] <= 0 && away < 4.5)
+            {
+                _breaths[i] = _rng.RandfRange(3.2f, 6);
+                At(h, "thing_breath", mouth, -7);
+            }
+        }
+        int hits = 0;
+        foreach (Thing t in h.Things) hits += t.Attacks;
+        if (hits > _attacks) Own("hit", 0);
+        _attacks = hits;
+    }
+
+    private void Instruments(HopperDebugView h, double delta)
+    {
+        if (h.Station.Photos.Count > _stills) _bank!.Play("still_in");
+        _stills = h.Station.Photos.Count;
+        // one click a count, as long as clicks can be told apart
+        if (h.Station.Instruments.Counts is double cps && _linked)
+        {
+            _counts += Math.Min(cps, 45) * delta * _rng.RandfRange(0.2f, 1.8f);
+            if (_counts >= 1) { _counts = 0; _bank!.Play("geiger", -6); }
+        }
+        string? w = null;
+        foreach (string s in h.Station.Instruments.Warnings()) { w = s; break; }
+        if (w is not null && w != _warning && !w.StartsWith("GAS ") && w != "CLOSE AHEAD") _bank!.Play("warning");
+        _warning = w;
+    }
+}

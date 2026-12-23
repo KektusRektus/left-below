@@ -147,6 +147,9 @@ public partial class HopperDebugView : Node3D
         _cabinetView.Visible = _truthShown;
     }
     public BaseStation Station => _station;
+    public BunkerLevel Level => _level;
+    /// <summary>The unit put something down (true: a mine).</summary>
+    public event System.Action<bool>? PutDown;
     public bool Paused
     {
         get => _paused;
@@ -358,6 +361,7 @@ public partial class HopperDebugView : Node3D
         };
         AddChild(marker);
         _relayMarkers.Add(marker);
+        PutDown?.Invoke(false);
         CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
     }
 
@@ -439,6 +443,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Decoy command lost: no link"; return; }
         if (!_world.DropDecoy(w)) { CommandReport = "Decoy did not drop"; return; }
         Mark("Decoy", new Color("#3fc6ff"), 0.05f);
+        PutDown?.Invoke(false);
         CommandReport = $"Decoy down: calls for a minute. {w.DecoysLeft} left";
     }
 
@@ -449,6 +454,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "Mine command lost: no link"; return; }
         if (!_world.SetClaymore(w)) { CommandReport = "Mine not set: the unit must stand"; return; }
         Mark("Mine", new Color("#ff5823"), 0.09f);
+        PutDown?.Invoke(true);
         CommandReport = $"Mine set, live in {World.ClaymoreDelay:F0} s. It faces where the unit faces: back away";
     }
 
