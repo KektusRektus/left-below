@@ -22,6 +22,9 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
 - **Around the unit**: each sound has a place. It arrives late (343 m/s), quieter with distance, dull through walls
   (bus `Muffled`), and from its side relative to the unit's nose (left and right are the unit's, not the camera's).
 - **Creatures**: steps while they walk, breath within 4.5 m, a growl when one starts to stalk, a shriek when it attacks.
+- **The room**: rays round the unit give its size and openings; Sabine's formula turns that into the reverb of the `Sfx`
+  bus, so a hall rings and a passage is dry. On the top level rain and thunder come down the way in.
+- **The other creatures**: a husk's steps and wail, the swarm's patter, a spider's feet overhead before it drops.
 - **The bunker**: air, draught, water near puddles, hiss in gas, tones near anomalies; now and then a drip, groaning
   steel, falling crumbs, a thud, a knock.
 - **The terminal**: hum, link lost and back, stills arriving, warnings, a click for every Geiger count.

@@ -157,15 +157,18 @@ public sealed partial class World
     /// it keeps). Reference: the things in <c>Sim</c>'s constructor.</summary>
     /// <param name="at">Put it here instead (tests, scripted scares).</param>
     /// <param name="p">How dangerous it is (difficulty); null = the tuned defaults.</param>
-    public Creatures.Thing? AddThing(Levels.BunkerLevel level, Rng rng, Vec2? at = null, Creatures.ThingParams? p = null)
+    public Creatures.Thing? AddThing(Levels.BunkerLevel level, Rng rng, Vec2? at = null, Creatures.ThingParams? p = null, Creatures.Pack? pack = null)
     {
         // a robot reset makes a new world on the same level: reuse the Thing prims already in the terrain
         int reuse = -1, seen = 0;
+        Creatures.Breed breed = p?.Breed ?? Creatures.Breed.Stalker;
+        int same = 0;
+        foreach (Creatures.Thing t in _things) if (t.Breed == breed) same++;
         for (int i = 0; i < level.Terrain.Prims.Count && reuse < 0; i++)
-            if (level.Terrain.Prims[i].Kind == "thing" && seen++ == _things.Count) reuse = i;
+            if (level.Terrain.Prims[i].Kind == breed.Solid && seen++ == same) reuse = i;
         if (at is Vec2 here)
         {
-            var placed = new Creatures.Thing(level, here, rng, reuse, p);
+            var placed = new Creatures.Thing(level, here, rng, reuse, p, pack);
             _things.Add(placed);
             return placed;
         }
@@ -183,6 +186,38 @@ public sealed partial class World
         var th = new Creatures.Thing(level, room.Center, rng, reuse, p);
         _things.Add(th);
         return th;
+    }
+
+    /// <summary>A whole pack (or a single creature) of a breed, somewhere far from the way in.</summary>
+    public void AddPack(Levels.BunkerLevel level, Rng rng, Creatures.ThingParams p, Vec2? at = null)
+    {
+        if (p.Breed.Mind == Creatures.Mind.Stalk) { AddThing(level, rng, at, p); return; }
+        if (at is null)
+        {
+            // anywhere open and not near the way in; spiders in the passages
+            int n = level.OpenN;
+            double g = level.OpenCell, o = level.Terrain.Origin, worth = double.MinValue;
+            for (int k = 0; k < 400; k++)
+            {
+                int i = (int)(rng.NextDouble() * n), j = (int)(rng.NextDouble() * n);
+                if (!level.Open[j * n + i]) continue;
+                var c = new Vec2(o + (i + 0.5) * g, o + (j + 0.5) * g);
+                double far = MathUtil.Hypot(c.X - level.Spawn.X, c.Y - level.Spawn.Y);
+                if (far < 6) continue;
+                int open = 0;
+                for (int b = -3; b <= 3; b++)
+                    for (int a = -3; a <= 3; a++) if (i + a >= 0 && j + b >= 0 && i + a < n && j + b < n && level.Open[(j + b) * n + i + a]) open++;
+                double w = (p.Breed.Mind == Creatures.Mind.Ambush ? -open : open) + 12 * rng.NextDouble();
+                if (w > worth) { worth = w; at = c; }
+            }
+            if (at is null) return;
+        }
+        var pack = new Creatures.Pack();
+        for (int i = 0; i < p.Breed.Pack; i++)
+        {
+            double a = 2.4 * i, r = p.Breed.Pack == 1 ? 0 : 0.12 * System.Math.Sqrt(i);
+            AddThing(level, new Rng(unchecked((int)(rng.NextDouble() * int.MaxValue))), new Vec2(at.Value.X + r * System.Math.Cos(a), at.Value.Y + r * System.Math.Sin(a)), p, pack);
+        }
     }
 
     /// <summary>The unit a creature is after: the one it stalks already, else the nearest that still runs.</summary>
@@ -262,10 +297,10 @@ public sealed partial class World
             if (Terrain.RayAll(muzzle, d, p.Range, null) is not { } hit || hit.Material != Levels.Materials.Unknown) continue;
             Vec3 at = muzzle + d * hit.T;
             foreach (Creatures.Thing th in _things)
-                if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < Creatures.Thing.Radius + 0.1)
+                if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < th.Girth + 0.1)
                 {
                     th.Kill();
-                    killed = true;
+                    killed |= th.Dead;
                 }
         }
         foreach (Creatures.Thing th in _things)

@@ -26,13 +26,19 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Sounds: generated effects, ambience and drives (docs/AUDIO.md)
 - [x] Robot editor (the workshop, docs/EDITOR.md)
 - [ ] The hopper falls when it stops after chained hops
-- [ ] Not started from the idea list: other enemies (body horror, swarm, spiders), furniture, salvage arm and basket, utility arm, echolocation, flashbang, hopper charge ("pogo claymore"), small launcher, a bigger hopper, a heavy four-legged unit
+- [x] Dressed rooms: furniture, rubble, pipework and litter from a generator; traps that differ from each other
+- [x] Doors (shut, rusted, welded), manipulators (utility and salvage arm), breaching charges, salvage
+- [x] Lower floors with a freight lift; a second unit (Tab); the optical fibre that makes a unit a base station
+- [x] Career: contracts, scrap, a depot with a shop, repairs and upgrades (`docs/CAREER.md`)
+- [x] A heavy four-legged unit; sounder (echolocation), flashbangs, grenade launcher, utility pack
+- [x] Husk (body horror), swarm and spider besides the stalker; reverb from the room's shape
+- [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
 - [ ] Level editor
 - [ ] Models for the placeholders (docs/TWEAKING.md)
 
 ## After VS1 (not now)
-Hop preview · Thing models (Patrik) at `game/models/thing.tscn` · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
-propagation (delay, echo, reverb to the robot's microphone and to the operator) · first-person-quality animations ·
-squad of 4 and relays as a gameplay system · microphone and sound-based Thing ·
+Hop preview · Thing models (Patrik) at `game/models/thing.tscn` · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more tools and weapons · more objective types ·
+sound that goes round corners · first-person-quality animations ·
+squad of 4 · microphone and sound-based Thing ·
 more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · free mechanisms in the
 robot editor (own joints and motors; needs the multibody decision recorded in DECISIONS.md first).

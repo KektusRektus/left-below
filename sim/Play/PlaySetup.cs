@@ -20,6 +20,14 @@ public sealed record Difficulty(string Name, int Things, ThingParams Thing)
     public static readonly Difficulty[] All = { Calm, Normal, Hard, Dread };
 }
 
+/// <summary>What else lives there besides the stalkers.</summary>
+public sealed record Fauna(string Name, bool Mixed)
+{
+    public static readonly Fauna Stalkers = new("Stalkers", false);
+    public static readonly Fauna Mix = new("All kinds", true);
+    public static readonly Fauna[] All = { Stalkers, Mix };
+}
+
 /// <summary>How much of the bunker came down.</summary>
 public sealed record DebrisLevel(string Name, double Factor)
 {
@@ -183,6 +191,20 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Doors across corridors and things to carry out.</summary>
     public int Doors { get; init; } = 5;
     public int Salvage { get; init; } = 8;
+    /// <summary>Which creatures.</summary>
+    public Fauna Fauna { get; init; } = Fauna.Mix;
+    /// <summary>The other breeds on a floor: a spider first, then a swarm, then a husk; more of them the harder and the
+    /// deeper it is. Calm has none on the top floor.</summary>
+    public IReadOnlyList<Breed> Others(int floor)
+    {
+        var l = new List<Breed>();
+        if (!Fauna.Mixed) return l;
+        int hard = Math.Max(0, Array.IndexOf(Difficulty.All, Difficulty)), n = hard + floor;
+        Breed[] order = { Breed.Spider, Breed.Swarm, Breed.Husk, Breed.Spider, Breed.Swarm, Breed.Husk };
+        for (int i = 0; i < Math.Min(n, order.Length); i++) l.Add(order[i]);
+        return l;
+    }
+
     /// <summary>The unit sent in.</summary>
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 

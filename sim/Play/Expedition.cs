@@ -26,6 +26,8 @@ public sealed class Site
         World.AddHazards(Level, new Rng(Level.Seed * 37 + 11));
         var rng = new Rng(ThingRngSeed + 17 * floor);
         for (int i = 0; i < setup.ThingsAt(floor); i++) World.AddThing(Level, rng, p: setup.Difficulty.Thing);
+        var otherRng = new Rng(unchecked(Level.Seed * 41 + 19));
+        foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
         Mission = new Mission(Level, new Rng(Level.Seed * 31 + 5), laser, scanner, final: floor == setup.Floors - 1, back: setup.Return);
     }
 

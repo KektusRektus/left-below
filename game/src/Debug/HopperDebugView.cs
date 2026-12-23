@@ -238,6 +238,11 @@ public partial class HopperDebugView : Node3D
             _cloudDirty = true;
         };
         if (_primary) UpdateCabinet();
+        // --meet=husk: one of that kind 2.2 m ahead (smoke runs)
+        if (_primary && Site.Floor == 0)
+            foreach (string a in OS.GetCmdlineUserArgs())
+                if (a.StartsWith("--meet=") && System.Array.Find(Saltopto.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
+                    _world.AddPack(_level, new Rng(5), new Saltopto.Sim.Creatures.ThingParams { Breed = kind }, new Vec2(_unit.Position.X, _unit.Position.Y + 1.4));
         _laserView.Attach(_station);
         _marksView.Attach(_station);
 
@@ -575,7 +580,9 @@ public partial class HopperDebugView : Node3D
         if (index >= _thingViews.Count)
         {
             Node3D _thingView;
-            if (ResourceLoader.Exists(ThingModelPath) && GD.Load<PackedScene>(ThingModelPath) is { } scene) _thingView = scene.Instantiate<Node3D>();
+            Saltopto.Sim.Creatures.Breed b = thing.Breed;
+            if (b.Mind != Saltopto.Sim.Creatures.Mind.Stalk) _thingView = CreatureView.Build(b, index);
+            else if (ResourceLoader.Exists(ThingModelPath) && GD.Load<PackedScene>(ThingModelPath) is { } scene) _thingView = scene.Instantiate<Node3D>();
             else
                 _thingView = new MeshInstance3D
                 {
@@ -589,6 +596,7 @@ public partial class HopperDebugView : Node3D
         Node3D view = _thingViews[index];
         view.Visible = SharedShown;
         Vec3 p = thing.Position;
+        if (view is CreatureView other) { other.Show(thing, _world.Time, _unit.Position); return; }
         if (thing.Dead)
         {
             // shot: lying on the floor

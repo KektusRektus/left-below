@@ -179,7 +179,7 @@ public sealed class Instruments
             double range = MathUtil.Hypot(d.X, d.Y), az = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, 2 * Math.PI);
             if (range > 8 || Math.Abs(az) > 60 * MathUtil.Deg) continue;
             double solid = SolidOn(eye, th.Position);
-            double chance = (th.Moving ? 0.9 : 0.12) * (1 - range / 10) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
+            double chance = (th.Moving ? 0.9 : 0.12) * Math.Min(1, th.Girth / 0.15) * (1 - range / 10) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
             if (_rng.NextDouble() < chance)
                 found.Add(new RadarTarget(range + 0.05 * _rng.NextGaussian(), az + 4 * MathUtil.Deg * _rng.NextGaussian(), th.Moving ? 0.3 + 0.1 * _rng.NextGaussian() : 0));
         }
@@ -215,7 +215,7 @@ public sealed class Instruments
             if (l > best) { best = l; from = at; }
         }
         foreach (Thing th in world.Things)
-            if (!th.Dead) Hear(th.Position, th.Moving ? th.State == ThingState.Attack ? 62 : 52 : 33);
+            if (!th.Dead && (th.Moving || th.State != ThingState.Lurk)) Hear(th.Position, th.Breed.Mind == Mind.Swarm ? 44 : th.Moving ? th.State == ThingState.Attack ? 62 : 52 : 33);
         for (; _eventsHeard < world.Events.Count; _eventsHeard++)
         {
             WorldEvent e = world.Events[_eventsHeard];
@@ -233,7 +233,7 @@ public sealed class Instruments
         foreach (Thing th in things)
         {
             double d = (th.Position - eye).Length;
-            if (!th.Dead && d < 3) c -= 1.5 * (1 - d / 3);
+            if (!th.Dead && d < 3) c -= 1.5 * (1 - d / 3) * Math.Min(1, th.Girth / 0.2);
         }
         return c;
     }

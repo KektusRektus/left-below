@@ -41,7 +41,7 @@ public partial class Main : Node
         bool explicitStart = false;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
-            if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot") { start = a[2..]; explicitStart = true; }
+            if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
             else if (a.StartsWith("--career=")) CareerFile.Path = a["--career=".Length..];
             else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
@@ -64,6 +64,7 @@ public partial class Main : Node
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
             case "depot": OpenDepot(); break;
+            case "career-run": OpenDepot(); (_screen as Depot)?.DeployNow(); break; // smoke runs
             default: ShowMenu(); break;
         }
     }

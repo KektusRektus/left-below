@@ -520,11 +520,19 @@ public partial class TerminalView : Control
                 _ => "Link back: the unit holds here",
             });
         _recoverySeen = rs;
-        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks);
+        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? 0 : t.Attacks);
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
-        _hitsSeen = hits;
+        else if (bites > _bitesSeen && h.World.Time > _bittenAt + 6)
+        {
+            _bittenAt = h.World.Time;
+            Report("Many small contacts on the hull. Light keeps them off (L)");
+        }
+        (_hitsSeen, _bitesSeen) = (hits, bites);
         if (h.Paused && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
     }
+
+    private int _bitesSeen;
+    private double _bittenAt = -99;
 
     private void UpdateReadouts(HopperDebugView h)
     {
@@ -652,7 +660,7 @@ public partial class TerminalView : Control
         {
             stalked |= t.State is Saltopto.Sim.Creatures.ThingState.Stalk;
             if (t.StrikeAt is double at && (strike is null || at < strike)) strike = at;
-            attacks += t.Attacks;
+            if (t.Breed.Contact) attacks += t.Attacks;
         }
         double now = h.World.Time;
         // the loop holds a while after the Thing ducks out of the stalk (it is still close; no flicker)
@@ -672,6 +680,8 @@ public partial class TerminalView : Control
         {
             if (a == "--debug") _openDebug = true;
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
+            else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
+            else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
         }
     }

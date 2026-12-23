@@ -253,7 +253,7 @@ public partial class LevelDebugView : Node3D
         ulong t1 = Time.GetTicksUsec();
         BunkerLevel level = _run.At(0).Level;
         foreach (var u in _run.Team) ViewOf(u);
-        GD.Print($"Bunker seed {Seed}: {_run.Floors} floor(s), {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, {level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
+        GD.Print($"Bunker seed {Seed}: {_run.Floors} floor(s), {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, {level.Puddles.Count} puddles, way in ({level.Spawn.X:F1}, {level.Spawn.Y:F1}), generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
                  string.Join("  ", System.Linq.Enumerable.Select(level.Doors, d => $"{d.Lock} ({d.At.X:F1}, {d.At.Y:F1})")) + (level.Lift is { } lift ? $", lift ({lift.X:F1}, {lift.Y:F1})" : ""));
         Activate(0);
     }

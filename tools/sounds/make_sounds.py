@@ -525,6 +525,67 @@ def thing_dies(s, v):
     return add(out, thud_far(s, 0) * .5, 1.5, 1.0)
 
 
+@sound("world", "husk_step", variants=4, db=-2)
+def husk_step(s, v):
+    """Too much weight, not enough legs: a thud, wet, and metal that comes along."""
+    n = .9
+    out = s.modes(n, [(s.rng.uniform(44, 54), 1, .09), (96, .5, .05)], .004) + .5 * s.burst(n, pink(120, 1400), .004, .05)
+    add(out, s.modes(.4, s.plate(s.rng.uniform(380, 700), 7, 6, .05, .6)), .16, .16)
+    drag = s.noise(n, pink(250, 2600))[: len(out)] * env(len(out), [(0, 0), (.25, 0), (.45, 1), (.8, .2), (.9, 0)])
+    return fade_out(out + .20 * drag, .1)
+
+
+@sound("world", "husk_wail", variants=4, db=-3)
+def husk_wail(s, v):
+    """Several throats, none of them alone."""
+    n = 3.0
+    N = int(n * SR)
+    out = np.zeros(N)
+    for k in range(3):
+        f = s.rng.uniform(70, 210)
+        w = s.rng.uniform(.5, 1.3)
+        x = voice(s, n, lambda t: f * (1 + .10 * np.sin(TAU * w * t) - .12 * t / n), .16, [(320 * (1 + .2 * k), 4, 1), (850, 6, .7), (2100, 7, .25)])
+        a = s.rng.uniform(.1, .9)
+        out += x * env(N, [(0, 0), (a, .2), (a + .5, 1), (2.4, .5), (3, 0)]) * (1 - .2 * k)
+    return drive(out, 1.3)
+
+
+@sound("world", "swarm_loop", loop=True, db=-6)
+def swarm_loop(s, v):
+    """Hundreds of hard little feet on concrete, and shells rubbing."""
+    T = 4.0
+    out = .06 * s.noise(T, band(3500, 9500)) * s.wander(T, 6, .5, 1)
+    for i in range(900):
+        add(out, s.burst(.012, band(2200, 9000), .0002, .0016) * s.rng.uniform(.1, 1) ** 2, s.rng.uniform(0, T), .5, wrap=True)
+    return out
+
+
+@sound("world", "swarm_dies", variants=2, db=-8)
+def swarm_dies(s, v):
+    return s.modes(.18, s.plate(1500 + 500 * v, 5, 3, .008, .5)) + 1.0 * s.burst(.18, band(900, 7000), .0005, .012)
+
+
+@sound("world", "spider_step", variants=5, db=-8)
+def spider_step(s, v):
+    """One hooked foot finds its hold; a grain of plaster falls."""
+    out = s.modes(.3, s.plate(s.rng.uniform(1900, 2900), 5, 3, .006, .5)) + .6 * s.burst(.3, band(1800, 9000), .0003, .003)
+    add(out, s.burst(.03, band(3000, 9000), .0002, .002), s.rng.uniform(.08, .2), .25)
+    return out
+
+
+@sound("world", "spider_drop", variants=2, db=-1)
+def spider_drop(s, v):
+    """All eight let go: a rattle, a hiss, the weight."""
+    n = 1.5
+    N = int(n * SR)
+    out = np.zeros(N)
+    for i in range(16):
+        add(out, spider_step(s, 0), .015 * i + s.rng.uniform(0, .01), .5)
+    out += .8 * s.noise(n, band(2600, 8500))[:N] * env(N, [(0, 0), (.05, 0), (.14, 1), (.6, .5), (1.4, 0), (1.5, 0)])
+    add(out, s.modes(.4, [(88, 1, .05), (170, .5, .03)]), .34, .9)
+    return fade_out(out, .2)
+
+
 # ================================================================ the operator's side
 @sound("ui", "ui_move", variants=3, db=-9)
 def ui_move(s, v):

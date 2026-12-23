@@ -82,7 +82,7 @@ public sealed partial class World
             f.Lay(OnFloor(w.Position) + new Vec3(0, 0, 0.01));
             if (f.Left <= 0) { Snap(w, "the spool ran out"); continue; }
             foreach (Thing th in _things)
-                if (!th.Dead && th.Moving && f.Near(th.Position with { Z = 0 }, 0.12) && _fibreRng.NextDouble() < TreadBreak * dt) { Snap(w, "something stepped on it"); break; }
+                if (!th.Dead && th.Moving && f.Near(th.Position with { Z = 0 }, 0.12) && _fibreRng.NextDouble() < TreadBreak * th.Breed.Chew * dt) { Snap(w, "something stepped on it"); break; }
             foreach (DoorState d in _doors)
                 if (d.State == Door.Shut && Time - d.MovedAt < 0.1 && d.MovedAt > 0 && f.Near(d.Door.At, 0.3)) { Snap(w, "a door shut on it"); break; }
         }

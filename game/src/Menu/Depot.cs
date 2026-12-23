@@ -270,6 +270,9 @@ public partial class Depot : Control
         }
     }
 
+    /// <summary>Goes with what is chosen (smoke runs).</summary>
+    public void DeployNow() => Go();
+
     private void Go()
     {
         Contract c = _career.Offers()[_contract];

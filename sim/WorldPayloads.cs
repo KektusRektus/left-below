@@ -177,7 +177,7 @@ public sealed partial class World
         t.Rounds--;
         double shake = p.Scatter + 0.10 * Math.Min(1, w.Velocity.Length); // worse on the move
         double off = Math.Abs(e + shake * _payloadRng.NextGaussian()) * best;
-        if (off < Thing.Radius) target.Wound(Time);
+        if (off < target.Girth) target.Wound(Time);
         double a = w.Attitude.Yaw + t.Bearing;
         w.Kick(new Vec3(-Math.Cos(a), -Math.Sin(a), 0) * (0.12 / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "turret", top));

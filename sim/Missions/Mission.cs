@@ -160,7 +160,7 @@ public sealed class Mission
     private void Judge(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things)
     {
         int contacts = 0;
-        foreach (Thing th in things) contacts += th.Attacks;
+        foreach (Thing th in things) if (th.Breed.Contact) contacts += th.Attacks;
         IRobot unit = units[0];
         foreach (IRobot r in units) if (r.Armed && r.Integrity > 0 && !r.Trapped) unit = r;
         if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);

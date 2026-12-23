@@ -83,6 +83,7 @@ public partial class MainMenu : Control
             d => _setup = _setup with { Floors = d.Floors, Return = _setup.Return || d.Floors > 1 });
         Choice(rows, "The run ends", Ending.All, e => e.Name, () => Ending.All[_setup.Return ? 1 : 0], e => _setup = _setup with { Return = e.Return });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
+        Choice(rows, "What lives there", Fauna.All, f => f.Name, () => _setup.Fauna, f => _setup = _setup with { Fauna = f });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
         Choice(rows, "Hazards", HazardLevel.All, h => h.Name, () => _setup.Hazards, h => _setup = _setup with { Hazards = h });

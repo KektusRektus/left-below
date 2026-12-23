@@ -23,6 +23,8 @@ public enum ThingState
     Fleeing,
     /// <summary>Shot: a heap on the floor, for good.</summary>
     Dead,
+    /// <summary>Hangs quite still and waits (spider).</summary>
+    Lurk,
 }
 
 /// <summary>
@@ -36,9 +38,12 @@ public enum ThingState
 /// <param name="Speed">Scales every walking speed.</param>
 /// <param name="Cooldown">Scales how long it leaves the robot alone: after the strobe, after a hit, and how long it
 /// stalks before it attacks.</param>
-public sealed record ThingParams(double Speed = 1.0, double Cooldown = 1.0);
+public sealed record ThingParams(double Speed = 1.0, double Cooldown = 1.0)
+{
+    public Breed Breed { get; init; } = Breed.Stalker;
+}
 
-public sealed class Thing
+public sealed partial class Thing
 {
     public const double Radius = 0.2, Height = 1.5;
     public const double RoamSpeed = 0.3, HuntSpeed = 0.5, StalkSpeed = 0.45, AttackSpeed = 1.0, WatchedAttackSpeed = 0.3, FleeSpeed = 1.0;
@@ -74,23 +79,46 @@ public sealed class Thing
 
     /// <param name="reuse">Index of a "thing" prim left in the terrain by an earlier world (a robot reset keeps the
     /// level): moved here instead of adding another; -1 = add one.</param>
-    public Thing(BunkerLevel level, Vec2 position, Rng rng, int reuse = -1, ThingParams? p = null)
+    public Thing(BunkerLevel level, Vec2 position, Rng rng, int reuse = -1, ThingParams? p = null, Pack? pack = null)
     {
         Params = p ?? new ThingParams();
         _level = level;
         _terrain = level.Terrain;
         _rng = rng;
-        var c = new Vec3(position.X, position.Y, Height / 2);
+        Breed b = Params.Breed;
+        _lives = b.Lives;
+        _z = b.Height / 2;
+        if (b.Mind == Mind.Ambush)
+        {
+            // as high as there is room, under pipes and beams
+            _ceiling = _terrain.RayAll(new Vec3(position.X, position.Y, 1.2), Vec3.UnitZ, BunkerGenerator.WallHeight - 1.2, null) is { } roof ? 1.2 + roof.T : BunkerGenerator.WallHeight;
+            _ceiling -= 0.02;
+            _z = _ceiling - b.Height / 2;
+            State = ThingState.Lurk;
+            _phaseUntil = 60;
+        }
+        if (b.Mind == Mind.Swarm)
+        {
+            _pack = pack ?? new Pack();
+            _pack.Members.Add(this);
+        }
+        var c = new Vec3(position.X, position.Y, _z);
         if (reuse >= 0)
         {
             _prim = reuse;
             _terrain.MovePrim(_prim, c);
         }
-        else _prim = _terrain.AddCylinder(c, new Vec3(0, 0, 1), Radius, Height, Materials.Unknown, "thing");
+        else _prim = _terrain.AddCylinder(c, new Vec3(0, 0, 1), b.Radius, b.Height, Materials.Unknown, b.Solid);
         AttackAfter = (25 + 20 * _rng.NextDouble()) * Params.Cooldown;
     }
 
     public ThingParams Params { get; }
+    public Breed Breed => Params.Breed;
+    /// <summary>Its radius and height [m].</summary>
+    public double Girth => Params.Breed.Radius;
+    public double Tall => Params.Breed.Height;
+    /// <summary>Middle of the body over the floor [m].</summary>
+    private double _z;
     /// <summary>The unit it dealt with last.</summary>
     public IRobot? Prey { get; private set; }
     public Vec3 Position => _terrain.Prims[_prim].Center;
@@ -114,7 +142,7 @@ public sealed class Thing
     /// watched. Reference: <c>Sim.thingSeen</c>.</summary>
     public void Seen(Vec3 p, double time)
     {
-        if (MathUtil.Hypot(Position.X - p.X, Position.Y - p.Y) >= 0.5) return;
+        if (MathUtil.Hypot(Position.X - p.X, Position.Y - p.Y) >= Girth + 0.3) return;
         if (time - SeenTime > 2) SeenCount++;
         SeenTime = time;
     }
@@ -132,19 +160,23 @@ public sealed class Thing
         if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
         double d = Flat(at);
         if (d > range || (d > range / 2 && !LineOfSight(at))) return;
+        if (Params.Breed.Mind == Mind.Ambush) { if (State == ThingState.Lurk && d > 1.5) { State = ThingState.Hunt; _goal = NewLair(new Vec2(at.X, at.Y)); _phaseUntil = time + 30; } return; }
+        if (_pack is { } k) { k.Goal = new Vec2(at.X, at.Y); k.Until = time + 25; k.Hunting = true; return; }
         StartHunt(at, time);
     }
 
     /// <summary>A shot hit it: it goes down and stays down (what is left is a low heap the sensors still see).</summary>
     public void Kill()
     {
-        if (Dead) return;
+        if (Dead || _now - _lostAt < 0.2) return; // one blow is one blow, however many pellets
+        _lostAt = _now;
+        if (--_lives > 0) { _stunUntil = _now + 1.2; return; }
         State = ThingState.Dead;
         StrikeAt = null;
         _goal = null;
         Moving = false;
         Vec3 p = Position;
-        _terrain.MovePrim(_prim, new Vec3(p.X, p.Y, HeapHeight - Height / 2));
+        _terrain.MovePrim(_prim, new Vec3(p.X, p.Y, Params.Breed.Mind is Mind.Stalk or Mind.Press ? HeapHeight - Tall / 2 : 0.2 * Tall));
     }
 
     private double _luredUntil = -9;
@@ -165,7 +197,8 @@ public sealed class Thing
     public void Wound(double time)
     {
         if (Dead) return;
-        if (++_wounds >= 3) { Kill(); return; }
+        if (++_wounds >= Params.Breed.Rounds) { _wounds = 0; Kill(); if (Dead) return; }
+        if (Params.Breed.Mind == Mind.Press) return; // it does not run
         Repel(time, 4);
     }
 
@@ -173,6 +206,7 @@ public sealed class Thing
     public void Repel(double time, double seconds)
     {
         if (Dead) return;
+        if (Params.Breed.Mind == Mind.Press) seconds *= 0.4;
         _fleeUntil = Math.Max(_fleeUntil, time + seconds);
         _cooldownUntil = Math.Max(_cooldownUntil, _fleeUntil + 6 * Params.Cooldown);
         _goal = null;
@@ -184,6 +218,8 @@ public sealed class Thing
     {
         if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
         if (Flat(at) > range || !LineOfSight(at)) return;
+        if (Params.Breed.Mind == Mind.Swarm) { if (Flat(at) < ScatterRange) Scatter(time); return; }
+        if (Params.Breed.Mind == Mind.Ambush) return;
         StartHunt(at, time);
     }
 
@@ -201,13 +237,13 @@ public sealed class Thing
     {
         Vec2 f = from ?? new Vec2(Position.X, Position.Y);
         Vec3 target = p with { Z = p.Z + 0.05 };
-        Vec3 head = new(f.X, f.Y, 1.0);
+        Vec3 head = new(f.X, f.Y, Params.Breed.Mind == Mind.Stalk ? 1.0 : Params.Breed.Mind == Mind.Press ? 0.9 : _z + 0.03);
         Vec3 d = target - head;
         double len = d.Length;
         if (len < 1e-6) return true;
         Vec3 u = d * (1 / len);
-        Vec3 start = head + u * (Radius + 0.05); // out of its own body
-        double rest = len - Radius - 0.05;
+        Vec3 start = head + u * (Girth + 0.05); // out of its own body
+        double rest = len - Girth - 0.05;
         if (rest <= 0) return true;
         return _terrain.RayAll(start, u, rest - 0.05, null) is not { } hit || hit.Material == Materials.Unknown;
     }
@@ -218,6 +254,7 @@ public sealed class Thing
     {
         if (Dead || Flat(from) > range || !LineOfSight(from)) return false;
         _stunUntil = time + StunTime;
+        if (Params.Breed.Mind == Mind.Press) { _stunUntil = time + 2 * StunTime; return true; } // dazed, not driven off
         _fleeUntil = _stunUntil + FleeTime;
         _cooldownUntil = _fleeUntil + StrobeCooldown * Params.Cooldown;
         _goal = null;
@@ -228,6 +265,7 @@ public sealed class Thing
     public void Update(double dt, double time, IRobot r)
     {
         Moving = false;
+        _now = time;
         Prey = r;
         if (Dead) return;
         bool watched = time - SeenTime < WatchHold;
@@ -236,10 +274,11 @@ public sealed class Thing
         {
             State = ThingState.Fleeing;
             StrikeAt = null;
+            if (Params.Breed.Mind == Mind.Ambush) _z = Math.Min(_ceiling - Tall / 2, _z + 0.9 * dt); // up and away
             Walk(dt, FleeSpeed, new Vec2(r.Position.X, r.Position.Y), away: true, time);
             return;
         }
-        if (State is ThingState.Stunned or ThingState.Fleeing) { State = ThingState.Roam; _goal = null; }
+        if (State is ThingState.Stunned || (State == ThingState.Fleeing && Params.Breed.Mind != Mind.Ambush)) { State = ThingState.Roam; _goal = null; }
 
         double d = Flat(r.Position);
         bool sees = (d < 1.2 || time >= _luredUntil) && d < SightRange && LineOfSight(r.Position);
@@ -249,6 +288,12 @@ public sealed class Thing
             _lastSeenRobot = new Vec2(r.Position.X, r.Position.Y);
         }
         bool calm = time < _cooldownUntil;
+        switch (Params.Breed.Mind)
+        {
+            case Mind.Press: Press(dt, time, r, sees, d); return;
+            case Mind.Swarm: Swarm(dt, time, r, sees, d); return;
+            case Mind.Ambush: Ambush(dt, time, r, d); return;
+        }
 
         switch (State)
         {
@@ -451,7 +496,9 @@ public sealed class Thing
         }
         double step = Math.Min(speed * dt, away ? speed * dt : d);
         if (step <= 0) return;
-        _terrain.MovePrim(_prim, new Vec3(p.X + dir.X * step, p.Y + dir.Y * step, Height / 2));
+        MoveTo(new Vec2(p.X + dir.X * step, p.Y + dir.Y * step));
         Moving = true;
     }
+
+    private void MoveTo(Vec2 at) => _terrain.MovePrim(_prim, new Vec3(at.X, at.Y, _z));
 }

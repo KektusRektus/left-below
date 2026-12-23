@@ -32,7 +32,7 @@ public partial class UnitAudio : Node
     private object? _session;
     private int _events, _attacks, _stills, _shells;
     private bool _airborne, _fallen, _linked = true;
-    private double _clock, _nextNoise = 4, _nextDrip = 2, _counts, _armSound = -1;
+    private double _clock, _nextNoise = 4, _nextDrip = 2, _nextThunder = 18, _counts, _armSound = -1;
     private float _radio = 1;
     private string? _warning;
 
@@ -133,6 +133,7 @@ public partial class UnitAudio : Node
         Steps(h);
         foreach (WorldEvent e in New(h)) Hear(h, e);
         Creatures(h, delta);
+        Room(h, delta);
         Instruments(h, delta);
     }
 
@@ -213,6 +214,14 @@ public partial class UnitAudio : Node
             _nextDrip = _clock + _rng.RandfRange(0.8f, 5f) * (wet > 0 ? 0.4 : 1);
             At(h, "drip", p + Somewhere(1, 5), -12);
         }
+        // the storm outside comes down the way in, on the top level
+        double fromDoor = MathUtil.Hypot(p.X - h.Level.Base.X, p.Y - h.Level.Base.Y);
+        if (_clock > _nextThunder)
+        {
+            _nextThunder = _clock + _rng.RandfRange(25, 80);
+            if (h.Site.Floor == 0 && fromDoor < 14) At(h, "thunder", new Vec3(h.Level.Base.X, h.Level.Base.Y, 0.5), -8);
+        }
+        Set("rain_loop", h.Site.Floor == 0 ? 0.35 * Math.Exp(-fromDoor / 3.5) * on : 0);
         if (_clock < _nextNoise) return;
         _nextNoise = _clock + _rng.RandfRange(9, 34);
         float k = _rng.Randf();
@@ -289,12 +298,101 @@ public partial class UnitAudio : Node
         }
     }
 
+    /// <summary>The breeds that are not stalkers. <paramref name="many"/> gathers how loud the swarm is here.</summary>
+    private void Other(HopperDebugView h, Thing t, int i, double delta, ref double many)
+    {
+        Vec3 p = t.Position;
+        double away = (p - h.Unit.Position).Length;
+        ThingState was = _states[i];
+        _states[i] = t.State;
+        if (t.Breed.Mind == Mind.Swarm)
+        {
+            if (!t.Dead) many += (t.Moving ? 0.22 : 0.08) / (0.4 + away * away);
+            else if (was != ThingState.Dead) At(h, "swarm_dies", p, -4);
+            return;
+        }
+        if (t.State != was)
+        {
+            if (t.State == ThingState.Attack) At(h, t.Breed.Mind == Mind.Ambush ? "spider_drop" : "husk_wail", p, 2);
+            else if (t.State == ThingState.Dead) At(h, "thing_dies", p, 1);
+        }
+        if (t.Dead) return;
+        if (t.Moving)
+        {
+            _strides[i] += delta * h.TimeScale;
+            if (_strides[i] > (t.Breed.Mind == Mind.Press ? 0.95 : 0.24)) { _strides[i] = 0; At(h, t.Breed.Mind == Mind.Press ? "husk_step" : "spider_step", p, t.Breed.Mind == Mind.Press ? 2 : -9); }
+        }
+        _breaths[i] -= delta;
+        if (t.Breed.Mind == Mind.Press && _breaths[i] <= 0 && away < 8)
+        {
+            _breaths[i] = _rng.RandfRange(4, 8);
+            // it has pieces of units in it, and they still call
+            At(h, _rng.Randf() < 0.3f ? "decoy_chirp" : "husk_wail", p, -6);
+        }
+    }
+
+    private double _roomDue;
+    private float _roomSize = 0.3f, _roomWet = 0.1f, _roomDelay = 15;
+    private AudioEffectReverb[]? _reverbs;
+
+    /// <summary>The room the unit stands in, as it sounds: rays all round give its size and how much of it is open, Sabine's
+    /// formula the time the sound takes to die, the mean way to a wall the delay before it answers.</summary>
+    private void Room(HopperDebugView h, double delta)
+    {
+        if (_reverbs is null)
+        {
+            _reverbs = new AudioEffectReverb[1];
+            string[] buses = { "Sfx" }; // what comes through walls runs through it too
+            for (int i = 0; i < 1; i++)
+            {
+                int bus = AudioServer.GetBusIndex(buses[i]);
+                if (bus < 0) continue;
+                for (int e = AudioServer.GetBusEffectCount(bus) - 1; e >= 0; e--) if (AudioServer.GetBusEffect(bus, e) is AudioEffectReverb old) _reverbs[i] = old;
+                if (_reverbs[i] is not null) continue;
+                _reverbs[i] = new AudioEffectReverb { Dry = 1, Hipass = 0.12f, Spread = 0.8f };
+                AudioServer.AddBusEffect(bus, _reverbs[i], 0);
+            }
+        }
+        _roomDue -= delta;
+        if (_roomDue <= 0)
+        {
+            _roomDue = 0.4;
+            Vec3 o = h.Unit.Position + new Vec3(0, 0, 0.15);
+            double sum = 0, area = 0, soft = 0;
+            const int n = 24;
+            for (int i = 0; i < n; i++)
+            {
+                double a = Math.Tau * i / n;
+                var hit = h.World.Terrain.RayAll(o, new Vec3(Math.Cos(a), Math.Sin(a), 0), 12, null);
+                double r = hit?.T ?? 12;
+                sum += r;
+                area += Math.PI / n * r * r;
+                soft += hit is null ? 0.6 : hit.Value.Leaf ? 0.5 : 0.045; // concrete answers, an opening swallows
+            }
+            double mean = sum / n, high = BunkerGenerator.WallHeight, wall = Math.Tau * mean * high;
+            double decay = 0.161 * area * high / (wall * soft / n + 2 * area * 0.05 + 0.4);
+            _roomSize = (float)MathUtil.Clamp(decay / 2.6, 0.12, 0.92);
+            _roomWet = (float)MathUtil.Clamp(0.06 + 0.10 * decay, 0.06, 0.30);
+            _roomDelay = (float)MathUtil.Clamp(2000 * mean / 343, 4, 60);
+        }
+        for (int i = 0; i < 1; i++)
+            if (_reverbs[i] is { } v)
+            {
+                v.RoomSize = Mathf.Lerp(v.RoomSize, _roomSize, 0.05f);
+                v.Wet = Mathf.Lerp(v.Wet, _roomWet, 0.05f);
+                v.PredelayMsec = Mathf.Lerp(v.PredelayMsec, _roomDelay, 0.05f);
+                v.Damping = 0.45f;
+            }
+    }
+
     private void Creatures(HopperDebugView h, double delta)
     {
+        double many = 0;
         for (int i = 0; i < h.Things.Count; i++)
         {
             Thing t = h.Things[i];
             if (_states.Count <= i) { _states.Add(t.State); _strides.Add(0); _breaths.Add(3 + 2 * i); }
+            if (t.Breed.Mind != Mind.Stalk) { Other(h, t, i, delta, ref many); continue; }
             Vec3 mouth = t.Position + new Vec3(0, 0, 0.5);
             double away = (t.Position - h.Unit.Position).Length;
             if (t.State != _states[i])
@@ -319,7 +417,8 @@ public partial class UnitAudio : Node
             }
         }
         int hits = 0;
-        foreach (Thing t in h.Things) hits += t.Attacks;
+        foreach (Thing t in h.Things) if (t.Breed.Contact) hits += t.Attacks;
+        Set("swarm_loop", h.Paused ? 0 : Math.Min(0.9, many) * _radio);
         if (hits > _attacks) Own("hit", 0);
         _attacks = hits;
     }
