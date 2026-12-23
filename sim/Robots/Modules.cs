@@ -1,3 +1,4 @@
+using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Sensors;
 
 namespace Saltopto.Sim.Robots;
@@ -44,4 +45,29 @@ public sealed record ModuleSettings
     public LedParams? Led { get; init; }
     public LaserParams? Laser { get; init; }
     public LidarParams? Lidar { get; init; }
+    public InstrumentSetting? Sonar { get; init; }
+    public InstrumentSetting? Rangefinder { get; init; }
+    public InstrumentSetting? Radar { get; init; }
+    public InstrumentSetting? Microphone { get; init; }
+    public InstrumentSetting? Geiger { get; init; }
+    public InstrumentSetting? Environment { get; init; }
+    public InstrumentSetting? Thermal { get; init; }
+    public InstrumentSetting? Magnetometer { get; init; }
+    public TurretParams? Turret { get; init; }
+    public SirenParams? Siren { get; init; }
+    public SounderParams? Sounder { get; init; }
+
+    /// <summary>The setting of one small instrument (null: not fitted).</summary>
+    public InstrumentSetting? Of(InstrumentKind k) => k switch
+    {
+        InstrumentKind.Sonar => Sonar, InstrumentKind.Rangefinder => Rangefinder, InstrumentKind.Radar => Radar, InstrumentKind.Microphone => Microphone,
+        InstrumentKind.Geiger => Geiger, InstrumentKind.Environment => Environment, InstrumentKind.Thermal => Thermal, _ => Magnetometer,
+    };
+
+    public ModuleSettings With(InstrumentKind k, InstrumentSetting? s) => k switch
+    {
+        InstrumentKind.Sonar => this with { Sonar = s }, InstrumentKind.Rangefinder => this with { Rangefinder = s }, InstrumentKind.Radar => this with { Radar = s },
+        InstrumentKind.Microphone => this with { Microphone = s }, InstrumentKind.Geiger => this with { Geiger = s }, InstrumentKind.Environment => this with { Environment = s },
+        InstrumentKind.Thermal => this with { Thermal = s }, _ => this with { Magnetometer = s },
+    };
 }

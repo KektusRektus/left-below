@@ -73,14 +73,14 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
-    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "fast, loud, jumps; line laser") { Price = 110 };
-    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "steady, climbs, squeezes through holes; lidar, shotgun") { Price = 340 };
-    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "quick, quiet, long endurance; a brick stops it") { Price = 150 };
-    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "climbs rubble, steady gun platform; slow and loud") { Price = 420 };
-    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "always on three legs, carries much; wide and slow") { Price = 380 };
-    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "tall, narrow, looks over things; easily knocked over") { Price = 230 };
-    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "flies over everything, about ten minutes; everything hears it") { Price = 190 };
-    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 10, 0.07), 10, true, "a big four-legged one: strides over rubble, carries everything; loud, wide, dear") { Price = 640 };
+    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "small, fast and loud; jumps over obstacles; carries a line laser. Big units can carry it") { Price = 110 };
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "four legs; steady, climbs steps and squeezes through small gaps; lidar and shotgun") { Price = 340 };
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "four wheels; quick, quiet, runs for hours; stopped by anything higher than a few centimetres") { Price = 150 };
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "rubber tracks; climbs rubble and is a steady base for weapons; slow and loud. Carries one small unit") { Price = 420 };
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "six legs, three always on the ground; very stable, high payload; wide and slow. Carries one small unit") { Price = 380 };
+    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "two legs; tall and narrow, sees over obstacles; easily knocked over, cannot sidestep") { Price = 230 };
+    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "small drone; flies over obstacles and explores by itself; about ten minutes of flight, and everything hears it. Big units can carry it") { Price = 190 };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 10, 0.07), 10, true, "large four-legged unit; steps over rubble, survives mines, highest payload; loud, wide and expensive. Carries two small units") { Price = 640 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
@@ -120,15 +120,15 @@ public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments,
     public bool Utility { get; init; }
 
     public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
-    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "ears, sonar, gas, field, dose, range; a decoy") { Price = 50, Decoys = 1 };
-    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "heat, ears, radar; finds what lives there") { Price = 140, Decoys = 2 };
-    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines, a siren") { Price = 210, Decoys = 3, Mines = 2, Siren = true };
-    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "autoloader, flamethrower, turret; heavy") { Price = 390, Autoloader = true, Flamer = true, Turret = true };
-    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm: doors, trip wires; breaching charges") { Price = 150, Arm = ArmParams.Utility, Charges = 3 };
-    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a big basket; one charge") { Price = 90, Arm = ArmParams.Salvage, Charges = 1 };
-    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre to the way in: a perfect link, and a base station for the other unit") { Price = 130, Fibre = new FibreParams(), Decoys = 1 };
-    public static readonly Kit Pathfinder = new("Pathfinder", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "sounder: one loud chirp maps a room in the dark; a utility pack and a flashbang") { Price = 160, Sounder = true, Utility = true, Flashbangs = 1 };
-    public static readonly Kit Grenadier = new("Grenadier", new[] { InstrumentKind.Thermal }, "grenade launcher and flashbangs; keep your distance") { Price = 320, Launcher = true, Flashbangs = 3 };
+    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "microphones, ultrasonic, rangefinder; gas, radiation and magnetic field sensors; a decoy") { Price = 50, Decoys = 1 };
+    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "thermal camera, microphones, radar, ultrasonic: finds creatures before they find you") { Price = 140, Decoys = 2 };
+    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines and a siren: for holding a position") { Price = 210, Decoys = 3, Mines = 2, Siren = true };
+    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "five-shot shotgun, flamethrower and turret; heavy") { Price = 390, Autoloader = true, Flamer = true, Turret = true };
+    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm for doors and trip wires, and three breaching charges") { Price = 150, Arm = ArmParams.Utility, Charges = 3 };
+    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a large basket for finds, and one breaching charge") { Price = 90, Arm = ArmParams.Salvage, Charges = 1 };
+    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre back to the entrance: a perfect link that also relays for the other units") { Price = 130, Fibre = new FibreParams(), Decoys = 1 };
+    public static readonly Kit Pathfinder = new("Pathfinder", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "sounder that maps a whole room with one loud chirp, a repair pack and a flashbang") { Price = 160, Sounder = true, Utility = true, Flashbangs = 1 };
+    public static readonly Kit Grenadier = new("Grenadier", new[] { InstrumentKind.Thermal }, "grenade launcher and three flashbangs; use them from a distance") { Price = 320, Launcher = true, Flashbangs = 3 };
     public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether, Pathfinder, Grenadier };
 
     /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>

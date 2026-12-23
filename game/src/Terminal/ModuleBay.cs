@@ -3,21 +3,23 @@ using System.Collections.Generic;
 using Godot;
 using Saltopto.Game.Debug;
 using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Robots.Walkers;
 using Saltopto.Sim.Sensors;
 
 namespace Saltopto.Game.Terminal;
 
 /// <summary>
-/// The settings ribbon (ct-ribbon): one group per module the unit carries (hop drive, dToF, camera, LED, laser,
-/// lidar), each with what its choice costs (power, radio). Settings belong to the module, not the robot: a solid key
+/// The settings ribbon (ct-ribbon): one group per module the unit carries, on pages (sensors that map and see, small
+/// instruments, payload) when there are more kinds than one, each with what its choice costs (power, radio). Settings belong to the module, not the robot: a solid key
 /// is what runs on the module now; an outlined accent key is staged and goes to that module only with its SEND key (or
 /// UPLOAD ALL), a command over the radio each, so without a link nothing changes, and a robot reset forgets it (staged
 /// again). Display keys act at once. Reference: the settings panel (reference/index.html, wire()).
 /// </summary>
 public partial class ModuleBay : PanelContainer
 {
-    private enum Module { Hop, Tof, Camera, Led, Laser, Lidar }
+    private enum Module { Hop, Tof, Camera, Led, Laser, Lidar, Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer, Turret, Siren, Sounder }
+    private enum Page { Sensors, Instruments, Payload }
 
     private HopperDebugView? _session;
     private IRobot? _robot;
@@ -33,6 +35,11 @@ public partial class ModuleBay : PanelContainer
     private HFlowContainer _groups = null!;
     /// <summary>The uplink column, kept at the right edge outside the flow (so it never wraps under the modules).</summary>
     private HBoxContainer _side = null!;
+    /// <summary>The page keys, left of the groups (hidden with one page only).</summary>
+    private VBoxContainer _tabs = null!;
+    private readonly List<(Page Page, Control Panel)> _paged = new();
+    private readonly List<(Page Page, RibbonKey Key)> _pageKeys = new();
+    private Page _page, _building;
     private double _smoothPower = -1;
     private string? _report;
 
@@ -42,6 +49,12 @@ public partial class ModuleBay : PanelContainer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 0);
         AddChild(row);
+        var side = new MarginContainer();
+        foreach (string m in new[] { "margin_left", "margin_right", "margin_top" }) side.AddThemeConstantOverride(m, 6);
+        _tabs = new VBoxContainer();
+        _tabs.AddThemeConstantOverride("separation", 4);
+        side.AddChild(_tabs);
+        row.AddChild(side);
         _groups = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _groups.AddThemeConstantOverride("h_separation", 0);
         row.AddChild(_groups);
@@ -58,6 +71,8 @@ public partial class ModuleBay : PanelContainer
         _localRows.Clear();
         _sends.Clear();
         _costs.Clear();
+        _paged.Clear();
+        _building = Page.Sensors;
 
         if (m.Hop is not null)
         {
@@ -76,25 +91,28 @@ public partial class ModuleBay : PanelContainer
 
         if (m.Tof is not null)
         {
-            VBoxContainer tof = ModuleGroup(Module.Tof, "dToF · VL53");
+            VBoxContainer tof = ModuleGroup(Module.Tof, "dToF");
             Row(tof, Module.Tof, "Grid", new[] { "8×8", "4×4" }, c => c.Tof!.Zones == 4 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Zones = i == 1 ? 4 : 8 } },
                 new[] { "64 zones at 15 Hz: detail", "16 zones at 60 Hz: speed, coarse" });
-            Row(tof, Module.Tof, "Chip", new[] { "L5", "L8" }, c => c.Tof!.Model == TofModel.L8 ? 1 : 0,
+            Row(tof, Module.Tof, "Emitter", new[] { "Std", "Strong" }, c => c.Tof!.Model == TofModel.L8 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Model = i == 1 ? TofModel.L8 : TofModel.L5 } },
-                new[] { "VL53L5CX", "VL53L8CX: about 1.7x range in ambient light, less noise, lower power" });
+                new[] { "Standard emitter", "Stronger emitter: about 1.7x the range in ambient light, less noise" });
             Row(tof, Module.Tof, "Mode", new[] { "Auto", "Cont" }, c => c.Tof!.Mode == TofRangingMode.Continuous ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Mode = i == 1 ? TofRangingMode.Continuous : TofRangingMode.Autonomous } },
-                new[] { "Autonomous: 20 ms integration", "Continuous: integrates the whole frame: more range, less noise, smears while turning" });
+                new[] { "Integrates for the time set below", "Continuous: integrates the whole frame: more range, less noise, smears while turning" });
+            Row(tof, Module.Tof, "Integr", new[] { "10 ms", "20 ms", "50 ms" }, c => c.Tof!.IntegrationTime < 0.015 ? 0 : c.Tof!.IntegrationTime < 0.035 ? 1 : 2,
+                (c, i) => c with { Tof = c.Tof! with { IntegrationTime = i == 0 ? 0.01 : i == 1 ? 0.02 : 0.05 } },
+                new[] { "Short: sharp on the move, shorter range", "Balanced", "Long: further and steadier, smears while turning (4×4 cannot take longer than its frame)" });
             SendKey(tof, Module.Tof);
         }
 
         if (m.Camera is not null)
         {
-            VBoxContainer cam = ModuleGroup(Module.Camera, "Camera · OV2640");
+            VBoxContainer cam = ModuleGroup(Module.Camera, "CAM");
             Row(cam, Module.Camera, "Res", new[] { "160", "320" }, c => c.Camera!.Resolution == CameraResolution.Qvga ? 1 : 0,
                 (c, i) => c with { Camera = c.Camera! with { Resolution = i == 1 ? CameraResolution.Qvga : CameraResolution.Qqvga } },
-                new[] { "QQVGA 160x120: fast", "QVGA 320x240: slower on the ESP32 (the thumbnail sent is 80x60 either way)" });
+                new[] { "160×120: fast", "320×240: finer features, slower to process (the still sent is the same size)" });
             Row(cam, Module.Camera, "Every", new[] { "0.5 s", "1 s", "2 s" }, c => c.Camera!.Period < 0.75 ? 0 : c.Camera!.Period < 1.5 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { Period = i == 0 ? 0.5 : i == 1 ? 1 : 2 } },
                 new[] { "Two stills a second: more radio and power", "One still a second", "One still every two seconds" });
@@ -113,7 +131,7 @@ public partial class ModuleBay : PanelContainer
 
         if (m.Led is not null)
         {
-            VBoxContainer led = ModuleGroup(Module.Led, "LED · white");
+            VBoxContainer led = ModuleGroup(Module.Led, "LED");
             Row(led, Module.Led, "Mode", new[] { "Auto", "On", "Off" }, c => (int)c.Led!.Mode,
                 (c, i) => c with { Led = c.Led! with { Mode = (CameraLed)i } },
                 new[] { "Lights for a still when it is dark", "Lights for every still", "Never: in the bunker the stills are black, and nothing sees it" });
@@ -125,7 +143,7 @@ public partial class ModuleBay : PanelContainer
 
         if (m.Laser is not null)
         {
-            VBoxContainer laser = ModuleGroup(Module.Laser, "Laser · line");
+            VBoxContainer laser = ModuleGroup(Module.Laser, "Line laser");
             Row(laser, Module.Laser, "Res", new[] { "CIF", "SVGA", "UXGA" }, c => (int)c.Laser!.Mode,
                 (c, i) => c with { Laser = c.Laser! with { Mode = (LaserMode)i } },
                 new[] { "400x300 at 12 fps: quick sweep, coarser line", "800x600 at 5 fps", "1600x1200 at 1.5 fps: slow, finest line" });
@@ -137,7 +155,7 @@ public partial class ModuleBay : PanelContainer
 
         if (m.Lidar is not null)
         {
-            VBoxContainer lidar = ModuleGroup(Module.Lidar, "Lidar · 2-axis");
+            VBoxContainer lidar = ModuleGroup(Module.Lidar, "Lidar");
             Row(lidar, Module.Lidar, "Power", new[] { "On", "Off" }, c => c.Lidar!.On ? 0 : 1,
                 (c, i) => c with { Lidar = c.Lidar! with { On = i == 0 } },
                 new[] { "Spinning: 10 m all round", "Stopped: saves 4.5 W" });
@@ -146,9 +164,71 @@ public partial class ModuleBay : PanelContainer
                 (c, i) => c with { Lidar = c.Lidar! with { SendRate = i == 0 ? 1000 : i == 1 ? 2000 : i == 2 ? 5000 : 10000 } },
                 new[] { "1000 points a second over the radio", "2000 points a second", "5000 points a second: a dense cloud, a busy channel",
                     "10 000 points a second: more than a weak link carries" });
+            Row(lidar, Module.Lidar, "Window", new[] { "Full", "Flat", "Up" }, c => c.Lidar!.FovDown > -0.1 ? 2 : c.Lidar!.FovUp < 0.5 ? 1 : 0,
+                (c, i) => c with { Lidar = c.Lidar! with { FovUp = i == 1 ? 0.2618 : Math.PI / 4, FovDown = i == 0 ? -Math.PI / 4 : i == 1 ? -0.2618 : 0 } },
+                new[] { "45° up and down: floor, walls and ceiling", "15° up and down: walls far away, all the points in a narrow band", "The horizon and up: pipes, ceilings, holes above" });
             SendKey(lidar, Module.Lidar);
         }
 
+        _building = Page.Instruments;
+        void Instrument(Module module, InstrumentKind kind, string title, string[] pace, string[]? ways, string[]? wayTips)
+        {
+            if (m.Of(kind) is null) return;
+            VBoxContainer g = ModuleGroup(module, title);
+            Row(g, module, "Rate", new[] { "Off", "Slow", "Norm", "Fast" }, c => !c.Of(kind)!.On ? 0 : c.Of(kind)!.Rate < 0.75 ? 1 : c.Of(kind)!.Rate < 1.5 ? 2 : 3,
+                (c, i) => c.With(kind, c.Of(kind)! with { On = i > 0, Rate = i == 1 ? 0.33 : i == 3 ? 2 : 1 }), pace);
+            if (ways is not null)
+                Row(g, module, "Mode", ways, c => c.Of(kind)!.Alternative ? 1 : 0, (c, i) => c.With(kind, c.Of(kind)! with { Alternative = i == 1 }), wayTips!);
+            SendKey(g, module);
+        }
+        string[] Pace(string slow, string norm, string fast) => new[] { "Switched off: no power, no radio", slow, norm, fast };
+        Instrument(Module.Sonar, InstrumentKind.Sonar, "Ultrasonic", Pace("3 pings a second", "10 pings a second", "20 pings a second"),
+            new[] { "Wide", "Narrow" }, new[] { "Everything within 13° of straight ahead, to 4 m", "6° only, to 6 m: wires and roots from further away, nothing at the sides" });
+        Instrument(Module.Rangefinder, InstrumentKind.Rangefinder, "Rangefinder", Pace("3 readings a second", "10 readings a second", "20 readings a second"), null, null);
+        Instrument(Module.Radar, InstrumentKind.Radar, "Radar", Pace("3 looks a second", "10 looks a second", "20 looks a second"),
+            new[] { "Norm", "Sens" }, new[] { "To 8 m, few ghosts", "To 11 m, and it often sees what is not there" });
+        Instrument(Module.Microphone, InstrumentKind.Microphone, "Microphones", Pace("Listens less than twice a second", "Listens 5 times a second", "Listens 10 times a second"),
+            new[] { "Norm", "Sens" }, new[] { "Reports what is clearly louder than the unit", "Also what the unit nearly drowns out: the direction may be well off" });
+        Instrument(Module.Geiger, InstrumentKind.Geiger, "Geiger counter", Pace("Counts 3 s: a steady reading", "Counts 1 s", "Counts half a second: quick, jumpy"), null, null);
+        Instrument(Module.Environment, InstrumentKind.Environment, "Environment", Pace("Every 3 s", "Every second", "Twice a second"), null, null);
+        Instrument(Module.Thermal, InstrumentKind.Thermal, "Thermal camera", Pace("Just over one picture a second", "4 pictures a second", "8 pictures a second"),
+            new[] { "Coarse", "Fine" }, new[] { "16×12: little noise", "32×24: shapes, twice the noise, four times the radio" });
+        Instrument(Module.Magnetometer, InstrumentKind.Magnetometer, "Magnetometer", Pace("Less than twice a second", "5 times a second", "10 times a second"), null, null);
+
+        _building = Page.Payload;
+        if (m.Turret is not null)
+        {
+            VBoxContainer g = ModuleGroup(Module.Turret, "Turret");
+            Row(g, Module.Turret, "Range", new[] { "3 m", "6 m", "9 m" }, c => c.Turret!.Range < 4.5 ? 0 : c.Turret!.Range < 7.5 ? 1 : 2,
+                (c, i) => c with { Turret = c.Turret! with { Range = 3 + 3 * i } },
+                new[] { "Only what is nearly here: saves rounds", "Standard", "Opens fire early: many misses" });
+            Row(g, Module.Turret, "Fire", new[] { "Aimed", "Norm", "Rapid" }, c => c.Turret!.Cycle > 0.5 ? 0 : c.Turret!.Cycle > 0.2 ? 1 : 2,
+                (c, i) => c with { Turret = c.Turret! with { Cycle = i == 0 ? 0.8 : i == 1 ? 0.3 : 0.12, Scatter = i == 0 ? 0.015 : i == 1 ? 0.03 : 0.06 } },
+                new[] { "Slow and accurate", "Standard", "Fast, half as accurate, soon empty" });
+            SendKey(g, Module.Turret);
+        }
+        if (m.Siren is not null)
+        {
+            VBoxContainer g = ModuleGroup(Module.Siren, "Siren");
+            Row(g, Module.Siren, "Volume", new[] { "Low", "High" }, c => c.Siren!.Range < 4 ? 0 : 1,
+                (c, i) => c with { Siren = c.Siren! with { Range = i == 0 ? 3 : 5, Power = i == 0 ? 4 : 9, HeardRange = i == 0 ? 14 : 25 } },
+                new[] { "Keeps them 3 m away, heard 14 m away, half the power", "Keeps them 5 m away, heard 25 m away" });
+            SendKey(g, Module.Siren);
+        }
+        if (m.Sounder is not null)
+        {
+            VBoxContainer g = ModuleGroup(Module.Sounder, "Sounder");
+            Row(g, Module.Sounder, "Volume", new[] { "Low", "High" }, c => c.Sounder!.Range < 10 ? 0 : 1,
+                (c, i) => c with { Sounder = c.Sounder! with { Range = i == 0 ? 7 : 14, HeardRange = i == 0 ? 6 : 14 } },
+                new[] { "Echoes to 7 m, heard 6 m away", "Echoes and heard to 14 m" });
+            Row(g, Module.Sounder, "Detail", new[] { "Quick", "Norm", "Fine" }, c => c.Sounder!.Around < 100 ? 0 : c.Sounder!.Around < 200 ? 1 : 2,
+                (c, i) => c with { Sounder = c.Sounder! with { Around = i == 0 ? 72 : i == 1 ? 144 : 288, Recharge = i == 0 ? 2 : i == 1 ? 4 : 8 } },
+                new[] { "Half the points, ready again in 2 s", "Ready again in 4 s", "Twice the points, ready again in 8 s" });
+            SendKey(g, Module.Sounder);
+        }
+        BuildPages();
+
+        _building = (Page)(-1); // on every page
         VBoxContainer disp = Group("Display", out Label dispNote);
         dispNote.Text = "LOCAL";
         LocalRow(disp, "Map", new[] { "Pts", "Surf", "Both", "Off" },
@@ -174,6 +254,37 @@ public partial class ModuleBay : PanelContainer
         _stagedDot = new StatusDot { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         action.AddChild(_stagedDot);
         up.AddChild(action);
+    }
+
+    /// <summary>One key per page that has something on it.</summary>
+    private void BuildPages()
+    {
+        foreach (Node n in _tabs.GetChildren()) n.QueueFree();
+        _pageKeys.Clear();
+        var used = new List<Page>();
+        foreach (var (p, _) in _paged) if (!used.Contains(p)) used.Add(p);
+        // --page=instruments (screenshots)
+        foreach (string a in OS.GetCmdlineUserArgs()) if (a.StartsWith("--page=") && Enum.TryParse(a[7..], true, out Page asked)) _page = asked;
+        if (!used.Contains(_page)) _page = used.Count > 0 ? used[0] : Page.Sensors;
+        ((Control)_tabs.GetParent()).Visible = used.Count > 1;
+        foreach (Page p in used)
+        {
+            var key = new RibbonKey(p switch { Page.Sensors => "Sensors", Page.Instruments => "Instr", _ => "Payload" })
+            {
+                TooltipText = p switch { Page.Sensors => "What maps and sees", Page.Instruments => "The small instruments", _ => "What it can fire, drop or sound" },
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            key.Pressed += () => { _page = p; ShowPage(); };
+            _tabs.AddChild(key);
+            _pageKeys.Add((p, key));
+        }
+        ShowPage();
+    }
+
+    private void ShowPage()
+    {
+        foreach (var (p, panel) in _paged) panel.Visible = p == _page;
+        foreach (var (p, key) in _pageKeys) key.Shown = p == _page ? RibbonKey.State.On : RibbonKey.State.Off;
     }
 
     /// <summary>A module's group; its cost note is filled in by <see cref="Refresh"/>.</summary>
@@ -205,6 +316,7 @@ public partial class ModuleBay : PanelContainer
         if (!last) { box.BorderWidthRight = 1; box.BorderColor = TerminalStyle.Line; }
         p.AddThemeStyleboxOverride("panel", box);
         _groups.AddChild(p);
+        if ((int)_building >= 0) _paged.Add((_building, p));
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 4);
         p.AddChild(v);
@@ -266,7 +378,8 @@ public partial class ModuleBay : PanelContainer
 
     /// <summary>Which modules a settings record has (the ribbon is rebuilt when it changes).</summary>
     private static string Shape(ModuleSettings m, bool hopper) =>
-        $"{hopper}{m.Hop is null}{m.Tof is null}{m.Camera is null}{m.Led is null}{m.Laser is null}{m.Lidar is null}";
+        $"{hopper}{m.Hop is null}{m.Tof is null}{m.Camera is null}{m.Led is null}{m.Laser is null}{m.Lidar is null}{m.Turret is null}{m.Siren is null}{m.Sounder is null}" +
+        string.Concat(Array.ConvertAll(Enum.GetValues<InstrumentKind>(), k => m.Of(k) is null ? "0" : "1"));
 
     /// <summary>Follow the terminal's current session; a new unit starts with its own defaults, so whatever differs
     /// from the console is staged again.</summary>
@@ -300,9 +413,12 @@ public partial class ModuleBay : PanelContainer
         return r;
     }
 
+    private static InstrumentKind KindOf(Module m) => Enum.Parse<InstrumentKind>(m.ToString());
+
     private static string Title(Module m) => m switch
     {
-        Module.Hop => "Drive", Module.Tof => "dToF", Module.Camera => "Camera", Module.Led => "LED", Module.Laser => "Laser", _ => "Lidar",
+        Module.Hop => "Drive", Module.Tof => "dToF", Module.Camera => "CAM", Module.Led => "LED", Module.Laser => "Laser", Module.Lidar => "Lidar",
+        Module.Sonar => "Ultrasonic", Module.Microphone => "Microphones", Module.Geiger => "Geiger counter", Module.Thermal => "Thermal camera", _ => m.ToString(),
     };
 
     /// <summary>One module's staged settings go up (a command over the radio); false if nothing was staged or no ack.</summary>
@@ -324,7 +440,11 @@ public partial class ModuleBay : PanelContainer
             Module.Camera => applied with { Camera = _staged.Camera },
             Module.Led => applied with { Led = _staged.Led },
             Module.Laser => applied with { Laser = _staged.Laser },
-            _ => applied with { Lidar = _staged.Lidar },
+            Module.Lidar => applied with { Lidar = _staged.Lidar },
+            Module.Turret => applied with { Turret = _staged.Turret },
+            Module.Siren => applied with { Siren = _staged.Siren },
+            Module.Sounder => applied with { Sounder = _staged.Sounder },
+            _ => applied.With(KindOf(m), _staged.Of(KindOf(m))),
         });
         _report = $"{Title(m)} settings uploaded: {n} change{(n == 1 ? "" : "s")} acknowledged";
         return true;
@@ -418,6 +538,21 @@ public partial class ModuleBay : PanelContainer
                     kbit = d.On ? (64 / d.PacketPeriod + 7 * d.SendRate) * 8 / 1000 : 0;
                     if (d.On) air += Airtime(64 + 7 * d.SendRate * d.PacketPeriod, 1 / d.PacketPeriod);
                     break;
+                case Module.Turret when _staged.Turret is { } tu:
+                    note.Text = $"{tu.Power:F1} W WATCHING · KEY 5";
+                    continue;
+                case Module.Siren when _staged.Siren is { } si:
+                    note.Text = $"{si.Power:F0} W SOUNDING · KEY 4";
+                    continue;
+                case Module.Sounder when _staged.Sounder is { } so:
+                    note.Text = $"HEARD {so.HeardRange:F0} M · KEY 8";
+                    continue;
+                case >= Module.Sonar and <= Module.Magnetometer when _staged.Of(KindOf(m)) is { } set:
+                    InstrumentParams part = InstrumentParams.Of(KindOf(m));
+                    w = part.Power * set.Power;
+                    delta += w - part.Power * applied.Of(part.Kind)!.Power;
+                    note.Text = set.On ? $"{w:F2} W · {set.Rate / part.Period:0.#} HZ" : "OFF";
+                    continue;
                 case Module.Hop:
                     note.Text = _staged.Hop is { ScanSpin: > 0 } ? "MAP + · HOPS −" : "";
                     continue;

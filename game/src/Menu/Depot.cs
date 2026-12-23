@@ -203,7 +203,7 @@ public partial class Depot : Control
             v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         }
         Label rules = TerminalStyle.Text("The target is a cabinet on the lowest level: sweep it and map 40 m² there. Then bring a unit back to the way in and pull it out (U). Finds are paid when they are handed over there. " +
-                                         $"Every square metre of plan pays {Contract.PerSquareMetre:0.#}. A unit left below is gone.", TerminalStyle.Type.Control, TerminalStyle.Muted);
+                                         $"Every square metre mapped pays {Contract.PerSquareMetre:0.#}. A unit left below is gone.", TerminalStyle.Type.Control, TerminalStyle.Muted);
         rules.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         v.AddChild(rules);
     }
@@ -218,8 +218,8 @@ public partial class Depot : Control
             Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Unit}", i == _slot, () => Pick(() => _slot = n));
         }
         int free = Spare();
-        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, Kit.Bare)); _slot = _team.Count - 1; }), "Another unit goes in as well");
-        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "This unit stays here");
+        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, Kit.Bare)); _slot = _team.Count - 1; }), "Add a unit to the team");
+        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove this unit from the team");
 
         v.AddChild(Small("UNIT"));
         HFlowContainer units = Flow(v);

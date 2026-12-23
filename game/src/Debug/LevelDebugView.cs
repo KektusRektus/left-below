@@ -370,8 +370,12 @@ public partial class LevelDebugView : Node3D
             {
                 string[] v = a["--look=".Length..].Split(',');
                 float F(int i) => float.Parse(v[i], System.Globalization.CultureInfo.InvariantCulture);
-                _camera.Follow = null;
-                _camera.Target = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(F(0), F(1)), 0.6);
+                if (v[0] == "unit") _camera.Follow = _hopper?.Body; // --look=unit,0,distance,pitch,yaw: along with the unit
+                else
+                {
+                    _camera.Follow = null;
+                    _camera.Target = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(F(0), F(1)), 0.6);
+                }
                 (_camera.Distance, _camera.PitchDeg, _camera.YawDeg) = (F(2), F(3), F(4));
                 _camera.UpdateTransform();
                 return;

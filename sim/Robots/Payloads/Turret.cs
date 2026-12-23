@@ -9,7 +9,7 @@ public sealed class Turret
         Rounds = p.Rounds;
     }
 
-    public TurretParams Params { get; }
+    public TurretParams Params { get; internal set; }
     /// <summary>Watching (the operator switches it).</summary>
     public bool On { get; internal set; }
     public int Rounds { get; internal set; }

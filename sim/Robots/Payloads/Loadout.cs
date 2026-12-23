@@ -15,17 +15,32 @@ public sealed record InstrumentParams(InstrumentKind Kind, string Name, double P
 {
     public static readonly InstrumentParams[] All =
     {
-        new(InstrumentKind.Sonar, "Ultrasonic", 0.1, 0.08, 0.009, "nearest echo in a wide cone to 4 m; finds wires, roots and glass, deaf to slanted walls"),
-        new(InstrumentKind.Rangefinder, "Rangefinder", 0.1, 0.3, 0.012, "one beam to 40 m; the far end of a corridor"),
-        new(InstrumentKind.Radar, "mm radar", 0.1, 1.1, 0.025, "sees what moves, through thin walls and debris; blind while the unit moves fast, sees ghosts"),
-        new(InstrumentKind.Microphone, "Microphones", 0.2, 0.05, 0.010, "steps and their direction, round corners; deafened by its own drive"),
-        new(InstrumentKind.Geiger, "Geiger counter", 1.0, 0.05, 0.030, "dose rate; saturates close to a source"),
-        new(InstrumentKind.Environment, "Environment", 1.0, 0.1, 0.008, "temperature, humidity, pressure, explosive gas; slow"),
-        new(InstrumentKind.Thermal, "Thermal camera", 0.25, 0.15, 0.010, "16 by 12 pixels of heat, no light needed"),
-        new(InstrumentKind.Magnetometer, "Magnetometer", 0.2, 0.01, 0.004, "field strength; warns before the gyro starts to lie"),
+        new(InstrumentKind.Sonar, "Ultrasonic", 0.1, 0.08, 0.009, "distance to the nearest object ahead, to 4 m; also finds wires, roots and glass, misses slanted walls"),
+        new(InstrumentKind.Rangefinder, "Rangefinder", 0.1, 0.3, 0.012, "one laser beam, to 40 m"),
+        new(InstrumentKind.Radar, "Radar", 0.1, 1.1, 0.025, "detects movement, also through thin walls; unreliable while the unit moves, sometimes sees ghosts"),
+        new(InstrumentKind.Microphone, "Microphones", 0.2, 0.05, 0.010, "hears footsteps and where they come from; works best standing still"),
+        new(InstrumentKind.Geiger, "Geiger counter", 1.0, 0.05, 0.030, "radiation dose rate"),
+        new(InstrumentKind.Environment, "Environment", 1.0, 0.1, 0.008, "temperature, humidity, pressure and explosive gas; reacts slowly"),
+        new(InstrumentKind.Thermal, "Thermal camera", 0.25, 0.15, 0.010, "low-resolution heat image; needs no light"),
+        new(InstrumentKind.Magnetometer, "Magnetometer", 0.2, 0.01, 0.004, "magnetic field strength; warns of places that disturb the gyro"),
     };
 
     public static InstrumentParams Of(InstrumentKind k) => Array.Find(All, p => p.Kind == k)!;
+}
+
+/// <summary>How the operator has set one small instrument.</summary>
+public sealed record InstrumentSetting
+{
+    public bool On { get; init; } = true;
+    /// <summary>Readings against its usual pace: faster costs power and radio; slower, a counter counts longer and is
+    /// steadier.</summary>
+    public double Rate { get; init; } = 1;
+    /// <summary>Its other way to work: ultrasonic in a narrow far cone, radar and microphones more sensitive (and more
+    /// often wrong), the thermal camera with twice the pixels (and more noise). Nothing on the rest.</summary>
+    public bool Alternative { get; init; }
+
+    /// <summary>Power against the usual.</summary>
+    public double Power => On ? 0.4 + 0.6 * Rate + (Alternative ? 0.2 : 0) : 0;
 }
 
 /// <summary>A single-use flamethrower: a tank, a valve and an igniter.</summary>
@@ -57,6 +72,8 @@ public sealed record TurretParams
 public sealed record SirenParams
 {
     public double Range { get; init; } = 5;
+    /// <summary>Everything this near hears it [m].</summary>
+    public double HeardRange { get; init; } = 25;
     public double Power { get; init; } = 9;
     public double Mass { get; init; } = 0.12;
 }

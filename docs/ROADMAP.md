@@ -31,6 +31,9 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Lower floors with a freight lift; a second unit (Tab); the optical fibre that makes a unit a base station
 - [x] Career: contracts, scrap, a depot with a shop, repairs and upgrades (`docs/CAREER.md`)
 - [x] A heavy four-legged unit; sounder (echolocation), flashbangs, grenade launcher, utility pack
+- [x] Teams of up to four on one radio network with one shared map per floor (lidar and echoes fused into the same cloud)
+- [x] Return along the own track (N, and by itself when the link is lost); the scout explores on its own (I); big units carry small ones (O)
+- [x] Settings for every instrument, turret, siren and sounder; generic part names
 - [x] Husk (body horror), swarm and spider besides the stalker; reverb from the room's shape
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
 - [ ] Level editor

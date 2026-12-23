@@ -110,7 +110,7 @@ public sealed partial class World
     /// like the lidar's. Returns how many echoes there were; null while it charges or none is fitted.</summary>
     public int? Chirp(WalkerRobot w)
     {
-        if (w.Params.Loadout.Sounder is not { } s || !w.Armed || Time < w.SounderReadyAt) return null;
+        if (w.Sounder is not { } s || !w.Armed || Time < w.SounderReadyAt) return null;
         w.SounderReadyAt = Time + s.Recharge;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         var mount = new Vec3(0, 0, w.Params.Chassis.BodySize.Z / 2 + 0.05);

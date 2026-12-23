@@ -68,7 +68,8 @@ public sealed class Lidar
     {
         LidarParams p = Params;
         if (!p.On) { _next = time; _windowStart = time; Clear(); return false; }
-        double dt = 1 / Math.Max(1, Math.Min(p.SendRate, p.PointRate));
+        // a narrower window: the same points a second, all of them in it
+        double dt = Math.Min(1, (p.FovUp - p.FovDown) / (90 * MathUtil.Deg)) / Math.Max(1, Math.Min(p.SendRate, p.PointRate));
         Mat3 r = Mat3.FromQuat(attitude);
         Vec3 o = position + r * p.Position;
         if (_next < time - 0.1) _next = time; // was off or the clock jumped

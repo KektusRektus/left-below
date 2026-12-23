@@ -42,6 +42,8 @@ public sealed class WalkerRobot : IRobot
         Imu = new Imu(p.Electronics, rng);
         Battery = new Battery(p.CapacityAh, p.InternalResistance);
         Gun = p.Shotgun is { } g ? new Shotgun(g) : null;
+        Siren = p.Loadout.Siren;
+        Sounder = p.Loadout.Sounder;
         Turret = p.Loadout.Turret is { } tp ? new Payloads.Turret(tp) : null;
         DecoysLeft = p.Loadout.Decoys;
         MinesLeft = p.Loadout.Mines;
@@ -129,6 +131,9 @@ public sealed class WalkerRobot : IRobot
     public bool SirenOn { get; internal set; }
     /// <summary>The self-aiming turret (null: none fitted).</summary>
     public Payloads.Turret? Turret { get; }
+    /// <summary>The horn and the sounder as they are set (null: none fitted).</summary>
+    public Payloads.SirenParams? Siren { get; private set; }
+    public Payloads.SounderParams? Sounder { get; private set; }
 
     public Vec3 Position => Drive.Position;
     public Vec3 Velocity => Drive.Velocity;
@@ -226,7 +231,13 @@ public sealed class WalkerRobot : IRobot
         Camera = Camera?.Params,
         Led = Camera is { } c ? LedParams.Of(c.Params) : null,
         Lidar = Lidar?.Params,
+        Sonar = Of(Payloads.InstrumentKind.Sonar), Rangefinder = Of(Payloads.InstrumentKind.Rangefinder), Radar = Of(Payloads.InstrumentKind.Radar),
+        Microphone = Of(Payloads.InstrumentKind.Microphone), Geiger = Of(Payloads.InstrumentKind.Geiger), Environment = Of(Payloads.InstrumentKind.Environment),
+        Thermal = Of(Payloads.InstrumentKind.Thermal), Magnetometer = Of(Payloads.InstrumentKind.Magnetometer),
+        Turret = Turret?.Params, Siren = Siren, Sounder = Sounder,
     };
+
+    private Payloads.InstrumentSetting? Of(Payloads.InstrumentKind k) => Instruments?.Setting(k);
 
     public int ConfigsApplied { get; private set; }
 
@@ -238,6 +249,12 @@ public sealed class WalkerRobot : IRobot
         if (m.Camera is { } cp && Camera is { } cam) cam.Params = cp with { Led = cam.Params.Led, LedK = cam.Params.LedK };
         if (m.Led is { } led && Camera is { } cam2) cam2.Params = led.Into(cam2.Params);
         if (m.Lidar is { } l && Lidar is { } lidar) lidar.Params = l;
+        if (Instruments is { } ins)
+            foreach (Payloads.InstrumentKind k in System.Enum.GetValues<Payloads.InstrumentKind>())
+                if (m.Of(k) is { } s) ins.Set(k, s);
+        if (m.Turret is { } tu && Turret is { } gun) gun.Params = tu;
+        if (m.Siren is { } si && Siren is not null) Siren = si;
+        if (m.Sounder is { } so && Sounder is not null) Sounder = so;
         if (Modules != before) ConfigsApplied++;
     }
 
@@ -343,8 +360,8 @@ public sealed class WalkerRobot : IRobot
         if (Camera is { Last: { } still } c && time < c.BusyUntil)
             cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
-        if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Params.Loadout.Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
-            + (Params.Loadout.Sounder?.Power ?? 0) + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
+        if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
+            + (Sounder?.Power ?? 0) + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
         double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

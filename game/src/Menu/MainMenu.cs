@@ -167,7 +167,7 @@ public partial class MainMenu : Control
                 key.Shown = at == _slot ? RibbonKey.State.On : RibbonKey.State.Off;
             });
         }
-        var remove = new RibbonKey("remove") { TooltipText = "This unit stays at home" };
+        var remove = new RibbonKey("remove") { TooltipText = "Remove this unit from the team" };
         remove.Pressed += () =>
         {
             if (_setup.Team.Count < 2) return;
@@ -245,8 +245,8 @@ public partial class MainMenu : Control
     /// <summary>What of the kit this unit really takes along, and how much of its load that is.</summary>
     internal static string KitText(UnitKind unit, WalkerParams? outfit, Kit kit)
     {
-        if (outfit is not { } o) return "Kit: the hopper has no mounts, it goes in as it is";
-        if (unit.AsBuilt) return "Kit: goes in with what was built onto it";
+        if (outfit is not { } o) return "Kit: none, the hopper has no mounting points";
+        if (unit.AsBuilt) return "Kit: as built in the workshop";
         var l = o.Loadout;
         var s = new List<string>();
         foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
@@ -262,9 +262,10 @@ public partial class MainMenu : Control
         if (l.Siren is not null) s.Add("siren");
         if (l.Flamer is not null) s.Add("flamethrower");
         if (l.Turret is not null) s.Add("turret");
-        if (o.Shotgun is { Shells: > 1 }) s.Add("autoloader");
+        if (o.Shotgun is { Shells: > 1 }) s.Add("five-shot shotgun");
         double kg = o.Chassis.BodyMass - unit.Design!.Chassis.BodyMass;
-        return $"Kit: {(s.Count == 0 ? kit.Note : string.Join(", ", s))}  ({kg * 1000:F0} g of {o.Chassis.Payload * 1000:F0})";
+        string load = o.Chassis.Payload < 0.5 ? $"{kg * 1000:F0} of {o.Chassis.Payload * 1000:F0} g" : $"{kg:0.0#} of {o.Chassis.Payload:0.0#} kg";
+        return $"Kit: {(s.Count == 0 ? kit.Note : string.Join(", ", s))} (payload {load})";
     }
 
     private void DoDeploy()

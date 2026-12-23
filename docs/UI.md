@@ -41,6 +41,13 @@ The robot's settings are staged on the ribbon and sent with UPLOAD SETTINGS over
 are staged again). Each group shows what its choice costs (power, radio rate); the uplink group shows the expected
 power with the time left on the battery and the share of the radio channel the sensors will use.
 
+The ribbon has pages when a unit carries more than the usual sensors: SENSORS (dToF, CAM, LED, laser, lidar), INSTR (the
+small instruments) and PAYLOAD (turret, siren, sounder); the display group is on all of them. Every small instrument has
+a rate (off, slow, normal, fast: faster costs power and radio; a Geiger counter that counts longer is steadier) and, where
+it makes sense, a second way to work: ultrasonic narrow and far, radar and microphones more sensitive with more false
+reports, thermal with four times the pixels and twice the noise. dToF has an integration time, the lidar a window (full,
+flat, up) that packs the same points closer. Parts have generic names (CAM, dToF), not those of a product.
+
 ## Debug panel (F12)
 `DebugPanel` floats over the map with a warning-tone (`Bad`) frame and legend, and a "DEBUG · …" line over the map
 lists every switch that is on, so a screenshot never passes for the real game. Switches: true level, ideal radio

@@ -18,13 +18,14 @@ public sealed class Instruments
     public const int ThermalWidth = 16, ThermalHeight = 12;
     /// <summary>The bunker's air [°C]. What lives there is colder than its walls.</summary>
     public const double Ambient = 9.0, CreatureTemperature = 3.5;
-    private const double SonarCone = 13 * MathUtil.Deg;
+    private const double WideCone = 13 * MathUtil.Deg, NarrowCone = 6 * MathUtil.Deg;
 
     private readonly Loadout _load;
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
     private readonly Vec3 _nose;
     private readonly double[] _due;
+    private readonly InstrumentSetting[] _set;
     private double _gas, _lookDue = 0.3;
     private int _sequence, _eventsHeard;
 
@@ -35,6 +36,8 @@ public sealed class Instruments
         _terrain = terrain;
         _rng = rng;
         _nose = nose;
+        _set = new InstrumentSetting[load.Instruments.Count];
+        Array.Fill(_set, new InstrumentSetting());
         _due = new double[load.Instruments.Count];
         for (int i = 0; i < _due.Length; i++) _due[i] = 0.05 * i; // not all at once
     }
@@ -45,8 +48,25 @@ public sealed class Instruments
         get
         {
             double p = 0;
-            foreach (InstrumentKind k in _load.Instruments) p += InstrumentParams.Of(k).Power;
+            for (int i = 0; i < _set.Length; i++) p += InstrumentParams.Of(_load.Instruments[i]).Power * _set[i].Power;
             return p;
+        }
+    }
+
+    /// <summary>The setting of the first instrument of this kind; null when none is fitted.</summary>
+    public InstrumentSetting? Setting(InstrumentKind k)
+    {
+        for (int i = 0; i < _set.Length; i++) if (_load.Instruments[i] == k) return _set[i];
+        return null;
+    }
+
+    internal void Set(InstrumentKind k, InstrumentSetting s)
+    {
+        for (int i = 0; i < _set.Length; i++)
+        {
+            if (_load.Instruments[i] != k || _set[i] == s) continue;
+            _set[i] = s;
+            _due[i] = 0; // a reading with the new setting at once
         }
     }
 
@@ -54,7 +74,7 @@ public sealed class Instruments
     internal InstrumentPacket? Tick(double time, WalkerRobot w, World world)
     {
         bool any = false;
-        foreach (double d in _due) any |= time >= d;
+        for (int i = 0; i < _due.Length; i++) any |= _set[i].On && time >= _due[i];
         bool look = _load.Arm is not null && time >= _lookDue;
         any |= look;
         if (!any || !w.Armed) return null;
@@ -66,29 +86,31 @@ public sealed class Instruments
         HazardField? hz = world.Hazards;
         for (int i = 0; i < _due.Length; i++)
         {
-            if (time < _due[i]) continue;
+            if (!_set[i].On || time < _due[i]) continue;
             InstrumentParams p = InstrumentParams.Of(_load.Instruments[i]);
+            bool other = _set[i].Alternative;
+            double period = p.Period / Math.Max(0.1, _set[i].Rate);
             Vec3 eye = i < _load.Mounts.Count ? w.Position + r * _load.Mounts[i] : head;
-            _due[i] += p.Period;
-            if (_due[i] < time) _due[i] = time + p.Period;
+            _due[i] += period;
+            if (_due[i] < time) _due[i] = time + period;
             switch (p.Kind)
             {
-                case InstrumentKind.Sonar: sonar = Sonar(eye, r, hz); break;
+                case InstrumentKind.Sonar: sonar = Sonar(eye, r, hz, other); break;
                 case InstrumentKind.Rangefinder: finder = Finder(eye, r); break;
-                case InstrumentKind.Radar: radar = Radar(eye, w, world.Things); break;
-                case InstrumentKind.Microphone: (level, bearing) = Listen(time, eye, w, world); break;
+                case InstrumentKind.Radar: radar = Radar(eye, w, world.Things, other); break;
+                case InstrumentKind.Microphone: (level, bearing) = Listen(time, eye, w, world, other); break;
                 case InstrumentKind.Geiger:
                 {
                     // 2.5 counts a second for 1 µSv/h; the tube is blind for 190 µs after each
                     double rate = 2.5 * (hz?.Radiation(eye) ?? 0.15);
-                    double seen = Math.Max(0, rate * p.Period + Math.Sqrt(rate * p.Period) * _rng.NextGaussian()) / p.Period;
+                    double seen = Math.Max(0, rate * period + Math.Sqrt(rate * period) * _rng.NextGaussian()) / period;
                     counts = seen / (1 + seen * 190e-6);
                     break;
                 }
                 case InstrumentKind.Environment:
                 {
                     // the gas cell takes seconds to follow
-                    _gas += ((hz?.Gas(eye) ?? 0) - _gas) * (1 - Math.Exp(-p.Period / 2.5));
+                    _gas += ((hz?.Gas(eye) ?? 0) - _gas) * (1 - Math.Exp(-period / 2.5));
                     gas = Math.Max(0, 100 * _gas + 0.6 * _rng.NextGaussian());
                     bool wet = _terrain.MaterialAt(eye.X, eye.Y) == Materials.Water;
                     temp = Ambient + 0.1 * _rng.NextGaussian() + Chill(eye, world.Things);
@@ -97,7 +119,7 @@ public sealed class Instruments
                     break;
                 }
                 case InstrumentKind.Magnetometer: mag = Math.Max(0, (hz?.Magnetic(eye) ?? 48) + 0.8 * _rng.NextGaussian()); break;
-                case InstrumentKind.Thermal: thermal = Heat(eye, r); break;
+                case InstrumentKind.Thermal: thermal = Heat(eye, r, other); break;
             }
         }
         Find[]? finds = null;
@@ -111,28 +133,29 @@ public sealed class Instruments
         {
             Time = time, Sequence = ++_sequence, EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, AppliedCorrection = w.AppliedCorrection,
             Sonar = sonar, Rangefinder = finder, Radar = radar, SoundLevel = level, SoundBearing = bearing, Counts = counts, Temperature = temp,
-            Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : ThermalWidth, Finds = finds,
+            Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : thermal.Length > ThermalWidth * ThermalHeight ? 2 * ThermalWidth : ThermalWidth, Finds = finds,
         };
     }
 
     /// <summary>Nearest echo loud enough in the cone. A surface seen at a slant throws the sound away; a wire or a
     /// root is round, so it always answers, only faintly.</summary>
-    private double Sonar(Vec3 eye, Mat3 r, HazardField? hz)
+    private double Sonar(Vec3 eye, Mat3 r, HazardField? hz, bool narrow)
     {
+        double cone = narrow ? NarrowCone : WideCone, reach = narrow ? 6.5 : 4, gain = narrow ? 2.4 : 1;
         double best = double.PositiveInfinity;
         for (int ring = 0; ring < 3; ring++)
         {
             int n = ring == 0 ? 1 : 6 * ring;
-            double off = SonarCone * ring / 2;
+            double off = cone * ring / 2;
             for (int k = 0; k < n; k++)
             {
                 double a = 2 * Math.PI * k / n;
                 Vec3 d = r * new Vec3(Math.Cos(off), Math.Sin(off) * Math.Cos(a), Math.Sin(off) * Math.Sin(a));
-                if (_terrain.RayAll(eye, d, 4, null) is not { } hit) continue;
+                if (_terrain.RayAll(eye, d, reach, null) is not { } hit) continue;
                 double facing = Math.Abs(Vec3.Dot(hit.Normal, d));
                 double echo = facing * facing * facing * facing / (0.05 + hit.T * hit.T);
                 if (hit.Material is Materials.Foliage or Materials.Unknown) echo *= 0.35; // soft
-                if (echo > 0.045 && hit.T < best) best = hit.T;
+                if (echo * gain > 0.045 && hit.T < best) best = hit.T;
             }
         }
         if (hz is not null)
@@ -140,22 +163,22 @@ public sealed class Instruments
             Vec3 fwd = r * Vec3.UnitX;
             foreach (Hazard h in hz.Hazards)
             {
-                if ((h.At - eye).Length > 4) continue;
-                if (h.Kind == HazardKind.Tripwire && !hz.Spent(h)) Thin(eye, fwd, h.At, h.To, 1.2, ref best);
-                foreach (var (a, b) in h.Lines) Thin(eye, fwd, a, b, 2.2, ref best);
+                if ((h.At - eye).Length > reach) continue;
+                if (h.Kind == HazardKind.Tripwire && !hz.Spent(h)) Thin(eye, fwd, h.At, h.To, narrow ? 1.8 : 1.2, cone, ref best);
+                foreach (var (a, b) in h.Lines) Thin(eye, fwd, a, b, narrow ? 3.2 : 2.2, cone, ref best);
             }
         }
         return double.IsInfinity(best) || best < 0.03 ? best < 0.03 ? 0.03 : best : Math.Max(0.03, best + 0.004 * _rng.NextGaussian());
     }
 
-    private static void Thin(Vec3 eye, Vec3 fwd, Vec3 a, Vec3 b, double reach, ref double best)
+    private static void Thin(Vec3 eye, Vec3 fwd, Vec3 a, Vec3 b, double reach, double cone, ref double best)
     {
         // the nearest point of the line that is inside the cone
         for (int i = 0; i <= 24; i++)
         {
             Vec3 d = a + (b - a) * (i / 24.0) - eye;
             double l = d.Length;
-            if (l < reach && l < best && l > 0.02 && Vec3.Dot(d, fwd) > l * Math.Cos(SonarCone)) best = l;
+            if (l < reach && l < best && l > 0.02 && Vec3.Dot(d, fwd) > l * Math.Cos(cone)) best = l;
         }
     }
 
@@ -168,8 +191,9 @@ public sealed class Instruments
 
     /// <summary>Radar at 60 GHz: things that move, also through up to a third of a metre of wall. Its own motion hides
     /// them in clutter; now and then it sees something that is not there.</summary>
-    private RadarTarget[] Radar(Vec3 eye, WalkerRobot w, IReadOnlyList<Thing> things)
+    private RadarTarget[] Radar(Vec3 eye, WalkerRobot w, IReadOnlyList<Thing> things, bool keen)
     {
+        double far = keen ? 11 : 8;
         var found = new List<RadarTarget>();
         double yaw = w.Attitude.Yaw, own = MathUtil.Hypot(w.Velocity.X, w.Velocity.Y) + 0.3 * w.AngularVelocity.Length;
         foreach (Thing th in things)
@@ -177,13 +201,13 @@ public sealed class Instruments
             if (th.Dead) continue;
             Vec3 d = th.Position + new Vec3(0, 0, 0.2) - eye;
             double range = MathUtil.Hypot(d.X, d.Y), az = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, 2 * Math.PI);
-            if (range > 8 || Math.Abs(az) > 60 * MathUtil.Deg) continue;
+            if (range > far || Math.Abs(az) > 60 * MathUtil.Deg) continue;
             double solid = SolidOn(eye, th.Position);
-            double chance = (th.Moving ? 0.9 : 0.12) * Math.Min(1, th.Girth / 0.15) * (1 - range / 10) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
+            double chance = (th.Moving ? 0.9 : 0.12) * Math.Min(1, th.Girth / 0.15) * (1 - range / (1.25 * far)) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
             if (_rng.NextDouble() < chance)
                 found.Add(new RadarTarget(range + 0.05 * _rng.NextGaussian(), az + 4 * MathUtil.Deg * _rng.NextGaussian(), th.Moving ? 0.3 + 0.1 * _rng.NextGaussian() : 0));
         }
-        if (_rng.NextDouble() < 0.002) found.Add(new RadarTarget(1 + 6 * _rng.NextDouble(), (_rng.NextDouble() - 0.5) * 2, 0.2));
+        if (_rng.NextDouble() < (keen ? 0.02 : 0.002)) found.Add(new RadarTarget(1 + 6 * _rng.NextDouble(), (_rng.NextDouble() - 0.5) * 2, 0.2));
         return found.ToArray();
     }
 
@@ -201,7 +225,7 @@ public sealed class Instruments
         return s * d.Length / n;
     }
 
-    private (double Level, double? Bearing) Listen(double time, Vec3 eye, WalkerRobot w, World world)
+    private (double Level, double? Bearing) Listen(double time, Vec3 eye, WalkerRobot w, World world, bool keen)
     {
         // what the unit itself makes: loud in the air, hardly anything parked
         double own = w.Airborne ? 74 : w.Drive.Resting ? 26 : 30 + 26 * Math.Min(1, w.Velocity.Length / Math.Max(0.05, w.Params.Chassis.TopSpeed)) * (0.5 + 0.5 * w.Drive.StepLoudness);
@@ -222,8 +246,8 @@ public sealed class Instruments
             if (time - e.Time > 0.5) continue;
             Hear(e.At, e.Kind switch { "blast" or "breach" => 120, "throw" => 45, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "launch" => 95, "flashbang" => 115, "chirp" => 105, "clank" => 66, "lift" => 78, "door" => 64, "collapse" => 95, "beep" => 50, _ => 30 });
         }
-        if (best < own + 3) return (Math.Max(loud, best), null);
-        double az = Math.Atan2(from.Y - eye.Y, from.X - eye.X) - w.Attitude.Yaw + 9 * MathUtil.Deg * _rng.NextGaussian();
+        if (best < own + (keen ? -4 : 3)) return (Math.Max(loud, best), null);
+        double az = Math.Atan2(from.Y - eye.Y, from.X - eye.X) - w.Attitude.Yaw + (best < own + 3 ? 25 : 9) * MathUtil.Deg * _rng.NextGaussian();
         return (Math.Max(loud, best), Math.IEEERemainder(az, 2 * Math.PI));
     }
 
@@ -238,13 +262,15 @@ public sealed class Instruments
         return c;
     }
 
-    private float[] Heat(Vec3 eye, Mat3 r)
+    private float[] Heat(Vec3 eye, Mat3 r, bool fine)
     {
-        var img = new float[ThermalWidth * ThermalHeight];
-        for (int y = 0; y < ThermalHeight; y++)
-            for (int x = 0; x < ThermalWidth; x++)
+        int W = fine ? 2 * ThermalWidth : ThermalWidth, H = fine ? 2 * ThermalHeight : ThermalHeight;
+        double noise = fine ? 0.5 : 0.25; // smaller pixels catch less
+        var img = new float[W * H];
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
             {
-                double az = (0.5 - (x + 0.5) / ThermalWidth) * 60 * MathUtil.Deg, el = (0.5 - (y + 0.5) / ThermalHeight) * 45 * MathUtil.Deg;
+                double az = (0.5 - (x + 0.5) / W) * 60 * MathUtil.Deg, el = (0.5 - (y + 0.5) / H) * 45 * MathUtil.Deg;
                 Vec3 d = r * new Vec3(Math.Cos(el) * Math.Cos(az), Math.Cos(el) * Math.Sin(az), Math.Sin(el));
                 double t = Ambient;
                 if (_terrain.RayAll(eye, d, 9, null) is { } hit)
@@ -255,7 +281,7 @@ public sealed class Instruments
                         Materials.RustySteel or Materials.PaintedSteel => Ambient - 0.5,
                         _ => Ambient + 0.15 * (hit.Normal.Z < -0.5 ? 1 : 0),
                     };
-                img[y * ThermalWidth + x] = (float)(t + 0.25 * _rng.NextGaussian());
+                img[y * W + x] = (float)(t + noise * _rng.NextGaussian());
             }
         return img;
     }

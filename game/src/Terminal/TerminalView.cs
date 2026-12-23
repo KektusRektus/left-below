@@ -127,7 +127,7 @@ public partial class TerminalView : Control
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddThemeConstantOverride("separation", 10);
         body.AddChild(right);
-        var cam = new TerminalPanel("Camera · ESP32-CAM", workspace: true, scanlines: false)
+        var cam = new TerminalPanel("CAM", workspace: true, scanlines: false)
         { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.2f };
         right.AddChild(cam);
         _photos = new PhotoMonitor();
@@ -312,7 +312,7 @@ public partial class TerminalView : Control
         _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_status);
-        _keyRow = new HBoxContainer();
+        _keyRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.6f };
         row.AddChild(_keyRow);
         return bar;
     }
@@ -320,8 +320,9 @@ public partial class TerminalView : Control
     /// <summary>The keys that do something on this unit.</summary>
     private Control Keys(Saltopto.Sim.Play.TeamUnit unit)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
+        var row = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = FlowContainer.AlignmentMode.End };
+        row.AddThemeConstantOverride("h_separation", 6);
+        row.AddThemeConstantOverride("v_separation", 3);
         var keys = new List<(string, string)>();
         if (unit.Outfit is { } o)
         {
@@ -343,8 +344,11 @@ public partial class TerminalView : Control
         if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
-            row.AddChild(TerminalStyle.Kbd(key));
-            row.AddChild(TerminalStyle.Text(what.ToUpperInvariant() + " ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+            var pair = new HBoxContainer(); // (a key and its word stay together when the row wraps)
+            pair.AddThemeConstantOverride("separation", 5);
+            pair.AddChild(TerminalStyle.Kbd(key));
+            pair.AddChild(TerminalStyle.Text(what.ToUpperInvariant() + " ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+            row.AddChild(pair);
         }
         return row;
     }

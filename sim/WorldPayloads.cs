@@ -137,7 +137,7 @@ public sealed partial class World
                 foreach (Thing th in _things) th.Light(eye, 15, Time);
                 _hazards?.Ignite(eye + fwd * 0.8, this);
             }
-            if (w.SirenOn && w.Params.Loadout.Siren is { } s)
+            if (w.SirenOn && w.Siren is { } s)
             {
                 if (Time - _sirenClock >= 0.5)
                 {
@@ -148,7 +148,7 @@ public sealed partial class World
                 {
                     double l = MathUtil.Hypot(th.Position.X - w.Position.X, th.Position.Y - w.Position.Y);
                     if (l < s.Range) th.Repel(Time, 1.5);
-                    else th.Hear(w.Position, Time, 25);
+                    else th.Hear(w.Position, Time, s.HeardRange);
                 }
             }
             if (w.Turret is { On: true } t) Aim(w, t, eye, dt);

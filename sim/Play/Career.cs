@@ -23,8 +23,8 @@ public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
 {
     public static readonly Upgrade Cells = new("cells", "Better cells", new[] { 90, 180, 340 }, "+20 % charge");
     public static readonly Upgrade Plating = new("plating", "Plating", new[] { 120, 240, 420 }, "takes 25 % more damage");
-    public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "+0.8 kg for finds");
-    public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "a third less time at doors and finds");
+    public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "carries 0.8 kg more finds");
+    public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "opens doors and picks up finds a third faster");
     public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m on the spool");
     public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 on every unit");
     public static readonly Upgrade[] All = { Cells, Plating, Basket, Hands, Spool, Relays };
@@ -165,9 +165,9 @@ public sealed record Career
         if (done) lines.Add(($"{c.Site}: target done", c.Pay));
         else if (run.GoalMet) lines.Add(($"{c.Site}: target done, nobody came back: half pay", c.Pay / 2));
         double plan = Math.Round(mapped * Contract.PerSquareMetre);
-        if (plan > 0) lines.Add(($"{mapped:F0} m² of plan", plan));
+        if (plan > 0) lines.Add(($"{mapped:F0} m² mapped", plan));
         if (run.Hauled.Count > 0) lines.Add(($"{run.Hauled.Count} finds sold", run.HauledValue));
-        if (done && all && run.Floors > 1) lines.Add(("Everybody home", Math.Round(0.1 * c.Pay)));
+        if (done && all && run.Floors > 1) lines.Add(("Whole team returned", Math.Round(0.1 * c.Pay)));
         double sum = 0;
         foreach (var (_, s) in lines) sum += s;
         units.RemoveAll(u => u is null);

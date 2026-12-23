@@ -243,7 +243,7 @@ public partial class BaseMapView : Node3D
         ApplyMode(); // another unit's keys may have changed it
         if (_station.LastFrame is PlacedFrame f)
         {
-            _ghost.Visible = Afoot;
+            _ghost.Visible = _wire.Visible = Afoot;
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
             if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
         }

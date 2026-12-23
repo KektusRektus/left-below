@@ -27,7 +27,7 @@ empty: when the last one is lost it lends an old rover.
 
 ## Keys that came with it
 U lift, way in · Tab other unit · R arm · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
-0 0 grenade · J utility pack. The LOAD row of the telemetry shows what the unit has.
+0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
 
 ## Traps that end a run
 A tripwire is tied to a mine. A third of a second after the click it destroys any unit that pulled it, plating or not. Only
