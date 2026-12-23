@@ -9,6 +9,10 @@ namespace Saltopto.Sim.Radio;
 /// <summary>Where a hop's signal comes from: received power [dBm], obstruction loss [dB], distance [m].</summary>
 public readonly record struct HopLoss(double Rssi, double Obstruction, double Distance);
 
+/// <summary>One hop of the way a unit's packets take: the node they reach (0 = base station, i = relay i - 1, own ones first,
+/// then <see cref="RadioLink.SharedRelays"/>, then <see cref="RadioLink.WiredNode"/>) and the signal it hears [dBm].</summary>
+public readonly record struct RadioHop(int Node, double Rssi);
+
 /// <summary>
 /// The robot's radio link to the base station (optionally through relays): log-distance path loss plus the solid
 /// material on the line of sight, slow fading, packet error rate from RSSI, one packet in the air at a time with
@@ -38,6 +42,9 @@ public sealed class RadioLink
     private int _relayVersionSeen = -1;
     private double[] _nodeBest = [];
     private Vec3[] _nodes = [];
+    private int[] _nodeNext = [];
+    private double[] _nodeHears = [];
+    private double _firstHop = -40;
 
     public RadioLink(LinkParams p, ITerrain terrain, Rng rng, Vec2 basePosition)
     {
@@ -152,6 +159,7 @@ public sealed class RadioLink
             int m = nodes.Count;
             var best = new double[m];
             Array.Fill(best, -999);
+            var next = new int[m];
             best[0] = 99;
             if (WiredNode is not null) best[m - 1] = 99;
             var l = new double[m, m];
@@ -160,12 +168,19 @@ public sealed class RadioLink
             for (int it = 0; it < m; it++)
                 for (int i = 1; i < m; i++)
                     for (int j = 0; j < m; j++)
-                        if (i != j) best[i] = Math.Max(best[i], Math.Min(best[j], l[i, j]));
+                        if (i != j && Math.Min(best[j], l[i, j]) is var through && through > best[i])
+                        {
+                            best[i] = through;
+                            next[i] = j;
+                        }
             _nodes = nodes.ToArray();
             _nodeBest = best;
+            _nodeNext = next;
+            _nodeHears = new double[m];
+            for (int i = 0; i < m; i++) _nodeHears[i] = l[i, next[i]];
         }
         bool ground = robotPosition.Z - _terrain.Height(robotPosition.X, robotPosition.Y) < 0.4;
-        double bestR = -999;
+        double bestR = -999, hears = -999;
         int via = 0;
         HopLoss h0 = default;
         for (int i = 0; i < _nodes.Length; i++)
@@ -179,6 +194,7 @@ public sealed class RadioLink
             {
                 bestR = v;
                 via = i;
+                hears = h.Rssi;
             }
         }
         Fade = Fade * 0.98 + _rng.NextGaussian() * _p.FadingSigma * Math.Sqrt(1 - 0.98 * 0.98);
@@ -187,13 +203,34 @@ public sealed class RadioLink
         Via = via;
         Rssi = bestR + Fade;
         Rssi -= ExtraLoss;
-        if (time < JamUntil) Rssi = -120;
+        _firstHop = hears + Fade - ExtraLoss;
+        if (time < JamUntil) Rssi = _firstHop = -120;
         PacketErrorRate = 1 / (1 + Math.Exp((Rssi + 91) / 2));
         if (Ideal || Wired)
         {
             Rssi = -40;
             PacketErrorRate = 0;
         }
+    }
+
+    /// <summary>The way packets take now, from the unit to the base station (or to the unit on a fibre): every relay reports
+    /// how well it hears the one before.</summary>
+    public List<RadioHop> Route()
+    {
+        var way = new List<RadioHop>();
+        if (Ideal || Wired || _nodes.Length == 0)
+        {
+            way.Add(new RadioHop(0, Rssi));
+            return way;
+        }
+        int at = Via;
+        way.Add(new RadioHop(at, _firstHop));
+        while (at != 0 && !(WiredNode is not null && at == _nodes.Length - 1) && way.Count <= _nodes.Length)
+        {
+            way.Add(new RadioHop(_nodeNext[at], _nodeHears[at]));
+            at = _nodeNext[at];
+        }
+        return way;
     }
 
     /// <summary>Debug only (the operator terminal's debug panel): a perfect channel everywhere, so long expeditions can

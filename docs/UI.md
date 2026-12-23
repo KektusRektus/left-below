@@ -66,6 +66,11 @@ map, dimmed, and sounds again only if it gets worse. Each goes off a little late
 edge does not chatter. Without a link the unit's own alarms stay as they were last known. The radar needs two looks
 within 2 s, as it now and then sees what is not there.
 
+## Radio path on the map
+A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;
+the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:
+more than half are. No link: broken red line and "NO LINK". The other units have a faint line without numbers.
+
 ## Debug panel (F12)
 `DebugPanel` floats over the map with a warning-tone (`Bad`) frame and legend, and a "DEBUG · …" line over the map
 lists every switch that is on, so a screenshot never passes for the real game. Switches: true level, ideal radio

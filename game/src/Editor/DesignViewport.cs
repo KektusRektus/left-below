@@ -80,8 +80,8 @@ public partial class DesignViewport : SubViewportContainer
             bool on = IsUndercarriage(selected);
             foreach (BodyPart p in (chassis with { Fittings = Array.Empty<BodyPart>() }).Parts(Array.Empty<Vec3>()))
             {
-                var m = new MeshInstance3D { Mesh = HopperDebugView.PartMesh(p), MaterialOverride = on ? Selected : Frame };
-                HopperDebugView.PlacePart(m, p);
+                var m = new MeshInstance3D { Mesh = UnitBodyView.PartMesh(p), MaterialOverride = on ? Selected : Frame };
+                UnitBodyView.PlacePart(m, p);
                 body.AddChild(m);
             }
         }
@@ -140,8 +140,8 @@ public partial class DesignViewport : SubViewportContainer
             ? BodyPart.Rod(p.At - new Vec3(0, 0, p.Part.Size.Z / 2), p.At + new Vec3(0, 0, p.Part.Size.Z / 2), p.Part.Size.X / 2)
             : p.Part.Id is PartCatalogue.Shotgun ? BodyPart.Rod(p.At - new Vec3(p.Part.Size.X / 2, 0, 0), p.At + new Vec3(p.Part.Size.X / 2, 0, 0), p.Part.Size.Y / 2)
             : BodyPart.Box(p.At, p.Part.Size);
-        var m = new MeshInstance3D { Mesh = HopperDebugView.PartMesh(shape), MaterialOverride = selected ? Selected : Group(p.Part.Group) };
-        HopperDebugView.PlacePart(m, shape);
+        var m = new MeshInstance3D { Mesh = UnitBodyView.PartMesh(shape), MaterialOverride = selected ? Selected : Group(p.Part.Group) };
+        UnitBodyView.PlacePart(m, shape);
         _model.AddChild(m);
         if (selected)
         {

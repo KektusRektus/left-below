@@ -27,6 +27,34 @@ public class RelayTests
         Assert.NotEqual(0, link.Via);
     }
 
+    /// <summary>What the map draws: hop by hop from the unit to the base, and the weakest hop is the link's own signal.</summary>
+    [Fact]
+    public void The_route_leads_over_the_relays_to_the_base_and_its_weakest_hop_is_the_signal()
+    {
+        int relayed = 0, longest = 0;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            BunkerLevel level = BunkerGenerator.Generate(seed);
+            var link = new RadioLink(new LinkParams { FadingSigma = 0, MaxRelays = 8 }, level.Terrain, new Rng(1), level.Base);
+            var rng = new Rng(seed);
+            Vec3 At(Room r) => new(r.Center.X, r.Center.Y, level.Terrain.Height(r.Center.X, r.Center.Y) + 0.1);
+            for (int i = 0; i < 6; i++) link.DropRelay(At(level.Rooms[(int)(rng.NextDouble() * level.Rooms.Count)]));
+            foreach (Room room in level.Rooms)
+            {
+                link.UpdateChannel(0, At(room));
+                var way = link.Route();
+                Assert.Equal(link.Via, way[0].Node);
+                Assert.Equal(0, way[^1].Node);
+                Assert.Equal(way.Count, way.Select(h => h.Node).Distinct().Count());
+                Assert.Equal(link.Rssi, way.Min(h => h.Rssi), 9);
+                if (way.Count > 1) relayed++;
+                longest = System.Math.Max(longest, way.Count);
+            }
+        }
+        Assert.True(relayed > 10, $"{relayed} rooms over a relay");
+        Assert.True(longest > 2, $"longest way {longest} hops");
+    }
+
     [Fact]
     public void Only_the_relays_carried_can_be_dropped()
     {

@@ -195,6 +195,7 @@ public partial class Main : Node
             return;
         }
         intro.Sounds = _sounds;
+        intro.Setup = _job?.Setup ?? _setup;
         _music.Play(MusicDirector.Intro, loop: false, fade: 0.8);
         intro.Finished += () => CallDeferred(MethodName.ShowTerminal);
         Show(intro);

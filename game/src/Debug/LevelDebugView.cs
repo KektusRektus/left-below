@@ -126,6 +126,12 @@ public partial class LevelDebugView : Node3D
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
     }
 
+    /// <summary>The views of the units that are or were on a floor.</summary>
+    public IEnumerable<HopperDebugView> On(Saltopto.Sim.Play.Site site)
+    {
+        foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) yield return v;
+    }
+
     /// <summary>What the base station has of a floor, from every unit that was on it.</summary>
     private Saltopto.Sim.Missions.MissionEvidence Evidence(Saltopto.Sim.Play.Site site)
     {

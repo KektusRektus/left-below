@@ -1,11 +1,12 @@
 using Godot;
 using Saltopto.Game.Audio;
+using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Intro;
 
 /// <summary>
-/// The opening cutscene (scenes/Intro.tscn): the operator looks out of the APC's hatch, the robot hops into the
-/// wrecked bunker door, the operator drops back inside and the screen fills the view, which becomes the terminal.
+/// The opening cutscene (scenes/Intro.tscn): the operator looks out of the APC's hatch, watches the
+/// chosen units (<see cref="IntroTeam"/>) through binoculars as they go in at the wrecked bunker door, drops back inside and the screen fills the view, which becomes the terminal.
 /// Everything that moves is keyed in the AnimationPlayer's "intro" animation, so it can be retimed in the editor;
 /// sounds are method-track keys that call <see cref="Cue"/>. Any key skips. See docs/TWEAKING.md.
 /// </summary>
@@ -16,6 +17,14 @@ public partial class IntroCutscene : Node3D
 
     /// <summary>Made by Main; null when the scene is run on its own (F6 in the editor): then it is silent.</summary>
     public SoundBank? Sounds { get; set; }
+    /// <summary>Who goes in (null when the scene is run on its own: a few units to look at).</summary>
+    public PlaySetup? Setup { get; set; }
+
+    /// <summary>The binoculars: 0 down, 1 at the eyes; dark in between (keyed in the animation).</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public float Glasses { get; set; }
+    /// <summary>Narrowest view through them [deg]; wider while the units are far apart.</summary>
+    [Export] public float GlassesFov { get; set; } = 3;
+
     /// <summary>The cutscene ended or was skipped.</summary>
     public event System.Action? Finished;
 
@@ -26,14 +35,57 @@ public partial class IntroCutscene : Node3D
         if (Engine.IsEditorHint()) return;
         var player = GetNode<AnimationPlayer>("AnimationPlayer");
         player.AnimationFinished += _ => End();
-        if (GetNodeOrNull<IntroHopper>("Robot") is { } robot)
-            robot.Landed += at => Sounds?.Play("hop_land", 0, this, at);
+        _player = player;
+        _camera = GetNode<Camera3D>("Camera");
+        _lens = GetNode<Camera3D>("Binoculars");
+        _mask = GetNode<ColorRect>("Overlay/BinocularMask");
+        _blink = GetNode<ColorRect>("Overlay/Blink");
+        _team = GetNode<IntroTeam>("Team");
+        _team.Sounds = Sounds;
+        PlaySetup setup = Setup ?? PlaySetup.Default().With(new[] { new Crew(UnitKind.Quadruped, Kit.Assault), new Crew(UnitKind.Tracks, Kit.Breacher), new Crew(UnitKind.Hopper, Kit.Bare) });
+        _team.Send(setup);
+        GetNode<Label3D>("APC/Screen/ScreenText").Text = ScreenText(setup);
         Sounds?.StartLoop("engine_idle_loop", -14);
         Sounds?.StartLoop("rain_loop", MuffledDb);
         foreach (var (at, db) in new[] { (2.5, -12f), (13.0, -8f), (24.0, -14f) })
             GetTree().CreateTimer(at).Timeout += () => { if (IsInstanceValid(this) && IsInsideTree()) Sounds?.Play("thunder", db); };
         Sounds?.StartLoop("wind_loop", MuffledDb);
         player.Play("intro");
+    }
+
+    private AnimationPlayer? _player;
+    private Camera3D _camera = null!, _lens = null!;
+    private ColorRect _mask = null!, _blink = null!;
+    private IntroTeam _team = null!;
+    private Vector3? _aim;
+    private float _fov;
+
+    private static string ScreenText(PlaySetup setup)
+    {
+        var codes = new System.Collections.Generic.List<string>();
+        foreach (Crew c in setup.Team) codes.Add(c.Unit.Code);
+        return $"SALTOPTO FT-2 - {(codes.Count == 1 ? "UNIT" : "UNITS")}\n> {string.Join("  ", codes)}\n> LINK UP   -61 dBm\n> AWAITING FIRST FRAME_";
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_player is null || _done) return;
+        double t = _player.CurrentAnimationPosition;
+        _team.Follow(t);
+        bool up = Glasses > 0.5f;
+        _mask.Visible = up;
+        _blink.Color = new Color(0, 0, 0, Mathf.SmoothStep(0, 1, 1 - Mathf.Abs(2 * Glasses - 1)));
+        // the look follows the units, unhurried and not quite steady
+        var (at, spread) = _team.Focus();
+        _lens.GlobalPosition = _camera.GlobalPosition;
+        float k = _aim is null ? 1 : 1 - Mathf.Exp(-1.5f * (float)delta);
+        _aim = _aim is { } was ? was.Lerp(at, k) : at;
+        float fov = Mathf.Clamp(Mathf.RadToDeg(2 * Mathf.Atan(0.5f * spread * 1.6f / _aim.Value.DistanceTo(_lens.GlobalPosition))), GlassesFov, 24);
+        _fov = Mathf.Lerp(_fov, fov, _fov == 0 ? 1 : k);
+        _lens.Fov = _fov;
+        var hand = new Vector3(Mathf.Sin((float)t * 1.1f) + 0.4f * Mathf.Sin((float)t * 2.7f), Mathf.Sin((float)t * 1.7f + 1), 0) * 0.03f;
+        _lens.LookAt(_aim.Value + hand);
+        if (up != _lens.Current) (up ? _lens : _camera).MakeCurrent();
     }
 
     /// <summary>Called from the animation's method track: plays a sound cue (see SoundBank.Cues).</summary>

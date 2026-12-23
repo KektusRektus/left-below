@@ -1,7 +1,7 @@
 [gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://src/Intro/IntroCutscene.cs" id="1_intro"]
-[ext_resource type="Script" path="res://src/Intro/IntroHopper.cs" id="2_hopper"]
+[ext_resource type="Script" path="res://src/Intro/IntroTeam.cs" id="2_team"]
 [ext_resource type="Script" path="res://src/Intro/DeadTrees.cs" id="3_trees"]
 
 [sub_resource type="Environment" id="Env"]
@@ -44,6 +44,7 @@ metallic = 0.5
 
 [sub_resource type="StandardMaterial3D" id="Void"]
 shading_mode = 0
+disable_fog = true
 albedo_color = Color(0, 0, 0, 1)
 
 [sub_resource type="BoxMesh" id="DoorMesh"]
@@ -90,12 +91,35 @@ billboard_mode = 2
 material = SubResource("RainMat")
 size = Vector2(0.012, 0.45)
 
-[sub_resource type="Curve3D" id="RobotCurve"]
-_data = {
-"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 2, 0, -2.4, 0, 0, 0, 0, 0, 0, 1.3, 0, -8, 0, 0, 0, 0, 0, 0, 0.3, 0, -16, 0, 0, 0, 0, 0, 0, 0, 0, -22, 0, 0, 0, 0, 0, 0, 0, 0, -26.5),
-"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+[sub_resource type="Environment" id="LensEnv"]
+background_mode = 1
+background_color = Color(0.2, 0.19, 0.175, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.36, 0.33, 0.29, 1)
+ambient_light_energy = 0.9
+tonemap_mode = 2
+tonemap_exposure = 1.3
+fog_enabled = true
+fog_light_color = Color(0.2, 0.19, 0.17, 1)
+fog_density = 0.016
+adjustment_enabled = true
+adjustment_saturation = 0.75
+
+[sub_resource type="Shader" id="MaskShader"]
+code = "shader_type canvas_item;
+// two eyepieces, soft at the edge
+uniform float radius = 0.47;
+uniform float apart = 0.26;
+uniform float soft = 0.05;
+void fragment() {
+	vec2 p = (UV - 0.5) / vec2(FRAGCOORD.y / max(UV.y, 1e-4) * SCREEN_PIXEL_SIZE.x, 1.0);
+	float d = min(length(p - vec2(apart, 0.0)), length(p + vec2(apart, 0.0)));
+	COLOR = vec4(0.0, 0.0, 0.0, smoothstep(radius - soft, radius, d));
 }
-point_count = 5
+"
+
+[sub_resource type="ShaderMaterial" id="Mask"]
+shader = SubResource("MaskShader")
 
 [sub_resource type="Animation" id="RESET"]
 length = 0.001
@@ -126,7 +150,7 @@ tracks/1/keys = {
 
 [sub_resource type="Animation" id="Intro"]
 resource_name = "intro"
-length = 16.0
+length = 18.2
 tracks/0/type = "value"
 tracks/0/imported = false
 tracks/0/enabled = true
@@ -134,7 +158,7 @@ tracks/0/path = NodePath("Camera:position")
 tracks/0/interp = 2
 tracks/0/loop_wrap = true
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 1.6, 3.2, 12.3, 13.6, 14.2, 15.4),
+"times": PackedFloat32Array(0, 1.6, 3.2, 14.5, 15.8, 16.4, 17.6),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [Vector3(0, 1.45, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 2.55, 0.6), Vector3(0, 2.55, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 1.3, 0.02)]
@@ -146,7 +170,7 @@ tracks/1/path = NodePath("Camera:rotation")
 tracks/1/interp = 2
 tracks/1/loop_wrap = true
 tracks/1/keys = {
-"times": PackedFloat32Array(0, 1.6, 3.2, 7.5, 12.3, 13.6, 15.4),
+"times": PackedFloat32Array(0, 1.6, 3.2, 4.6, 14.5, 15.8, 17.6),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [Vector3(1.4, 0, 0), Vector3(1.4, 0, 0), Vector3(-0.06, 0, 0), Vector3(-0.08, 0.05, 0), Vector3(-0.08, 0, 0), Vector3(-0.185, 0, 0), Vector3(0, 0, 0)]
@@ -158,7 +182,7 @@ tracks/2/path = NodePath("APC/HatchHinge:rotation")
 tracks/2/interp = 1
 tracks/2/loop_wrap = true
 tracks/2/keys = {
-"times": PackedFloat32Array(0, 1, 1.7, 13.3, 13.8),
+"times": PackedFloat32Array(0, 1, 1.7, 15.5, 16),
 "transitions": PackedFloat32Array(1, 0.5, 1, 2, 1),
 "update": 0,
 "values": [Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(1.9, 0, 0), Vector3(1.9, 0, 0), Vector3(0, 0, 0)]
@@ -166,14 +190,14 @@ tracks/2/keys = {
 tracks/3/type = "value"
 tracks/3/imported = false
 tracks/3/enabled = true
-tracks/3/path = NodePath("Robot:Progress")
+tracks/3/path = NodePath(".:Glasses")
 tracks/3/interp = 1
 tracks/3/loop_wrap = true
 tracks/3/keys = {
-"times": PackedFloat32Array(0, 3.6, 11.5),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(0, 4.8, 5.4, 13.9, 14.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
 "update": 0,
-"values": [0.0, 0.0, 1.0]
+"values": [0.0, 0.0, 1.0, 1.0, 0.0]
 }
 tracks/4/type = "value"
 tracks/4/imported = false
@@ -182,7 +206,7 @@ tracks/4/path = NodePath("Overlay/Fade:color")
 tracks/4/interp = 1
 tracks/4/loop_wrap = true
 tracks/4/keys = {
-"times": PackedFloat32Array(0, 1, 14.9, 15.7),
+"times": PackedFloat32Array(0, 1, 17.1, 17.9),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 0,
 "values": [Color(0.047, 0.039, 0.024, 1), Color(0.047, 0.039, 0.024, 0), Color(0.047, 0.039, 0.024, 0), Color(0.047, 0.039, 0.024, 1)]
@@ -194,7 +218,7 @@ tracks/5/path = NodePath(".")
 tracks/5/interp = 1
 tracks/5/loop_wrap = true
 tracks/5/keys = {
-"times": PackedFloat32Array(1, 1.3, 10.9, 13.8, 13.85, 14.3),
+"times": PackedFloat32Array(1, 1.3, 11.3, 16, 16.05, 16.5),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "values": [{
 "args": ["hatch_open"],
@@ -242,6 +266,12 @@ fov = 70.0
 near = 0.03
 current = true
 
+[node name="Binoculars" type="Camera3D" parent="."]
+position = Vector3(0, 2.55, 0.6)
+environment = SubResource("LensEnv")
+fov = 8.0
+near = 9.0
+
 [node name="Ground" type="MeshInstance3D" parent="."]
 mesh = SubResource("GroundMesh")
 surface_material_override/0 = SubResource("Mud")
@@ -259,7 +289,7 @@ mesh = SubResource("MoundMesh")
 surface_material_override/0 = SubResource("Mud")
 
 [node name="BunkerBerm" type="MeshInstance3D" parent="Mounds"]
-transform = Transform3D(12.6, 0, 0, 0, 6.3, 0, 0, 0, 9, 0, -2, -34)
+transform = Transform3D(12.6, 0, 0, 0, 6.3, 0, 0, 0, 9, 0, -2, -37)
 mesh = SubResource("MoundMesh")
 surface_material_override/0 = SubResource("Mud")
 
@@ -312,9 +342,9 @@ position = Vector3(0, 1.5, 0)
 size = Vector3(16, 5, 8)
 
 [node name="Doorway" type="CSGBox3D" parent="Bunker"]
-position = Vector3(0, 1.3, 3.5)
+position = Vector3(0, 1.28, 3.5)
 operation = 2
-size = Vector3(2.2, 2.6, 6)
+size = Vector3(2.2, 2.64, 6)
 
 [node name="Chunk1" type="CSGBox3D" parent="Bunker"]
 transform = Transform3D(0.8, 0.3, 0, -0.3, 0.8, 0.2, 0, -0.2, 0.9, -2.6, 0.2, 4.8)
@@ -325,7 +355,7 @@ transform = Transform3D(0.7, 0, 0.5, 0, 1, 0, -0.5, 0, 0.7, 2.9, 0.15, 5.3)
 size = Vector3(0.6, 0.35, 0.8)
 
 [node name="DoorVoid" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.3, -27.45)
+position = Vector3(0, 1.3, -26.1)
 mesh = SubResource("VoidMesh")
 surface_material_override/0 = SubResource("Void")
 
@@ -415,6 +445,14 @@ light_color = Color(1, 0.69, 0.2, 1)
 light_energy = 0.5
 omni_range = 2.5
 
+[node name="Searchlight" type="SpotLight3D" parent="APC"]
+transform = Transform3D(0.9992, -0.0032, 0.0398, 0, 0.9968, 0.08, -0.0399, -0.0799, 0.996, 1, 2.3, -2.4)
+light_color = Color(0.95, 0.93, 0.85, 1)
+light_energy = 2.0
+spot_range = 45.0
+spot_attenuation = 0.4
+spot_angle = 7.0
+
 [node name="RainBlocker" type="GPUParticlesCollisionBox3D" parent="APC"]
 position = Vector3(0, 1.25, 0)
 size = Vector3(2.7, 1.8, 5.3)
@@ -431,12 +469,8 @@ visibility_aabb = AABB(-25, -16, -25, 50, 18, 50)
 process_material = SubResource("RainProcess")
 draw_pass_1 = SubResource("RainDrop")
 
-[node name="RobotPath" type="Path3D" parent="."]
-curve = SubResource("RobotCurve")
-
-[node name="Robot" type="Node3D" parent="."]
-script = ExtResource("2_hopper")
-PathNode = NodePath("../RobotPath")
+[node name="Team" type="Node3D" parent="."]
+script = ExtResource("2_team")
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]
 libraries = {
@@ -444,6 +478,26 @@ libraries = {
 }
 
 [node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="BinocularMask" type="ColorRect" parent="Overlay"]
+visible = false
+material = SubResource("Mask")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Blink" type="ColorRect" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
 
 [node name="Fade" type="ColorRect" parent="Overlay"]
 anchors_preset = 15
