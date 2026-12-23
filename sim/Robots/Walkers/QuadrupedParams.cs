@@ -79,6 +79,10 @@ public sealed record QuadrupedParams : ChassisParams
     public double PassMargin { get; init; } = 0.01;
     public double PassSplay { get; init; } = -0.004;
     public double PassCrouch { get; init; } = 0.10;
+    /// <summary>In a gap: how far a pair of feet steps, and how far inside the feet that stay down the body keeps while
+    /// one is up [m].</summary>
+    public double InchStep { get; init; } = 0.07;
+    public double InchMargin { get; init; } = 0.035;
     /// <summary>Swing foot clearance over the higher of lift-off and touchdown [m].</summary>
     public double StepHeight { get; init; } = 0.06;
     /// <summary>How far inside the support triangle the body keeps its weight during a step (0 = anywhere in it,
@@ -111,7 +115,7 @@ public sealed record QuadrupedParams : ChassisParams
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) =>
         new Quadruped(this, terrain, new TerrainFootholds(terrain), spawn, yaw) { Input = { Gait = WalkerGait.Auto } };
 
-    public override IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         yield return BodyPart.Box(Vec3.Zero, BodySize);
         for (int i = 0; i < 4; i++)

@@ -57,7 +57,7 @@ public sealed class Instruments
         foreach (double d in _due) any |= time >= d;
         if (!any || !w.Armed) return null;
         Mat3 r = Mat3.FromQuat(w.Attitude);
-        Vec3 eye = w.Position + r * _nose;
+        Vec3 head = w.Position + r * _nose;
         double? sonar = null, finder = null, level = null, bearing = null, counts = null, temp = null, hum = null, pres = null, gas = null, mag = null;
         RadarTarget[]? radar = null;
         float[]? thermal = null;
@@ -66,6 +66,7 @@ public sealed class Instruments
         {
             if (time < _due[i]) continue;
             InstrumentParams p = InstrumentParams.Of(_load.Instruments[i]);
+            Vec3 eye = i < _load.Mounts.Count ? w.Position + r * _load.Mounts[i] : head;
             _due[i] += p.Period;
             if (_due[i] < time) _due[i] = time + p.Period;
             switch (p.Kind)

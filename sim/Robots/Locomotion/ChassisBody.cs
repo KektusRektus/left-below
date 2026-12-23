@@ -32,6 +32,7 @@ public abstract class ChassisBody : ILocomotion
             for (int y = -1; y <= 1; y++)
                 for (int z = -1; z <= 1; z++)
                     if (x != 0 || y != 0 || z != 0) pts.Add(new Vec3(x * h.X, y * h.Y, z * h.Z) - p.CentreOfMass);
+        pts.AddRange(p.FittingPoints());
         _shell = pts.ToArray();
     }
 

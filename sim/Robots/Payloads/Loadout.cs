@@ -65,6 +65,8 @@ public sealed record SirenParams
 public sealed record Loadout
 {
     public IReadOnlyList<InstrumentKind> Instruments { get; init; } = Array.Empty<InstrumentKind>();
+    /// <summary>Where each of them sits in the body frame [m], in the same order (empty: with the sensor head).</summary>
+    public IReadOnlyList<Numerics.Vec3> Mounts { get; init; } = Array.Empty<Numerics.Vec3>();
     /// <summary>Lures to drop: they chirp for a minute and draw creatures away.</summary>
     public int Decoys { get; init; }
     /// <summary>Directional mines to set down, facing where the unit faces.</summary>

@@ -86,7 +86,7 @@ public sealed record RoverParams : ChassisParams
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new Rover(this, terrain, spawn, yaw);
 
-    public override IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         yield return BodyPart.Box(-CentreOfMass, BodySize);
         foreach (Wheel w in Wheels)

@@ -101,6 +101,30 @@ public abstract record ChassisParams
     }
 
     public abstract ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw);
-    /// <summary>Its shapes with the feet at <paramref name="feet"/> (body frame; empty: as it stands).</summary>
-    public abstract IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet);
+    /// <summary>What is bolted onto it (body frame): drawn with it and bumps into things.</summary>
+    public IReadOnlyList<BodyPart> Fittings { get; init; } = Array.Empty<BodyPart>();
+    /// <summary>Its shapes with the feet at <paramref name="feet"/> (body frame; empty: as it stands), then what is
+    /// bolted on.</summary>
+    public IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    {
+        foreach (BodyPart p in OwnParts(feet)) yield return p;
+        foreach (BodyPart p in Fittings) yield return p;
+    }
+    protected abstract IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet);
+
+    /// <summary>Points of the fittings that bump into things: corners of boxes, both ends of rods.</summary>
+    public IEnumerable<Vec3> FittingPoints()
+    {
+        foreach (BodyPart p in Fittings)
+        {
+            if (p.Shape == PartShape.Cylinder)
+            {
+                Vec3 d = (p.B - p.A).Normalized(), u = Vec3.Cross(d, Math.Abs(d.X) < 0.9 ? Vec3.UnitX : Vec3.UnitY).Normalized() * p.Radius, v = Vec3.Cross(d, u);
+                foreach (Vec3 c in new[] { p.A, p.B }) { yield return c + u; yield return c - u; yield return c + v; yield return c - v; }
+                continue;
+            }
+            for (int i = 0; i < 8; i++)
+                yield return p.A + new Vec3(((i & 1) - 0.5) * p.Size.X, (((i >> 1) & 1) - 0.5) * p.Size.Y, (((i >> 2) & 1) - 0.5) * p.Size.Z);
+        }
+    }
 }

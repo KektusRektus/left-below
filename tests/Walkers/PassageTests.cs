@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Robots.Walkers;
@@ -42,6 +43,31 @@ public class PassageTests
         last = q.Passing;
         _out.WriteLine($"{q.Time:F1} s: end at {q.Position.X:F2} {q.Position.Y:F3} {q.Position.Z:F2}, slips {q.FootSlips}, fallen {q.Fallen}, stalled {q.Stalled}");
         return q;
+    }
+
+    /// <summary>Not a lucky start: every mix of weight, hole, offset, angle and distance to the wall has to get through
+    /// (the gait phase it arrives in differs each time).</summary>
+    [Fact]
+    public void It_gets_through_from_any_start()
+    {
+        var runs = (from mass in new[] { 1.17, 1.4, 1.6 }
+            from hole in new[] { (W: 0.18, H: 1.5, L: 0.2), (W: 0.21, H: 1.5, L: 0.2), (W: 0.19, H: 0.22, L: 0.2), (W: 0.19, H: 0.24, L: 0.8) }
+            from start in new[] { (X: -0.7, Y: 0.02, Yaw: 0.0), (X: -0.83, Y: -0.03, Yaw: 5.0), (X: -0.76, Y: 0.05, Yaw: -6.0), (X: -0.9, Y: 0.0, Yaw: 0.0) }
+            select (mass, hole, start)).ToArray();
+        var bad = new string?[runs.Length];
+        System.Threading.Tasks.Parallel.For(0, runs.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 6 }, k =>
+        {
+            var (mass, hole, start) = runs[k];
+            Terrain t = Wall(hole.W, hole.H, hole.L);
+            var q = new Quadruped(new QuadrupedParams { BodyMass = mass }, t, new TerrainFootholds(t), new Vec2(start.X, start.Y), start.Yaw * MathUtil.Deg);
+            q.Input.Gait = WalkerGait.Auto;
+            q.Run(0.5);
+            q.Input.Velocity = new Vec2(0.2, 0);
+            double goal = hole.L + 0.5;
+            while (q.Time < 90 && q.Position.X < goal && !q.Fallen) q.Run(0.02);
+            if (q.Position.X < goal) bad[k] = $"{mass} kg, hole {hole}, start {start}: x {q.Position.X:F2} after {q.Time:F0} s, fallen {q.Fallen}, {q.Passing}";
+        });
+        Assert.True(bad.All(b => b is null), string.Join("\n", bad.Where(b => b is not null)));
     }
 
     [Theory]

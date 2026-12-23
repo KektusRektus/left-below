@@ -31,14 +31,16 @@ public sealed partial class Quadruped
     private PassageFinder? _finder;
     private Passage _gap;
     private double _splay, _stand, _passT, _tuckT, _tightT = -1;
-    private double _gapTop;
+    private double _gapTop, _along, _alongRate;
+    private int _inchDir;
+    private bool _inching;
 
     /// <summary>Where the passage check stands.</summary>
     public PassageState Passing { get; private set; }
     /// <summary>The gap it goes for (or finds too tight), if any.</summary>
     public Passage? Gap => Passing == PassageState.Clear ? null : _gap;
     /// <summary>How high the shell's top is over the ground when the hips stand this high over the feet [m].</summary>
-    private double TopAtStand(double stand) => stand - Params.Hip.Z + Params.BodySize.Z / 2 + Params.ShellRidge;
+    private double TopAtStand(double stand) => stand - Params.Hip.Z + _top;
     /// <summary>Feet drawn in: the stance is as narrow as the body.</summary>
     private bool Narrow => Passing is PassageState.Tucking or PassageState.Through;
     /// <summary>A swinging foot rises no higher than the crouched leg can fold.</summary>
@@ -75,6 +77,7 @@ public sealed partial class Quadruped
         bool forward = Input.Velocity.X > 0.01, back = Input.Velocity.X < -0.01;
         double normalWidth = 2 * (P.Hip.Y + P.Splay) + 0.02;
         var at = new Vec2(Position.X, Position.Y);
+        if (!Narrow) _inching = false;
         if (Passing is PassageState.Clear or PassageState.TooTight)
         {
             if (!forward) { Passing = PassageState.Clear; return false; }
@@ -84,7 +87,7 @@ public sealed partial class Quadruped
                 double yaw = Attitude.Yaw;
                 var dir = new Vec2(Math.Cos(yaw), Math.Sin(yaw));
                 double[] heights = { TopAtStand(P.StandHeight) + 0.004, TopAtStand((P.StandHeight + P.PassCrouch) / 2) + 0.004, TopAtStand(P.PassCrouch) + 0.006 };
-                Passage? g = _finder!.Find(at, GroundUnder(), dir, P.BodySize.Y, P.PassMargin, normalWidth, heights, P.BodySize.X / 2 + 0.4);
+                Passage? g = _finder!.Find(at, GroundUnder(), dir, _wide, P.PassMargin, normalWidth, heights, P.BodySize.X / 2 + 0.4);
                 if (_time - _tightT > 0.8) Passing = PassageState.Clear;
                 if (g is { } gap && Math.Abs(Vec2Cross(dir, gap.Mouth - at)) < 0.35)
                 {
@@ -123,6 +126,7 @@ public sealed partial class Quadruped
         else if (Passing == PassageState.Tucking)
         {
             // wait for the stance to be drawn in: every foot inside the body's width
+            _inchDir = 0;
             bool inside = Math.Abs(_splay - tuckSplay) < 1e-3 && Math.Abs(_stand - wantStand) < 1e-3;
             foreach (QuadrupedLeg l in Legs)
                 inside &= l.Phase == LegPhase.Stance && Math.Abs(Dot(new Vec2(l.Foot.X, l.Foot.Y) - _gap.Mouth, left)) < _gap.Width / 2 - 0.002;
@@ -137,18 +141,19 @@ public sealed partial class Quadruped
                 _passT = _time;
                 double g = GroundUnder();
                 // out of it: room for the normal stance along the whole body and a little ahead
-                if (RoomFor(at, g, axis, left, normalWidth / 2, TopAtStand(P.StandHeight) + 0.01)) Passing = PassageState.Clear;
-                else if (forward && _finder!.Blocked(at + axis * (P.BodySize.X / 2 - 0.02), g, axis, P.BodySize.Y / 2, TopAtStand(_stand), 0.08) is not null)
+                if ((back || along > 0) && RoomFor(at, g, axis, left, normalWidth / 2, TopAtStand(P.StandHeight) + 0.01)) Passing = PassageState.Clear;
+                else if (forward && _finder!.Blocked(at + axis * (P.BodySize.X / 2 - 0.02), g, axis, _wide / 2, TopAtStand(_stand), 0.08) is not null)
                 {
                     // it gets lower or bends inside: crouch deeper if that helps, else stop here
                     double low = TopAtStand(P.PassCrouch) + 0.006;
-                    if (_gapTop > low + 1e-6 && _finder.Blocked(at + axis * (P.BodySize.X / 2 - 0.02), g, axis, P.BodySize.Y / 2, low, 0.08) is null) _gapTop = low;
+                    if (_gapTop > low + 1e-6 && _finder.Blocked(at + axis * (P.BodySize.X / 2 - 0.02), g, axis, _wide / 2, low, 0.08) is null) _gapTop = low;
                     _wedged = true;
                 }
                 else _wedged = false;
             }
             if (_wedged && va > 0) va = 0;
             if (Math.Abs(_stand - wantStand) > 2e-3) va = 0;
+            _inchDir = Math.Sign(va);
         }
         if (Passing == PassageState.Clear) return false;
         // along the gap's middle line, turned with it
@@ -183,23 +188,151 @@ public sealed partial class Quadruped
         return true;
     }
 
-    /// <summary>Where the weight goes over the feet that stay down. In a gap the body cannot lean sideways: it moves
-    /// fore or aft along the gap instead, until it is inside their triangle.</summary>
-    private Vec2 OverFeet(Vec2 p, Vec2[] tri, double scale)
+    /// <summary>
+    /// The gait of the narrow stance. Its feet stand on two lines hardly wider than the body, so leaning sideways gains
+    /// nothing; instead the body slides along the gap: back behind the middle of the feet, then both front feet step,
+    /// one after the other; forward past the middle, then both hind feet. Every step starts only once the body, coasting
+    /// on, would come to rest well inside the three feet that stay down.
+    /// </summary>
+    private void Inch()
     {
-        if (!Narrow) return InTriangle(p, tri, scale);
-        Vec2 axis = _gap.Axis;
-        // (a narrow stance has a thin triangle: less margin when that is all there is)
-        for (double k = scale; ; k += 0.15)
+        QuadrupedParams P = Params;
+        Vec2 axis = _gap.Axis, left = new(-axis.Y, axis.X);
+        double Along(Vec2 p) => Dot(p - _gap.Mouth, axis);
+        double Off(Vec2 p) => Dot(p - _gap.Mouth, left);
+        var body = new Vec2(Position.X, Position.Y);
+        if (!_inching)
         {
-            for (double x = 0; x <= 0.08; x += 0.002)
-                foreach (int sgn in new[] { 1, -1 })
-                {
-                    Vec2 q = p + axis * (x * sgn);
-                    if ((InTriangle(q, tri, Math.Min(k, 1)) - q).Length < 1e-6) return q;
-                }
-            if (k >= 1) return InTriangle(p, tri, 1);
+            // take over from the crawl where the body target is
+            _inching = true;
+            _targetXY += _lean;
+            _lean = _leanRate = _vCmd = new Vec2(0, 0);
+            _along = Along(_targetXY);
+            _alongRate = 0;
+            _skipLeg = -1;
+            _speed = 0;
+            if (_gaitLeg >= 0 && Legs[_gaitLeg].Phase == LegPhase.Stance) { Legs[_gaitLeg].Unloading = false; _gaitLeg = -1; }
         }
+        double yawWant = Math.Atan2(axis.Y, axis.X), dyaw = Math.Atan2(Math.Sin(yawWant - _targetYaw), Math.Cos(yawWant - _targetYaw));
+        _targetYaw += MathUtil.Clamp(dyaw, -P.MaxTurn * Dt, P.MaxTurn * Dt);
+
+        double wide = 2 * (P.Hip.X - Math.Max(0, P.InchMargin + P.InchStep - KneeRoom(_stand))), half = P.Hip.Y + _splay, step = _inchDir * P.InchStep;
+        double front = double.PositiveInfinity, hind = double.PositiveInfinity;
+        double sgn = _inchDir < 0 ? -1 : 1;
+        for (int i = 0; i < 4; i++)
+        {
+            double a = sgn * Along(new Vec2(Legs[i].Foot.X, Legs[i].Foot.Y));
+            if (i < 2) front = Math.Min(front, a);
+            else hind = Math.Min(hind, a);
+        }
+        front *= sgn;
+        hind *= sgn;
+        // where each pair belongs, from where the other one stands
+        double centre = -(P.BodySize.X / 2 + 0.06);
+        double frontGoal = Passing == PassageState.Tucking ? centre + wide / 2 : hind + wide + Math.Max(0, step);
+        double hindGoal = Passing == PassageState.Tucking ? centre - wide / 2 : front - wide + Math.Min(0, step);
+        Vec2 Goal(int i) => _gap.Mouth + axis * (i < 2 ? frontGoal : hindGoal) + left * (Legs[i].Side * half);
+
+        double want = _along;
+        if (_gaitLeg < 0)
+        {
+            double worst = Passing == PassageState.Tucking ? 0.004 : 0.012;
+            if (_inchDir != 0 || Passing == PassageState.Tucking)
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i == _skipLeg || Legs[i].Phase != LegPhase.Stance || !ThreeDown(i, out _)) continue;
+                    Vec2 d = Goal(i) - new Vec2(Legs[i].Foot.X, Legs[i].Foot.Y);
+                    double lag = d.Length;
+                    // not backwards while going on (it would only undo the last step)
+                    if (_inchDir != 0 && Dot(d, axis) * _inchDir < 0 && Math.Abs(Dot(d, left)) < 0.01) continue;
+                    if (lag > worst) { worst = lag; _gaitLeg = i; }
+                }
+            _gaitT = 0;
+            if (_gaitLeg < 0) _skipLeg = -1;
+        }
+        if (_gaitLeg >= 0)
+        {
+            QuadrupedLeg l = Legs[_gaitLeg];
+            if (l.Phase == LegPhase.Free) _gaitLeg = -1;
+            else if (l.Phase == LegPhase.Swing)
+            {
+                SwingArc(l, P.SwingTime);
+                if (l.Phase == LegPhase.Stance) _gaitLeg = -1;
+            }
+            else if (!ThreeDown(_gaitLeg, out Vec2[] tri) || !Between(tri, Off(body), out double lo, out double hi)) _gaitLeg = -1;
+            else
+            {
+                _gaitT += Dt;
+                double m = Math.Min(P.InchMargin, 0.5 * (hi - lo));
+                want = MathUtil.Clamp(_along, lo + m, hi - m);
+                double coast = Along(body) + Dot(new Vec2(Velocity.X, Velocity.Y), axis) * Math.Sqrt(_stand / G);
+                bool over = coast > lo + 0.7 * m && coast < hi - 0.7 * m;
+                if (!over) l.Unloading = false;
+                else if (!l.Unloading)
+                {
+                    if (FindFoothold(_gaitLeg, Goal(_gaitLeg), StepReach) is { } spot && MathUtil.Hypot(spot.X - l.Foot.X, spot.Y - l.Foot.Y) > 0.003)
+                    {
+                        Stalled = false;
+                        l.SwingTo = spot;
+                        l.SwingFace = null;
+                        l.Unloading = true;
+                    }
+                    else
+                    {
+                        Stalled = true;
+                        _skipLeg = _gaitLeg;
+                        _gaitLeg = -1;
+                    }
+                }
+                if (l.Unloading && l.Load <= 0.02) Lift(l);
+                else if (_gaitT > 3)
+                {
+                    l.Unloading = false;
+                    _skipLeg = _gaitLeg;
+                    _gaitLeg = -1;
+                }
+            }
+        }
+        const double w = 9;
+        _alongRate += ((want - _along) * (w * w) - _alongRate * (2 * w)) * Dt;
+        // (faster, the leg dampers push the feet harder than they grip)
+        _alongRate = MathUtil.Clamp(_alongRate, -0.12, 0.12);
+        _along += _alongRate * Dt;
+        double off = Off(_targetXY);
+        off -= MathUtil.Clamp(off, -0.04 * Dt, 0.04 * Dt);
+        _targetXY = _gap.Mouth + axis * _along + left * off;
+    }
+
+    /// <summary>How far outward of its hip (front feet ahead, hind feet behind) a foot may stand before its knee comes
+    /// down on the floor, the hips this high [m].</summary>
+    private double KneeRoom(double stand)
+    {
+        double seg = Params.Segment, d = 0.12;
+        for (; d > 0; d -= 0.005)
+        {
+            double c = Math.Sqrt(d * d + stand * stand), bow = Math.Sqrt(Math.Max(0, seg * seg - c * c / 4));
+            if (stand / 2 - bow * d / c >= 0.02) break;
+        }
+        return d;
+    }
+
+    /// <summary>The stretch of the line along the gap, <paramref name="off"/> from its middle, that lies in the
+    /// triangle.</summary>
+    private bool Between(Vec2[] tri, double off, out double lo, out double hi)
+    {
+        Vec2 axis = _gap.Axis, left = new(-axis.Y, axis.X);
+        lo = double.PositiveInfinity;
+        hi = double.NegativeInfinity;
+        for (int i = 0; i < 3; i++)
+        {
+            Vec2 a = tri[i] - _gap.Mouth, b = tri[(i + 1) % 3] - _gap.Mouth;
+            double u = Dot(a, left) - off, v = Dot(b, left) - off;
+            if (u > 0 == v > 0) continue;
+            double x = Dot(a, axis) + (Dot(b, axis) - Dot(a, axis)) * (u / (u - v));
+            lo = Math.Min(lo, x);
+            hi = Math.Max(hi, x);
+        }
+        return hi > lo + 0.01;
     }
 
     private Vec3? ChooseFoothold(Vec2 at, Vec3 from) => Narrow ? Footholds.ChooseTight(at, from) : Footholds.Choose(at, from);

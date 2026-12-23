@@ -88,6 +88,11 @@ public sealed partial class Quadruped
             walking = gap > RearGap;
         }
         SteerPassage(ref vx, ref vy, ref wz, ref walking);
+        if (Narrow)
+        {
+            Inch();
+            return;
+        }
         // trotting, it looks ahead as far as it needs to stop: a drop or a rise more than a step high there (or no
         // foothold at all) and it brakes now, rather than run over the edge with no foot to stop on
         if (Gait == WalkerGait.Trot && !_rearing && (vx != 0 || vy != 0) && EdgeAhead(new Vec2(vx, vy))) vx = vy = 0;
@@ -153,7 +158,7 @@ public sealed partial class Quadruped
             // but among the feet that need it, prefer one whose lifting needs little sideways lean from where the
             // body leans now (that gives the classic crawl order: two legs of one side, then two of the other)
             int pick = -1;
-            double best = double.MinValue, minErr = Passing == PassageState.Tucking ? 0.005 : walking ? 0.01 : SettleError;
+            double best = double.MinValue, minErr = walking ? 0.01 : SettleError;
             Vec2 now = _targetXY + _lean;
             for (int i = 0; i < 4; i++)
             {
@@ -198,7 +203,7 @@ public sealed partial class Quadruped
         _gaitT += Dt;
         // lean: move the body target into the triangle of the three feet that stay down (shrunk toward its
         // centroid, so the weight is well inside), easing in over the shift
-        Vec2 wantLean = OverFeet(_targetXY, tri, 1 - P.Lean) - _targetXY;
+        Vec2 wantLean = InTriangle(_targetXY, tri, 1 - P.Lean) - _targetXY;
         // gently: a quick lean is a horizontal push at hip height, which tips the body over the support edge
         // (critically damped, so the lean starts and stops without a jolt)
         double wn = 3.0 / (P.ShiftTime * 0.5 + 0.1);
@@ -208,13 +213,13 @@ public sealed partial class Quadruped
         if (L.Phase == LegPhase.Swing || L.Unloading)
         {
             // on three feet the body may walk on only inside their triangle
-            Vec2 at = _targetXY + _lean, inside = OverFeet(at, tri, 1 - 0.5 * P.Lean);
+            Vec2 at = _targetXY + _lean, inside = InTriangle(at, tri, 1 - 0.5 * P.Lean);
             _targetXY += inside - at;
         }
 
         // lift only once the weight is over the three other feet (or after waiting long enough)
         var body = new Vec2(Position.X, Position.Y);
-        bool over = (InTriangle(body, tri, 1 - (Narrow ? 0.25 : 0.5) * P.Lean) - body).Length < 0.004;
+        bool over = (InTriangle(body, tri, 1 - 0.5 * P.Lean) - body).Length < 0.004;
         // a leg the lean has stretched to the end of its reach must go now (inside the triangle, if not well inside)
         Vec3 hipL = Position + Mat3.FromQuat(Attitude) * L.Hip;
         if (!over && (L.Foot - hipL).Length > ReachLimit * P.MaxReach && (InTriangle(body, tri, 1) - body).Length < 0.004) over = true;
@@ -239,7 +244,7 @@ public sealed partial class Quadruped
             // a step to (nearly) where the foot already is gains nothing: stepping in place forever at an edge is
             // being stuck too
             if (spot is Vec3 sp && !rearUp && L.Face is null
-                && new Vec2(sp.X - L.Foot.X, sp.Y - L.Foot.Y).Length < (Passing == PassageState.Clear ? 0.015 : 0.003) && Math.Abs(sp.Z - L.Foot.Z) < 0.01) spot = null;
+                && new Vec2(sp.X - L.Foot.X, sp.Y - L.Foot.Y).Length < 0.015 && Math.Abs(sp.Z - L.Foot.Z) < 0.01) spot = null;
             if (spot is null)
             {
                 Stalled = true; // nowhere to step: stand and wait for another command

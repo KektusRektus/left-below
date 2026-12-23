@@ -54,6 +54,8 @@ public sealed record HazardLevel(string Name, int Count)
 /// <param name="Note">One line for the menu: what it is good and bad at.</param>
 public sealed record UnitKind(string Name, string Code, WalkerParams? Design, int Relays, bool Lidar, string Note)
 {
+    /// <summary>Built in the editor: goes in with what is on it, no kit.</summary>
+    public bool AsBuilt { get; init; }
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
@@ -153,7 +155,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>What it takes along (the hopper has no mounts for it).</summary>
     public Kit Kit { get; init; } = Kit.Recon;
     /// <summary>The unit with its kit on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? Outfit => Unit.Design is { } d ? Kit.Fit(d) : null;
+    public WalkerParams? Outfit => Unit.Design is { } d ? Unit.AsBuilt ? d : Kit.Fit(d) : null;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 

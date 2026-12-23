@@ -52,6 +52,8 @@ public sealed partial class Quadruped : ILocomotion
     public BodyMpc Mpc => _mpc;
     private readonly Vec3[] _mpcForce = new Vec3[4];
     private readonly MpcContact[] _mpcContacts = new MpcContact[4];
+    private readonly Vec3[] _fittings;
+    private readonly double _wide, _top;
     private double _mpcT = double.NegativeInfinity;
     private int _mpcFeet = -1;
     private bool _mpcOk;
@@ -67,6 +69,15 @@ public sealed partial class Quadruped : ILocomotion
         Vec3 s = p.BodySize;
         double m = p.BodyMass;
         _inertia = new Vec3(m / 12 * (s.Y * s.Y + s.Z * s.Z), m / 12 * (s.X * s.X + s.Z * s.Z), m / 12 * (s.X * s.X + s.Y * s.Y));
+        // the body with what is bolted on: what bumps into things and how much room it needs
+        _wide = p.BodySize.Y;
+        _top = p.BodySize.Z / 2 + p.ShellRidge;
+        _fittings = new List<Vec3>(p.FittingPoints()).ToArray();
+        foreach (Vec3 f in _fittings)
+        {
+            _wide = Math.Max(_wide, 2 * Math.Abs(f.Y));
+            _top = Math.Max(_top, f.Z);
+        }
         Vec3 h = p.Hip;
         Legs = new[]
         {
@@ -310,6 +321,11 @@ public sealed partial class Quadruped : ILocomotion
         for (int k = 0; k < ShellPoints.Length; k++)
         {
             Vec3 arm = R * new Vec3(ShellPoints[k].X * s.X, ShellPoints[k].Y * s.Y, ShellPoints[k].Z * s.Z);
+            Bump(Position + arm, Velocity + Vec3.Cross(wWorld, arm), ref force, ref torque);
+        }
+        foreach (Vec3 f in _fittings)
+        {
+            Vec3 arm = R * f;
             Bump(Position + arm, Velocity + Vec3.Cross(wWorld, arm), ref force, ref torque);
         }
         // integrate (semi-implicit Euler; Euler's equations in the body frame)

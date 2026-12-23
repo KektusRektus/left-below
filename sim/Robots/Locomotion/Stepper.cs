@@ -70,7 +70,7 @@ public sealed record StepperParams : ChassisParams
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new Stepper(this, terrain, spawn, yaw);
 
-    public override IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         yield return BodyPart.Box(-CentreOfMass, BodySize);
         for (int i = 0; i < Legs.Count; i++)

@@ -35,7 +35,7 @@ public sealed record ScoutParams : ChassisParams
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new Scout(this, terrain, spawn, yaw);
 
-    public override IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         double o = BodySize.X / 2 - RotorRadius - 0.003;
         yield return BodyPart.Box(-CentreOfMass, new Vec3(0.045, 0.03, 0.02));
