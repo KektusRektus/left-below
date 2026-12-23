@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots.Locomotion;
 
 namespace Saltopto.Sim.Robots.Walkers;
 
@@ -8,11 +11,9 @@ namespace Saltopto.Sim.Robots.Walkers;
 /// with a strength limit, a friction cone at the foot and a reach limit (|hip - foot| between
 /// <see cref="MinReach"/> and <see cref="MaxReach"/>). Joint torques are not simulated.
 /// </summary>
-public sealed record QuadrupedParams
+public sealed record QuadrupedParams : ChassisParams
 {
-    public double BodyMass { get; init; } = 1.5;
-    /// <summary>Body box (length, width, height) [m]: inertia and the shell that hits the ground in a fall.</summary>
-    public Vec3 BodySize { get; init; } = new(0.30, 0.16, 0.08);
+    public override string Name { get; init; } = "Walker";
     /// <summary>A ridge along the top of the body (a handle over the sensor bay) this high above the top face [m]: on
     /// its back the walker never lies flat, it rests tipped onto one side, from where it can roll itself over.</summary>
     public double ShellRidge { get; init; } = 0.03;
@@ -52,12 +53,12 @@ public sealed record QuadrupedParams
     public double DampZ { get; init; } = 22;
     public double StiffXY { get; init; } = 150;
     public double DampXY { get; init; } = 12;
-    /// <summary>Most force one leg can push with [N].</summary>
     /// <summary>Body attitude PD made with the standing feet [N·m/rad], [N·m·s/rad].</summary>
     public double AttitudeStiff { get; init; } = 60;
     public double AttitudeDamp { get; init; } = 1.4;
     /// <summary>Share of that attitude control used in the crawl (on three feet the hip springs hold the tilt).</summary>
     public double CrawlAttitude { get; init; } = 0.1;
+    /// <summary>Most force one leg can push with [N].</summary>
     public double Strength { get; init; } = 25;
     /// <summary>Foot friction coefficient.</summary>
     public double Friction { get; init; } = 0.7;
@@ -98,4 +99,29 @@ public sealed record QuadrupedParams
     public double TrotDouble { get; init; } = 0.04;
     /// <summary>Trot: fastest walk [m/s].</summary>
     public double TrotMaxSpeed { get; init; } = 0.4;
+
+    // ---- as an undercarriage
+    public override double RideHeight => StandHeight - Hip.Z;
+    public override double TopSpeed => TrotMaxSpeed;
+    public override double CarefulSpeed => MaxSpeed;
+    public override double TopTurn => TrotMaxTurn;
+    public override double CarefulTurn => MaxTurn;
+    public override double PowerRecover { get; init; } = 6.0;
+
+    public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) =>
+        new Quadruped(this, terrain, new TerrainFootholds(terrain), spawn, yaw) { Input = { Gait = WalkerGait.Auto } };
+
+    public override IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    {
+        yield return BodyPart.Box(Vec3.Zero, BodySize);
+        for (int i = 0; i < 4; i++)
+        {
+            Vec3 hip = new(i < 2 ? Hip.X : -Hip.X, (i & 1) == 0 ? Hip.Y : -Hip.Y, Hip.Z);
+            int side = hip.Y >= 0 ? 1 : -1;
+            Vec3 foot = i < feet.Count ? feet[i] : hip + new Vec3(0, side * Splay, -StandHeight);
+            Vec3 knee = hip + LegKinematics.Knee(this, foot - hip, side, hip.X > 0);
+            yield return BodyPart.Rod(hip, knee, 0.007);
+            yield return BodyPart.Rod(knee, foot, 0.007);
+        }
+    }
 }

@@ -50,7 +50,7 @@ public partial class LevelDebugView : Node3D
         _help.AddThemeColorOverride("font_color", Colors.White);
         _help.AddThemeColorOverride("font_outline_color", Colors.Black);
         _help.AddThemeConstantOverride("outline_size", 4);
-        _showTruth = !OperatorView && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") < 0;
+        _showTruth = (!OperatorView || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--truth") >= 0) && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") < 0;
         _help.Visible = !OperatorView;
         ui.AddChild(_help);
         AddChild(ui);
@@ -122,7 +122,7 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit.Walker) { HudVisible = !OperatorView };
+        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit) { HudVisible = !OperatorView };
         _levelRoot.AddChild(_hopper);
         ApplyTruthVisibility();
         ApplyCameraMode();

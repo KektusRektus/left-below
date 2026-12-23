@@ -41,6 +41,8 @@ public partial class Main : Node
             if (a is "--play" or "--intro" or "--menu") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
             else if (a == "--walker") _setup = _setup with { Unit = UnitKind.Quadruped }; // straight in with the walker
+            else if (a.StartsWith("--unit=")) // --unit=tracks
+                foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";

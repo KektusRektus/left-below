@@ -162,7 +162,7 @@ public partial class TerminalView : Control
         cursorBox.AddChild(_cursor);
         title.AddChild(cursorBox);
         mark.AddChild(title);
-        mark.AddChild(TerminalStyle.Text(Setup.Unit.Walker ? "FIELD TERMINAL · UNIT Q-01 · WALKER" : "FIELD TERMINAL · UNIT H-01 · HOPPER", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        mark.AddChild(TerminalStyle.Text($"FIELD TERMINAL · UNIT {Setup.Unit.Code} · {Setup.Unit.Name.ToUpperInvariant()}", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         row.AddChild(mark);
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
@@ -433,9 +433,7 @@ public partial class TerminalView : Control
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            var q = wk.Body;
-            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : q.Stalled ? "no foothold ahead"
-                : $"{q.Gait.ToString().ToLowerInvariant()}  mix {q.GaitMix:F2}  steps {q.Steps}", r.Fallen || r.Trapped || q.Stalled);
+            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On ? $"lidar {ld.Params.SendRate / 1000:F0}k pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"

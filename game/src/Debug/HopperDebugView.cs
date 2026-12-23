@@ -9,6 +9,7 @@ using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Radio;
 using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Locomotion;
 using Saltopto.Sim.Robots.Walkers;
 using Saltopto.Sim.Sensors;
 
@@ -66,7 +67,8 @@ public partial class HopperDebugView : Node3D
     private Hopper? _hopper;
     private WalkerRobot? _walker;
     private IRobot _unit = null!;
-    private readonly bool _walkerUnit;
+    private readonly Saltopto.Sim.Play.UnitKind _kind;
+    private readonly List<(MeshInstance3D Mesh, BodyPart Part)> _parts = new();
     private WalkerGait _walkerGait = WalkerGait.Auto;
     private bool _sitUp;
     private readonly MeshInstance3D[] _walkerSegments = new MeshInstance3D[8];
@@ -192,11 +194,11 @@ public partial class HopperDebugView : Node3D
 
     private readonly Saltopto.Sim.Play.Difficulty _difficulty;
 
-    /// <param name="walker">Send the walker in instead of the hopper.</param>
-    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null, bool walker = false)
+    /// <param name="unit">The unit that goes in (null: the hopper).</param>
+    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null, Saltopto.Sim.Play.UnitKind? unit = null)
     {
         _level = level;
-        _walkerUnit = walker;
+        _kind = unit ?? Saltopto.Sim.Play.UnitKind.Hopper;
         _difficulty = difficulty ?? Saltopto.Sim.Play.Difficulty.Normal;
         _camera = camera;
         Name = "Hopper";
@@ -209,7 +211,7 @@ public partial class HopperDebugView : Node3D
     {
         ResetRobot();
         BuildVisuals();
-        _mapView = new BaseMapView(_station);
+        _mapView = new BaseMapView(_station) { Design = _walker?.Params.Chassis };
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
@@ -228,13 +230,13 @@ public partial class HopperDebugView : Node3D
         _world = new World(_level.Terrain);
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
-        if (_walkerUnit)
+        if (_kind.Design is { } design)
         {
             _hopper = null;
-            _walker = _world.AddWalker(new WalkerParams(), new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed),
-                lidarRng: new Rng(LidarRngSeed));
+            _walker = _world.AddWalker(design, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed),
+                lidarRng: _kind.Lidar ? new Rng(LidarRngSeed) : null);
             _unit = _walker;
-            _link = _world.FitRadio(_walker, new LinkParams { MaxRelays = 8 }, new Rng(LinkRngSeed), _level.Base);
+            _link = _world.FitRadio(_walker, new LinkParams { MaxRelays = _kind.Relays }, new Rng(LinkRngSeed), _level.Base);
             _sitUp = false;
         }
         else
@@ -264,6 +266,7 @@ public partial class HopperDebugView : Node3D
         _spinUntil = 0;
         _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5), laser: _hopper?.Laser is not null || _walker?.Lidar is not null,
             scanner: _walker is not null ? "lidar" : "laser");
+        if (_mapView is not null) _mapView.Design = _walker?.Params.Chassis;
         _missionClock = 0;
         UpdateCabinet();
         _laserView.Attach(_station);
@@ -299,7 +302,7 @@ public partial class HopperDebugView : Node3D
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B: _mapView?.NextMode(); break;
-            case Key.G when _walker is not null:
+            case Key.G when _walker?.Quad is not null:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
                 break;
@@ -308,7 +311,12 @@ public partial class HopperDebugView : Node3D
                 break;
             case Key.H when _walker is not null:
                 _sitUp = !_sitUp;
-                CommandReport = _sitUp ? "Sitting up: looking over" : "Standing";
+                CommandReport = _walker.Drive switch
+                {
+                    Scout => _sitUp ? "Landing: rotors off on the floor" : "Taking off",
+                    Rover => "Wheels do not sit",
+                    _ => _sitUp ? "Sitting up: looking over" : "Standing",
+                };
                 break;
             default: return;
         }
@@ -341,7 +349,7 @@ public partial class HopperDebugView : Node3D
 
     private double _spinUntil;
     /// <summary>Turn rate of a scan spin [rad/s]: the hopper hops round, the walker turns on the spot.</summary>
-    private double SpinRate => _walker is { } w ? w.Body.Params.MaxTurn : 1.5;
+    private double SpinRate => _walker is { } w ? w.Params.Chassis.CarefulTurn : 1.5;
 
     /// <summary>C: one slow turn on the spot (a command over the radio). Back at a known place it removes the drift.</summary>
     public void ScanSpin()
@@ -548,7 +556,7 @@ public partial class HopperDebugView : Node3D
     private void ReadWalkerKeys(WalkerRobot w)
     {
         WalkerInput input = w.Input;
-        QuadrupedParams p = w.Body.Params;
+        ChassisParams p = w.Params.Chassis;
         input.Gait = _walkerGait;
         input.SitUp = _sitUp;
         if (_world.Time < _spinUntil)
@@ -566,13 +574,19 @@ public partial class HopperDebugView : Node3D
             input.RearUp = false;
             return;
         }
+        // `godot -- --demo-drive`: forward without a keyboard (screenshots, smoke runs)
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-drive") >= 0)
+        {
+            input.Velocity = new Vec2(_world.Time > 1 ? 0.6 * p.TopSpeed : 0, 0);
+            return;
+        }
         double fwd = (Pressed(Key.W, Key.Up) ? 1 : 0) - (Pressed(Key.S, Key.Down) ? 1 : 0);
         double left = (Pressed(Key.A, Key.Left) ? 1 : 0) - (Pressed(Key.D, Key.Right) ? 1 : 0);
         bool slow = Input.IsKeyPressed(Key.Shift) || _walkerGait == WalkerGait.Crawl;
-        double v = slow ? p.MaxSpeed : p.TrotMaxSpeed;
+        double v = slow ? p.CarefulSpeed : p.TopSpeed;
         double k = fwd != 0 && left != 0 ? 1 / System.Math.Sqrt(2) : 1;
         input.Velocity = new Vec2(fwd * v * k, left * v * k);
-        input.TurnRate = ((Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0)) * (slow ? p.MaxTurn : p.TrotMaxTurn);
+        input.TurnRate = ((Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0)) * (slow ? p.CarefulTurn : p.TopTurn);
         input.RearUp = Input.IsKeyPressed(Key.Space);
     }
 
@@ -583,6 +597,24 @@ public partial class HopperDebugView : Node3D
         BuildOverlays();
     }
 
+    private static readonly StandardMaterial3D ShellMaterial = new() { AlbedoColor = new Color(0.55f, 0.57f, 0.6f), Roughness = 0.6f };
+    private static readonly StandardMaterial3D LimbMaterial = new() { AlbedoColor = new Color(0.16f, 0.16f, 0.18f), Roughness = 0.8f };
+
+    /// <summary>A unit-length mesh for one of the undercarriage's shapes; <see cref="PlacePart"/> puts it in place.</summary>
+    public static Mesh PartMesh(BodyPart p) => p.Shape == PartShape.Box
+        ? new BoxMesh { Size = SimConvert.ToGodot(p.Size).Abs() }
+        : new CylinderMesh { TopRadius = (float)p.Radius, BottomRadius = (float)p.Radius, Height = 1, RadialSegments = p.Radius > 0.015 ? 24 : 8, Rings = 1 };
+
+    /// <summary>Places a shape's mesh in the body frame.</summary>
+    public static void PlacePart(MeshInstance3D m, BodyPart p)
+    {
+        Vector3 a = SimConvert.ToGodot(p.A), b = SimConvert.ToGodot(p.B), d = b - a;
+        float len = d.Length();
+        if (p.Shape == PartShape.Box || len < 1e-5f) { m.Position = a; return; }
+        Vector3 y = d / len, x = Mathf.Abs(y.Y) < 0.9f ? Vector3.Up.Cross(y).Normalized() : Vector3.Right.Cross(y).Normalized(), z = x.Cross(y);
+        m.Transform = new Transform3D(new Basis(x, y * len, z), (a + b) / 2);
+    }
+
     private void BuildWalker(WalkerRobot w)
     {
         _body = new Node3D { Name = "Body" };
@@ -590,8 +622,9 @@ public partial class HopperDebugView : Node3D
         _body.AddChild(new MeshInstance3D
         {
             Name = "Shell",
-            Mesh = new BoxMesh { Size = SimConvert.ToGodot(w.Body.Params.BodySize).Abs() },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.57f, 0.6f), Roughness = 0.6f },
+            Mesh = new BoxMesh { Size = SimConvert.ToGodot(w.Params.Chassis.BodySize).Abs() },
+            MaterialOverride = ShellMaterial,
+            Visible = w.Quad is not null, // the others draw their own parts
         });
         _body.AddChild(new MeshInstance3D
         {
@@ -617,6 +650,16 @@ public partial class HopperDebugView : Node3D
                 Position = SimConvert.ToGodot(w.Params.Lidar.Position + new Vec3(0, 0, -0.01)),
             });
         _truthNodes.Add(_body);
+        if (w.Quad is null)
+        {
+            foreach (BodyPart part in w.Params.Chassis.Parts(System.Array.Empty<Vec3>()))
+            {
+                var m = new MeshInstance3D { Mesh = PartMesh(part), MaterialOverride = part.Shape == PartShape.Box ? ShellMaterial : LimbMaterial };
+                _body.AddChild(m);
+                _parts.Add((m, part));
+            }
+            return;
+        }
         var seg = new CylinderMesh { TopRadius = 0.007f, BottomRadius = 0.007f, Height = 1, RadialSegments = 8, Rings = 1 };
         for (int i = 0; i < 4; i++)
         {
@@ -633,9 +676,16 @@ public partial class HopperDebugView : Node3D
 
     private void UpdateWalker(WalkerRobot w)
     {
-        Quadruped q = w.Body;
-        _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(q.Attitude)), SimConvert.ToGodot(q.Position));
-        Mat3 r = Mat3.FromQuat(q.Attitude);
+        _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        if (w.Quad is not { } q)
+        {
+            var feet = new List<Vec3>();
+            foreach (FootState f in w.Drive.Feet) feet.Add(r.TransposeMultiply(f.World - w.Position));
+            int k = 0;
+            foreach (BodyPart part in w.Params.Chassis.Parts(feet)) if (k < _parts.Count) PlacePart(_parts[k++].Mesh, part);
+            return;
+        }
         for (int i = 0; i < 4; i++)
         {
             QuadrupedLeg l = q.Legs[i];
@@ -801,9 +851,9 @@ public partial class HopperDebugView : Node3D
 
     private string WalkerLine(WalkerRobot w)
     {
-        Quadruped q = w.Body;
+        ILocomotion q = w.Drive;
         WalkerEstimator e = w.Estimator;
-        return $"t {_world.Time,6:F2} s   {q.Gait,-5} ({_walkerGait.ToString().ToLowerInvariant()}, mix {q.GaitMix:F2})  steps {q.Steps,4}  slips {q.FootSlips}" +
+        return $"t {_world.Time,6:F2} s   {q.Status}" +
                $"  speed {MathUtil.Hypot(q.Velocity.X, q.Velocity.Y) * 100,3:F0} cm/s   battery {w.Battery.Soc * 100,5:F1} %  {w.Power.Total:F2} W" +
                (w.Fallen ? "   FALLEN (getting up)" : "") + (q.Stalled ? "   NO FOOTHOLD" : "") + (_paused ? "   PAUSED" : "") +
                (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +

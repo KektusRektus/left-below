@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Protocol;
+using Saltopto.Sim.Robots.Locomotion;
 
 namespace Saltopto.Sim.Robots.Walkers;
 
@@ -20,8 +21,8 @@ public sealed class WalkerRobot : IRobot
 
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
-    private readonly Vec3[] _legPrev = new Vec3[4];
-    private readonly bool[] _standPrev = new bool[4];
+    private readonly Vec3[] _legPrev;
+    private readonly bool[] _standPrev;
     private Quat _attPrev;
     private double _legClock;
     private int _stepsHeard;
@@ -33,7 +34,9 @@ public sealed class WalkerRobot : IRobot
         Params = p;
         _terrain = terrain;
         _rng = rng;
-        Body = new Quadruped(p.Body, terrain, new TerrainFootholds(terrain), spawn, yaw) { Input = { Gait = WalkerGait.Auto } };
+        Drive = p.Chassis.Create(terrain, spawn, yaw);
+        _legPrev = new Vec3[Drive.Feet.Count];
+        _standPrev = new bool[_legPrev.Length];
         Imu = new Imu(p.Electronics, rng);
         Battery = new Battery(p.CapacityAh, p.InternalResistance);
         Gun = p.Shotgun is { } g ? new Shotgun(g) : null;
@@ -42,8 +45,13 @@ public sealed class WalkerRobot : IRobot
     }
 
     public WalkerParams Params { get; }
-    public Quadruped Body { get; }
-    public WalkerInput Input => Body.Input;
+    /// <summary>What it moves on: legs, wheels, tracks, rotors.</summary>
+    public ILocomotion Drive { get; }
+    /// <summary>The four-legged body; null on any other undercarriage.</summary>
+    public Quadruped? Quad => Drive as Quadruped;
+    /// <summary>The four-legged body of a unit known to be one.</summary>
+    public Quadruped Body => (Quadruped)Drive;
+    public WalkerInput Input => Drive.Input;
     public Imu Imu { get; }
     public WalkerEstimator Estimator { get; }
     public Battery Battery { get; }
@@ -57,13 +65,13 @@ public sealed class WalkerRobot : IRobot
     /// <summary>The shotgun on its back (null: none fitted).</summary>
     public Shotgun? Gun { get; }
 
-    public Vec3 Position => Body.Position;
-    public Vec3 Velocity => Body.Velocity;
-    public Quat Attitude => Body.Attitude;
+    public Vec3 Position => Drive.Position;
+    public Vec3 Velocity => Drive.Velocity;
+    public Quat Attitude => Drive.Attitude;
     /// <summary>Body frame [rad/s].</summary>
-    public Vec3 AngularVelocity => Body.AngularVelocity;
-    public bool Fallen => Body.Fallen;
-    public bool Trapped => Body.Trapped;
+    public Vec3 AngularVelocity => Drive.AngularVelocity;
+    public bool Fallen => Drive.Fallen;
+    public bool Trapped => Drive.Trapped;
     public bool Armed { get; private set; } = true;
 
     public double StrobeReadyAt { get; set; }
@@ -97,19 +105,19 @@ public sealed class WalkerRobot : IRobot
     /// is calibrated again.</summary>
     public void Reset(Vec2 spawn, double yaw)
     {
-        Body.Reset(spawn, yaw);
+        Drive.Reset(spawn, yaw);
         ResetCount++;
         AppliedCorrection = PendingCorrection = null;
         Armed = true;
-        Estimator.Reset(Body.Position, Body.Attitude, Imu.CalibrateGyro());
-        _attPrev = Body.Attitude;
+        Estimator.Reset(Drive.Position, Drive.Attitude, Imu.CalibrateGyro());
+        _attPrev = Drive.Attitude;
         Array.Clear(_standPrev);
         _legClock = 0;
-        _stepsHeard = Body.Steps;
+        _stepsHeard = Drive.Steps;
         _noise = 0;
     }
 
-    public void Kick(Vec3 dv, Vec3 dw) => Body.Shove(dv, dw);
+    public void Kick(Vec3 dv, Vec3 dw) => Drive.Shove(dv, dw);
 
     public ModuleSettings Modules => new()
     {
@@ -136,13 +144,13 @@ public sealed class WalkerRobot : IRobot
     public void Step(double time)
     {
         if (!Armed) { Input.Velocity = new Vec2(0, 0); Input.TurnRate = 0; }
-        Vec3 v0 = Body.Velocity;
-        Body.Step();
-        Imu.Sample(Body.AngularVelocity, Body.Attitude, (Body.Velocity - v0) * (1 / Dt));
+        Vec3 v0 = Drive.Velocity;
+        Drive.Step();
+        Imu.Sample(Drive.AngularVelocity, Drive.Attitude, (Drive.Velocity - v0) * (1 / Dt));
         Estimator.Predict(Dt, Imu.Gyro, Imu.Acc);
         _legClock += Dt;
         if (_legClock >= Params.LegOdometryPeriod - 1e-9) LegOdometry();
-        if (PendingCorrection is { } pc && !Body.Fallen)
+        if (PendingCorrection is { } pc && !Drive.Fallen)
         {
             AppliedCorrection = Estimator.FuseCorrection(AppliedCorrection ?? MapCorrection.Zero, pc, Params.SlamPositionSigma, Params.SlamYawSigma);
             PendingCorrection = null;
@@ -158,18 +166,26 @@ public sealed class WalkerRobot : IRobot
     {
         double dt = _legClock;
         _legClock = 0;
-        Mat3 r = Mat3.FromQuat(Body.Attitude);
+        Mat3 r = Mat3.FromQuat(Drive.Attitude);
         // the body's turn over the period from the filter's attitude (gyro): feet then give the displacement in the
         // body frame of now
         Mat3 re = Mat3.FromQuat(Estimator.Attitude), rp = Mat3.FromQuat(_attPrev);
         Vec3 sum = Vec3.Zero;
         double height = 0;
         int n = 0, standing = 0;
-        for (int i = 0; i < 4; i++)
+        IReadOnlyList<FootState> feet = Drive.Feet;
+        if (feet.Count == 0)
         {
-            QuadrupedLeg l = Body.Legs[i];
-            Vec3 enc = r.TransposeMultiply(l.Foot - Body.Position) + Noise(Params.EncoderNoise);
-            bool stand = l.Phase == LegPhase.Stance && l.Touching;
+            // wheels or rotors: their own velocity sensor
+            HeightAboveFeet = Drive is Scout sc ? sc.Altitude : Params.Chassis.RideHeight;
+            if (Drive.Fallen) { if (Estimator.Gyro.Length < 0.05) Estimator.UpdateStill(0.02); }
+            else if (Drive.MeasureVelocity(_rng) is var (v, sigma)) Estimator.UpdateBodyVelocity(v, sigma);
+            return;
+        }
+        for (int i = 0; i < feet.Count; i++)
+        {
+            Vec3 enc = r.TransposeMultiply(feet[i].World - Drive.Position) + Noise(Params.EncoderNoise);
+            bool stand = feet[i].Stands;
             if (stand)
             {
                 standing++;
@@ -181,7 +197,7 @@ public sealed class WalkerRobot : IRobot
         }
         _attPrev = Estimator.Attitude;
         byte mask = 0;
-        for (int i = 0; i < 4; i++) if (_standPrev[i]) mask |= (byte)(1 << i);
+        for (int i = 0; i < _standPrev.Length; i++) if (_standPrev[i]) mask |= (byte)(1 << i);
         StanceMask = mask;
         HeightAboveFeet = standing > 0 ? height / standing : null;
         if (n > 0) Estimator.UpdateBodyVelocity(re.TransposeMultiply(sum * (1.0 / n)), Params.LegVelocitySigma / Math.Sqrt(n));
@@ -193,10 +209,10 @@ public sealed class WalkerRobot : IRobot
 
     private void Listen()
     {
-        int steps = Body.Steps - _stepsHeard;
-        if (steps <= 0) { _stepsHeard = Body.Steps; return; }
-        _stepsHeard = Body.Steps;
-        _noise += steps * (Body.Gait == WalkerGait.Trot ? 1.0 : 0.25);
+        int steps = Drive.Steps - _stepsHeard;
+        if (steps <= 0) { _stepsHeard = Drive.Steps; return; }
+        _stepsHeard = Drive.Steps;
+        _noise += steps * Drive.StepLoudness;
         while (_noise >= 1) { _noise -= 1; Noises++; }
     }
 
@@ -208,9 +224,9 @@ public sealed class WalkerRobot : IRobot
         double legs = 0;
         if (Armed)
         {
-            double speed = MathUtil.Hypot(Body.Velocity.X, Body.Velocity.Y);
-            legs = Body.Fallen ? Params.PowerLegsRecover
-                : Params.PowerLegsHold + Params.PowerLegsWalk * Math.Min(1, speed / Params.Body.TrotMaxSpeed);
+            double speed = MathUtil.Hypot(Drive.Velocity.X, Drive.Velocity.Y);
+            ChassisParams c0 = Params.Chassis;
+            legs = Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold + c0.PowerMove * Math.Min(1, speed / c0.TopSpeed);
         }
         double el = Armed ? e.PowerEsp : 0;
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;

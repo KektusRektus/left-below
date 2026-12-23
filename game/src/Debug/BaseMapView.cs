@@ -95,7 +95,8 @@ public partial class BaseMapView : Node3D
     private readonly ImmediateMesh _wireMesh = new();
     private object? _wirePacket;
     private static readonly Saltopto.Sim.Robots.HopperParams HopperDesign = new();
-    private static readonly Saltopto.Sim.Robots.Walkers.QuadrupedParams WalkerDesign = new Saltopto.Sim.Robots.Walkers.WalkerParams().Body;
+    /// <summary>What the unit sent in looks like (the operator knows what went in); null: the hopper.</summary>
+    public Saltopto.Sim.Robots.Locomotion.ChassisParams? Design { get; set; }
 
     /// <summary>
     /// The unit as a wireframe at the base station's pose, from the last dToF packet only: a hopper's hub, prop arms
@@ -127,28 +128,34 @@ public partial class BaseMapView : Node3D
             }
         }
 
-        if (f.Packet.Feet is { Length: 4 } feet)
+        if (Design is { } design)
         {
-            var w = WalkerDesign;
-            Vec3 h = w.BodySize * 0.5;
-            for (int k = 0; k < 4; k++)
+            Vec3[] feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
+            foreach (Saltopto.Sim.Robots.Locomotion.BodyPart part in design.Parts(feet))
             {
-                // the 12 edges of the body box
-                double sy = (k & 1) == 0 ? 1 : -1, sz = (k & 2) == 0 ? 1 : -1;
-                BodyLine(new Vec3(-h.X, sy * h.Y, sz * h.Z), new Vec3(h.X, sy * h.Y, sz * h.Z));
-                BodyLine(new Vec3(sy * h.X, -h.Y, sz * h.Z), new Vec3(sy * h.X, h.Y, sz * h.Z));
-                BodyLine(new Vec3(sy * h.X, sz * h.Y, -h.Z), new Vec3(sy * h.X, sz * h.Y, h.Z));
+                if (part.Shape == Saltopto.Sim.Robots.Locomotion.PartShape.Cylinder)
+                {
+                    if (part.Radius < 0.012) { BodyLine(part.A, part.B); continue; } // a limb
+                    // a wheel or a duct: both rims
+                    Vec3 ax = (part.B - part.A).Normalized(), u = Vec3.Cross(ax, System.Math.Abs(ax.Z) < 0.9 ? Vec3.UnitZ : Vec3.UnitX).Normalized();
+                    Ring(part.A, u, Vec3.Cross(ax, u), part.Radius);
+                    Ring(part.B, u, Vec3.Cross(ax, u), part.Radius);
+                    continue;
+                }
+                Vec3 h = part.Size * 0.5;
+                for (int k = 0; k < 4; k++)
+                {
+                    // the 12 edges of a box
+                    double sy = (k & 1) == 0 ? 1 : -1, sz = (k & 2) == 0 ? 1 : -1;
+                    BodyLine(part.A + new Vec3(-h.X, sy * h.Y, sz * h.Z), part.A + new Vec3(h.X, sy * h.Y, sz * h.Z));
+                    BodyLine(part.A + new Vec3(sy * h.X, -h.Y, sz * h.Z), part.A + new Vec3(sy * h.X, h.Y, sz * h.Z));
+                    BodyLine(part.A + new Vec3(sy * h.X, sz * h.Y, -h.Z), part.A + new Vec3(sy * h.X, sz * h.Y, h.Z));
+                }
             }
-            BodyLine(new Vec3(h.X, 0, 0), new Vec3(h.X + 0.06, 0, 0)); // nose
-            for (int i = 0; i < 4; i++)
-            {
-                Vec3 hip = new(i < 2 ? w.Hip.X : -w.Hip.X, (i & 1) == 0 ? w.Hip.Y : -w.Hip.Y, w.Hip.Z);
-                int side = hip.Y >= 0 ? 1 : -1;
-                Vec3 knee = hip + Saltopto.Sim.Robots.Walkers.LegKinematics.Knee(w, feet[i] - hip, side, hip.X > 0);
-                BodyLine(hip, knee);
-                BodyLine(knee, feet[i]);
+            double front = design.BodySize.X / 2;
+            BodyLine(new Vec3(front, 0, 0), new Vec3(front + 0.06, 0, 0)); // nose
+            for (int i = 0; i < feet.Length; i++)
                 if ((f.Packet.FeetStance & (1 << i)) != 0) Cross(o + r * feet[i], 0.02);
-            }
         }
         else
         {

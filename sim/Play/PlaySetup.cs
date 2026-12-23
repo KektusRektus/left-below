@@ -1,5 +1,10 @@
+using System;
 using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots.Locomotion;
+using Saltopto.Sim.Robots.Walkers;
+using Saltopto.Sim.Sensors;
 
 namespace Saltopto.Sim.Play;
 
@@ -31,12 +36,37 @@ public sealed record PitLevel(string Name, int Count)
     public static readonly PitLevel[] All = { None, Few, Many };
 }
 
-/// <summary>Which unit goes in: the hopper (fast, loud, a laser) or the walker (slow, quiet, stable, 8 relays).</summary>
-public sealed record UnitKind(string Name, bool Walker)
+/// <summary>Which unit goes in: the hopper (its own body and firmware) or any unit built on an undercarriage.</summary>
+/// <param name="Code">Its designation on the terminal.</param>
+/// <param name="Design">Null: the hopper.</param>
+/// <param name="Note">One line for the menu: what it is good and bad at.</param>
+public sealed record UnitKind(string Name, string Code, WalkerParams? Design, int Relays, bool Lidar, string Note)
 {
-    public static readonly UnitKind Hopper = new("Hopper", false);
-    public static readonly UnitKind Quadruped = new("Walker", true);
-    public static readonly UnitKind[] All = { Hopper, Quadruped };
+    /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
+    public bool Walker => Design is not null;
+
+    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "fast, loud, jumps; line laser");
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "steady, climbs, squeezes through holes; lidar, shotgun");
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "quick, quiet, long endurance; a brick stops it");
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "climbs rubble, steady gun platform; slow and loud");
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "always on three legs, carries much; wide and slow");
+    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "tall, narrow, looks over things; easily knocked over");
+    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "flies over everything, about ten minutes; everything hears it");
+    public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout };
+
+    /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
+    /// over the middle of the body near the front.</summary>
+    public static WalkerParams Mounted(ChassisParams c, double capacityAh, double mast)
+    {
+        double x = c.BodySize.X / 2, z = c.BodySize.Z / 2;
+        return new WalkerParams
+        {
+            Drive = c, CapacityAh = capacityAh,
+            Tof = new TofParams { Position = new Vec3(x, 0, Math.Min(0.02, 0.5 * z)) },
+            Lidar = new LidarParams { Position = new Vec3(x - 0.03, 0, z + 0.03 + Math.Max(0, mast - 0.07)) },
+            Shotgun = new ShotgunParams { Muzzle = new Vec3(x - 0.02, -0.055, z + 0.015) },
+        };
+    }
 }
 
 /// <summary>Rooms per side of the bunker grid.</summary>

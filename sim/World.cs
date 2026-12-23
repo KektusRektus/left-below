@@ -186,8 +186,8 @@ public sealed class World
             th.Hear(muzzle, Time, p.HeardRange);
             th.Light(muzzle, 15, Time);
         }
-        double m = w.Params.Body.BodyMass;
-        Vec3 size = w.Params.Body.BodySize;
+        double m = w.Params.Chassis.BodyMass;
+        Vec3 size = w.Params.Chassis.BodySize;
         double iy = m / 12 * (size.X * size.X + size.Z * size.Z);
         // the tube sits above the centre of mass: the kick also pitches the nose up
         w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
@@ -318,7 +318,7 @@ public sealed class World
         if (!due || w.Tof?.Last is null || w.Fallen) return;
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur) return;
         CameraStill s = cam.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false,
-            w.HeightAboveFeet ?? w.Params.Body.StandHeight);
+            w.HeightAboveFeet ?? w.Params.Chassis.RideHeight);
         if (s.Led) foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(cam.Params).SeenRange, Time);
         var packet = new CameraPacket
         {

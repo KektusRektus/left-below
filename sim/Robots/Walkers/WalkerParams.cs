@@ -9,7 +9,12 @@ namespace Saltopto.Sim.Robots.Walkers;
 /// </summary>
 public sealed record WalkerParams
 {
+    /// <summary>The quadruped's body (when <see cref="Drive"/> is not set).</summary>
     public QuadrupedParams Body { get; init; } = new();
+    /// <summary>Another undercarriage instead of the four legs (wheels, tracks, six legs, two legs, rotors).</summary>
+    public Locomotion.ChassisParams? Drive { get; init; }
+    /// <summary>What it moves on.</summary>
+    public Locomotion.ChassisParams Chassis => Drive ?? Body;
 
     /// <summary>The hopper's electronics, reused part for part: IMU noise and biases, ESP32 and camera power, strobe.
     /// Its dToF mount is replaced by <see cref="Tof"/>.</summary>
@@ -31,12 +36,6 @@ public sealed record WalkerParams
     public double CapacityAh { get; init; } = 1.5;
     public double InternalResistance { get; init; } = 0.05;
 
-    /// <summary>Twelve servos holding the stance [W].</summary>
-    public double PowerLegsHold { get; init; } = 1.5;
-    /// <summary>Extra servo power at the trot's top speed [W] (scales with speed).</summary>
-    public double PowerLegsWalk { get; init; } = 5.0;
-    /// <summary>Servo power while it struggles back up after a fall [W].</summary>
-    public double PowerLegsRecover { get; init; } = 6.0;
 
     /// <summary>Joint encoders: noise of a foot position worked out from the joint angles [m].</summary>
     public double EncoderNoise { get; init; } = 0.0005;

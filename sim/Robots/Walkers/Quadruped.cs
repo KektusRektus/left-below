@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots.Locomotion;
 
 namespace Saltopto.Sim.Robots.Walkers;
 
@@ -36,7 +37,7 @@ public enum WalkerGait { Crawl, Trot, Auto }
 /// The firmware (gait, balance, getting up; on board) is in the other parts of this class. For now it uses the true
 /// body state (an estimator from IMU and leg odometry comes later).
 /// </summary>
-public sealed partial class Quadruped
+public sealed partial class Quadruped : ILocomotion
 {
     public const double Dt = 1e-3;
     private const double G = 9.81;
@@ -76,6 +77,27 @@ public sealed partial class Quadruped
     }
 
     public QuadrupedParams Params { get; }
+    ChassisParams ILocomotion.Chassis => Params;
+    private readonly FootState[] _feet = new FootState[4];
+    IReadOnlyList<FootState> ILocomotion.Feet
+    {
+        get
+        {
+            for (int i = 0; i < 4; i++) _feet[i] = new FootState(Legs[i].Foot, Legs[i].Phase == LegPhase.Stance && Legs[i].Touching);
+            return _feet;
+        }
+    }
+    (Vec3 Velocity, double Sigma)? ILocomotion.MeasureVelocity(Rng rng) => null; // its feet tell
+    double ILocomotion.StepLoudness => Gait == WalkerGait.Trot ? 1.0 : 0.25;
+    bool ILocomotion.Resting => false;
+    string ILocomotion.Status => Passing switch
+    {
+        PassageState.Aligning => "lining up with a gap",
+        PassageState.Tucking => "tucking in",
+        PassageState.Through => "squeezing through",
+        PassageState.TooTight => "gap too tight",
+        _ => Stalled ? "no foothold ahead" : $"{Gait.ToString().ToLowerInvariant()}  mix {GaitMix:F2}  steps {Steps}",
+    };
     public IFootholds Footholds { get; set; }
     public WalkerInput Input { get; } = new();
     /// <summary>FL, FR, HL, HR.</summary>
