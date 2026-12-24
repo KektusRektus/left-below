@@ -26,7 +26,7 @@ public sealed record HeavyParams : ChassisParams
         double k = s * s * s;
         return new HeavyParams
         {
-            Small = q, Scale = s, BodyMass = q.BodyMass * k, BodySize = q.BodySize * s, Payload = q.Payload * k,
+            Small = q, Scale = s, BodyMass = q.BodyMass * k, BodySize = q.BodySize * s, Payload = 1.5 * k / 4.096,
             BlastShare = 0.3, PowerHold = 7, PowerMove = 26, PowerRecover = 40,
         };
     }

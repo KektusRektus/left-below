@@ -1,3 +1,4 @@
+using System;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Sensors;
 
@@ -37,9 +38,14 @@ public sealed record WalkerParams
     public WalkerParams Carrying(Payloads.Loadout load, ShotgunParams? gun)
     {
         double m = Chassis.BodyMass + load.Mass + (gun is null ? 0 : gun.Mass - (Shotgun?.Mass ?? 0));
-        WalkerParams p = this with { Loadout = load, Shotgun = gun is null ? Shotgun : gun with { Muzzle = (Shotgun ?? gun).Muzzle } };
+        WalkerParams p = this with { Loaded = Math.Max(0, m - Chassis.BodyMass), Loadout = load, Shotgun = gun is null ? Shotgun : gun with { Muzzle = (Shotgun ?? gun).Muzzle } };
         return Drive is { } d ? p with { Drive = d with { BodyMass = m } } : p with { Body = Body with { BodyMass = m } };
     }
+
+    /// <summary>What it carries on top of itself [kg]: the more of what it can carry, the slower it goes and the more it draws.</summary>
+    public double Loaded { get; init; }
+    /// <summary>A camera is fitted.</summary>
+    public bool HasCamera { get; init; } = true;
 
     /// <summary>It goes back along its own track when the radio goes quiet (<see cref="Firmware.TrailPilot"/>).</summary>
     public bool RetraceOnLinkLoss { get; init; }

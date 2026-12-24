@@ -123,7 +123,7 @@ public sealed partial class Expedition
             Vec2 at = u.Index == 0 ? level.Spawn : Beside(site);
             if (u.Outfit is { } design)
             {
-                WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: new Rng(CameraRngSeed + k),
+                WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
                     lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
                 site.World.FitRadio(w, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
                 if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));

@@ -74,13 +74,13 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public bool Walker => Design is not null;
 
     public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "small, fast and loud; jumps over obstacles; carries a line laser. Big units can carry it") { Price = 110 };
-    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams(), 8, true, "four legs; steady, climbs steps and squeezes through small gaps; lidar and shotgun") { Price = 340 };
-    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07), 6, true, "four wheels; quick, quiet, runs for hours; stopped by anything higher than a few centimetres") { Price = 150 };
-    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07), 8, true, "rubber tracks; climbs rubble and is a steady base for weapons; slow and loud. Carries one small unit") { Price = 420 };
-    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07), 8, true, "six legs, three always on the ground; very stable, high payload; wide and slow. Carries one small unit") { Price = 380 };
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "four legs; steady, climbs steps and squeezes through small gaps; lidar and shotgun") { Price = 340 };
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "four wheels; quick, quiet, runs for hours; stopped by anything higher than a few centimetres. No camera") { Price = 150 };
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "rubber tracks; climbs rubble and is a steady base for weapons; slow and loud. Carries one small unit. No camera") { Price = 420 };
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "six legs, three always on the ground; very stable, high payload; wide and slow. Carries one small unit. No camera") { Price = 380 };
     public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "two legs; tall and narrow, sees over obstacles; easily knocked over, cannot sidestep") { Price = 230 };
     public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "small drone; flies over obstacles and explores by itself; about ten minutes of flight, and everything hears it. Big units can carry it") { Price = 190 };
-    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 10, 0.07), 10, true, "large four-legged unit; steps over rubble, survives mines, highest payload; loud, wide and expensive. Carries two small units") { Price = 640 };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "large four-legged unit; steps over rubble, survives mines, highest payload; loud, wide and expensive. Carries two small units. No camera") { Price = 640 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
@@ -90,7 +90,7 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
         double x = c.BodySize.X / 2, z = c.BodySize.Z / 2;
         return new WalkerParams
         {
-            Drive = c, CapacityAh = capacityAh,
+            Drive = c, CapacityAh = capacityAh * c.CellsLeft,
             Tof = new TofParams { Position = new Vec3(x, 0, Math.Min(0.02, 0.5 * z)) },
             Lidar = new LidarParams { Position = new Vec3(x - 0.03, 0, z + 0.03 + Math.Max(0, mast - 0.07)) },
             Shotgun = new ShotgunParams { Muzzle = new Vec3(x - 0.02, -0.055, z + 0.015) },

@@ -303,11 +303,22 @@ public sealed class WalkerRobot : IRobot
         if (Modules != before) ConfigsApplied++;
     }
 
+    /// <summary>What it carries, finds included, against the most it was built for (over 1: more than that).</summary>
+    public double Burden => Math.Min(1.6, (Params.Loaded + Carried) / Math.Max(1e-6, Params.Chassis.Payload));
+    /// <summary>How fast it goes with it, 1 = as fast as ever.</summary>
+    public double Pace => PaceWith(Burden);
+    public static double PaceWith(double burden) => 1 - 0.35 * Math.Min(1.6, Math.Max(0, burden));
+
     /// <summary>One firmware tick of <see cref="Dt"/> at world time <paramref name="time"/>: body, IMU, filter, power.</summary>
     public void Step(double time)
     {
         if (!Armed) { Input.Velocity = new Vec2(0, 0); Input.TurnRate = 0; }
         if (Limp is not null) { Draw(time); return; } // the world moves it
+        if (Pace < 1)
+        {
+            double most = Pace * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
+            if (v > most) Input.Velocity *= most / v;
+        }
         if (Towing is { } behind)
         {
             // it is heavy going
@@ -415,7 +426,7 @@ public sealed class WalkerRobot : IRobot
         {
             double speed = MathUtil.Hypot(Drive.Velocity.X, Drive.Velocity.Y);
             ChassisParams c0 = Params.Chassis;
-            legs = Limp is not null ? 0 : Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold + c0.PowerMove * Math.Min(1, speed / c0.TopSpeed);
+            legs = Limp is not null ? 0 : Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold * (1 + 0.3 * Burden) + c0.PowerMove * (1 + 0.6 * Burden) * Math.Min(1, speed / c0.TopSpeed);
         }
         double el = Armed ? e.PowerEsp : 0;
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;

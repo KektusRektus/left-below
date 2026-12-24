@@ -1,3 +1,4 @@
+using Saltopto.Sim.Robots.Walkers;
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -91,6 +92,7 @@ public partial class PackPanel : VBoxContainer
         var d = unit!.Design!;
         double kg = pack.MassOn(d), most = d.Chassis.Payload;
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
+        if (kg > 0) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {

@@ -37,7 +37,7 @@ public sealed record LauncherParams
     public double Reload { get; init; } = 2.5;
     /// <summary>[N·s]</summary>
     public double Recoil { get; init; } = 0.7;
-    public double Mass { get; init; } = 0.55;
+    public double Mass { get; init; } = 0.70;
 }
 
 /// <summary>The utility pack: a spare cell, patches, tape and a pump. Good for one stop.</summary>
@@ -48,5 +48,5 @@ public sealed record UtilityParams
     public double Charge { get; init; } = 0.35;
     /// <summary>How long the unit has to stand [s].</summary>
     public double Time { get; init; } = 12;
-    public double Mass { get; init; } = 0.24;
+    public double Mass { get; init; } = 0.35;
 }

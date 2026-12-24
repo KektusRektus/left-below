@@ -16,7 +16,7 @@ public sealed record ShotgunParams
     public double Reload { get; init; }
     public double Mass { get; init; } = 0.18;
     /// <summary>Five shells in a tube and a servo that cycles them.</summary>
-    public static readonly ShotgunParams Autoloader = new() { Shells = 5, Reload = 1.6, Mass = 0.55, Recoil = 2.0 };
+    public static readonly ShotgunParams Autoloader = new() { Shells = 5, Reload = 1.6, Mass = 0.65, Recoil = 2.0 };
     /// <summary>Muzzle in the body frame [m] (on the right of the back, clear of the lidar).</summary>
     public Vec3 Muzzle { get; init; } = new(0.13, -0.055, 0.055);
     /// <summary>Lethal range of a pellet [m].</summary>

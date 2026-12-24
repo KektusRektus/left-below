@@ -113,9 +113,14 @@ public partial class PhotoMonitor : VBoxContainer
         Refresh();
     }
 
+    private bool _fitted = true;
+    /// <summary>The unit has a camera at all.</summary>
+    public bool Fitted { get => _fitted; set { if (value == _fitted) return; _fitted = value; Refresh(); } }
+
     private void Refresh()
     {
         _wait.Visible = _shown.Count == 0;
+        _wait.Text = Fitted ? "NO STILLS YET" : "NO CAMERA FITTED";
         for (int s = 0; s < StripLength; s++)
         {
             int i = _shown.Count - 1 - s; // newest first
@@ -129,7 +134,7 @@ public partial class PhotoMonitor : VBoxContainer
         {
             _big.Texture = null;
             _boxes.Show(null);
-            _caption.Text = "> Camera idle";
+            _caption.Text = Fitted ? "> Camera idle" : "> No camera on this unit";
             return;
         }
         var (photo, tex) = _shown[_held ?? _shown.Count - 1];

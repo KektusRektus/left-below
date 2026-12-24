@@ -43,7 +43,7 @@ public class OverloadTests
     [Fact]
     public void Too_much_brings_the_network_down_and_it_comes_back()
     {
-        Expedition x = Run(UnitKind.Tracks);
+        Expedition x = Run(UnitKind.Tracks, Pack.Of("camera"));
         TeamUnit u = x.Team[0];
         World w = u.Site.World;
         w.Run(2);
@@ -71,7 +71,7 @@ public class OverloadTests
     [Fact]
     public void A_fibre_carries_everything()
     {
-        Expedition x = Run(UnitKind.Tracks, Pack.Of("fibre"));
+        Expedition x = Run(UnitKind.Tracks, Pack.Of("camera", "fibre"));
         TeamUnit u = x.Team[0];
         u.Site.World.Run(1);
         u.Robot.Configure(Greedy(u.Robot.Modules));

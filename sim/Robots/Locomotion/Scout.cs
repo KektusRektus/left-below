@@ -30,7 +30,7 @@ public sealed record ScoutParams : ChassisParams
 
     public static readonly ScoutParams Whoop = new()
     {
-        BodyMass = 0.085, Payload = 0.02, BodySize = new Vec3(0.11, 0.11, 0.035), PowerHold = 11, PowerMove = 2, PowerRecover = 8,
+        CellsLeft = 1, BodyMass = 0.085, Payload = 0.02, BodySize = new Vec3(0.11, 0.11, 0.035), PowerHold = 11, PowerMove = 2, PowerRecover = 8,
     };
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new Scout(this, terrain, spawn, yaw);

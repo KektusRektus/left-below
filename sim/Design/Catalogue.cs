@@ -19,9 +19,11 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", Arm = "arm", Fibre = "fibre", Flashbang = "flashbang", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
+        Charge = "charge", Arm = "arm", Fibre = "fibre", Flashbang = "flashbang", Camera = "camera", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
+    /// <summary>For the units of the depot that come without one; the workshop's sensor head has its own.</summary>
+    private static readonly CataloguePart CameraPart = new(Camera, "Sensors", "Camera", 0.03, 0.15, new Vec3(0.012, 0.03, 0.02), "stills with a light, and boxes round what it recognises; the light can be seen");
 
     private static List<CataloguePart> Make()
     {
@@ -58,6 +60,7 @@ public static class PartCatalogue
     public static CataloguePart? Find(string id)
     {
         if (id is "arm_utility" or "arm_salvage") id = Arm; // two kinds until 2026-12-24
+        if (id == Camera) return CameraPart;
         foreach (CataloguePart p in All) if (p.Id == id) return p;
         return null;
     }

@@ -199,6 +199,9 @@ public static class DesignBuilder
         double frame = type.MassAt(dims[0], dims[1], dims[2], dims[3]), mass = frame + structure + partsMass;
         Vec3 com = moment * (1 / mass);
         ChassisParams chassis = type.Build(dims[0], dims[1], dims[2], dims[3], mass, com);
+        double label = capacity;
+        capacity *= chassis.CellsLeft;
+        built = built with { CapacityAh = capacity };
         // the standard outfit is part of the standard weight; the frame may have grown
         double load = mass - frame - (type.Standard.BodyMass - type.FrameMass), payload = chassis.Payload;
         if (load > payload + 1e-6) problems.Add(new(0, $"{(load - payload) * 1000:F0} g more than it carries", true));
@@ -307,10 +310,11 @@ public static class DesignBuilder
         {
             Drive = chassis is QuadrupedParams ? null : chassis,
             CapacityAh = capacity,
-            InternalResistance = 0.075 / Math.Max(0.3, capacity),
+            InternalResistance = 0.075 / Math.Max(0.3, label),
             Tof = new TofParams { Position = head.At - origin + new Vec3(head.Part.Size.X / 2, 0, 0), Depression = head.Tilt },
             Lidar = new LidarParams { Position = lidar is null ? new Vec3(0, 0, 0.1) : lidar.At - origin },
             Shotgun = weapon,
+            Loaded = Math.Max(0, load),
             Loadout = new Loadout { Instruments = instruments, Mounts = eyes, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Flashbangs = flash, Launcher = launcher, Sounder = sounder, Utility = utility, Siren = siren, Flamer = flamer, Turret = turret },
         };
         if (chassis is QuadrupedParams quad) unit = unit with { Body = quad };

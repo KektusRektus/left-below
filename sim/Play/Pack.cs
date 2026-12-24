@@ -29,14 +29,14 @@ public sealed record PackItem(string Id, string Group, int Price)
     /// <summary>What one adds to this unit [kg]; a gun goes in the place of the one it has.</summary>
     public double MassOn(WalkerParams unit) => Part.Mass - (Gun ? unit.Shotgun?.Mass ?? 0 : 0);
     /// <summary>It would change something on this unit.</summary>
-    public bool Fits(WalkerParams unit) => Id != PartCatalogue.Shotgun || unit.Shotgun is null;
+    public bool Fits(WalkerParams unit) => Id switch { PartCatalogue.Shotgun => unit.Shotgun is null, PartCatalogue.Camera => !unit.HasCamera, _ => true };
 
     private static PackItem Instrument(InstrumentKind k, int price) => new(k.ToString().ToLowerInvariant(), "Instruments", price);
 
     /// <summary>In the order they are listed, and taken when not all of them fit.</summary>
     public static readonly PackItem[] All =
     {
-        Instrument(InstrumentKind.Microphone, 0), Instrument(InstrumentKind.Sonar, 0), Instrument(InstrumentKind.Environment, 0), Instrument(InstrumentKind.Magnetometer, 0),
+        new(PartCatalogue.Camera, "Instruments", 0), Instrument(InstrumentKind.Microphone, 0), Instrument(InstrumentKind.Sonar, 0), Instrument(InstrumentKind.Environment, 0), Instrument(InstrumentKind.Magnetometer, 0),
         Instrument(InstrumentKind.Geiger, 0), Instrument(InstrumentKind.Rangefinder, 0), Instrument(InstrumentKind.Thermal, 60), Instrument(InstrumentKind.Radar, 60),
         new(PartCatalogue.Arm, "Tools", 80), new(PartCatalogue.Utility, "Tools", 60), new(PartCatalogue.Sounder, "Tools", 70), new(PartCatalogue.Fibre, "Tools", 110),
         new(PartCatalogue.Charge, "Tools", 60), new(PartCatalogue.Decoy, "Tools", 0), new(PartCatalogue.Siren, "Tools", 60),
@@ -122,7 +122,7 @@ public sealed record Pack
         };
         ShotgunParams? gun = Has(PartCatalogue.Autoloader) ? ShotgunParams.Autoloader : Has(PartCatalogue.Shotgun) ? new ShotgunParams() : null;
         Vec3 s = unit.Chassis.BodySize;
-        return unit.Carrying(load, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        return (unit with { HasCamera = unit.HasCamera || Has(PartCatalogue.Camera) }).Carrying(load with { Extra = Has(PartCatalogue.Camera) && !unit.HasCamera ? PartCatalogue.Find(PartCatalogue.Camera)!.Mass : 0 }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
     }
 
     public bool Equals(Pack? o) => o is not null && ToString() == o.ToString();

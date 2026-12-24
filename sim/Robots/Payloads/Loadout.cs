@@ -52,7 +52,7 @@ public sealed record FlamerParams
     public double Burn { get; init; } = 2.5;
     /// <summary>What it does to a creature each second.</summary>
     public double Harm { get; init; } = 450;
-    public double Mass { get; init; } = 0.35;
+    public double Mass { get; init; } = 0.50;
 }
 
 /// <summary>A small turret that aims itself at what comes close. Each hit wounds; about ten put a stalker down.</summary>
@@ -69,7 +69,7 @@ public sealed record TurretParams
     public double Scatter { get; init; } = 0.03;
     /// <summary>Power while it watches [W].</summary>
     public double Power { get; init; } = 2.5;
-    public double Mass { get; init; } = 0.75;
+    public double Mass { get; init; } = 0.95;
 }
 
 /// <summary>A loud horn: drives creatures back while it sounds, and tells all the others where the unit is.</summary>
@@ -138,14 +138,17 @@ public sealed record Loadout
     public SounderParams? Sounder { get; init; }
     public UtilityParams? Utility { get; init; }
 
-    public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.25, FlashbangMass = 0.09;
+    public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.30, FlashbangMass = 0.09;
+
+    /// <summary>Other things that weigh [kg].</summary>
+    public double Extra { get; init; }
 
     /// <summary>Everything here together [kg].</summary>
     public double Mass
     {
         get
         {
-            double m = Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + Flashbangs * FlashbangMass + (Launcher?.Mass ?? 0) + (Sounder?.Mass ?? 0) + (Utility?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            double m = Extra + Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + Flashbangs * FlashbangMass + (Launcher?.Mass ?? 0) + (Sounder?.Mass ?? 0) + (Utility?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
             foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
             return m;
         }

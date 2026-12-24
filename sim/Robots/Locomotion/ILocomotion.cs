@@ -75,9 +75,12 @@ public abstract record ChassisParams
     public virtual string Name { get; init; } = "Unit";
     /// <summary>Whole unit [kg] and its body box (length, width, height) [m].</summary>
     public double BodyMass { get; init; } = 1.5;
+    /// <summary>What is left of its cells against their label: the depot has old stock, and only what flies gets fresh ones.
+    /// (With all of it ground units went for one to two hours, and nobody had to look at the battery.)</summary>
+    public double CellsLeft { get; init; } = 0.4;
     public Vec3 BodySize { get; init; } = new(0.30, 0.16, 0.08);
     /// <summary>What it carries on top of itself and still walks, drives or flies properly [kg].</summary>
-    public double Payload { get; init; } = 0.6;
+    public double Payload { get; init; } = 0.45;
     /// <summary>How much of a blast gets through to what matters (a big unit's frame and plates take the rest).</summary>
     public double BlastShare { get; init; } = 1;
     /// <summary>Centre of mass over the middle of the body box [m] (a heavy payload on top raises it).</summary>

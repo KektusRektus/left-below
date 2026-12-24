@@ -482,6 +482,7 @@ public partial class TerminalView : Control
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         if (_pause is null) UpdateAlerts(h);
         _photos.Attach(h.Station);
+        _photos.Fitted = h.Unit.Modules.Camera is not null;
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
@@ -520,7 +521,7 @@ public partial class TerminalView : Control
         double now = h.World.Time;
         if (!h.Paused)
         {
-            var known = new UnitReadings(now - h.Link.LastAckTime < 0.5, h.Link.PacketErrorRate, h.Link.RelaysLeft, r.Battery.Soc, r.Integrity, r.Fallen, r.Trapped);
+            var known = new UnitReadings(now - h.Link.LastAckTime < 0.5, h.Link.PacketErrorRate, h.Link.RelaysLeft, r.Battery.Soc, r.Integrity, r.Fallen && r.Limp is not { Folds: true }, r.Trapped);
             if (_board.Update(now, known, h.Station.Instruments) is { } cue) _audio.Alarm(cue);
         }
         _alerts.Show(_board.Active, _elapsed);
