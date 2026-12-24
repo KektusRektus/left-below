@@ -717,7 +717,7 @@ public partial class HopperDebugView : Node3D
     private Vector3 NodeOnMap(int node)
     {
         double floor = _station.Map.FloorZ ?? 0;
-        if (node == 0) return SimConvert.ToGodot(_link.BasePosition, floor + _link.Params.BaseAntennaHeight);
+        if (node == 0) return SimConvert.ToGodot(_link.LastAntenna, floor + _link.Params.BaseAntennaHeight);
         if (node <= _relayMarkers.Count) return _relayMarkers[node - 1].Position + Antenna;
         int shared = node - 1 - _link.Relays.Count;
         if (shared < _link.SharedRelays.Count)

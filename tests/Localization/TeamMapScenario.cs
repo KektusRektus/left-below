@@ -41,11 +41,11 @@ public static class TeamMapScenario
     }
 
     /// <param name="turns">One unit drives at a time, 10 s each (a lone operator); else all at once.</param>
-    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null)
+    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null, bool fort = true, bool dear = true)
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var x = new Expedition(PlaySetup.Default(seed) with { Marks = marks, Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Pack = Pack.Empty, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Pack.Empty)).ToArray() });
+        var x = new Expedition(PlaySetup.Default(seed) with { Fort = fort, DearData = dear, Marks = marks, Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Pack = Pack.Empty, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Pack.Empty)).ToArray() });
         World w = x.Team[0].Site.World;
         Terrain ter = x.Team[0].Site.Level.Terrain;
         var stations = new List<BaseStation>();

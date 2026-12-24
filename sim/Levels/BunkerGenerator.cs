@@ -43,6 +43,26 @@ public sealed class BunkerLevel
     public required Vec2 Spawn { get; init; }
     /// <summary>The entry point (way in / way out).</summary>
     public required Vec2 Base { get; init; }
+    /// <summary>The operator's second antenna, on a cable through the gas lock where the gallery begins (null: only the one at
+    /// the way in).</summary>
+    public Vec2? Antenna { get; init; }
+
+    /// <summary>The middle of the open cell nearest to <paramref name="p"/>, or p itself when its own cell is open.</summary>
+    public Vec2 NearestOpen(Vec2 p)
+    {
+        int ci = (int)Math.Floor((p.X - Terrain.Origin) / OpenCell), cj = (int)Math.Floor((p.Y - Terrain.Origin) / OpenCell);
+        if (ci >= 0 && cj >= 0 && ci < OpenN && cj < OpenN && Open[cj * OpenN + ci]) return p;
+        Vec2 best = p;
+        double bd = double.MaxValue;
+        for (int k = 0; k < Open.Length; k++)
+        {
+            if (!Open[k]) continue;
+            var c = new Vec2(Terrain.Origin + (k % OpenN + 0.5) * OpenCell, Terrain.Origin + (k / OpenN + 0.5) * OpenCell);
+            double d = MathUtil.Hypot(c.X - p.X, c.Y - p.Y);
+            if (d < bd) (bd, best) = (d, c);
+        }
+        return best;
+    }
     public required IReadOnlyList<Puddle> Puddles { get; init; }
     public required IReadOnlyList<LevelLabel> Labels { get; init; }
     /// <summary>Rebar pits (none in the reference bunker).</summary>
@@ -131,8 +151,15 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
     public int Floor { get; init; }
 
-    /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
-    public double Size => Rooms * 4.0 + 4;
+    /// <summary>Laid out like a real fort (<see cref="FortPlan"/>) instead of the reference's maze. <see cref="Rooms"/> is
+    /// then only a measure of how big it is.</summary>
+    public bool Fort { get; init; }
+    /// <summary>What a fort's floor is mostly for.</summary>
+    public FortTheme Theme { get; init; }
+
+    /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round; a fort has thicker walls and
+    /// takes more.</summary>
+    public double Size => Fort ? Rooms * 5.0 + 6 : Rooms * 4.0 + 4;
 }
 
 public static class BunkerGenerator
@@ -144,27 +171,89 @@ public static class BunkerGenerator
         Generate(seed, new BunkerOptions(), size, resolution);
 
     public static BunkerLevel Generate(int seed, BunkerOptions options, double? size = null, double resolution = 0.05) =>
-        Build(seed, options, size ?? options.Size, resolution);
+        options.Fort ? Fort(seed, options, resolution) : Build(seed, options, size ?? options.Size, resolution);
+
+    /// <summary>A floor of a fort: its plan carved out, walls, wreckage and water, furniture, traps, doors and finds.</summary>
+    private static BunkerLevel Fort(int seed, BunkerOptions options, double resolution)
+    {
+        const double g = 0.25;
+        var ter = new Terrain(options.Size, resolution);
+        var rng = new Rng(unchecked(seed * 7919 + 13));
+        Floor(ter, rng);
+        int n = (int)MathUtil.JsRound(ter.Size / g);
+        double o = ter.Origin;
+        FortPlan plan = FortPlan.Make(new Rng(unchecked(seed * 7919 + 83)), n, options.Theme, options.Floor == 0, options.Lift);
+        var open = new bool[n * n];
+        void Carve(CellRect r) { for (int j = r.Y0; j < r.Y1; j++) for (int i = r.X0; i < r.X1; i++) open[j * n + i] = true; }
+        var rooms = new List<Room>();
+        var uses = new List<RoomUse>();
+        Room? start = null, lift = null;
+        foreach (FortPlan.Space s in plan.Spaces)
+        {
+            CellRect a = s.Area;
+            Carve(a);
+            if (s.Passage) continue;
+            var rm = new Room(rooms.Count, 0, new Vec2(o + (a.X0 + a.X1) * g / 2, o + (a.Y0 + a.Y1) * g / 2), a.W * g, a.H * g, a.W >= 9 && a.H >= 9 && s.Use != RoomUse.GasLock);
+            rooms.Add(rm);
+            uses.Add(s.Use);
+            if (s == plan.Start) start = rm;
+            if (s == plan.LiftHall) lift = rm;
+        }
+        foreach (CellRect w in plan.Ways) Carve(w);
+        Walls(ter, open, n, g);
+
+        var puddles = new List<Puddle>();
+        for (int r = 0; r < rooms.Count; r++)
+        {
+            Room rm = rooms[r];
+            // water stands where there were pipes
+            double wet = uses[r] is RoomUse.Wash or RoomUse.Plant or RoomUse.Kitchen ? 0.55 : 0.18;
+            if (rm == start || rm == lift || !rm.Big || rng.NextDouble() >= wet) continue;
+            var p = new Vec2(rm.Center.X + (rng.NextDouble() - 0.5) * (rm.Width - 1.2), rm.Center.Y + (rng.NextDouble() - 0.5) * (rm.Depth - 1.2));
+            puddles.Add(Flood(ter, p, 0.35 + rng.NextDouble() * 0.5, 0.3 + rng.NextDouble() * 0.4));
+        }
+        var pits = DigPits(ter, open, n, g, rooms, start!, options.Pits, seed, lift);
+        bool[]? lanes = null;
+        if (options.Dressing > 0) lanes = BunkerDresser.Dress(ter, open, n, g, rooms, start!, options.Dressing, options.Debris, seed, uses).Lanes;
+        ter.BuildGrid();
+        return Finish(ter, open, lanes, n, g, rooms, start!, uses, puddles, pits, options, seed, lift, new Vec2(o + plan.Inside.X * g, o + plan.Inside.Y * g));
+    }
+
+    private static void Floor(Terrain ter, Rng rng)
+    {
+        // concrete with a few millimetres of unevenness
+        var nz = new ValueNoise(rng);
+        for (int iy = 0; iy < ter.N; iy++)
+            for (int ix = 0; ix < ter.N; ix++)
+            {
+                int k = ter.Index(ix, iy);
+                double x = ter.Origin + ix * ter.Resolution, y = ter.Origin + iy * ter.Resolution;
+                ter.Heights[k] = (float)(0.01 + (nz.Sample(x * 5, y * 5) - 0.5) * 0.008);
+                ter.Materials[k] = Levels.Materials.ConcreteFloor;
+            }
+    }
+
+    private static Puddle Flood(Terrain ter, Vec2 p, double rx, double ry)
+    {
+        for (int iy = 0; iy < ter.N; iy++)
+            for (int ix = 0; ix < ter.N; ix++)
+            {
+                double px = ter.Origin + ix * ter.Resolution, py = ter.Origin + iy * ter.Resolution;
+                double ex = (px - p.X) / rx, ey = (py - p.Y) / ry, d = ex * ex + ey * ey;
+                if (d >= 1) continue;
+                int k = ter.Index(ix, iy);
+                ter.Heights[k] = (float)(ter.Heights[k] - 0.03 * (1 - d));
+                ter.Materials[k] = Levels.Materials.Water;
+            }
+        return new Puddle(new Vec3(p.X, p.Y, 0.0), rx, ry);
+    }
 
     private static BunkerLevel Build(int seed, BunkerOptions options, double size, double resolution)
     {
         var ter = new Terrain(size, resolution);
         var rng = new Rng(unchecked(seed * 7919 + 13));
-        int N = ter.N;
-        double res = ter.Resolution, o = ter.Origin, S = ter.Size;
-        float[] hf = ter.Heights;
-        byte[] mf = ter.Materials;
-
-        // Floor: concrete with a few millimetres of unevenness.
-        var nz = new ValueNoise(rng);
-        for (int iy = 0; iy < N; iy++)
-            for (int ix = 0; ix < N; ix++)
-            {
-                int k = ter.Index(ix, iy);
-                double x = o + ix * res, y = o + iy * res;
-                hf[k] = (float)(0.01 + (nz.Sample(x * 5, y * 5) - 0.5) * 0.008);
-                mf[k] = Levels.Materials.ConcreteFloor;
-            }
+        double o = ter.Origin, S = ter.Size;
+        Floor(ter, rng);
 
         // Open space on a 0.25 m grid.
         const double g = 0.25;
@@ -240,45 +329,7 @@ public static class BunkerGenerator
             Carve(B.Center.X - wd, A.Center.Y - wd, B.Center.X + wd, B.Center.Y + wd);
         }
 
-        // Walls: every closed cell touching open space, merged into boxes (row runs extended downwards).
-        var wall = new bool[n * n];
-        for (int j = 0; j < n; j++)
-            for (int i = 0; i < n; i++)
-            {
-                if (open[j * n + i]) continue;
-                bool touch = false;
-                for (int b = -1; b <= 1 && !touch; b++)
-                    for (int a = -1; a <= 1; a++)
-                    {
-                        int ii = i + a, jj = j + b;
-                        if (ii >= 0 && jj >= 0 && ii < n && jj < n && open[jj * n + ii]) { touch = true; break; }
-                    }
-                wall[j * n + i] = touch;
-            }
-        var used = new bool[n * n];
-        for (int j = 0; j < n; j++)
-            for (int i = 0; i < n; i++)
-            {
-                if (!wall[j * n + i] || used[j * n + i]) continue;
-                int i1 = i;
-                while (i1 + 1 < n && wall[j * n + i1 + 1] && !used[j * n + i1 + 1]) i1++;
-                int j1 = j;
-                while (true)
-                {
-                    int jj = j1 + 1;
-                    if (jj >= n) break;
-                    bool ok = true;
-                    for (int a = i; a <= i1; a++)
-                        if (!wall[jj * n + a] || used[jj * n + a]) { ok = false; break; }
-                    if (!ok) break;
-                    j1 = jj;
-                }
-                for (int b = j; b <= j1; b++)
-                    for (int a = i; a <= i1; a++)
-                        used[b * n + a] = true;
-                ter.AddAabb(o + i * g, o + j * g, 0, o + (i1 + 1) * g, o + (j1 + 1) * g, WallHeight, Levels.Materials.Concrete, "wall");
-            }
-        ter.AddAabb(o, o, WallHeight, o + S, o + S, WallHeight + 0.25, Levels.Materials.Concrete, "ceiling");
+        Walls(ter, open, n, g);
 
         // Furnishing of the dead.
         Vec2 InRoom(Room rm, double m)
@@ -334,19 +385,7 @@ public static class BunkerGenerator
             {
                 Vec2 p = InRoom(rm, 0.6);
                 double rx = 0.35 + rng.NextDouble() * 0.4, ry = 0.3 + rng.NextDouble() * 0.3;
-                for (int iy = 0; iy < N; iy++)
-                    for (int ix = 0; ix < N; ix++)
-                    {
-                        double px = o + ix * res, py = o + iy * res;
-                        double ex = (px - p.X) / rx, ey = (py - p.Y) / ry, d = ex * ex + ey * ey;
-                        if (d < 1)
-                        {
-                            int k = ter.Index(ix, iy);
-                            hf[k] = (float)(hf[k] - 0.03 * (1 - d));
-                            mf[k] = Levels.Materials.Water;
-                        }
-                    }
-                puddles.Add(new Puddle(new Vec3(p.X, p.Y, 0.0), rx, ry));
+                puddles.Add(Flood(ter, p, rx, ry));
             }
             if (rng.NextDouble() < 0.5) // a pipe along the ceiling
             {
@@ -361,9 +400,17 @@ public static class BunkerGenerator
         bool[]? lanes = null; // where nothing stands (null: as open)
         if (options.Dressing > 0) (uses, lanes) = BunkerDresser.Dress(ter, open, n, g, rooms, startRoom, options.Dressing, options.Debris, seed);
         ter.BuildGrid();
-        var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes);
-        var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed);
-        Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed) : null;
+        return Finish(ter, open, lanes, n, g, rooms, startRoom, uses, puddles, pits, options, seed, null);
+    }
+
+    /// <summary>Traps, doors, the lift and finds, and the level put together.</summary>
+    /// <param name="hall">Where the lift belongs (null: anywhere far).</param>
+    private static BunkerLevel Finish(Terrain ter, bool[] open, bool[]? lanes, int n, double g, List<Room> rooms, Room startRoom, IReadOnlyList<RoomUse> uses, List<Puddle> puddles, List<Pit> pits,
+        BunkerOptions options, int seed, Room? hall, Vec2? antenna = null)
+    {
+        var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes, hall);
+        var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed, hall);
+        Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed, hall) : null;
         List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
@@ -371,9 +418,54 @@ public static class BunkerGenerator
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
-            Lift = lift, Doors = doors, Salvage = salvage, Sealed = locked,
+            Lift = lift, Antenna = antenna, Doors = doors, Salvage = salvage, Sealed = locked,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         }.Keep();
+    }
+
+    /// <summary>Every closed cell touching open space is wall, merged into boxes (row runs extended downwards); a ceiling
+    /// over everything.</summary>
+    private static void Walls(Terrain ter, bool[] open, int n, double g)
+    {
+        double o = ter.Origin, S = ter.Size;
+        var wall = new bool[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                if (open[j * n + i]) continue;
+                bool touch = false;
+                for (int b = -1; b <= 1 && !touch; b++)
+                    for (int a = -1; a <= 1; a++)
+                    {
+                        int ii = i + a, jj = j + b;
+                        if (ii >= 0 && jj >= 0 && ii < n && jj < n && open[jj * n + ii]) { touch = true; break; }
+                    }
+                wall[j * n + i] = touch;
+            }
+        var used = new bool[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                if (!wall[j * n + i] || used[j * n + i]) continue;
+                int i1 = i;
+                while (i1 + 1 < n && wall[j * n + i1 + 1] && !used[j * n + i1 + 1]) i1++;
+                int j1 = j;
+                while (true)
+                {
+                    int jj = j1 + 1;
+                    if (jj >= n) break;
+                    bool ok = true;
+                    for (int a = i; a <= i1; a++)
+                        if (!wall[jj * n + a] || used[jj * n + a]) { ok = false; break; }
+                    if (!ok) break;
+                    j1 = jj;
+                }
+                for (int b = j; b <= j1; b++)
+                    for (int a = i; a <= i1; a++)
+                        used[b * n + a] = true;
+                ter.AddAabb(o + i * g, o + j * g, 0, o + (i1 + 1) * g, o + (j1 + 1) * g, WallHeight, Levels.Materials.Concrete, "wall");
+            }
+        ter.AddAabb(o, o, WallHeight, o + S, o + S, WallHeight + 0.25, Levels.Materials.Concrete, "ceiling");
     }
 
     /// <summary>
@@ -381,7 +473,7 @@ public static class BunkerGenerator
     /// bent reinforcing bars standing up from the bottom to about the floor and a few lying across. The cells over
     /// the hole are taken out of the open-space grid (the Thing walks round it, the cabinet is never put on it).
     /// </summary>
-    private static List<Pit> DigPits(Terrain ter, bool[] open, int n, double g, List<Room> rooms, Room start, int count, int seed)
+    private static List<Pit> DigPits(Terrain ter, bool[] open, int n, double g, List<Room> rooms, Room start, int count, int seed, Room? keep = null)
     {
         var pits = new List<Pit>();
         if (count <= 0) return pits;
@@ -390,7 +482,7 @@ public static class BunkerGenerator
         for (int tries = 0; pits.Count < count && tries < count * 30; tries++)
         {
             Room rm = rooms[(int)Math.Floor(rng.NextDouble() * rooms.Count)];
-            if (rm == start || rm.Width < 2.2 || rm.Depth < 2.2) continue;
+            if (rm == start || rm == keep || rm.Width < 2.2 || rm.Depth < 2.2) continue;
             double hx = 0.45 + rng.NextDouble() * 0.3, hy = 0.45 + rng.NextDouble() * 0.3, depth = 0.5 + rng.NextDouble() * 0.2;
             var c = new Vec2(rm.Center.X + (rng.NextDouble() - 0.5) * (rm.Width - 2 * hx - 0.8),
                              rm.Center.Y + (rng.NextDouble() - 0.5) * (rm.Depth - 2 * hy - 0.8));

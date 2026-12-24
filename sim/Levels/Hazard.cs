@@ -47,7 +47,7 @@ public static class HazardPlanner
     /// <summary>A corridor slice: its middle, the direction along the corridor and its width [m].</summary>
     public readonly record struct Slice(Vec2 Center, bool AlongX, double Width, int I, int J, int Cells);
 
-    public static List<Hazard> Place(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, int count, int seed, bool[]? lanes = null)
+    public static List<Hazard> Place(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, int count, int seed, bool[]? lanes = null, Room? keep = null)
     {
         var made = new List<Hazard>();
         if (count <= 0) return made;
@@ -66,7 +66,7 @@ public static class HazardPlanner
             HazardKind kind = order[k % order.Length];
             Hazard? h = kind is HazardKind.Tripwire or HazardKind.Lianas or HazardKind.Barricade
                 ? InCorridor(kind, ter, open, lanes ?? open, n, g, rooms, start, slices, made, rng, look)
-                : InRoom(kind, ter, rooms, start, pits, made, rng, look);
+                : InRoom(kind, ter, rooms, start, pits, made, rng, look, keep);
             if (h is not null) made.Add(h);
         }
         return made;
@@ -163,12 +163,12 @@ public static class HazardPlanner
         return null;
     }
 
-    private static Hazard? InRoom(HazardKind kind, Terrain ter, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, List<Hazard> made, Rng rng, Rng look)
+    private static Hazard? InRoom(HazardKind kind, Terrain ter, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, List<Hazard> made, Rng rng, Rng look, Room? keep)
     {
         for (int tries = 0; tries < 40; tries++)
         {
             Room rm = rooms[(int)(rng.NextDouble() * rooms.Count)];
-            if (ReferenceEquals(rm, start) || !rm.Big || MathUtil.Hypot(rm.Center.X - start.Center.X, rm.Center.Y - start.Center.Y) < 3) continue;
+            if (ReferenceEquals(rm, start) || ReferenceEquals(rm, keep) || !rm.Big || MathUtil.Hypot(rm.Center.X - start.Center.X, rm.Center.Y - start.Center.Y) < 3) continue;
             var c = new Vec3(rm.Center.X + (rng.NextDouble() - 0.5) * (rm.Width - 0.8), rm.Center.Y + (rng.NextDouble() - 0.5) * (rm.Depth - 0.8), 0);
             if (Near(made, c, 1.2)) continue;
             bool pit = false;

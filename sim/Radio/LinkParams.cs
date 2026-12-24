@@ -28,6 +28,13 @@ public sealed record LinkParams
     public double TxPowerDraw { get; init; } = 0.6;
     /// <summary>Relays the robot carries and can drop behind itself. Reference: <c>relays</c>.</summary>
     public int MaxRelays { get; init; } = 4;
+    /// <summary>How much more air a packet takes than on the reference's 1 Mbit/s radio (a slow, tough coding that gets through
+    /// concrete). A unit on a fibre does not pay it.</summary>
+    public double DataCost { get; init; } = 1;
+    /// <summary>A unit that asks for more than the channel carries for this long loses its network [s] (infinite: never)...</summary>
+    public double OverloadFor { get; init; } = double.PositiveInfinity;
+    /// <summary>...which is back after this long [s].</summary>
+    public double RestartTime { get; init; } = 15;
     /// <summary>Relays know their own place and units measure where they are from them. Not in the reference.</summary>
     public bool Marks { get; init; }
 }

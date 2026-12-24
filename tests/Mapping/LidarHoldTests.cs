@@ -80,8 +80,10 @@ public class LidarHoldTests
         IReadOnlyList<BaseStation> all = null!;
         TeamMapResult r = TeamMapScenario.Run(seed, 1, 45, (m, s) => { all = s; m.Join(s[0]); }, kinds: new[] { unit }, fast: true, during: (_, m) => worst = Math.Max(worst, all[0].SweepsLost));
         _out.WriteLine($"> {r}; scans held {all[0].SweepsHeld}, lost {all[0].SweepsLost}");
-        Assert.True(all[0].SweepsHeld > 300);
-        Assert.True(all[0].SweepsLost < 30);
+        // (a scan takes half a second)
+        Assert.True(0.5 * all[0].SweepsHeld > 30);
+        Assert.True(0.5 * all[0].SweepsLost < 3);
+        Assert.True(r.Lost < 0.15);
     }
 
     [Fact]

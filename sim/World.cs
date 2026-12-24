@@ -91,9 +91,9 @@ public sealed partial class World
     }
 
     /// <summary>Fits a radio to walker <paramref name="w"/> (see the hopper's overload).</summary>
-    public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
+    public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition, Numerics.Vec2? second = null)
     {
-        w.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        w.Radio = new RadioLink(p, Terrain, rng, basePosition) { SecondAntenna = second };
         w.Radio.Number = _links.Count;
         _links.Add(w.Radio);
         if (w.Params.RetraceOnLinkLoss) w.Pilot = new Firmware.TrailPilot(w);
@@ -102,9 +102,9 @@ public sealed partial class World
 
     /// <summary>Fits a radio to <paramref name="h"/> talking to a base station at <paramref name="basePosition"/>; dToF
     /// frames then go out as packets. <paramref name="rng"/> is the link's own random stream.</summary>
-    public RadioLink FitRadio(Hopper h, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
+    public RadioLink FitRadio(Hopper h, LinkParams p, Rng rng, Numerics.Vec2 basePosition, Numerics.Vec2? second = null)
     {
-        h.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        h.Radio = new RadioLink(p, Terrain, rng, basePosition) { SecondAntenna = second };
         if (h.Params.RetraceOnLinkLoss) h.Recovery = new Firmware.LinkRecovery(h);
         h.Radio.Number = _links.Count;
         _links.Add(h.Radio);
@@ -195,7 +195,7 @@ public sealed partial class World
         }
         if (far.Count == 0) return null;
         Levels.Room room = far[(int)System.Math.Floor(rng.NextDouble() * far.Count)];
-        var th = new Creatures.Thing(level, room.Center, rng, reuse, p);
+        var th = new Creatures.Thing(level, level.NearestOpen(room.Center), rng, reuse, p);
         _things.Add(th);
         return th;
     }
@@ -394,7 +394,7 @@ public sealed partial class World
                 }
                 if (tick) radio.Process(Time);
             }
-            if (tick && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.LastAckTime, rl.Rssi);
+            if (tick && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.Down ? Time : rl.LastAckTime, rl.Rssi);
             h.Assist.Tick(Time);
             if (tick && h.Laser is { Busy: true } laser && laser.Tick(Time, h, h.Input) is { } lp)
             {
@@ -452,7 +452,9 @@ public sealed partial class World
                 radio.UpdateChannel(Time, w.Position);
             }
             if (tick) radio.Process(Time);
-            if (tick && w.Limp is null) w.Pilot?.Tick(Time, radio.LastAckTime, radio.Rssi);
+            if (tick && w.Limp is null) w.Pilot?.Tick(Time, radio.Down ? Time : radio.LastAckTime, radio.Rssi);
+            // (its network is starting again: it knows, and waits where it is)
+            if (radio.Down && w.Pilot is not { Steering: true }) (w.Input.Velocity, w.Input.TurnRate) = (default, 0);
         }
         if (w.Radio is { CorrectionSource: { } source } link && Time - w.CorrectionLastTime >= CorrectionPeriod)
         {

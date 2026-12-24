@@ -13,7 +13,7 @@ public static class LiftPlanner
 
     /// <summary>The way further down: a clear spot in a big room far from the way in that can be reached without opening
     /// anything. Null: none found.</summary>
-    public static Vec2? Place(Terrain ter, bool[] lanes, IReadOnlyList<Room> rooms, bool[] locked, Room start, Vec2 spawn, IReadOnlyList<Hazard> hazards, int seed)
+    public static Vec2? Place(Terrain ter, bool[] lanes, IReadOnlyList<Room> rooms, bool[] locked, Room start, Vec2 spawn, IReadOnlyList<Hazard> hazards, int seed, Room? hall = null)
     {
         var rng = new Rng(unchecked(seed * 7919 + 71));
         int m = (int)Math.Round(Math.Sqrt(lanes.Length));
@@ -40,7 +40,7 @@ public static class LiftPlanner
         {
             if (locked[i] || ReferenceEquals(rooms[i], start)) continue;
             double away = MathUtil.Hypot(rooms[i].Center.X - spawn.X, rooms[i].Center.Y - spawn.Y);
-            order.Add(((rooms[i].Big ? 0 : 100) + (away > 8 ? 0 : 50 - away) + 10 * rng.NextDouble(), rooms[i]));
+            order.Add(((ReferenceEquals(rooms[i], hall) ? -1000 : 0) + (rooms[i].Big ? 0 : 100) + (away > 8 ? 0 : 50 - away) + 10 * rng.NextDouble(), rooms[i]));
         }
         order.Sort((a, b) => a.Rank.CompareTo(b.Rank));
         foreach (double clear in new[] { 0.72, 0.5 }) // a cluttered bunker: a tighter spot

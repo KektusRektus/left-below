@@ -95,6 +95,9 @@ public partial class ModuleBay : PanelContainer
             Row(tof, Module.Tof, "Grid", new[] { "8×8", "4×4" }, c => c.Tof!.Zones == 4 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Zones = i == 1 ? 4 : 8 } },
                 new[] { "64 zones at 15 Hz: detail", "16 zones at 60 Hz: speed, coarse" });
+            Row(tof, Module.Tof, "Rate", new[] { "5 Hz", "10 Hz", "Max" }, c => c.Tof!.Rate is > 0 and < 7 ? 0 : c.Tof!.Rate is >= 7 and < 14 ? 1 : 2,
+                (c, i) => c with { Tof = c.Tof! with { Rate = i == 0 ? 5 : i == 1 ? 10 : 0 } },
+                new[] { "5 frames a second: little data, things that move are easily missed", "10 frames a second", "All the grid allows: 15 a second for 8×8, 60 for 4×4" });
             Row(tof, Module.Tof, "Emitter", new[] { "Std", "Strong" }, c => c.Tof!.Model == TofModel.L8 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Model = i == 1 ? TofModel.L8 : TofModel.L5 } },
                 new[] { "Standard emitter", "Stronger emitter: about 1.7x the range in ambient light, less noise" });
@@ -162,11 +165,11 @@ public partial class ModuleBay : PanelContainer
             Row(lidar, Module.Lidar, "Power", new[] { "On", "Off" }, c => c.Lidar!.On ? 0 : 1,
                 (c, i) => c with { Lidar = c.Lidar! with { On = i == 0 } },
                 new[] { "Spinning: 10 m all round", "Stopped: saves 4.5 W" });
-            Row(lidar, Module.Lidar, "Send", new[] { "1k", "2k", "5k", "10k" },
-                c => c.Lidar!.SendRate < 1500 ? 0 : c.Lidar!.SendRate < 3500 ? 1 : c.Lidar!.SendRate < 7500 ? 2 : 3,
-                (c, i) => c with { Lidar = c.Lidar! with { SendRate = i == 0 ? 1000 : i == 1 ? 2000 : i == 2 ? 5000 : 10000 } },
-                new[] { "1000 points a second over the radio", "2000 points a second", "5000 points a second: a dense cloud, a busy channel",
-                    "10 000 points a second: more than a weak link carries" });
+            Row(lidar, Module.Lidar, "Send", new[] { "250", "500", "1k", "2k" },
+                c => c.Lidar!.SendRate < 375 ? 0 : c.Lidar!.SendRate < 750 ? 1 : c.Lidar!.SendRate < 1500 ? 2 : 3,
+                (c, i) => c with { Lidar = c.Lidar! with { SendRate = 250 << i } },
+                new[] { "250 points a second over the radio: the map grows slowly", "500 points a second", "1000 points a second: a dense cloud, half of the channel",
+                    "2000 points a second: nearly all of the channel" });
             Row(lidar, Module.Lidar, "Window", new[] { "Full", "Flat", "Up" }, c => c.Lidar!.FovDown > -0.1 ? 2 : c.Lidar!.FovUp < 0.5 ? 1 : 0,
                 (c, i) => c with { Lidar = c.Lidar! with { FovUp = i == 1 ? 0.2618 : Math.PI / 4, FovDown = i == 0 ? -Math.PI / 4 : i == 1 ? -0.2618 : 0 } },
                 new[] { "45° up and down: floor, walls and ceiling", "15° up and down: walls far away, all the points in a narrow band", "The horizon and up: pipes, ceilings, holes above" });
@@ -460,7 +463,7 @@ public partial class ModuleBay : PanelContainer
         if (n == 0) { _report = $"{Title(m)} in sync: nothing to send"; return false; }
         if (!_session.Link.SendCommand())
         {
-            _report = $"{Title(m)} upload failed: no ack from the unit (link too weak). Retry";
+            _report = _session.Link.Down ? $"{Title(m)} upload failed: the network is down" : $"{Title(m)} upload failed: no ack from the unit (link too weak). Retry";
             return false;
         }
         _robot.Configure(m switch
@@ -560,13 +563,13 @@ public partial class ModuleBay : PanelContainer
                     w = TofOptics.Power(t);
                     w0 = TofOptics.Power(applied.Tof!);
                     kbit = TofKbit(t);
-                    air += Airtime(TofBytes(t), 1 / TofOptics.From(t).Period);
+                    air += _session.Link.Air(TofBytes(t)) / TofOptics.From(t).Period;
                     break;
                 case Module.Camera when _staged.Camera is { } c:
                     var led = _staged.Led ?? new LedParams();
                     (w, kbit) = CameraCost(c, led, hw);
                     w0 = CameraCost(applied.Camera!, applied.Led ?? led, hw).W;
-                    air += Airtime(16 + 20 * 15 * 2 + 2500, 1 / c.Period);
+                    air += _session.Link.Air(16 + 20 * 15 * 2 + 2500) / c.Period;
                     break;
                 case Module.Led when _staged.Led is { } l:
                     note.Text = l.Mode == CameraLed.Off ? "DARK" : $"{l.Power(hw.PowerCameraLed):F2} W LIT · SEEN {l.SeenRange:F0} M";
@@ -575,7 +578,7 @@ public partial class ModuleBay : PanelContainer
                     w = d.On ? d.Power : 0;
                     w0 = applied.Lidar!.On ? applied.Lidar.Power : 0;
                     kbit = d.On ? (64 / d.PacketPeriod + 7 * d.SendRate) * 8 / 1000 : 0;
-                    if (d.On) air += Airtime(64 + 7 * d.SendRate * d.PacketPeriod, 1 / d.PacketPeriod);
+                    if (d.On) air += _session.Link.Air(64 + 7 * d.SendRate * d.PacketPeriod) / d.PacketPeriod;
                     break;
                 case Module.Turret when _staged.Turret is { } tu:
                     note.Text = $"{tu.Power:F1} W WATCHING · KEY 5";
@@ -606,8 +609,9 @@ public partial class ModuleBay : PanelContainer
         _power.Text = $"POWER  {power:F2} W · {whLeft / power * 60:F0} min left";
         var link = _session.Link;
         air /= Math.Max(0.05, 1 - link.PacketErrorRate);
-        _air.Text = $"AIR    {air * 100:F1} % of the channel";
-        _air.AddThemeColorOverride("font_color", air > 0.6 ? TerminalStyle.Bad : TerminalStyle.Ink);
+        _air.Text = link.Down ? $"NETWORK DOWN {link.DownUntil - _session.World.Time:F0} S" : $"AIR    up to {air * 100:F0} % of the channel{(air > 1 ? ": TOO MUCH" : "")}";
+        _air.TooltipText = "Above 100 % the network falls within seconds and takes a while to come back. A weak link eats more, a fibre next to nothing";
+        _air.AddThemeColorOverride("font_color", air > 0.85 || link.Down ? TerminalStyle.Bad : TerminalStyle.Ink);
     }
 
     /// <summary>dToF frame on the air: header, a status byte per zone, about 1.2 targets of 5 bytes per zone.</summary>
@@ -615,8 +619,6 @@ public partial class ModuleBay : PanelContainer
 
     private static double TofKbit(TofParams p) => TofBytes(p) * 8 / TofOptics.From(p).Period / 1000;
 
-    /// <summary>Airtime per second of a packet stream (0.4 ms per packet plus 1 Mbit/s; see RadioLink).</summary>
-    private static double Airtime(double bytes, double perSecond) => perSecond * (0.0004 + bytes * 8 / 1e6);
 
     /// <summary>Average camera power (idle plus the busy time and LED of one still per period) and its radio rate.</summary>
     private static (double W, double Kbit) CameraCost(CameraParams c, LedParams l, HopperParams p)

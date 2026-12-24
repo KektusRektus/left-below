@@ -249,7 +249,7 @@ public partial class MainMenu : Control
         string team = "";
         foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note}. Takes: {PackPanel.Line(c.Unit, c.Pack)}\n";
         _summary.Text = $"{team}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
-                        $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
+                        $"   |   {side:0} m across   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
     }
 
     private void OpenSettings()

@@ -38,7 +38,12 @@ public readonly record struct Stand(Terrain Ter, Rng Rng, Vec3 Origin, Mat3 Turn
 public sealed record FurnitureKind(string Name, double Width, double Depth, bool Tall, bool AtWall, Action<Stand> Build);
 
 /// <summary>What the bunker's rooms were for.</summary>
-public enum RoomUse { Barracks, Office, Plant, Store, Control, Wash }
+public enum RoomUse
+{
+    Barracks, Office, Plant, Store, Control, Wash,
+    // only in forts (FortPlan)
+    Entrance, Guard, GasLock, Filter, Armoury, Observation, Mess, Kitchen, Larder, Infirmary, Briefing, Signals, Archive, Laboratory, Lift,
+}
 
 /// <summary>The furniture of the bunker, by room.</summary>
 public static class Furniture
@@ -292,6 +297,127 @@ public static class Furniture
         Valve(s, new Vec3(0, 0.46 + r, s.In(0.5, 0.9)), Vec3.UnitY);
     });
 
+    /// <summary>A long table with a bench on each side.</summary>
+    public static readonly FurnitureKind LongTable = new("long table", 2.3, 1.5, false, false, s =>
+    {
+        double w = s.In(1.7, 2.2), h = 0.75;
+        s.Box(0, 0.75, h, w, 0.68, 0.035, Wood, "table");
+        foreach (int sx in new[] { -1, 1 }) s.Box(sx * (w / 2 - 0.25), 0.75, h / 2 - 0.01, 0.06, 0.5, h - 0.04, Wood, "table");
+        foreach (int sy in new[] { -1, 1 })
+        {
+            if (s.Chance(0.15)) continue;
+            double y = 0.75 + sy * s.In(0.55, 0.62), yaw = s.In(-0.08, 0.08);
+            s.Box(0, y, 0.44, w - 0.1, 0.24, 0.03, Wood, "bench", yaw: yaw);
+            foreach (int sx in new[] { -1, 1 }) s.Box(sx * (w / 2 - 0.3), y, 0.21, 0.05, 0.2, 0.42, Wood, "bench");
+        }
+        for (int i = (int)(6 * s.Roll); i > 0; i--) Clutter(s, s.In(-0.42, 0.42) * w, 0.75 + s.In(-0.25, 0.25), h + 0.018);
+    });
+
+    public static readonly FurnitureKind Stove = new("stove", 1.45, 0.85, true, true, s =>
+    {
+        double w = s.In(1.1, 1.35);
+        s.Box(0, 0.42, 0.44, w, 0.7, 0.8, Rust, "stove");
+        s.Box(0, 0.42, 0.86, w + 0.06, 0.76, 0.03, Steel, "stove");
+        int n = 2 + (int)(2 * s.Roll);
+        for (int i = 0; i < n; i++)
+        {
+            double x = -w / 2 + w * (i + 0.5) / n;
+            s.Rod(new Vec3(x, 0.42, 0.875), new Vec3(x, 0.42, 0.885), 0.13, Rust, "stove");
+            s.Box(x, 0.785, 0.5, w / n - 0.08, 0.02, 0.35, Steel, "stove"); // an oven door
+            if (s.Chance(0.5)) s.Rod(new Vec3(x, 0.42, 0.885), new Vec3(x, 0.42, 0.885 + s.In(0.12, 0.3)), s.In(0.10, 0.15), Steel, "pot");
+        }
+        s.Rod(new Vec3(-w / 2 + 0.12, 0.15, 0.87), new Vec3(-w / 2 + 0.12, 0.15, 2.4), 0.06, Rust, "stove"); // the flue
+    });
+
+    /// <summary>Racks of apparatus: relays, valves, plug boards.</summary>
+    public static readonly FurnitureKind Rack = new("rack", 1.3, 0.6, true, true, s =>
+    {
+        int n = 1 + (int)(2.2 * s.Roll);
+        for (int i = 0; i < n; i++)
+        {
+            double x = (i - (n - 1) / 2.0) * 0.6, h = s.In(1.75, 2.05);
+            foreach (int sx in new[] { -1, 1 }) s.Box(x + sx * 0.27, 0.27, h / 2, 0.03, 0.42, h, Steel, "rack");
+            for (double z = 0.2; z < h - 0.15; z += 0.24)
+            {
+                if (s.Chance(0.2)) continue; // somebody took it
+                bool dials = s.Chance(0.4);
+                s.Box(x, 0.27, z, 0.50, 0.38, 0.2, dials ? Steel : Materials.DarkRock, "rack");
+                if (dials) foreach (double dx in new[] { -0.14, 0.02, 0.16 }) s.Rod(new Vec3(x + dx, 0.46, z), new Vec3(x + dx, 0.485, z), 0.045, Rust, "rack");
+            }
+        }
+    });
+
+    /// <summary>A stack of ammunition boxes, or shells standing in a frame.</summary>
+    public static readonly FurnitureKind Shells = new("ammunition", 1.15, 0.65, true, true, s =>
+    {
+        if (s.Chance(0.5))
+        {
+            int cols = 2, rows = 2 + (int)(3 * s.Roll);
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                    if (r == 0 || s.Chance(0.85)) s.Box(-0.27 + 0.54 * c + s.In(-0.03, 0.03), 0.3, 0.12 + 0.235 * r, 0.5, 0.36, 0.22, r % 2 == 0 ? Wood : Steel, "crate", yaw: s.In(-0.08, 0.08));
+            return;
+        }
+        s.Box(0, 0.3, 0.05, 1.05, 0.5, 0.06, Rust, "ammunition");
+        s.Box(0, 0.3, 0.45, 1.05, 0.5, 0.03, Rust, "ammunition");
+        foreach (int sx in new[] { -1, 1 }) s.Box(sx * 0.52, 0.3, 0.3, 0.03, 0.5, 0.56, Rust, "ammunition");
+        for (int i = 0; i < 12; i++)
+        {
+            if (s.Chance(0.35)) continue;
+            double x = -0.42 + 0.17 * (i % 6), y = 0.18 + 0.24 * (i / 6), h = s.In(0.5, 0.56);
+            s.Rod(new Vec3(x, y, 0.08), new Vec3(x, y, h), 0.05, Steel, "shell");
+            s.Rod(new Vec3(x, y, h), new Vec3(x, y, h + 0.12), 0.03, Rust, "shell");
+        }
+    });
+
+    /// <summary>Filter drums on a frame with a hand-cranked blower, piped to the ceiling.</summary>
+    public static readonly FurnitureKind Filters = new("filter", 1.45, 0.8, true, true, s =>
+    {
+        int n = 2 + (int)(2 * s.Roll);
+        double z = s.In(0.75, 1.0);
+        for (int i = 0; i < n; i++)
+        {
+            double x = -0.5 + 0.44 * i;
+            s.Rod(new Vec3(x, 0.32, 0.25), new Vec3(x, 0.32, 0.25 + z), 0.20, s.Chance(0.6) ? Steel : Rust, "filter");
+            s.Rod(new Vec3(x, 0.32, 0.25 + z), new Vec3(x, 0.32, 1.85), 0.05, Rust, "filter");
+            s.Box(x, 0.32, 0.12, 0.34, 0.34, 0.22, Rust, "filter");
+        }
+        s.Rod(new Vec3(-0.6, 0.32, 1.85), new Vec3(0.6, 0.32, 1.85), 0.07, Steel, "filter");
+        s.Rod(new Vec3(0.3, 0.32, 1.85), new Vec3(0.3, 0.32, 2.4), 0.07, Steel, "filter");
+        s.Ring(new Vec3(-0.28, 0.62, 1.1), Vec3.UnitY, 0.16, 0.13, 0.03, Rust, "filter"); // the crank
+    });
+
+    /// <summary>A stretcher bed on wheels or a cot, now and then with a drip stand.</summary>
+    public static readonly FurnitureKind Cot = new("cot", 2.0, 0.85, false, true, s =>
+    {
+        double h = s.In(0.45, 0.75);
+        s.Box(0, 0.42, h, 1.85, 0.65, 0.05, Steel, "cot");
+        foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) s.Rod(new Vec3(sx * 0.8, 0.42 + sy * 0.28, 0), new Vec3(sx * 0.8, 0.42 + sy * 0.28, h), 0.016, Rust, "cot");
+        if (s.Chance(0.7)) s.Box(s.In(-0.1, 0.1), 0.42, h + 0.065, 1.7, 0.6, 0.08, Materials.Dirt, "mattress");
+        if (!s.Chance(0.5)) return;
+        s.Rod(new Vec3(0.95, 0.65, 0), new Vec3(0.95, 0.65, 1.7), 0.012, Steel, "cot");
+        s.Rod(new Vec3(0.85, 0.65, 1.68), new Vec3(1.0, 0.65, 1.68), 0.008, Steel, "cot");
+    });
+
+    /// <summary>The foot of a periscope, or of the ladder to a cupola.</summary>
+    public static readonly FurnitureKind Periscope = new("periscope", 0.8, 0.8, true, true, s =>
+    {
+        s.Rod(new Vec3(0, 0.4, 0.95), new Vec3(0, 0.4, 2.4), 0.06, Steel, "periscope");
+        s.Box(0, 0.4, 1.35, 0.2, 0.16, 0.24, Rust, "periscope");
+        foreach (int sx in new[] { -1, 1 }) s.Rod(new Vec3(sx * 0.1, 0.4, 1.3), new Vec3(sx * 0.32, 0.4, 1.25), 0.016, Rust, "periscope");
+        for (int i = 0; i < 7; i++) if (s.Chance(0.9)) s.Rod(new Vec3(-0.18, 0.06, 0.3 + 0.3 * i), new Vec3(0.18, 0.06, 0.3 + 0.3 * i), 0.012, Rust, "ladder");
+        foreach (int sx in new[] { -1, 1 }) s.Rod(new Vec3(sx * 0.19, 0.06, 0.1), new Vec3(sx * 0.19, 0.06, 2.4), 0.016, Rust, "ladder");
+    });
+
+    /// <summary>A big glass-topped map table on a steel foot.</summary>
+    public static readonly FurnitureKind MapTable = new("map table", 1.9, 1.35, false, false, s =>
+    {
+        s.Box(0, 0.67, 0.86, 1.7, 1.15, 0.06, Steel, "table");
+        s.Box(0, 0.67, 0.42, 0.8, 0.5, 0.82, Steel, "table");
+        s.Box(0, 0.67, 0.895, 1.55, 1.0, 0.01, Materials.DarkRock, "table");
+        for (int i = (int)(4 * s.Roll); i > 0; i--) Clutter(s, s.In(-0.7, 0.7), 0.67 + s.In(-0.4, 0.4), 0.9);
+    });
+
     /// <summary>A handwheel on a stub of pipe.</summary>
     public static void Valve(Stand s, Vec3 at, Vec3 outward)
     {
@@ -327,8 +453,21 @@ public static class Furniture
         RoomUse.Plant => new[] { Generator, Boiler, Drum, Bottles, Bench, Boiler },
         RoomUse.Store => new[] { Shelf, Pallet, Shelf, Drum, Tyres, Bottles, Pallet },
         RoomUse.Control => new[] { Console, Chair, Console, Files, Table, Chair },
+        RoomUse.Entrance or RoomUse.GasLock or RoomUse.Lift => Array.Empty<FurnitureKind>(),
+        RoomUse.Guard => new[] { Table, Chair, Lockers, Bunk, Chair },
+        RoomUse.Filter => new[] { Filters, Filters, Bottles, Boiler, Filters },
+        RoomUse.Armoury => new[] { Shells, Shells, Shelf, Shells, Pallet, Shells },
+        RoomUse.Observation => new[] { Periscope, Chair },
+        RoomUse.Mess => new[] { LongTable, LongTable, Chair, LongTable, Shelf, LongTable },
+        RoomUse.Kitchen => new[] { Stove, Table, Basins, Shelf, Stove, Table },
+        RoomUse.Larder => new[] { Shelf, Shelf, Pallet, Shelf, Pallet },
+        RoomUse.Infirmary => new[] { Cot, Cot, Shelf, Basins, Cot, Files, Chair },
+        RoomUse.Briefing => new[] { MapTable, Chair, Chair, Files, Chair, Chair, LongTable },
+        RoomUse.Signals => new[] { Rack, Table, Chair, Rack, Console, Rack },
+        RoomUse.Archive => new[] { Files, Shelf, Files, Shelf, Files, Table },
+        RoomUse.Laboratory => new[] { Bench, Boiler, Rack, Basins, Bottles, Bench, Cot },
         _ => new[] { Basins, Lockers, Basins, Boiler, Chair },
     };
 
-    public static readonly IReadOnlyList<FurnitureKind> All = new[] { Table, Chair, Shelf, Lockers, Files, Bunk, Console, Generator, Drum, Bottles, Tyres, Pallet, Bench, Basins, Boiler };
+    public static readonly IReadOnlyList<FurnitureKind> All = new[] { Table, Chair, Shelf, Lockers, Files, Bunk, Console, Generator, Drum, Bottles, Tyres, Pallet, Bench, Basins, Boiler, LongTable, Stove, Rack, Shells, Filters, Cot, Periscope, MapTable };
 }

@@ -50,17 +50,36 @@ public sealed class RadioLink
     private double[] _nodeHears = [];
     private Dictionary<(Vec3, Vec3), double> _traced = new();
     private double _firstHop = -40;
+    private int _lastNode = -1, _lastVersion = -1;
+    private Vec2 _lastAt;
 
     public RadioLink(LinkParams p, ITerrain terrain, Rng rng, Vec2 basePosition)
     {
         _p = p;
         _terrain = terrain;
         _rng = rng;
-        BasePosition = basePosition;
+        BasePosition = LastAntenna = basePosition;
     }
 
     public LinkParams Params => _p;
     public Vec2 BasePosition { get; }
+    /// <summary>A second antenna of the base station, on a cable further in (null: none). Whichever hears better counts.</summary>
+    public Vec2? SecondAntenna { get; init; }
+    /// <summary>The antenna that hears <paramref name="from"/> better, and how well.</summary>
+    private HopLoss ToBase(Vec3 from, bool lowEnd, out Vec3 at)
+    {
+        Vec3 Top(Vec2 p) => new(p.X, p.Y, _terrain.Height(p.X, p.Y) + _p.BaseAntennaHeight);
+        at = Top(BasePosition);
+        HopLoss h = Hop(from, at, lowEnd);
+        if (SecondAntenna is not { } more) return h;
+        Vec3 other = Top(more);
+        HopLoss h2 = Hop(from, other, lowEnd);
+        if (h2.Rssi <= h.Rssi) return h;
+        at = other;
+        return h2;
+    }
+    /// <summary>The base station's antenna the way ends at now.</summary>
+    public Vec2 LastAntenna { get; private set; }
     /// <summary>Radio relays dropped by the robot (antenna positions). Bump <see cref="RelayVersion"/> after a change.</summary>
     public List<Vec3> Relays { get; } = new();
     public int RelayVersion { get; set; }
@@ -121,7 +140,7 @@ public sealed class RadioLink
         RelayVersion++;
     }
     /// <summary>The signal goes through the other unit's fibre.</summary>
-    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + _mates.Length + 1;
+    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + _mates.Length + 1 || ViaMate is { Link.Wired: true };
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
     /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
@@ -193,7 +212,7 @@ public sealed class RadioLink
             var traced = new Dictionary<(Vec3, Vec3), double>();
             double Between(Vec3 from, Vec3 to)
             {
-                if (!_traced.TryGetValue((from, to), out double v)) v = Hop(from, to, true).Rssi;
+                if (!_traced.TryGetValue((from, to), out double v)) v = to == nodes[0] ? ToBase(from, true, out _).Rssi : from == nodes[0] ? ToBase(to, true, out _).Rssi : Hop(from, to, true).Rssi;
                 return traced[(from, to)] = v;
             }
             double Loss(int i) => i >= mates && i < mates + _mates.Length ? _mates[i - mates].Loss : 0;
@@ -221,18 +240,30 @@ public sealed class RadioLink
         for (int i = 0; i < _nodes.Length; i++)
         {
             // even with nothing in the way it could not beat what there is: no need to trace the walls
-            if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) <= bestR) continue;
-            HopLoss h = Hop(a, _nodes[i], ground);
+            // (another unit and the end of its fibre are one antenna: then it is the fibre)
+            double more = WiredNode is not null && i == _nodes.Length - 1 ? 3 : 0;
+            if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) + more <= bestR) continue;
+            Vec3 heard = default;
+            HopLoss h = i == 0 ? ToBase(a, ground, out heard) : Hop(a, _nodes[i], ground);
+            if (i == 0) LastAntenna = new Vec2(heard.X, heard.Y);
             int u = i - 1 - Relays.Count - _shared.Length;
             if (u >= 0 && u < _mates.Length) h = h with { Rssi = h.Rssi - _mates[u].Loss };
             double v = Math.Min(h.Rssi, _nodeBest[i]);
             if (i == 0) h0 = h;
-            if (v > bestR)
+            if (v + more > bestR)
             {
                 bestR = v;
                 via = i;
                 hears = h.Rssi;
             }
+        }
+        if (via != 0 && SecondAntenna is not null)
+        {
+            int last = via;
+            for (int k = 0; k < _nodes.Length && _nodeNext[last] != 0 && last != 0; k++) last = _nodeNext[last];
+            if (last != _lastNode || _relayVersionSeen != _lastVersion) { ToBase(_nodes[last], true, out Vec3 end); _lastAt = new Vec2(end.X, end.Y); }
+            (_lastNode, _lastVersion) = (last, _relayVersionSeen);
+            LastAntenna = _lastAt;
         }
         Fade = Fade * 0.98 + _rng.NextGaussian() * _p.FadingSigma * Math.Sqrt(1 - 0.98 * 0.98);
         ObstructionLoss = h0.Obstruction;
@@ -277,6 +308,8 @@ public sealed class RadioLink
     /// <summary>Queues a packet for sending. Reference: <c>Link.push</c>.</summary>
     public void Push(Packet packet)
     {
+        if (Down) { Lost++; return; }
+        _asked += Air(packet.Bytes);
         _queue.Enqueue(new Entry { Packet = packet });
         if (_queue.Count > _p.MaxQueue)
         {
@@ -287,6 +320,45 @@ public sealed class RadioLink
 
     /// <summary>Radio power draw at <paramref name="time"/> [W]. Reference: <c>Link.radioPower</c>.</summary>
     public double Power(double time) => time < _busyUntil ? _p.TxPowerDraw : 0.0;
+
+    /// <summary>Air time of a packet of so many bytes, sent once [s].</summary>
+    public double Air(double bytes) => (0.0004 + bytes * 8 / 1e6) * (Wired ? 1 : _p.DataCost);
+
+    /// <summary>Share of the channel the unit asks for now, repeats on a weak link included (over 1: more than fits).</summary>
+    public double Load { get; private set; }
+    /// <summary>How near the network is to falling (0..1).</summary>
+    public double Strain => double.IsInfinity(_p.OverloadFor) ? 0 : Math.Clamp(_over / _p.OverloadFor, 0, 1);
+    /// <summary>The network fell under too much data: nothing goes either way until <see cref="DownUntil"/>.</summary>
+    public bool Down { get; private set; }
+    public double DownUntil { get; private set; }
+    /// <summary>How many times it fell.</summary>
+    public int Falls { get; private set; }
+    private const double LoadOver = 2;
+    private double _asked, _over, _processed = double.NaN;
+
+    /// <summary>Keeps an eye on what is asked of the channel; false while the network is down.</summary>
+    private bool Holds(double t)
+    {
+        double dt = double.IsNaN(_processed) ? 0 : t - _processed;
+        _processed = t;
+        if (Down && t >= DownUntil) Down = false;
+        if (Down) return false;
+        double f = Math.Exp(-dt / LoadOver);
+        _asked *= f; // (air asked for lately, fading over LoadOver)
+        Load = _asked / LoadOver / Math.Max(0.05, 1 - PacketErrorRate);
+        if (double.IsInfinity(_p.OverloadFor)) return true;
+        // a link that hardly gets through is a lost link, not an overloaded one
+        bool over = Load > 1 && PacketErrorRate < 0.5 && !Ideal && !Wired;
+        _over = Math.Max(0, _over + (over ? dt : -dt));
+        if (_over < _p.OverloadFor) return true;
+        Lost += _queue.Count;
+        _queue.Clear();
+        _inflight = null;
+        (_asked, Load, _over) = (0, 0, 0);
+        (Down, DownUntil) = (true, t + _p.RestartTime);
+        Falls++;
+        return false;
+    }
 
     /// <summary>Throughput over the last second [kbit/s].</summary>
     public double Throughput
@@ -302,6 +374,11 @@ public sealed class RadioLink
     /// <summary>Finishes the packet in the air, starts the next one. Reference: <c>Link.process</c> (every 1 ms).</summary>
     public void Process(double t)
     {
+        if (!Holds(t))
+        {
+            while (_rxLog.Count > 0 && _rxLog.Peek().T < t - 1) _rxLog.Dequeue();
+            return;
+        }
         if (_inflight is { } f && t >= f.Done)
         {
             if (_rng.NextDouble() > PacketErrorRate)
@@ -338,7 +415,7 @@ public sealed class RadioLink
             Entry e = _queue.Peek();
             if (e.Backoff is { } bo && t < bo) return;
             int bytes = e.Packet.Bytes;
-            double air = 0.0004 + bytes * 8 / 1e6;
+            double air = Air(bytes);
             _inflight = new InFlight { Entry = e, Done = t + air, Tries = 0 };
             _busyUntil = t + air + 0.0002 + _rng.NextDouble() * 0.0005;
             Transmitted++;
@@ -359,6 +436,7 @@ public sealed class RadioLink
     public bool SendCommand()
     {
         CommandsSent++;
+        if (Down) return false;
         bool ok = Rssi > -92 && _rng.NextDouble() > Math.Min(0.95, PacketErrorRate);
         if (ok) CommandsReceived++;
         return ok;
@@ -370,6 +448,7 @@ public sealed class RadioLink
     public bool SendCorrection()
     {
         CorrectionsSent++;
+        if (Down) return false;
         bool ok = Rssi > -92 && _rng.NextDouble() > Math.Min(0.95, PacketErrorRate);
         if (ok) CorrectionsReceived++;
         return ok;

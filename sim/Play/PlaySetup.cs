@@ -153,6 +153,23 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public int ExtraRelays { get; init; }
     /// <summary>Relays are fixed points for the map.</summary>
     public bool Marks { get; init; } = true;
+    /// <summary>A unit's radio here. A fort's walls are two shells of concrete, long dry: one of them takes away as much as the
+    /// thin walls of the maze.</summary>
+    public Radio.LinkParams RadioOf(UnitKind u)
+    {
+        var p = new Radio.LinkParams { MaxRelays = u.Relays + ExtraRelays, Marks = Marks };
+        if (DearData) p = p with { DataCost = 7, OverloadFor = 6 };
+        return Fort ? p with { WallLossPerMetre = 55 } : p;
+    }
+    /// <summary>The radio is slow: what a unit sends is a choice, and too much of it brings its network down.</summary>
+    public bool DearData { get; init; } = true;
+    /// <summary>What a unit goes in with: settings that leave a third of the channel free.</summary>
+    public Robots.ModuleSettings Thrifty(Robots.ModuleSettings m)
+    {
+        if (!DearData) return m;
+        if (m.Lidar is { } l) m = m with { Lidar = l with { SendRate = 1000, PacketPeriod = 0.1 }, Tof = m.Tof is { } t ? t with { Rate = 5 } : null, Camera = m.Camera is { } c ? c with { Period = 2 } : null };
+        return m;
+    }
     /// <summary>How whole each unit is when it goes in.</summary>
     public double Condition { get; init; } = 1;
 
@@ -194,6 +211,13 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     public BunkerOptions Bunker => BunkerAt(0);
 
+    /// <summary>Laid out like a real fort (false: the reference's maze).</summary>
+    public bool Fort { get; init; } = true;
+    /// <summary>What a floor is mostly for: the way in and the machines on top, quarters under it, command below them, works
+    /// at the bottom.</summary>
+    public FortTheme ThemeOf(int floor) => Floors == 1 ? FortTheme.Whole : floor == 0 ? FortTheme.Entrance : Floors == 2 ? FortTheme.Command
+        : floor == 1 ? FortTheme.Quarters : floor == 2 ? FortTheme.Command : FortTheme.Works;
+
     /// <summary>A floor's own seed (the top one: the seed itself).</summary>
     public int SeedOf(int floor) => unchecked(Seed + 100003 * floor);
     /// <summary>Every second floor down has one creature more.</summary>
@@ -201,6 +225,6 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor : 0), Floor = floor, Lift = floor < Floors - 1,
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor : 0), Floor = floor, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor),
     };
 }

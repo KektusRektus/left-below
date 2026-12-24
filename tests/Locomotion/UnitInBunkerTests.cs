@@ -33,10 +33,11 @@ public class UnitInBunkerTests
         BunkerLevel level = BunkerGenerator.Generate(7, PlaySetup.Default(7).Bunker);
         var world = new World(level.Terrain);
         WalkerRobot w = world.AddWalker(kind.Design!, new Rng(1), level.Spawn, tofRng: new Rng(2), lidarRng: kind.Lidar ? new Rng(3) : null);
-        RadioLink link = world.FitRadio(w, new LinkParams { MaxRelays = kind.Relays }, new Rng(4), level.Base);
+        RadioLink link = world.FitRadio(w, PlaySetup.Default(7).RadioOf(kind) with { Marks = false }, new Rng(4), level.Base, level.Antenna);
         var station = new BaseStation(new BaseStationParams { StanceFloor = true, SpinScan = true, PoseGraph = true }, new MapBounds(level.Terrain.Origin, level.Terrain.Size));
         link.Delivered = station.Receive;
         link.CorrectionSource = () => station.Correction;
+        w.Configure(PlaySetup.Default(7).Thrifty(w.Modules));
         double way = 0, worst = 0;
         Vec3 prev = w.Position;
         double turn = 0;

@@ -33,7 +33,7 @@ public static class DoorPlanner
     private const double Parked = -12, Height = 2.0;
 
     public static (List<Door> Doors, bool[] Sealed) Place(Terrain ter, bool[] open, bool[]? lanes, int n, double g, IReadOnlyList<Room> rooms, Room start,
-        IReadOnlyList<Hazard> hazards, int count, int seed)
+        IReadOnlyList<Hazard> hazards, int count, int seed, Room? keep = null)
     {
         var made = new List<Door>();
         var shut = new bool[rooms.Count];
@@ -49,7 +49,8 @@ public static class DoorPlanner
             if (h.Kind == HazardKind.Barricade)
                 for (int k = 0; k < free.Length; k++)
                     if (MathUtil.Hypot(ter.Origin + (k % m + 0.5) * g / per - h.At.X, ter.Origin + (k / m + 0.5) * g / per - h.At.Y) < 0.9) free[k] = false;
-        int closing = 0, sealedNow = 0;
+        int closing = 0, sealedNow = 0, kept = -1;
+        for (int i = 0; i < rooms.Count; i++) if (keep is not null && ReferenceEquals(rooms[i], keep)) kept = i;
         bool[] coarse = HazardPlanner.Rooms(open, n, g, ter.Origin, rooms, start), cells = (bool[])open.Clone();
         bool[] now = HazardPlanner.Rooms(free, n, g, ter.Origin, rooms, start);
         for (int i = 0; i < now.Length; i++) if (all[i] && !now[i]) closing++;
@@ -83,6 +84,7 @@ public static class DoorPlanner
             int lost = 0;
             for (int i = 0; i < theirs.Length; i++) if (coarse[i] && !theirs[i]) lost++;
             sealing = Math.Max(sealing, lost);
+            if (kept >= 0 && !(open2[kept] && theirs[kept])) continue; // the way down stays open
             bool closes = behind > closing || sealing > sealedNow;
             // no more than a fifth of the bunker behind doors
             if (closes && (behind > most || sealing > Math.Max(1, rooms.Count / 5) || rng.NextDouble() < 0.4)) continue;

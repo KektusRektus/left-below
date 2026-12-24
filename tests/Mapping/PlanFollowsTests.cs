@@ -26,7 +26,7 @@ public class PlanFollowsTests
         {
             SiteMap map = null!;
             TeamMapScenario.Run(seed, 2, 60, (m, st) => { map = m; (m.PlanRest, m.PlanAside) = (rest, 300); foreach (var b in st) m.Join(b); },
-                kinds: new[] { UnitKind.Rover, UnitKind.Quadruped }, jolt: 0.7, relays: 10);
+                kinds: new[] { UnitKind.Rover, UnitKind.Quadruped }, jolt: 0.7, relays: 10, fort: false, dear: false);
             FloorPlan was = map.Plan!.Copy();
             int aside = map.PlansAside;
             map.PlanAside = int.MaxValue;

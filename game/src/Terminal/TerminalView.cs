@@ -52,6 +52,7 @@ public partial class TerminalView : Control
     private ReviewPanel _review = null!;
     private InstrumentPanel? _instruments;
     private string? _warned;
+    private double _strain;
     private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
     private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
@@ -554,7 +555,9 @@ public partial class TerminalView : Control
             if (_elapsed - _eventAt > 1.5) Report($"Still {p.Packet.Sequence:D4} received: {(p.Packet.AtApex ? "apex" : "standing")}, gain {p.Packet.Gain:F2}");
         }
         bool linked = h.World.Time - h.Link.LastAckTime < 0.5;
-        if (linked != _wasLinked) Report(linked ? "Link restored" : "Link lost: frames are queued on the unit");
+        if (linked != _wasLinked) Report(linked ? "Link restored" : h.Link.Down ? $"Too much data: the network fell. Back in {h.Link.DownUntil - h.World.Time:F0} s. Send less" : "Link lost: frames are queued on the unit");
+        else if (h.Link.Strain > 0.3 && _strain <= 0.3) Report("Channel overloaded: send less, or the network falls");
+        _strain = h.Link.Strain;
         _wasLinked = linked;
         if (r.Fallen && !_wasFallen) Report(r.Limp is not null ? "Unit on the tow strap: it goes where it is taken" : h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
@@ -631,14 +634,14 @@ public partial class TerminalView : Control
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", (linked ? $"{l.Rssi:F0} dBm" + (l.PacketErrorRate >= 0.005 ? $"  loss {l.PacketErrorRate * 100:F0} %" : "") : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via tied unit" : l.ViaMate is { } on ? $"  via {h.NameOf(on.Link)}" : l.ViaShared ? "  via team relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  {l.RelaysLeft} left", !linked, (l.Rssi + 100) / 60);
-        Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm" + (l.PacketErrorRate >= 0.005 ? $"  loss {l.PacketErrorRate * 100:F0} %" : "") : l.Down ? $"network down {l.DownUntil - now:F0} s" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via tied unit" : l.ViaMate is { } on ? $"  via {h.NameOf(on.Link)}" : l.ViaShared ? "  via team relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  {l.RelaysLeft} left", !linked, (l.Rssi + 100) / 60);
+        Set("AIR", $"{l.Load * 100:F0} % of channel  queue {l.Queued}  {l.Throughput:F0} kbit/s", l.Load > 0.9 || l.Queued > 200);
         if (h.Walker is { } wk)
         {
             Set("UNIT", r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, on the strap" : "on the strap" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
-                ? (ld.Params.On ? $"lidar {ld.Params.SendRate / 1000:F0}k pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
+                ? (ld.Params.On ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
                 : "none fitted", false);
             Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }

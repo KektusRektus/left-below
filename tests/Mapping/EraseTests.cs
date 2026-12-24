@@ -71,11 +71,12 @@ public class EraseTests
         // again, at once: the five seconds before those
         int kept = r.Station.Matcher.Log.Count;
         r.Station.Erase(3);
-        Assert.InRange(r.Station.Matcher.Log.Count, kept - 51, kept - 39);
+        double three = 3 / r.Unit.Tof!.Period; // frames in 3 s (they are worked off six at a time)
+        Assert.InRange(kept - r.Station.Matcher.Log.Count, three - 6, three + 6);
         // everything, and more than there is
         r.Station.Erase(60);
         Assert.Equal(0, r.Station.Map.Count);
-        r.World.Run(2);
+        r.World.Run(30 * r.Unit.Tof!.Period); // (30 frames)
         Assert.True(r.Station.Map.Count > 200);
     }
 

@@ -19,6 +19,8 @@ public sealed record TofParams
     public double FieldOfView { get; init; } = 45 * MathUtil.Deg;
     /// <summary>Zones per side: 8 (8x8 at 15 Hz) or 4 (4x4 at 60 Hz).</summary>
     public int Zones { get; init; } = 8;
+    /// <summary>Frames a second, at most what the zones allow (0: all it can).</summary>
+    public double Rate { get; init; }
     /// <summary>Range limit set by ambient light for a white target [m] (4 = dark indoors).</summary>
     public double AmbientRange { get; init; } = 4.0;
     public TofModel Model { get; init; } = TofModel.L5;
@@ -39,6 +41,7 @@ public readonly record struct TofOptics(double Period, double IntegrationTime, d
     public static TofOptics From(TofParams p)
     {
         double per = p.Zones == 8 ? 1.0 / 15 : 1.0 / 60;
+        if (p.Rate > 0) per = Math.Max(per, 1 / p.Rate);
         double ti = p.Mode == TofRangingMode.Continuous ? per * 0.95 : Math.Min(p.IntegrationTime, per * 0.95);
         bool l8 = p.Model == TofModel.L8;
         double amb = p.AmbientRange >= 4 ? 4 : Math.Min(4, p.AmbientRange * (l8 ? 285.0 / 170 : 1));

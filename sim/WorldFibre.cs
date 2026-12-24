@@ -120,7 +120,7 @@ public sealed partial class World
             if (r.Radio is not { } link) continue;
             var mates = new List<RadioMate>();
             foreach (IRobot o in _units)
-                if (!ReferenceEquals(o, r) && o.Radio is { } on && o.Integrity > 0 && o.Battery.Soc > 0.001 && Time >= on.JamUntil)
+                if (!ReferenceEquals(o, r) && o.Radio is { } on && o.Integrity > 0 && o.Battery.Soc > 0.001 && Time >= on.JamUntil && !on.Down)
                     mates.Add(new RadioMate(on, o.Position + new Vec3(0, 0, 0.08), on.ExtraLoss));
             link.SetMates(mates);
         }

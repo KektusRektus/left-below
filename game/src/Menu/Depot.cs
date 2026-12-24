@@ -196,7 +196,7 @@ public partial class Depot : Control
             Contract c = offers[i];
             PlaySetup w = c.Where;
             Key(v, $"{i + 1} · {c.Site} · pays {c.Pay}", _contract == i, () => Pick(() => _contract = n)).SizeFlagsHorizontal = SizeFlags.Fill;
-            var about = TerminalStyle.Text($"{c.Client}. {w.Floors} level{(w.Floors > 1 ? "s" : "")}, {w.Size.Rooms}×{w.Size.Rooms} rooms, {w.Hazards.Name.ToLowerInvariant()} traps, {w.Debris.Name.ToLowerInvariant()} debris. " +
+            var about = TerminalStyle.Text($"{c.Client}. {w.Floors} level{(w.Floors > 1 ? "s" : "")}, {w.Bunker.Size:0} m across, {w.Hazards.Name.ToLowerInvariant()} traps, {w.Debris.Name.ToLowerInvariant()} debris. " +
                                            $"What lives there: {w.Difficulty.Name.ToLowerInvariant()}.", TerminalStyle.Type.Control, _contract == i ? TerminalStyle.Ink : TerminalStyle.MutedStrong);
             about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             v.AddChild(about);

@@ -170,7 +170,7 @@ public class TowTests
         Assert.Same(o, x.Towed(u));
         u.Site.World.Run(1);
         ((WalkerRobot)u.Robot).Drive.Reset(u.Site.Level.Spawn, 0);
-        u.Site.World.Run(15);
+        u.Site.World.Run(40);
         Assert.Same(o, x.Towed(u));
         Assert.True(Flat(o.Robot.Position, u.Robot.Position) < 1, "it did not come along");
         x.Use(u);

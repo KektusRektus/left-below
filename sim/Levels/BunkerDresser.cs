@@ -31,6 +31,8 @@ public sealed class BunkerDresser
     // per room: the cell nearest its middle each unit gets to (-1: none)
     private readonly int[] _reachable, _squeezed;
     private int _reached;
+    // cells each unit gets to
+    private bool[] _seen = Array.Empty<bool>(), _slim = Array.Empty<bool>();
 
     private BunkerDresser(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, int seed)
     {
@@ -50,16 +52,16 @@ public sealed class BunkerDresser
     }
 
     /// <returns>What each room was for, and where a unit 0.38 m wide can stand (a finer grid than the open cells).</returns>
-    public static (IReadOnlyList<RoomUse> Uses, bool[] Lanes) Dress(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, double amount, double debris, int seed)
+    public static (IReadOnlyList<RoomUse> Uses, bool[] Lanes) Dress(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, double amount, double debris, int seed, IReadOnlyList<RoomUse>? given = null)
     {
         var d = new BunkerDresser(ter, open, n, g, rooms, start, seed);
-        IReadOnlyList<RoomUse> uses = d.Run(amount, debris);
+        IReadOnlyList<RoomUse> uses = d.Run(amount, debris, given);
         var lanes = new bool[d._narrow.Length];
         for (int k = 0; k < lanes.Length; k++) lanes[k] = !d._narrow[k];
         return (uses, lanes);
     }
 
-    private IReadOnlyList<RoomUse> Run(double amount, double debris)
+    private IReadOnlyList<RoomUse> Run(double amount, double debris, IReadOnlyList<RoomUse>? given)
     {
         _ter.BuildGrid(); // bounds of what is there already (the caller builds it again when all is in)
         for (int k = 0; k < _solid.Length; k++)
@@ -75,10 +77,11 @@ public sealed class BunkerDresser
         _narrow = Widen(_solid, _small);
         Flood(_narrow, out bool[] slim);
         _reached = Flood(_tight, out bool[] seen);
+        (_seen, _slim) = (seen, slim);
         for (int i = 0; i < _rooms.Count; i++) (_reachable[i], _squeezed[i]) = (Nearest(seen, _rooms[i]), Nearest(slim, _rooms[i]));
 
         // uses: spread over the bunker, none missing in a big one
-        var all = (RoomUse[])Enum.GetValues(typeof(RoomUse));
+        RoomUse[] all = { RoomUse.Barracks, RoomUse.Office, RoomUse.Plant, RoomUse.Store, RoomUse.Control, RoomUse.Wash };
         for (int i = all.Length - 1; i > 0; i--)
         {
             int j = (int)(_rng.NextDouble() * (i + 1));
@@ -86,17 +89,17 @@ public sealed class BunkerDresser
         }
         var uses = new RoomUse[_rooms.Count];
         int next = 0;
-        for (int i = 0; i < uses.Length; i++) uses[i] = _rooms[i].Big ? all[next++ % all.Length] : RoomUse.Store;
+        for (int i = 0; i < uses.Length; i++) uses[i] = given is not null ? given[i] : _rooms[i].Big ? all[next++ % all.Length] : RoomUse.Store;
 
         for (int i = 0; i < uses.Length; i++)
         {
             Room rm = _rooms[i];
-            if (!rm.Big || ReferenceEquals(rm, _start)) continue;
+            if (!rm.Big || ReferenceEquals(rm, _start) || uses[i] == RoomUse.Lift) continue;
             // the wreckage first: furniture then stands where there is still room for it
             if (_rng.NextDouble() < 0.40 * debris) CeilingFall(rm);
             if (_rng.NextDouble() < 0.45 * debris) WallFall(rm, uses[i]);
             FurnitureKind[] kinds = Furniture.Of(uses[i]);
-            int want = (int)Math.Round((2.5 + 3.5 * _rng.NextDouble()) * amount * Math.Min(1.3, rm.Width * rm.Depth / 7));
+            int want = (int)Math.Round((2.5 + 3.5 * _rng.NextDouble()) * amount * Math.Min(given is null ? 1.3 : 2.6, rm.Width * rm.Depth / 7));
             for (int k = 0; k < want; k++) Put(rm, kinds[k % kinds.Length]);
             Room here = rm;
             Try(() => Overhead(here));
@@ -193,9 +196,21 @@ public sealed class BunkerDresser
             if (MathUtil.Hypot(x - _start.Center.X, y - _start.Center.Y) < 1.3) return false;
             foreach (Room r in _rooms) if (MathUtil.Hypot(x - r.Center.X, y - r.Center.Y) < 0.40) return false; // the middle stays free
         }
+        if (cells.Count == 0) return true;
         var tight = (bool[])_tight.Clone();
         var narrow = (bool[])_narrow.Clone();
         foreach (int k in cells) { Widen(tight, k, _disc); Widen(narrow, k, _small); }
+        // most things leave every way round them open: seen from close by, without flooding the whole plan
+        bool here = Around(cells, _tight, tight, _seen, out int lost), there = Around(cells, _narrow, narrow, _slim, out _);
+        for (int i = 0; i < _rooms.Count && here; i++) here &= _reachable[i] < 0 || !tight[_reachable[i]];
+        for (int i = 0; i < _rooms.Count && there; i++) there &= _squeezed[i] < 0 || !narrow[_squeezed[i]];
+        if (here && there)
+        {
+            if (!take) return true;
+            for (int k = 0; k < tight.Length; k++) { _seen[k] &= !tight[k]; _slim[k] &= !narrow[k]; }
+            Take(cells, tight, narrow, _reached - lost);
+            return true;
+        }
         int closed = 0;
         for (int k = 0; k < tight.Length; k++) if (tight[k] && !_tight[k]) closed++;
         int reached = Flood(tight, out bool[] seen);
@@ -204,31 +219,80 @@ public sealed class BunkerDresser
         Flood(narrow, out bool[] slim);
         for (int i = 0; i < _rooms.Count; i++) if (_squeezed[i] >= 0 && !slim[_squeezed[i]]) return false;
         if (!take) return true;
+        (_seen, _slim) = (seen, slim);
+        Take(cells, tight, narrow, reached);
+        return true;
+    }
+
+    private void Take(List<int> cells, bool[] tight, bool[] narrow, int reached)
+    {
         _narrow = narrow;
         _tight = tight;
         _reached = reached;
         foreach (int k in cells) _solid[k] = true;
-        return true;
+    }
+
+    /// <summary>Whether everything that was reached near <paramref name="cells"/> and is still free hangs together within
+    /// 2 m of them: then whatever was reached before still is.</summary>
+    /// <param name="lost">Reached cells that are closed now.</param>
+    private bool Around(List<int> cells, bool[] before, bool[] after, bool[] seen, out int lost)
+    {
+        int i0 = _m, i1 = 0, j0 = _m, j1 = 0;
+        foreach (int k in cells) { i0 = Math.Min(i0, k % _m); i1 = Math.Max(i1, k % _m); j0 = Math.Min(j0, k / _m); j1 = Math.Max(j1, k / _m); }
+        int far = (int)(2 / Q);
+        (i0, j0, i1, j1) = (Math.Max(0, i0 - far), Math.Max(0, j0 - far), Math.Min(_m - 1, i1 + far), Math.Min(_m - 1, j1 + far));
+        int w = i1 - i0 + 1, h = j1 - j0 + 1, first = -1, free = 0;
+        lost = 0;
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+            {
+                int k = j * _m + i;
+                if (!seen[k]) continue;
+                if (after[k]) { lost++; continue; }
+                free++;
+                first = k;
+            }
+        if (lost == 0) return true;
+        if (free == 0) return false;
+        var got = new bool[w * h];
+        var q = new Queue<int>();
+        got[(first / _m - j0) * w + first % _m - i0] = true;
+        q.Enqueue(first);
+        int count = 0;
+        while (q.Count > 0)
+        {
+            int c = q.Dequeue(), ci = c % _m, cj = c / _m;
+            count++;
+            for (int d = 0; d < 4; d++)
+            {
+                int i = ci + d switch { 0 => 1, 1 => -1, _ => 0 }, j = cj + d switch { 2 => 1, 3 => -1, _ => 0 };
+                if (i < i0 || j < j0 || i > i1 || j > j1 || after[j * _m + i] || got[(j - j0) * w + i - i0]) continue;
+                got[(j - j0) * w + i - i0] = true;
+                q.Enqueue(j * _m + i);
+            }
+        }
+        return count == free;
     }
 
     /// <summary>Builds something and keeps it only if every way stays open round what really stands there now.</summary>
     /// <returns>The cells it takes; null: taken back.</returns>
-    private List<int>? Try(Action build)
+    /// <param name="ground">It changes the floor itself.</param>
+    private List<int>? Try(Action build, bool ground = false)
     {
         int before = _ter.Prims.Count;
-        var heights = (float[])_ter.Heights.Clone();
-        var floor = (byte[])_ter.Materials.Clone();
+        float[]? heights = ground ? (float[])_ter.Heights.Clone() : null;
+        byte[]? floor = ground ? (byte[])_ter.Materials.Clone() : null;
         build();
         var cells = new HashSet<int>();
         for (int k = before; k < _ter.Prims.Count; k++) Footprint(_ter.Prims[k], cells);
-        for (int k = 0; k < _solid.Length; k++) if (!_solid[k] && High(k)) cells.Add(k);
+        if (ground) for (int k = 0; k < _solid.Length; k++) if (!_solid[k] && High(k)) cells.Add(k);
         cells.RemoveWhere(k => _solid[k]);
         var list = new List<int>(cells);
         list.Sort();
         if (Claim(list)) return list;
         _ter.TakeBack(before);
-        heights.CopyTo(_ter.Heights, 0);
-        floor.CopyTo(_ter.Materials, 0);
+        heights?.CopyTo(_ter.Heights, 0);
+        floor?.CopyTo(_ter.Materials, 0);
         return null;
     }
 
@@ -340,7 +404,7 @@ public sealed class BunkerDresser
             var c = new Vec2(rm.Center.X + (_rng.NextDouble() - 0.5) * (rm.Width - 0.6), rm.Center.Y + (_rng.NextDouble() - 0.5) * (rm.Depth - 0.6));
             double r = 0.4 + 0.45 * _rng.NextDouble(), h = 0.12 + 0.28 * _rng.NextDouble();
             if (!Disc(c, 0.85 * r, out var cells) || !Claim(cells, take: false)) continue;
-            if (Try(() => Rubble.Heap(_ter, _rng, c, r, h, 12 + (int)(22 * _rng.NextDouble()), 0.28 + 0.22 * _rng.NextDouble(), Rubble.Stuff.Concrete, Free)) is null) continue;
+            if (Try(() => Rubble.Heap(_ter, _rng, c, r, h, 12 + (int)(22 * _rng.NextDouble()), 0.28 + 0.22 * _rng.NextDouble(), Rubble.Stuff.Concrete, Free), ground: true) is null) continue;
             int slabs = (int)(2.4 * _rng.NextDouble());
             for (int i = 0; i < slabs; i++)
             {
@@ -376,7 +440,7 @@ public sealed class BunkerDresser
         double r = 0.35 + 0.3 * _rng.NextDouble();
         if (!Disc(c, 0.7 * r, out var cells) || !Claim(cells, take: false)) return;
         Rubble.Stuff stuff = use is RoomUse.Wash or RoomUse.Plant ? Rubble.Stuff.Brick : _rng.NextDouble() < 0.3 ? Rubble.Stuff.Rock : Rubble.Stuff.Concrete;
-        Try(() => Rubble.Heap(_ter, _rng, c, r, 0.05 + 0.15 * _rng.NextDouble(), 10 + (int)(18 * _rng.NextDouble()), 0.2 + 0.15 * _rng.NextDouble(), stuff, Free));
+        Try(() => Rubble.Heap(_ter, _rng, c, r, 0.05 + 0.15 * _rng.NextDouble(), 10 + (int)(18 * _rng.NextDouble()), 0.2 + 0.15 * _rng.NextDouble(), stuff, Free), ground: true);
     }
 
     /// <summary>Heaps at the side of corridors.</summary>
@@ -393,7 +457,7 @@ public sealed class BunkerDresser
             double r = 0.25 + 0.3 * _rng.NextDouble();
             if (!Disc(c, 0.7 * r, out var cells) || !Claim(cells, take: false)) continue;
             Try(() => Rubble.Heap(_ter, _rng, c, r, 0.04 + 0.14 * _rng.NextDouble(), 7 + (int)(12 * _rng.NextDouble()), 0.14 + 0.16 * _rng.NextDouble(),
-                _rng.NextDouble() < 0.3 ? Rubble.Stuff.Brick : Rubble.Stuff.Concrete, Free));
+                _rng.NextDouble() < 0.3 ? Rubble.Stuff.Brick : Rubble.Stuff.Concrete, Free), ground: true);
         }
         for (int i = 0; i < lamps; i++)
         {

@@ -631,6 +631,9 @@ public sealed class BaseStation
     private const double SweepRange = 8;
     /// <summary>Packets of one fit (0.05 s each).</summary>
     private const int SweepPackets = 2;
+    /// <summary>...and until there are so many points, or for so long [s]: a thin scan finds too few walls to hold on to.</summary>
+    private const int SweepFull = 190;
+    private const double SweepFor = 0.45;
     /// <summary>The unit's <see cref="LidarPacket.Wander"/> when its place was last known, and after which reset that was.</summary>
     private double _sure;
     private int _sureCount = -1;
@@ -783,7 +786,9 @@ public sealed class BaseStation
         {
             // little by little: over a longer time wheels that spin would smear the scan itself
             _wait.Add(d);
-            if (_wait.Count >= SweepPackets) HoldByLidar();
+            int have = 0;
+            foreach (LidarPacket w in _wait) have += w.Count;
+            if (_wait.Count >= SweepPackets && (have >= SweepFull || d.Time - _wait[0].Time > SweepFor)) HoldByLidar();
         }
         else Sweep(d, pts);
         Looked?.Invoke(p + Mat3.FromQuat(q) * d.MountPosition, pts);
