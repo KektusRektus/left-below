@@ -19,6 +19,7 @@ public sealed class UnitLook
     private readonly IRobot _unit;
     private readonly List<(BodyPart Part, int Paint)> _parts = new();
     private readonly List<Meshed> _meshes = new();
+    private List<MountedPart>? _mounted;
     private double _at = double.NegativeInfinity;
     private Vec3 _position;
     private Mat3 _attitude;
@@ -55,10 +56,16 @@ public sealed class UnitLook
         var feet = new Vec3[w.Drive.Feet.Count];
         for (int i = 0; i < feet.Length; i++) feet[i] = _attitude.TransposeMultiply(w.Drive.Feet[i].World - w.Position);
         int leg = w.Quad is null ? Paints.Limb : Paints.WalkerLeg;
-        foreach (BodyPart p in c.Parts(feet)) _parts.Add((p, p.Shape == PartShape.Box ? Paints.Shell : leg));
-        _parts.Add((BodyPart.Box(w.Params.Tof.Position, new Vec3(0.012, 0.06, 0.03)), Paints.Nose));
+        foreach (BodyPart p in c.Parts(feet)) if (!PartModel.Draws(p.Of)) _parts.Add((p, p.Shape == PartShape.Box ? Paints.Shell : leg));
+        foreach (MountedPart m in _mounted ??= MountedPart.On(w))
+            if (m.StillOn(w)) _meshes.Add(new(m.Model.Mesh, m.At, m.Turn));
         if (w.Gun is { } gun) _parts.Add((BodyPart.Box(gun.Params.Muzzle - new Vec3(0.07, 0, 0), new Vec3(0.14, 0.022, 0.022)), Paints.Tube));
-        if (w.Params.Loadout.Arm is { } arm)
+        if (ArmModel.Is(w.Params.Loadout.Arm))
+        {
+            var pose = ArmModel.Pose(ArmModel.Mount(c), ArmModel.Stretch(w.ArmJob, _world.Time), ArmModel.Goal(w.ArmJob, c));
+            for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
+        }
+        else if (w.Params.Loadout.Arm is { } arm)
         {
             var shoulder = new Vec3(s.X / 2 - 0.05, 0.035, s.Z / 2 + 0.02);
             Vec3 hand = shoulder + (w.ArmJob is null ? new Vec3(-0.6 * arm.Reach, 0, 0.03) : new Vec3(0.75 * arm.Reach, 0.02, 0.05)), d = hand - shoulder;

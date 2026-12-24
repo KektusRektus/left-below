@@ -4,6 +4,7 @@ using Godot;
 using Saltopto.Game.Debug;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
+using Saltopto.Sim.Looks;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Robots.Locomotion;
 
@@ -134,15 +135,42 @@ public partial class DesignViewport : SubViewportContainer
 
     private bool IsUndercarriage(int? id) => id is { } i && _built?.Design.Find(i) is UndercarriageFeature;
 
+    /// <summary>A drawing in the colour of what is selected.</summary>
+    private static Node3D Painted(Node3D n, bool selected)
+    {
+        if (!selected) return n;
+        if (n is MeshInstance3D m) m.MaterialOverride = Selected;
+        foreach (Node c in n.GetChildren()) if (c is Node3D d) Painted(d, true);
+        return n;
+    }
+
     private void DrawPart(PlacedPart p, bool selected)
     {
-        BodyPart shape = p.Part.Id is PartCatalogue.Lidar or PartCatalogue.Decoy
+        BodyPart shape = p.Part.Id is PartCatalogue.Lidar
             ? BodyPart.Rod(p.At - new Vec3(0, 0, p.Part.Size.Z / 2), p.At + new Vec3(0, 0, p.Part.Size.Z / 2), p.Part.Size.X / 2)
             : p.Part.Id is PartCatalogue.Shotgun ? BodyPart.Rod(p.At - new Vec3(p.Part.Size.X / 2, 0, 0), p.At + new Vec3(p.Part.Size.X / 2, 0, 0), p.Part.Size.Y / 2)
             : BodyPart.Box(p.At, p.Part.Size);
         var m = new MeshInstance3D { Mesh = UnitBodyView.PartMesh(shape), MaterialOverride = selected ? Selected : Group(p.Part.Group) };
         UnitBodyView.PlacePart(m, shape);
         _model.AddChild(m);
+        if (PartModel.Of(p.Part.Id) is { } drawn)
+        {
+            m.Visible = false;
+            Mat3 tilt = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitY, p.Tilt)) * PartModel.Turn();
+            _model.AddChild(Painted(PartLook.Solid(drawn, p.At - tilt * (drawn.Foot + new Vec3(0, 0, drawn.Size.Z / 2)), tilt), selected));
+        }
+        else if (p.Part.Id is PartCatalogue.Lidar)
+        {
+            m.Visible = false;
+            _model.AddChild(Painted(new LidarLook { Position = SimConvert.ToGodot(p.At - new Vec3(0, 0, p.Part.Size.Z / 2)) }, selected));
+        }
+        else if (p.Part.Id is PartCatalogue.UtilityArm)
+        {
+            m.Visible = false;
+            var arm = new ArmLook();
+            arm.Pose(ArmModel.InBox(p.At), 0, Vec3.UnitX);
+            _model.AddChild(Painted(arm, selected));
+        }
         if (selected)
         {
             // shines through what it is built into

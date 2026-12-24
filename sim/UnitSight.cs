@@ -38,6 +38,7 @@ public sealed class UnitSight : ITerrain
     public RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng)
     {
         RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
+        if (Detailed) foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
         if (_world.Units.Count < 2) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
@@ -47,23 +48,24 @@ public sealed class UnitSight : ITerrain
     public IRayBatch? Batch()
     {
         if (_t.Batch() is not { } batch) return null;
-        if (_world.Units.Count < 2) return batch;
+        if (_world.Units.Count < 2 && (!Detailed || _world.Dropped().Count == 0)) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks);
+            return new WithLooks(batch, looks, _world.Dropped());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others);
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
             RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
+            foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
             return hit;
         }
@@ -157,6 +159,23 @@ public sealed partial class World
     private readonly List<(IRobot Unit, UnitShape Shape)> _shapes = new();
 
     private readonly List<Looks.UnitLook> _looks = new();
+
+    private List<Looks.DroppedLook> _dropped = new();
+    private double _droppedAt = double.NegativeInfinity;
+
+    /// <summary>What units left on the floor, as cameras see it (looked up again every 20 ms).</summary>
+    internal IReadOnlyList<Looks.DroppedLook> Dropped()
+    {
+        if (Time - _droppedAt < 0.02) return _dropped;
+        _droppedAt = Time;
+        var l = new List<Looks.DroppedLook>();
+        void Add(string part, Vec3 at, double yaw) => l.Add(new(Looks.PartModel.Of(part)!, OnFloor(at), yaw));
+        foreach (Radio.RadioLink link in _links) foreach (Vec3 at in link.Relays) Add(Design.PartCatalogue.Relay, at, 0);
+        foreach (Decoy d in _decoys) Add(Design.PartCatalogue.Decoy, d.At, 0);
+        foreach (Claymore c in _claymores) if (!c.Spent) Add(Design.PartCatalogue.Mine, c.At, Math.Atan2(c.Facing.Y, c.Facing.X));
+        foreach (Charge c in _charges) if (!c.Spent) Add(Design.PartCatalogue.Charge, c.At, c.Yaw);
+        return _dropped = l;
+    }
 
     /// <summary>A unit as the others' cameras see it.</summary>
     internal Looks.UnitLook LookOf(IRobot r)

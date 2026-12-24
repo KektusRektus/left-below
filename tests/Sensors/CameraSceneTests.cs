@@ -5,6 +5,7 @@ using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Looks;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Radio;
 using Saltopto.Sim.Play;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Robots.Payloads;
@@ -69,12 +70,88 @@ public class CameraSceneTests
             for (int z = -30; z < 60; z++)
                 if (sight.RayAll(r.Position, new Vec3(0.9, y * 0.005, z * 0.005).Normalized(), 3, null) is { Paint: not 0 } hit) paints.Add(hit.Paint);
         _out.WriteLine($"> {paints.Count} colours; {string.Join(", ", s.Detections)}");
-        foreach (int p in new[] { Paints.Shell, Paints.Limb, Paints.Nose, Paints.LidarTower, Paints.LidarHead, Paints.TurretBase, Paints.TurretGun }) Assert.Contains(p, paints);
+        foreach (int p in new[] { Paints.Shell, Paints.Limb, Paints.Red, Paints.LidarTower, Paints.LidarHead, Paints.TurretBase, Paints.TurretGun }) Assert.Contains(p, paints);
         Detection d = Assert.Single(s.Detections);
         Assert.InRange(d.Confidence, 0.5, 0.99);
         Assert.InRange((d.X0 + d.X1) / 2, 0.4, 0.6);
         Assert.True(d.X1 - d.X0 is > 0.15f and < 0.6f);
         Assert.NotNull(o);
+    }
+
+    [Fact]
+    public void A_dropped_relay_is_in_the_stills_of_every_unit()
+    {
+        CameraStill Still(bool drop, bool other)
+        {
+            var (w, r) = Hall();
+            if (other) w.AddWalker(UnitKind.Rover.Design!, new Rng(7), new Vec2(-2, 0), 0, new Rng(8), null, new Rng(9));
+            var link = w.FitRadio(r, new LinkParams(), new Rng(5), new Vec2(-1, 0));
+            if (drop) link.DropRelay(r.Position + new Vec3(0.35, 0, 0));
+            w.Run(1.5);
+            return r.Camera!.Last!;
+        }
+        foreach (bool other in new[] { false, true })
+        {
+            byte[] with = Still(true, other).Image, without = Still(false, other).Image;
+            int changed = Enumerable.Range(0, with.Length / 3).Count(i => Math.Abs(with[3 * i + 1] - without[3 * i + 1]) > 25);
+            _out.WriteLine($"> relay 35 cm ahead: {changed} pixels of {with.Length / 3}");
+            Assert.True(changed > 50, $"{changed} pixels");
+        }
+    }
+
+    [Fact]
+    public void The_arms_links_hold_together_and_its_gripper_gets_there()
+    {
+        Vec3 mount = new(0.1, 0.04, 0.03);
+        foreach (Vec3 goal in new[] { new Vec3(0.26, 0, 0.05), new Vec3(0.20, 0, -0.10), new Vec3(0.15, 0.1, 0.1) })
+        {
+            for (int k = 0; k <= 10; k++)
+            {
+                var pose = ArmModel.Pose(mount, k / 10.0, goal);
+                for (int i = 1; i < ArmModel.Links; i++) // the end of a link is the axis of the next
+                {
+                    var joint = new Vec3(0, i % 2 == 1 ? ArmModel.Link : 0, ArmModel.AxisHeight);
+                    Vec3 a = pose[i].At + pose[i].Turn * joint, b = pose[i + 1].At + pose[i + 1].Turn * joint;
+                    Assert.True((a - b).Length < 1e-9, $"link {i} at {k}");
+                }
+            }
+            Assert.True((ArmModel.Wrist(ArmModel.Pose(mount, 1, goal)) - mount - goal).Length < 1e-6);
+        }
+        // folded it is as it was drawn
+        var rest = ArmModel.Pose(Vec3.Zero, 0, Vec3.UnitX);
+        for (int i = 0; i <= ArmModel.Links; i++) Assert.True(rest[i].At.Length < 1e-9);
+    }
+
+    [Fact]
+    public void What_was_set_down_is_in_the_picture_as_it_was_drawn()
+    {
+        var (w, r) = Hall();
+        WalkerRobot o = w.AddWalker(UnitKind.Rover.Design! with { Loadout = new Loadout { Mines = 1, Decoys = 1, Charges = 1, Siren = new(), Instruments = new[] { InstrumentKind.Sonar } } },
+            new Rng(7), new Vec2(1, 0), 0, new Rng(8), null, new Rng(9));
+        w.Run(0.5);
+        var sight = new UnitSight(w) { Owner = o, Detailed = true };
+        // straight down beside the middle of a thing: how high it is there
+        double High(Vec3 at) => 1 - sight.RayAll(new Vec3(at.X, at.Y, 1), new Vec3(0, 0, -1), 2, null)!.Value.T;
+        Vec3 mid = o.Position, front = mid + Mat3.FromQuat(o.Attitude) * new Vec3(o.Params.Chassis.BodySize.X / 2, 0, 0);
+        Assert.Equal(0, High(mid), 3);
+        Assert.True(w.DropDecoy(o) && w.DropCharge(o));
+        w.Run(0.1);
+        Assert.InRange(High(mid), 0.025, 0.031);
+        Assert.InRange(High(front), 0.05, 0.071);
+        RayHit inside = sight.RayAll(new Vec3(front.X + 0.4, front.Y, 0.035), new Vec3(-1, 0, 0), 1, null)!.Value;
+        Assert.Equal(Paints.TurretBase, inside.Paint); // the open side ahead: into the funnel
+        Assert.True(inside.T > 0.38);
+        // after it went off it is gone
+        w.Run(World.ChargeDelay + 0.2);
+        Assert.True(High(front) < 0.02);
+        foreach (string part in new[] { "head", "relay", "decoy", "mine", "charge", "siren", "sonar" })
+        {
+            Vec3 drawn = PartModel.Of(part)!.Size, listed = Sim.Design.PartCatalogue.Find(part)!.Size;
+            _out.WriteLine($"> {part}: drawn {drawn * 1000}, in the catalogue {listed * 1000}");
+            Assert.True((drawn - listed).Length < 0.004, part);
+        }
+        Assert.Equal(3, MountedPart.On(o).Count); // head, sonar, siren
+        Assert.NotNull(r);
     }
 
     [Fact]

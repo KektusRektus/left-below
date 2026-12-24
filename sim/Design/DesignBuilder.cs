@@ -354,7 +354,7 @@ public static class DesignBuilder
                 l.Add(BodyPart.Box((a + b) * 0.5 - origin, b - a));
             }
         }
-        foreach (PlacedPart p in parts) l.Add(BodyPart.Box(p.At - origin, p.Part.Size));
+        foreach (PlacedPart p in parts) l.Add(BodyPart.Box(p.At - origin, p.Part.Size) with { Of = p.Part.Id });
         return l;
     }
 }

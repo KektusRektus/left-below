@@ -39,10 +39,10 @@ public static class PartCatalogue
         l.Add(new("cell_5000", "Power", "Pack 5 Ah", 0.070, 0, new Vec3(0.07, 0.021, 0.021), "for long runs", 8) { CapacityAh = 5.0 });
         l.Add(new(Relay, "Payload", "Relay", 0.016, 0, new Vec3(0.03, 0.03, 0.027), "radio repeater, dropped on the way", 12));
         l.Add(new(Decoy, "Payload", "Decoy", Loadout.DecoyMass, 0, new Vec3(0.045, 0.045, 0.03), "chirps for a minute and draws creatures away", 6));
-        l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.03, 0.09, 0.05), "set down facing forward, live after 4 s", 4));
-        l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.06, 0.05), "keeps creatures away while it sounds; everything hears where the unit is"));
-        l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.07, 0.07, 0.04), "explodes 8 s after it is set down; destroys doors and barricades", 4));
-        l.Add(new(UtilityArm, "Payload", "Utility arm", ArmParams.Utility.Mass, 0.4, new Vec3(0.09, 0.05, 0.05), "opens doors, cuts trip wires, carries small finds; mount it at the front"));
+        l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.038, 0.09, 0.073), "set down facing forward, live after 4 s", 4));
+        l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.05, 0.036), "keeps creatures away while it sounds; everything hears where the unit is"));
+        l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.057, 0.07, 0.07), "explodes 8 s after it is set down; destroys doors and barricades", 4));
+        l.Add(new(UtilityArm, "Payload", "Utility arm", ArmParams.Utility.Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries small finds; mount it at the front"));
         l.Add(new(SalvageArm, "Payload", "Salvage arm", ArmParams.Salvage.Mass, 0.4, new Vec3(0.12, 0.09, 0.07), "long reach and a basket for 2.5 kg of finds; mount it at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "unrolls behind the unit: a perfect link that also relays for the other units"));
         l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, goes off after 1.6 s; blinds creatures that see it", 6));

@@ -46,7 +46,7 @@ public sealed record HeavyParams : ChassisParams
         return Small with { BodyMass = BodyMass / (Scale * Scale * Scale), Fittings = fittings };
     }
 
-    private static BodyPart Sized(BodyPart p, double s) => new(p.Shape, p.A * s, p.B * s, p.Radius * s, p.Size * s);
+    private static BodyPart Sized(BodyPart p, double s) => p with { A = p.A * s, B = p.B * s, Radius = p.Radius * s, Size = p.Size * s };
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new HeavyWalker(this, terrain, spawn, yaw);
 

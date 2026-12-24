@@ -24,6 +24,9 @@ public sealed class MeshLook
     }
 
     public int Triangles => _tris.Length;
+    /// <summary>Corners of the box around it.</summary>
+    public Vec3 Low => _nodes[0].Low;
+    public Vec3 High => _nodes[0].High;
 
     /// <summary>The bodies of a built-in part by name.</summary>
     /// <param name="paint">Colour (<see cref="Paints"/>) of a body's material.</param>

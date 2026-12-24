@@ -57,6 +57,9 @@ public enum PartShape { Box, Cylinder }
 /// <paramref name="A"/> to <paramref name="B"/>.</summary>
 public readonly record struct BodyPart(PartShape Shape, Vec3 A, Vec3 B, double Radius, Vec3 Size)
 {
+    /// <summary>The catalogue part this box stands for ("" for a shape of its own).</summary>
+    public string Of { get; init; } = "";
+
     public static BodyPart Box(Vec3 centre, Vec3 size) => new(PartShape.Box, centre, centre, 0, size);
     public static BodyPart Rod(Vec3 a, Vec3 b, double radius) => new(PartShape.Cylinder, a, b, radius, Vec3.Zero);
 }

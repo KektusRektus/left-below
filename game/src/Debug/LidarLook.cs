@@ -55,6 +55,28 @@ public partial class LidarLook : Node3D
     }
 }
 
+/// <summary>The utility arm (assets-src/Uarm.obj), posed by <see cref="ArmModel"/>.</summary>
+public partial class ArmLook : Node3D
+{
+    private readonly Node3D?[] _bodies = new Node3D?[ArmModel.Names.Length];
+
+    public ArmLook()
+    {
+        Name = "Arm";
+        if (ModuleMesh.Load("res://assets/models/robots/arm.glb", Paints.Cad) is not { } model) return;
+        AddChild(model);
+        for (int i = 0; i < _bodies.Length; i++) _bodies[i] = model.FindChild(ArmModel.Names[i], owned: false) as Node3D;
+    }
+
+    /// <summary>In the parent's frame, as <see cref="ArmModel.Pose"/>.</summary>
+    public void Pose(Vec3 mount, double stretch, Vec3 goal)
+    {
+        var pose = ArmModel.Pose(mount, stretch, goal);
+        for (int i = 0; i < pose.Length; i++)
+            if (_bodies[i] is { } b) b.Transform = new Transform3D(ModuleMesh.Turn(pose[i].Turn), SimConvert.ToGodot(pose[i].At));
+    }
+}
+
 /// <summary>The turret (assets-src/Turret_.obj): all of it turns, the head with the gun rises.</summary>
 public partial class TurretLook : Node3D
 {

@@ -110,13 +110,12 @@ public partial class UnitBodyView : Node3D
             MaterialOverride = ShellMaterial,
             Visible = w.Quad is not null, // the others draw their own parts
         });
-        _body.AddChild(new MeshInstance3D
+        foreach (MountedPart m in MountedPart.On(w))
         {
-            Name = "Nose",
-            Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.03f, 0.06f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.Red, EmissionEnabled = true, Emission = Colors.Red },
-            Position = SimConvert.ToGodot(w.Params.Tof.Position),
-        });
+            Node3D n = PartLook.Solid(m.Model, m.At, m.Turn);
+            _body.AddChild(n);
+            _mounted.Add((n, m));
+        }
         if (w.Gun is { } gun)
             _body.AddChild(new MeshInstance3D
             {
@@ -133,7 +132,7 @@ public partial class UnitBodyView : Node3D
         {
             foreach (BodyPart part in w.Params.Chassis.Parts(System.Array.Empty<Vec3>()))
             {
-                var m = new MeshInstance3D { Mesh = PartMesh(part), MaterialOverride = part.Shape == PartShape.Box ? ShellMaterial : LimbMaterial };
+                var m = new MeshInstance3D { Visible = !PartModel.Draws(part.Of), Mesh = PartMesh(part), MaterialOverride = part.Shape == PartShape.Box ? ShellMaterial : LimbMaterial };
                 _body.AddChild(m);
                 _parts.Add((m, part));
             }
@@ -153,15 +152,28 @@ public partial class UnitBodyView : Node3D
         }
     }
 
+    private readonly List<(Node3D Node, MountedPart Part)> _mounted = new();
     private TurretLook? _turret;
     private LidarLook? _lidar;
     private readonly MeshInstance3D[] _armRods = new MeshInstance3D[2];
     private Vec3 _hand;
+    private ArmLook? _arm;
+    private double _armOut;
+    private Vec3 _armGoal = new(0.2, 0, 0.05);
 
     /// <summary>The manipulator: folded over the deck, or stretched out to its work (the true view only).</summary>
     private void UpdateArm(WalkerRobot w)
     {
         if (w.Params.Loadout.Arm is not { } arm) return;
+        if (ArmModel.Is(arm))
+        {
+            if (_arm is null) _body.AddChild(_arm = new ArmLook());
+            if (w.ArmJob is not null) _armGoal = ArmModel.Goal(w.ArmJob, w.Params.Chassis);
+            // given up halfway it folds as calmly
+            _armOut += System.Math.Clamp(ArmModel.Stretch(w.ArmJob, _time) - _armOut, -0.03, 0.03);
+            _arm.Pose(ArmModel.Mount(w.Params.Chassis), _armOut, _armGoal + new Vec3(0, 0.004 * System.Math.Sin(9 * _time), 0));
+            return;
+        }
         Vec3 s = w.Params.Chassis.BodySize;
         var shoulder = new Vec3(s.X / 2 - 0.05, 0.035, s.Z / 2 + 0.02);
         Vec3 folded = shoulder + new Vec3(-0.6 * arm.Reach, 0, 0.03), goal = folded;
@@ -199,6 +211,7 @@ public partial class UnitBodyView : Node3D
         if (w.Armed && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
         if (_turret is not null && w.Turret is { } tu) _turret.Point(tu.Bearing, tu.Elevation);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
+        foreach (var (n, m) in _mounted) n.Visible = m.StillOn(w);
         UpdateArm(w);
         Mat3 r = Mat3.FromQuat(w.Attitude);
         if (w.Quad is not { } q)

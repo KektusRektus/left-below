@@ -22,6 +22,8 @@ public sealed class DoorState
 public sealed class Charge
 {
     public required Vec3 At { get; init; }
+    /// <summary>Where its open side looks: ahead of the unit that set it.</summary>
+    public double Yaw { get; init; }
     public required double FiresAt { get; set; }
     public bool Spent { get; internal set; }
     internal double NextBeep;
@@ -217,7 +219,7 @@ public sealed partial class World
         w.ChargesLeft--;
         Vec3 at = Shoulder(w);
         if (Terrain.SolidAt(at)) at = w.Position;
-        _charges.Add(new Charge { At = OnFloor(at) + new Vec3(0, 0, 0.05), FiresAt = Time + ChargeDelay });
+        _charges.Add(new Charge { At = OnFloor(at) + new Vec3(0, 0, 0.05), Yaw = w.Attitude.Yaw, FiresAt = Time + ChargeDelay });
         Report(new WorldEvent(Time, "charge", at));
         return true;
     }

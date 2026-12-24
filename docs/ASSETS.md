@@ -52,8 +52,24 @@ The simulated cameras look at the same parts. After a change of a model on a uni
 
 Colours go by body and material name (`sim/Looks/Paints.cs`).
 
-It turns millimetres into metres (times the last number, if there is one) and prints the size and the number of triangles. `RelayLook` shows how a model is used:
+It turns millimetres into metres (times the last number, if there is one) and prints the size and the number of triangles. `PartLook` shows how a model is used:
 solid in the truth view, its edges on the map.
+
+Parts that do not move are listed in `PartModel` (`sim/Looks`): add the name there, make `sim/Looks/<name>.look` and `<name>.glb`, and it is
+shown on units, on the floor, on the map, in the editor and to the cameras. The front looks along -y in the file; what stands on
+the floor may have its origin anywhere. For files drawn in centimetres the number at the end is 10, for both tools:
+
+    blender --background --python tools/models/obj_to_glb.py -- assets-src/Decoy.obj game/assets/models/props/decoy.glb 10
+    python tools/models/obj_to_look.py assets-src/Decoy.obj sim/Looks/decoy.look 10
+
+| File in `assets-src/` | Name | File | Name |
+| --- | --- | --- | --- |
+| Breaching_Charge | props/charge | Siren | robots/siren |
+| Decoy | props/decoy | sensor head | robots/head |
+| Directional_mine | props/mine | general sensor | robots/instrument |
+| props/relay (times 0.3) | props/relay | Uarm | robots/arm |
+
+The utility arm is posed by `ArmModel`: turns about the vertical at 0,0,0; axes of the four links and the gripper at height 8 and y 0, 75, 0, 75, 0 mm.
 
 ### Envelope sizes (length x width x height, mm; x points forward)
 Read from the simulation (`ChassisParams.Parts`, `PartCatalogue`); if a number changes there, that one is right.
@@ -73,9 +89,9 @@ Units standing, with legs or wheels, without load, lidar or gun:
 
 | Module | Size | Module | Size |
 | --- | --- | --- | --- |
-| Sensor head | 22 x 50 x 30 | Siren | 50 x 60 x 50 |
-| Lidar | 65 x 65 x 60 | Breaching charge | 70 x 70 x 40 |
-| Each small instrument | 16 x 30 x 20 | Utility arm, folded (reach 400) | 90 x 50 x 50 |
+| Sensor head | 22 x 50 x 30 | Siren | 50 x 50 x 36 |
+| Lidar | 65 x 65 x 60 | Breaching charge | 57 x 70 x 70 |
+| Each small instrument | 16 x 30 x 20 | Utility arm, folded (reach 400) | 105 x 21 x 24 |
 | Cell 0.3 Ah | 40 x 12 x 7 | Salvage arm, folded (reach 450) | 120 x 90 x 70 |
 | Cell 0.6 Ah | 55 x 20 x 8 | Fibre spool | 70 x 50 x 70 |
 | Pack 1.5 Ah | 60 x 34 x 10 | Flashbang | 35 x 35 x 70 |
@@ -83,7 +99,7 @@ Units standing, with legs or wheels, without load, lidar or gun:
 | Pack 5 Ah | 70 x 21 x 21 | Utility pack | 80 x 60 x 50 |
 | Relay | 30 x 30 x 27 | Grenade launcher | 160 x 50 x 60 |
 | Decoy | 45 x 45 x 30 | Shotgun, one shell / five | 140 x 22 x 22 / 180 x 50 x 45 |
-| Directional mine | 30 x 90 x 50 | Flamethrower | 120 x 50 x 50 |
+| Directional mine | 38 x 90 x 73 | Flamethrower | 120 x 50 x 50 |
 | | | Turret | 99 x 55 x 76 |
 
 ## Sounds
