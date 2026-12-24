@@ -25,9 +25,15 @@ public sealed record LauncherParams
     public double Speed { get; init; } = 13;
     /// <summary>How far up the tube looks [rad].</summary>
     public double Elevation { get; init; } = 0.10;
-    public double ArmsAfter { get; init; } = 2.0;
+    public double ArmsAfter { get; init; } = 1.2;
     /// <summary>The blast (1 = a hand-sized mine).</summary>
-    public double Size { get; init; } = 0.8;
+    public double Size { get; init; } = 0.6;
+    /// <summary>Splinters, thrown all round, and how far they fly [m]. Each does this much to a creature and to a unit close by,
+    /// less further out, more or less by chance.</summary>
+    public int Splinters { get; init; } = 400;
+    public double SplinterRange { get; init; } = 6;
+    public double SplinterHarm { get; init; } = 18;
+    public double SplinterDamage { get; init; } = 0.2;
     public double Reload { get; init; } = 2.5;
     /// <summary>[N·s]</summary>
     public double Recoil { get; init; } = 0.7;

@@ -54,6 +54,18 @@ public sealed class LimpBody
     /// <summary>How far it was dragged [m].</summary>
     public double Dragged { get; internal set; }
 
+    /// <summary>It went limp of its own accord, to be towed: after <see cref="FoldAfter"/> its legs are drawn in.</summary>
+    public bool Folds { get; private set; }
+    /// <summary>The legs are in.</summary>
+    public bool Folded => Folds && _folding >= FoldAfter + FoldTime;
+    public const double FoldAfter = 2, FoldTime = 0.5;
+    private double _folding;
+
+    internal void Fold() => (Folds, _folding) = (true, 0);
+
+    /// <summary>Where a drawn-in foot is, in the body frame: close to its hip, a little out and in towards the middle.</summary>
+    private static Vec3 Drawn(in Foot f) => f.Hip + new Vec3(-0.2 * Math.Sign(f.Hip.X), 0.2 * Math.Sign(f.Hip.Y), -0.12) * f.Length;
+
     /// <summary>The strap goes on the end of it that is nearer.</summary>
     internal void HookFrom(Vec3 from)
     {
@@ -80,7 +92,8 @@ public sealed class LimpBody
     /// <param name="push">What draws on its middle.</param>
     internal void Step(Vec3 pull, Vec3 push)
     {
-        if (_still > 1 && By is null) return; // it lies
+        if (Folds) _folding += Dt;
+        if (_still > 1 && By is null && (!Folds || Folded)) return; // it lies
         Mat3 r = Mat3.FromQuat(Attitude);
         Vec3 w = r * AngularVelocity, force = new Vec3(0, 0, -G) + pull + push, torque = Vec3.Cross(r * Hook, pull);
         for (int x = -1; x <= 1; x += 2)
@@ -115,6 +128,11 @@ public sealed class LimpBody
             if (at.Z < floor) at = new Vec3(at.X - 0.02 * v.X * Dt, at.Y - 0.02 * v.Y * Dt, floor);
             Vec3 hip = Position + r * foot.Hip, d = at - hip;
             if (d.Length > foot.Length) at = hip + d * (foot.Length / d.Length);
+            if (Folds && _folding > FoldAfter)
+            {
+                Vec3 to = Position + r * Drawn(foot);
+                at = was + (to - was) * Math.Min(1, Dt / Math.Max(Dt, FoldAfter + FoldTime - _folding));
+            }
             foot.At = _feetNow[i] = at;
             foot.Velocity = (at - was) * (1 / Dt);
             if (foot.Velocity.Length > 3) foot.Velocity *= 3 / foot.Velocity.Length;

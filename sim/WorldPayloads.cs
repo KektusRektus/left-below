@@ -115,7 +115,7 @@ public sealed partial class World
             foreach (Thing th in _things) fire |= In(th) && MathUtil.Hypot(th.Position.X - c.At.X, th.Position.Y - c.At.Y) < 0.8 * ClaymoreRange;
             if (!fire) continue;
             c.Spent = true;
-            foreach (Thing th in _things) if (In(th)) th.Kill();
+            foreach (Thing th in _things) if (In(th)) th.Hurt(300, Time);
             // most of it goes forward
             Blast(c.At + c.Facing * 0.3, 0.6);
         }
@@ -132,7 +132,7 @@ public sealed partial class World
                     Vec3 d = th.Position - eye;
                     double l = MathUtil.Hypot(d.X, d.Y);
                     if (th.Dead || !Clear(eye, th, f.Range + 0.5)) continue;
-                    if (d.X * fwd.X + d.Y * fwd.Y > Math.Cos(f.Spread) * l && l < f.Range) th.Kill();
+                    if (d.X * fwd.X + d.Y * fwd.Y > Math.Cos(f.Spread) * l && l < f.Range) th.Hurt(f.Harm * dt, Time);
                     else th.Repel(Time, 5);
                 }
                 foreach (Thing th in _things) th.Light(eye, 15, Time);
@@ -180,7 +180,7 @@ public sealed partial class World
         t.Rounds--;
         double shake = p.Scatter + 0.10 * Math.Min(1, w.Velocity.Length); // worse on the move
         double off = Math.Abs(e + shake * _payloadRng.NextGaussian()) * best;
-        if (off < target.Girth) target.Wound(Time);
+        if (off < target.Girth) target.Hurt(p.Harm * (0.75 + 0.5 * _payloadRng.NextDouble()), Time);
         double a = w.Attitude.Yaw + t.Bearing;
         w.Kick(new Vec3(-Math.Cos(a), -Math.Sin(a), 0) * (0.12 / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "turret", top));

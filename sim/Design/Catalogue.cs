@@ -47,7 +47,7 @@ public static class PartCatalogue
         l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, goes off after 1.6 s; blinds creatures that see it", 6));
         l.Add(new(Sounder, "Payload", "Sounder", new SounderParams().Mass, 0.4, new Vec3(0.05, 0.05, 0.03), "one loud chirp maps the room around the unit; everything hears it"));
         l.Add(new(Utility, "Payload", "Utility pack", new UtilityParams().Mass, 0, new Vec3(0.08, 0.06, 0.05), "spare cell and patches: one repair and recharge, standing still"));
-        l.Add(new(Launcher, "Weapons", "Grenade launcher", new LauncherParams().Mass, 0, new Vec3(0.16, 0.05, 0.06), "three grenades; they arm after 2 m of flight"));
+        l.Add(new(Launcher, "Weapons", "Grenade launcher", new LauncherParams().Mass, 0, new Vec3(0.16, 0.05, 0.06), "three grenades; they arm after 1.2 m of flight. Splinters go through everything alive, your own units too"));
         l.Add(new(Shotgun, "Weapons", "Shotgun, one shell", new ShotgunParams().Mass, 0, new Vec3(0.14, 0.022, 0.022), "aimed by turning the unit; strong recoil"));
         l.Add(new(Autoloader, "Weapons", "Shotgun, five shells", ShotgunParams.Autoloader.Mass, 0, new Vec3(0.18, 0.05, 0.045), "1.6 s between shots"));
         l.Add(new(Flamer, "Weapons", "Flamethrower", new FlamerParams().Mass, 0, new Vec3(0.12, 0.05, 0.05), "one burst of 2.5 s; explodes in gas"));

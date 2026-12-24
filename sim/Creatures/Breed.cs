@@ -20,9 +20,8 @@ public enum Mind
 /// chosen by <see cref="Mind"/>.</summary>
 public sealed record Breed(string Name, Mind Mind, double Radius, double Height)
 {
-    /// <summary>Hits that would kill a stalker it takes before it goes down; small rounds for one such hit.</summary>
-    public int Lives { get; init; } = 1;
-    public int Rounds { get; init; } = 3;
+    /// <summary>How much it takes before it goes down: a turret's round is worth about 16, a shotgun shell from close by 200.</summary>
+    public double Health { get; init; } = 160;
     /// <summary>What a hit takes from the unit, how hard it shoves [m/s] and how long the radio is deaf after it [s].</summary>
     public double Damage { get; init; }
     public double Shove { get; init; } = 1.5;
@@ -38,11 +37,11 @@ public sealed record Breed(string Name, Mind Mind, double Radius, double Height)
 
     public static readonly Breed Stalker = new("Stalker", Mind.Stalk, Thing.Radius, Thing.Height);
     /// <summary>Bodies and dead units grown into one. Slow. It does not hide, it does not tire, and it takes a lot.</summary>
-    public static readonly Breed Husk = new("Husk", Mind.Press, 0.30, 1.15) { Lives = 3, Rounds = 4, Damage = 0.34, Shove = 2.4, Jam = 1.5 };
+    public static readonly Breed Husk = new("Husk", Mind.Press, 0.30, 1.15) { Health = 420, Damage = 0.34, Shove = 2.4, Jam = 1.5 };
     /// <summary>A carpet of small things: one is nothing. They keep out of light and like cables.</summary>
-    public static readonly Breed Swarm = new("Swarm", Mind.Swarm, 0.06, 0.09) { Rounds = 1, Damage = 0.004, Shove = 0.05, Jam = 0, Contact = false, Chew = 6, Pack = 9 };
+    public static readonly Breed Swarm = new("Swarm", Mind.Swarm, 0.06, 0.09) { Health = 6, Damage = 0.004, Shove = 0.05, Jam = 0, Contact = false, Chew = 6, Pack = 9 };
     /// <summary>Hangs over a doorway or a corridor, quite still.</summary>
-    public static readonly Breed Spider = new("Spider", Mind.Ambush, 0.24, 0.22) { Rounds = 2, Damage = 0.12, Shove = 1.3, Jam = 1 };
+    public static readonly Breed Spider = new("Spider", Mind.Ambush, 0.24, 0.22) { Health = 70, Damage = 0.12, Shove = 1.3, Jam = 1 };
     public static readonly Breed[] All = { Stalker, Husk, Swarm, Spider };
 }
 

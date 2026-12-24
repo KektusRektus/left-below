@@ -135,7 +135,7 @@ public sealed partial class World
     private static double Rank(ArmOption o) => o.Away + (o.Task != ArmTask.Tow ? 0 : o.Unit is { Fallen: false, Trapped: false } u && CanRun(u) ? 10 : 0.01);
 
     private static string The(ArmJob j) => j.What == "itself" ? "the repair" : "the " + j.What;
-    private static string NameOf(Robots.IRobot o) => o is WalkerRobot w ? w.Params.Chassis.Name.ToLowerInvariant() : "hopper";
+    public static string NameOf(Robots.IRobot o) => o is WalkerRobot w ? w.Params.Chassis.Name.ToLowerInvariant() : "hopper";
     /// <summary>A utility pack would do it good: damaged, destroyed, or its battery flat.</summary>
     private static bool Worn(Robots.IRobot o) => o.Integrity < 0.995 || !CanRun(o);
 
@@ -239,7 +239,7 @@ public sealed partial class World
             case ArmTask.Tow:
                 Hitch(w, j.Unit!);
                 Report(new WorldEvent(Time, "pickup", w.Position));
-                w.ArmReport = $"Arm: the {j.What} is on the strap. Drive on; R lets go";
+                w.ArmReport = $"Arm: the {j.What} is on the strap. Drive on; the menu (R) lets go";
                 break;
             case ArmTask.Repair:
                 Robots.IRobot o = j.Unit!;

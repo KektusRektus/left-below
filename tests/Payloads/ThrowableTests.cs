@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
@@ -77,6 +78,38 @@ public class ThrowableTests
         Assert.DoesNotContain(w2.Events, e => e.Kind == "blast");
         Assert.Empty(w2.Thrown);
         Assert.Equal(1, u2.Integrity);
+    }
+
+    /// <summary>What splinters do at each distance, and that they ask nobody whose side it is on.</summary>
+    [Fact]
+    public void Splinters_wound_by_distance_and_spare_nobody()
+    {
+        var hurt = new List<double>();
+        foreach (double away in new[] { 0.8, 1.6, 3.0 })
+        {
+            double creature = 0, unit = 0;
+            int down = 0;
+            const int N = 12;
+            for (int seed = 0; seed < N; seed++)
+            {
+                // the grenade hits the wall at 4.5 m; to the side of that a stalker, on the other another unit
+                var (w, u, _, level) = Go(new Loadout { Launcher = new() }, 4.5);
+                Thing th = w.AddThing(level, new Rng(seed), new Vec2(4.2 - 0.3, away))!;
+                WalkerRobot mate = w.AddWalker(new WalkerParams(), new Rng(50 + seed), new Vec2(3.9, -away), 0);
+                w.Run(0.05 * seed);
+                w.FireLauncher(u);
+                w.Run(0.8);
+                creature += (Breed.Stalker.Health - Math.Max(0, th.Health)) / N;
+                unit += (1 - mate.Integrity) / N;
+                if (th.Dead) down++;
+            }
+            _out.WriteLine($"> {away} m: stalker loses {creature:F0} of {Breed.Stalker.Health}, dead {down}/{N}; own unit {100 * unit:F0} %");
+            hurt.Add(creature);
+            if (away < 2) Assert.True(unit > 0.05, "friendly fire");
+        }
+        Assert.True(hurt[0] > hurt[1] && hurt[1] > hurt[2]);
+        Assert.True(hurt[0] > 120);
+        Assert.InRange(hurt[2], 5, 100);
     }
 
     [Fact]

@@ -15,8 +15,7 @@ public sealed partial class Thing
     public const double ScatterRange = 3.0, ScatterTime = 3.5;
 
     private readonly Pack? _pack;
-    private double _hitAt = -9, _lostAt = -9, _now, _ceiling, _seenSince = -1;
-    private int _lives;
+    private double _hitAt = -9, _now, _ceiling, _seenSince = -1;
     private Vec2 _offset;
 
     // ---------------------------------------------------------------- the husk

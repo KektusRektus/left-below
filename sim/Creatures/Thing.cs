@@ -86,7 +86,7 @@ public sealed partial class Thing
         _terrain = level.Terrain;
         _rng = rng;
         Breed b = Params.Breed;
-        _lives = b.Lives;
+        Health = b.Health;
         _z = b.Height / 2;
         if (b.Mind == Mind.Ambush)
         {
@@ -164,12 +164,33 @@ public sealed partial class Thing
         StartHunt(at, time);
     }
 
-    /// <summary>A shot hit it: it goes down and stays down (what is left is a low heap the sensors still see).</summary>
+    /// <summary>What it still takes.</summary>
+    public double Health { get; private set; }
+    /// <summary>So much at once dazes one that does not run.</summary>
+    private const double Heavy = 60;
+    private double _blow, _blowAt = -9;
+
+    /// <summary>Something hit it for <paramref name="hp"/>: it runs, or goes down.</summary>
+    public void Hurt(double hp, double time)
+    {
+        if (Dead || hp <= 0) return;
+        Health -= hp;
+        if (Health <= 0) { Kill(); return; }
+        _blow = time - _blowAt < 0.2 ? _blow + hp : hp;
+        _blowAt = time;
+        if (Params.Breed.Mind == Mind.Press)
+        {
+            if (_blow >= Heavy) _stunUntil = time + 1.2;
+            return; // it does not run
+        }
+        Repel(time, 4);
+    }
+
+    /// <summary>It goes down and stays down (what is left is a low heap the sensors still see).</summary>
     public void Kill()
     {
-        if (Dead || _now - _lostAt < 0.2) return; // one blow is one blow, however many pellets
-        _lostAt = _now;
-        if (--_lives > 0) { _stunUntil = _now + 1.2; return; }
+        if (Dead) return;
+        Health = 0;
         State = ThingState.Dead;
         StrikeAt = null;
         _goal = null;
@@ -179,7 +200,6 @@ public sealed partial class Thing
     }
 
     private double _luredUntil = -9;
-    private int _wounds;
 
     /// <summary>A lure calls at <paramref name="at"/>: even one that stalks the robot goes to look (not one that has set
     /// off to attack).</summary>
@@ -190,15 +210,6 @@ public sealed partial class Thing
         _luredUntil = time + 2.5;
         StrikeAt = null;
         if (State != ThingState.Hunt || Flat(at) > 0.8) StartHunt(at, time);
-    }
-
-    /// <summary>A small round hit it: it runs; the third puts it down.</summary>
-    public void Wound(double time)
-    {
-        if (Dead) return;
-        if (++_wounds >= Params.Breed.Rounds) { _wounds = 0; Kill(); if (Dead) return; }
-        if (Params.Breed.Mind == Mind.Press) return; // it does not run
-        Repel(time, 4);
     }
 
     /// <summary>Drives it off for <paramref name="seconds"/> (a siren, a flame, a wound).</summary>

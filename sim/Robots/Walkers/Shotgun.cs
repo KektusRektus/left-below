@@ -24,6 +24,8 @@ public sealed record ShotgunParams
     /// <summary>Half-angle of the pellet fan [rad].</summary>
     public double Spread { get; init; } = 3 * MathUtil.Deg;
     public int Pellets { get; init; } = 5;
+    /// <summary>What one pellet does to a creature at the muzzle; half of it at the end of its range.</summary>
+    public double Harm { get; init; } = 55;
     /// <summary>Recoil impulse [N·s] (a reduced .410 load: shot and gas).</summary>
     public double Recoil { get; init; } = 2.5;
     /// <summary>How far the bang carries for a creature [m] (through walls up to half of it).</summary>

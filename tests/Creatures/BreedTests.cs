@@ -58,14 +58,12 @@ public class BreedTests
         _out.WriteLine($"> hit after {w.Time:F1} s, integrity {u.Integrity:F2}");
         Assert.Equal(1, h.Attacks);
         Assert.InRange(u.Integrity, 0.6, 0.7);
-        h.Kill();
-        h.Kill(); // the same blow
-        w.Run(0.5);
-        Assert.False(h.Dead);
-        h.Kill();
-        w.Run(0.5);
-        Assert.False(h.Dead);
-        h.Kill();
+        for (int shot = 0; shot < 3; shot++)
+        {
+            Assert.False(h.Dead);
+            for (int pellet = 0; pellet < 5; pellet++) h.Hurt(37, w.Time); // a shell from 3 m
+            w.Run(0.5);
+        }
         Assert.True(h.Dead);
     }
 

@@ -1,5 +1,7 @@
 using Godot;
 using System.Collections.Generic;
+using System.Linq;
+using Saltopto.Game.Terminal;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
 using Saltopto.Sim;
@@ -7,6 +9,7 @@ using Saltopto.Sim.Firmware;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Design;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Radio;
 using Saltopto.Sim.Robots;
@@ -308,9 +311,9 @@ public partial class HopperDebugView : Node3D
             return;
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
-        if (ArmMenu is not null && System.Array.FindIndex(ArmKeys, k => k.Key == key.Keycode) is >= 0 and var slot)
+        if (Menu is not null && System.Array.FindIndex(MenuKeys, k => k.Key == key.Keycode) is >= 0 and var slot)
         {
-            ChooseArm(slot);
+            Choose(slot);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -344,7 +347,7 @@ public partial class HopperDebugView : Node3D
             case Key.O: Dock(); break;
             case Key.J when _walker is not null: Patch(); break;
             case Key.Key6 when _walker is not null: SetCharge(); break;
-            case Key.R when _walker is not null && !key.ShiftPressed && _walker.Params.Loadout.Arm is not null: UseArm(); break;
+            case Key.R when !key.ShiftPressed: ToggleMenu(); break;
             case Key.G when _walker?.Drive is Quadruped or HeavyWalker:
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 Acted?.Invoke("posture");
@@ -656,48 +659,77 @@ public partial class HopperDebugView : Node3D
         CommandReport = gone ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
     }
 
-    /// <summary>What the arm could do, one for each key of <see cref="ArmKeys"/>, while the operator chooses (null: no menu).</summary>
-    public ArmOption?[]? ArmMenu { get; private set; }
+    /// <summary>What could be done now, one for each key of <see cref="MenuKeys"/>, while the operator chooses (null: no menu).</summary>
+    public UnitAction?[]? Menu { get; private set; }
     /// <summary>The six keys over the arrows, as they lie on the keyboard.</summary>
-    public static readonly (Key Key, string Name)[] ArmKeys = { (Key.Insert, "INS"), (Key.Home, "HOME"), (Key.Pageup, "PGUP"), (Key.Delete, "DEL"), (Key.End, "END"), (Key.Pagedown, "PGDN") };
+    public static readonly (Key Key, string Name)[] MenuKeys = { (Key.Insert, "INS"), (Key.Home, "HOME"), (Key.Pageup, "PGUP"), (Key.Delete, "DEL"), (Key.End, "END"), (Key.Pagedown, "PGDN") };
 
-    /// <summary>R: the arm does what there is to do; with more than one thing in reach the operator chooses. Again: the menu
-    /// closes, or the arm gives up.</summary>
-    public void UseArm()
+    /// <summary>R: the menu of everything there is to do here opens or closes. The arm is one part of it.</summary>
+    public void ToggleMenu()
     {
-        if (ArmMenu is not null) { CloseArmMenu(); return; }
-        if (_walker is not { } w) { CommandReport = "No arm fitted"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Arm command lost: no link"; return; }
-        if (w.ArmJob is null && w.Armed && !w.Fallen && !w.Airborne && _world.ArmOptions(w) is { Count: > 1 } l)
-        {
-            ArmMenu = new ArmOption?[ArmKeys.Length];
-            for (int i = 0; i < Mathf.Min(l.Count, ArmKeys.Length); i++) ArmMenu[i] = l[i];
-            CommandReport = $"Arm: {l.Count} things in reach. Choose one";
-            return;
-        }
-        CommandReport = _world.UseArm(w);
+        if (Menu is not null) { CloseMenu(); return; }
+        List<UnitAction> l = Actions();
+        if (l.Count == 0) { CommandReport = "Nothing to do here"; return; }
+        Menu = new UnitAction?[MenuKeys.Length];
+        foreach (UnitAction a in l) Put(Menu, a);
     }
 
-    public void CloseArmMenu() => ArmMenu = null;
+    /// <summary>On the first free key; folding up and standing up are always on the last one.</summary>
+    private static void Put(UnitAction?[] menu, UnitAction a)
+    {
+        if (a.Id is "fold" or "stand") menu[^1] = a;
+        else if (System.Array.FindIndex(menu, 0, menu.Length - 1, m => m is null) is >= 0 and var free) menu[free] = a;
+    }
+
+    public void CloseMenu() => Menu = null;
 
     /// <summary>One of the menu's keys.</summary>
-    public void ChooseArm(int slot)
+    public void Choose(int slot)
     {
-        if (ArmMenu?[slot] is not { } o || _walker is not { } w) return;
-        ArmMenu = null;
-        CommandReport = _link.SendCommand() ? _world.UseArm(w, o) : "Arm command lost: no link";
+        if (Menu?[slot] is not { } a) return;
+        Menu = null;
+        a.Do();
     }
 
-    /// <summary>What is out of reach by now goes from the menu; the others keep their keys.</summary>
-    private void UpdateArmMenu()
+    /// <summary>What is out of reach by now goes from the menu and what came into reach takes a free key; the others keep theirs.</summary>
+    private void UpdateMenu()
     {
-        if (ArmMenu is not { } menu) return;
-        if (!Controlled || _walker is not { ArmJob: null, Fallen: false, Armed: true } w) { ArmMenu = null; return; }
-        List<ArmOption> now = _world.ArmOptions(w);
-        bool any = false;
+        if (Menu is not { } menu) return;
+        if (!Controlled) { Menu = null; return; }
+        List<UnitAction> now = Actions();
         for (int i = 0; i < menu.Length; i++)
-            if (menu[i] is { } o) any |= (menu[i] = now.Find(o.SameAs)) is not null;
-        if (!any) ArmMenu = null;
+            if (menu[i] is { } o) menu[i] = now.Find(a => a.Id == o.Id);
+        foreach (UnitAction a in now)
+            if (!System.Array.Exists(menu, m => m?.Id == a.Id)) Put(menu, a);
+        if (now.Count == 0) Menu = null;
+    }
+
+    private List<UnitAction> Actions()
+    {
+        var l = new List<UnitAction>();
+        void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost: no link"));
+        if (_unit.Limp is { } limp)
+        {
+            if (limp.Folds) Add("stand", "stand up", limp.By is null ? "legs out, on its feet" : "comes off the strap", () => _world.Unfold(_unit));
+            return l;
+        }
+        if (_walker is { Armed: true, Fallen: false } w)
+        {
+            if (w.Towing is { } o) Add("drop", "let go of the " + World.NameOf(o), "off the strap", () => _world.UseArm(w));
+            else if (w.ArmJob is { } j) Add("stop", "stop the arm", "gives up on the " + j.What, () => _world.UseArm(w));
+            // (two keys stay free for the unit itself)
+            else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w).Take(MenuKeys.Length - 2))
+                Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
+        }
+        LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
+        if (here != LiftUse.None && Member.Ride is null)
+            Add("lift", here switch { LiftUse.Down => "ride the lift down", LiftUse.Up => "ride the lift up", _ => "the way in" }, here == LiftUse.Out ? "hand finds over, twice: out" : "the freight lift", () => _host.Run.Use(Member));
+        if (_walker is { Params.Loadout: { Arm: null, Utility: { } u }, UtilitySpent: false, PatchDone: null, Fallen: false } p && p.Integrity < 0.995)
+            l.Add(new UnitAction("patch", "repair itself", $"utility pack, {u.Time:F0} s", Patch));
+        if (_walker is { Fallen: false } f && f.Params.Loadout.Fibre is not null && f.Fibre is { Whole: true })
+            l.Add(new UnitAction("fibre", "let the fibre go", "back on the radio", ReleaseFibre));
+        if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold up for towing", "goes limp, legs in after 2 s", () => _world.Fold(_unit));
+        return l;
     }
 
     /// <summary>The way the signal takes, where the base believes the unit and the relays are.</summary>
@@ -1056,7 +1088,7 @@ public partial class HopperDebugView : Node3D
         SnapRelays();
         UpdateTarget();
         _bodyView.Update(_world.Time);
-        UpdateArmMenu();
+        UpdateMenu();
         UpdateRadioPath();
         foreach (Node3D m in _relayBodies) m.Visible = SharedShown;
         foreach (var (m, gone) in _leftBodies) m.Visible = SharedShown && gone?.Invoke() != true;

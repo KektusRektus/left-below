@@ -21,7 +21,8 @@ public sealed class Thrown
     /// <summary>Gone off, or a dud.</summary>
     public bool Spent { get; internal set; }
     internal Vec3 From;
-    internal double FiresAt, ArmsAfter, Size;
+    internal double FiresAt, ArmsAfter;
+    internal LauncherParams? Of;
 }
 
 /// <summary>Flashbangs, the grenade launcher, the sounder and the utility pack.</summary>
@@ -54,7 +55,7 @@ public sealed partial class World
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 dir = r * new Vec3(Math.Cos(l.Elevation), 0, Math.Sin(l.Elevation)), size = w.Params.Chassis.BodySize;
         Vec3 from = w.Position + r * new Vec3(size.X / 2, 0.04, size.Z / 2 + 0.03);
-        _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Size = l.Size });
+        _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Of = l });
         w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "launch", from));
         Shine(new Glow(GlowKind.Muzzle, from + dir * 0.06, 0.04, Time));
@@ -99,13 +100,56 @@ public sealed partial class World
     {
         t.Spent = true;
         Vec3 at = t.At + new Vec3(0, 0, 0.05);
-        if (t.Kind == ThrownKind.Grenade) { Blast(at, t.Size); return; }
+        if (t.Of is { } l) { Splinter(at, l); Blast(at, l.Size); return; }
         Report(new WorldEvent(Time, "flashbang", at));
         foreach (Thing th in _things)
             if (!th.Flash(at, FlashRange, Time)) { th.Hear(at, Time, 20); th.Light(at, 15, Time); }
         foreach (Robots.IRobot r in _units) r.Camera?.Rush();
         Shine(new Glow(GlowKind.Flash, at, 0.12, Time));
         _hazards?.Ignite(at, this);
+    }
+
+    /// <summary>Splinters fly from <paramref name="at"/> in all directions, each on its own line until a wall stops it. They do not ask
+    /// whose unit it is, the one that fired included.</summary>
+    private void Splinter(Vec3 at, LauncherParams l)
+    {
+        for (int i = 0; i < l.Splinters; i++)
+        {
+            double up = 2 * _payloadRng.NextDouble() - 1, a = 2 * Math.PI * _payloadRng.NextDouble(), c = Math.Sqrt(1 - up * up), chance = 0.5 + _payloadRng.NextDouble();
+            var d = new Vec3(c * Math.Cos(a), c * Math.Sin(a), up);
+            var hit = Terrain.RayAll(at, d, l.SplinterRange, null);
+            double far = hit?.T ?? l.SplinterRange;
+            Robots.IRobot? unit = null;
+            foreach (Robots.IRobot r in _units)
+                if (Struck(r, at, d) is double t && t < far) { far = t; unit = r; }
+            double share = chance * (1 - far / l.SplinterRange);
+            if (unit is not null) unit.Hurt(share * l.SplinterDamage * (unit is WalkerRobot w ? w.Params.Chassis.BlastShare : 1));
+            else if (hit is { Material: Materials.Unknown })
+            {
+                Vec3 p = at + d * far;
+                foreach (Thing th in _things)
+                    if (!th.Dead && MathUtil.Hypot(th.Position.X - p.X, th.Position.Y - p.Y) < th.Girth + 0.05) { th.Hurt(share * l.SplinterHarm, Time); break; }
+            }
+        }
+    }
+
+    /// <summary>How far along a line a unit's body lies (its box, legs and all); null when it goes past.</summary>
+    private static double? Struck(Robots.IRobot r, Vec3 from, Vec3 dir)
+    {
+        Vec3 half = r is WalkerRobot w ? w.Params.Chassis.BodySize * 0.5 : new Vec3(0.06, 0.06, 0.15);
+        double legs = r is WalkerRobot v ? 0.5 * v.Params.Chassis.RideHeight : 0;
+        Mat3 m = Mat3.FromQuat(r.Attitude);
+        Vec3 o = m.TransposeMultiply(from - r.Position) + new Vec3(0, 0, legs), d = m.TransposeMultiply(dir);
+        half += new Vec3(0, 0, legs);
+        double near = 0, far = double.MaxValue;
+        foreach (var (p, q, h) in new[] { (o.X, d.X, half.X), (o.Y, d.Y, half.Y), (o.Z, d.Z, half.Z) })
+        {
+            if (Math.Abs(q) < 1e-9) { if (Math.Abs(p) > h) return null; continue; }
+            double a = (-h - p) / q, b = (h - p) / q;
+            near = Math.Max(near, Math.Min(a, b));
+            far = Math.Min(far, Math.Max(a, b));
+        }
+        return near <= far ? near : null;
     }
 
     /// <summary>The sounder chirps (the operator's command must already have arrived): what comes back goes out as points,

@@ -150,7 +150,7 @@ public sealed partial class World
         {
             Vec3 d = th.Position - at;
             double l = MathUtil.Hypot(d.X, d.Y);
-            if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Kill();
+            if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Hurt(320 * size * (1.25 - l / (1.5 * size)), Time);
             else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
         }
         Shine(new Glow(GlowKind.Blast, at, size, Time));
@@ -294,7 +294,7 @@ public sealed partial class World
     }
 
     /// <summary>The walker's shotgun goes off (the operator's command must already have arrived). Each pellet flies along
-    /// its line from the muzzle; one that hits a Thing within range kills it. The bang carries far, the flash lights
+    /// its line from the muzzle; one that hits a Thing within range wounds it, the more the nearer. The bang carries far, the flash lights
     /// the room (and the camera takes a still), the recoil shoves the walker back. Null when there is no shell.</summary>
     /// <returns>True if a Thing went down (truth: the operator only sees what the sensors bring back).</returns>
     public bool? FireShotgun(WalkerRobot w)
@@ -313,7 +313,7 @@ public sealed partial class World
             foreach (Creatures.Thing th in _things)
                 if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < th.Girth + 0.1)
                 {
-                    th.Kill();
+                    th.Hurt(p.Harm * (1 - 0.5 * hit.T / p.Range), Time);
                     killed |= th.Dead;
                 }
         }

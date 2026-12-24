@@ -50,10 +50,12 @@ public sealed record FlamerParams
     /// <summary>Half-angle of the flame [rad] and how long the tank lasts [s].</summary>
     public double Spread { get; init; } = 0.30;
     public double Burn { get; init; } = 2.5;
+    /// <summary>What it does to a creature each second.</summary>
+    public double Harm { get; init; } = 450;
     public double Mass { get; init; } = 0.35;
 }
 
-/// <summary>A small turret that aims itself at what comes close. Each hit wounds; three put a creature down.</summary>
+/// <summary>A small turret that aims itself at what comes close. Each hit wounds; about ten put a stalker down.</summary>
 public sealed record TurretParams
 {
     public int Rounds { get; init; } = 24;
@@ -61,6 +63,8 @@ public sealed record TurretParams
     /// <summary>Turn rate [rad/s] and time between shots [s].</summary>
     public double Slew { get; init; } = 2.5;
     public double Cycle { get; init; } = 0.3;
+    /// <summary>What a round does to a creature, on average.</summary>
+    public double Harm { get; init; } = 16;
     /// <summary>Aiming error, one standard deviation [rad].</summary>
     public double Scatter { get; init; } = 0.03;
     /// <summary>Power while it watches [W].</summary>

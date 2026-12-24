@@ -59,7 +59,7 @@ public partial class TerminalView : Control
     private readonly Dictionary<string, Label> _rowNames = new();
     private double _camFlash;
     private double _telemetryDue;
-    private ArmMenuPanel _armMenu = null!;
+    private ActionMenuPanel _menu = null!;
     private bool _openDebug;
     private double _laserAt = -1, _demoLift = -1;
     private double _elapsed;
@@ -126,8 +126,8 @@ public partial class TerminalView : Control
         _alerts = new AlertStrip();
         _alerts.SetAnchorsPreset(LayoutPreset.FullRect);
         mapArea.AddChild(_alerts);
-        _armMenu = new ArmMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.ChooseArm(slot); });
-        mapArea.AddChild(_armMenu);
+        _menu = new ActionMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.Choose(slot); });
+        mapArea.AddChild(_menu);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
         _review = new ReviewPanel(Career);
@@ -356,10 +356,10 @@ public partial class TerminalView : Control
             keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("N", "go back") });
             if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
-            if (o.Loadout.Arm is not null) keys.Add(("R", "arm"));
         }
         else keys.AddRange(new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
+        keys.Insert(3, ("R", "actions"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
         keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F4", "raster"), ("F5", "dots"), ("F12", "debug") });
@@ -454,8 +454,8 @@ public partial class TerminalView : Control
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
                 break;
-            case Key.Escape when _level.Hopper?.ArmMenu is not null:
-                _level.Hopper.CloseArmMenu();
+            case Key.Escape when _level.Hopper?.Menu is not null:
+                _level.Hopper.CloseMenu();
                 break;
             case Key.Escape:
                 SetPaused(_pause is null);
@@ -486,7 +486,7 @@ public partial class TerminalView : Control
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
-        _armMenu.Show(h);
+        _menu.Show(h);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
         _review.Show(h, _level.Run);
         if (_debug.TakeReport() is { } dr) Report(dr);
@@ -559,7 +559,7 @@ public partial class TerminalView : Control
         else if (h.Link.Strain > 0.3 && _strain <= 0.3) Report("Channel overloaded: send less, or the network falls");
         _strain = h.Link.Strain;
         _wasLinked = linked;
-        if (r.Fallen && !_wasFallen) Report(r.Limp is not null ? "Unit on the tow strap: it goes where it is taken" : h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
+        if (r.Fallen && !_wasFallen) Report(r.Limp is { Folds: true } ? "Folding up. R stands it up again" : r.Limp is not null ? "Unit on the tow strap: it goes where it is taken" : h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
         if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit caught: down a hole among the rebar" : "Unit caught: the leg is snagged in rebar down a hole");
         _wasTrapped = r.Trapped;
@@ -638,7 +638,7 @@ public partial class TerminalView : Control
         Set("AIR", $"{l.Load * 100:F0} % of channel  queue {l.Queued}  {l.Throughput:F0} kbit/s", l.Load > 0.9 || l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            Set("UNIT", r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, on the strap" : "on the strap" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
+            Set("UNIT", r.Limp is { Folds: true } folded ? folded.By is not null ? "folded, on the strap" : folded.Folded ? "folded: R, stand up" : "folding up" : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, on the strap" : "on the strap" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
@@ -648,7 +648,7 @@ public partial class TerminalView : Control
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
-            Set("UNIT", r.Limp?.By is not null ? "on the strap" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            Set("UNIT", r.Limp is { Folds: true } ? "folded: R, stand up" : r.Limp?.By is not null ? "on the strap" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
             string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
@@ -689,7 +689,7 @@ public partial class TerminalView : Control
         if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");
         if (l.Launcher is not null) s.Add($"0 grenade {w.GrenadesLeft}");
         if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "pack used" : "J repair");
-        if (l.Arm is { } arm) s.Add(w.Towing is not null ? "R TOWING: LET GO" : w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
+        if (l.Arm is { } arm) s.Add(w.Towing is not null ? "TOWING" : w.ArmJob is { } j ? $"ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }
 

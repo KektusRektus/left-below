@@ -34,6 +34,30 @@ public sealed partial class World
         l.HookFrom(w.Position);
     }
 
+    /// <summary>The unit goes limp to be towed, and draws its legs in two seconds later.</summary>
+    /// <returns>What came of it.</returns>
+    public string Fold(IRobot o)
+    {
+        if (o.Limp is not null) return o.Limp.Folds ? "It is folded already" : "It is limp already";
+        if (!CanRun(o)) return "The unit does not answer";
+        if (o.Airborne) return "It has to stand on the floor for that";
+        if (o is WalkerRobot { Towing: not null } w) w.ArmReport = Unhitch(w);
+        if (o is WalkerRobot p) p.Pilot?.StartOver();
+        o.GoLimp(FloorFor(o)).Fold();
+        return "Folding up: ready to be towed in 2 s";
+    }
+
+    /// <summary>A folded unit stands up again, on a strap or not.</summary>
+    public string Unfold(IRobot o)
+    {
+        if (o.Limp is not { Folds: true } l) return "It is not folded";
+        if (!CanRun(o)) return "The unit does not answer";
+        Vec3 to = l.By?.Position ?? o.Position;
+        CutLoose(o);
+        SetBeside(o, o, Free(o.Position, to), o.Attitude.Yaw);
+        return "Unit on its feet";
+    }
+
     /// <summary>The floor as a limp unit feels it: a hole is as good as covered.</summary>
     private Func<double, double, double> FloorFor(IRobot o) => (x, y) =>
     {
@@ -59,11 +83,11 @@ public sealed partial class World
         if (o.Limp is not { } l || !ReferenceEquals(l.By, w)) return "";
         // on this side of the furniture it may just be lying in
         Vec2 at = Free(o.Position, w.Position);
-        if (!CanRun(o))
+        if (!CanRun(o) || l.Folds)
         {
             l.Place(new Vec3(at.X, at.Y, Math.Max(l.Position.Z, Terrain.Height(at.X, at.Y) + 0.02)), l.Attitude);
             l.By = null;
-            return $"Arm: let go of the {NameOf(o)}. It stays where it is";
+            return $"Arm: let go of the {NameOf(o)}. It stays {(l.Folds ? "folded" : "where it is")}";
         }
         l.By = null;
         SetBeside(w, o, at, o.Attitude.Yaw);
@@ -110,6 +134,8 @@ public sealed partial class World
             }
             Vec3 was = l.Position;
             l.Step(pull, push);
+            // folded by itself it knows how it lies
+            if (l.By is null && l.Folds && o is WalkerRobot self) self.Believe(self.Estimator.Position + l.Position - was, self.Estimator.Attitude);
             if (l.By is not null) l.Dragged += MathUtil.Hypot(l.Position.X - was.X, l.Position.Y - was.Y);
             o.FollowLimp();
         }

@@ -248,6 +248,29 @@ public class PayloadTests
         }
     }
 
+    /// <summary>Patrik: about one magazine for two stalkers.</summary>
+    [Fact]
+    public void A_magazine_is_good_for_about_two_stalkers()
+    {
+        int rounds = 0, killed = 0;
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            BunkerLevel level = Room();
+            var (w, u, _) = Go(level, new Loadout { Turret = new TurretParams { Rounds = 500 } });
+            w.SwitchTurret(u);
+            for (int k = 0; k < 2; k++)
+            {
+                Thing th = w.AddThing(level, new Rng(100 * seed + k), new Vec2(k == 0 ? 3.0 : -2.5, 0.8))!;
+                for (int i = 0; i < 200 && !th.Dead; i++) w.Run(0.1);
+                if (th.Dead) killed++;
+            }
+            rounds += 500 - u.Turret!.Rounds;
+        }
+        double each = rounds / (double)killed;
+        _out.WriteLine($"> {killed} stalkers with {rounds} rounds: {each:F1} each");
+        Assert.InRange(each, 10, 14.5);
+    }
+
     [Fact]
     public void The_siren_keeps_creatures_away_and_drains_the_battery()
     {
