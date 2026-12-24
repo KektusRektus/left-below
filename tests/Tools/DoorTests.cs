@@ -189,7 +189,7 @@ public class DoorTests
         u.Input.Velocity = new Vec2(-0.3, 0);
         w.Run(2);
         Assert.Null(u.ArmJob);
-        Assert.Contains("lost hold", u.ArmReport);
+        Assert.Contains("lost grip", u.ArmReport);
         u.Input.Velocity = new Vec2(0.15, 0);
         while (w.ArmReach(u) is null && w.Time < 10) w.Run(0.1);
         u.Input.Velocity = new Vec2(0, 0);

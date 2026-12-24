@@ -73,33 +73,33 @@ public sealed class AlertBoard
         if (u.Integrity <= 0) On("lost", AlertLevel.Critical, "UNIT LOST", "alarm_unit_lost");
         else if (_everLinked)
         {
-            if (!r.Linked) On("link", AlertLevel.Warning, "NO LINK", "alarm_link");
+            if (!r.Linked) On("link", AlertLevel.Warning, "LINK LOST", "alarm_link");
             else
             {
                 if (u.Loss > (Was("link") ? 0.15 : 0.35)) { if (double.IsNaN(_weakSince)) _weakSince = now; }
                 else _weakSince = double.NaN;
-                if (now - _weakSince > 1.5) On("link", AlertLevel.Caution, u.RelaysLeft > 0 ? "LINK WEAK: DROP A RELAY (X)" : "LINK WEAK", "alarm_link");
+                if (now - _weakSince > 1.5) On("link", AlertLevel.Caution, u.RelaysLeft > 0 ? "LINK WEAK. DEPLOY RELAY (X)" : "LINK WEAK", "alarm_link");
             }
 
             // (a few hundredths of difference before one goes off again: a reading on the edge must not chatter)
             if (u.Battery < (Was("battery", AlertLevel.Critical) ? 0.12 : 0.10)) On("battery", AlertLevel.Critical, $"BATTERY {u.Battery * 100:F0} %", "alarm_battery_critical");
-            else if (u.Battery < (Was("battery") ? 0.27 : 0.25)) On("battery", AlertLevel.Caution, $"BATTERY {u.Battery * 100:F0} %: TURN BACK", "alarm_battery");
+            else if (u.Battery < (Was("battery") ? 0.27 : 0.25)) On("battery", AlertLevel.Caution, $"BATTERY {u.Battery * 100:F0} %. RETURN", "alarm_battery");
 
             if (_whole - u.Integrity >= 0.03) { _whole = u.Integrity; _hitUntil = now + 4; }
             else if (u.Integrity > _whole) _whole = u.Integrity; // repaired
             double hurt = (1 - u.Integrity) * 100;
             if (u.Integrity < 0.35) On("damage", AlertLevel.Critical, $"DAMAGE {hurt:F0} %", "alarm_damage_critical");
-            else if (now < _hitUntil) On("damage", AlertLevel.Warning, $"HIT: DAMAGE {hurt:F0} %", "alarm_damage");
-            if (u.Trapped) On("stance", AlertLevel.Critical, "UNIT CAUGHT", "alarm_trapped");
+            else if (now < _hitUntil) On("damage", AlertLevel.Warning, $"IMPACT. DAMAGE {hurt:F0} %", "alarm_damage");
+            if (u.Trapped) On("stance", AlertLevel.Critical, "UNIT SNAGGED", "alarm_trapped");
             else if (u.Fallen) On("stance", AlertLevel.Warning, "UNIT DOWN", "alarm_fallen");
 
-            if (log.Gas > (Was("gas", AlertLevel.Critical) ? 70 : 80)) On("gas", AlertLevel.Critical, "GAS: NO FLASH, NO FIRE", "alarm_gas_critical");
+            if (log.Gas > (Was("gas", AlertLevel.Critical) ? 70 : 80)) On("gas", AlertLevel.Critical, "GAS EXPLOSIVE. NO IGNITION", "alarm_gas_critical");
             else if (log.Gas > (Was("gas") ? 15 : 20)) On("gas", AlertLevel.Warning, $"GAS {log.Gas:F0} % LEL", "alarm_gas");
-            if (log.Dose > (Was("dose", AlertLevel.Critical) ? 1700 : 2000)) On("dose", AlertLevel.Critical, "RADIATION: LEAVE", "alarm_radiation_critical");
+            if (log.Dose > (Was("dose", AlertLevel.Critical) ? 1700 : 2000)) On("dose", AlertLevel.Critical, "RADIATION CRITICAL", "alarm_radiation_critical");
             else if (log.Dose > (Was("dose") ? 40 : 50)) On("dose", AlertLevel.Warning, $"RADIATION {log.Dose:F0} µSv/h", "alarm_radiation");
-            if (log.Magnetic > (Was("field") ? 80 : 90)) On("field", AlertLevel.Caution, "MAGNETIC: HEADING UNSURE", "alarm_magnetic");
+            if (log.Magnetic > (Was("field") ? 80 : 90)) On("field", AlertLevel.Caution, "MAGNETIC. HEADING UNRELIABLE", "alarm_magnetic");
             Radar(now, log);
-            if (now < _closeUntil) On("contact", _closest < 2.5 ? AlertLevel.Warning : AlertLevel.Caution, $"MOVEMENT {_closest:F1} m", _closest < 2.5 ? "alarm_contact_close" : "alarm_contact");
+            if (now < _closeUntil) On("contact", _closest < 2.5 ? AlertLevel.Warning : AlertLevel.Caution, $"MOTION {_closest:F1} m", _closest < 2.5 ? "alarm_contact_close" : "alarm_contact");
         }
 
         foreach (Alert a in want)

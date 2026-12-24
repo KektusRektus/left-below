@@ -21,7 +21,7 @@ public partial class AlertStrip : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         _row.SetAnchorsPreset(LayoutPreset.TopWide);
-        _row.OffsetTop = 30;
+        _row.OffsetTop = 52;
         _row.OffsetLeft = 12;
         _row.OffsetRight = -12;
         _row.AddThemeConstantOverride("h_separation", 6);
@@ -49,7 +49,7 @@ public partial class AlertStrip : Control
             Color tone = a.Level == AlertLevel.Caution ? TerminalStyle.Acc : TerminalStyle.Bad;
             bool solid = a.Level == AlertLevel.Critical && !a.Silenced && lit;
             frame |= solid;
-            text.Text = a.Silenced ? $"{a.Text} · SILENCED" : a.Text;
+            text.Text = a.Silenced ? $"{a.Text} · MUTED" : a.Text;
             text.AddThemeColorOverride("font_color", solid ? TerminalStyle.AccentInk : a.Silenced ? tone with { A = 0.6f } : tone);
             plate.AddThemeStyleboxOverride("panel", TerminalStyle.Box(solid ? tone : TerminalStyle.Panel with { A = 0.94f }, a.Silenced ? TerminalStyle.Line2 : tone, 1, 9, 4));
         }

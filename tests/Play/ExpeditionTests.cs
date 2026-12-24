@@ -54,7 +54,7 @@ public class ExpeditionTests
         var w = (WalkerRobot)u.Robot;
         World top = u.Site.World;
         top.Run(0.5);
-        Assert.Equal("Not on the lift, not at the way in", MoveAnd(u, new Vec2(u.Site.Level.Lift!.Value.X + 0.9, u.Site.Level.Lift.Value.Y), x));
+        Assert.Equal("Not on lift, not at entry", MoveAnd(u, new Vec2(u.Site.Level.Lift!.Value.X + 0.9, u.Site.Level.Lift.Value.Y), x));
         Put(u, u.Site.Level.Lift.Value);
         top.Run(0.2);
         w.Basket.Add(SalvageKind.All[1]);
@@ -86,7 +86,7 @@ public class ExpeditionTests
         Assert.Empty(below.Basket);
         // out: hand over, then pull out before the work is done
         Put(u, u.Site.Level.Spawn);
-        Assert.Contains("handed over", x.Use(u));
+        Assert.Contains("delivered", x.Use(u));
         Assert.Equal(1, w.Battery.Soc);
         Assert.Equal(SalvageKind.All[1].Value, x.HauledValue);
         x.Use(u);

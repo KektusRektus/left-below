@@ -109,7 +109,7 @@ public sealed partial class World
                 if (h.Kind != HazardKind.Tripwire || hz.Spent(h)) continue;
                 Vec3 d = h.To - h.At;
                 double u = MathUtil.Clamp(Vec3.Dot(s - h.At, d) / Math.Max(1e-9, Vec3.Dot(d, d)), 0, 1);
-                Try(h.At + d * u, 0, ArmTask.CutWire, "trip wire", i);
+                Try(h.At + d * u, 0, ArmTask.CutWire, "tripwire", i);
             }
         for (int i = 0; i < _salvage.Count; i++)
             if (!_taken[i]) Try(_salvage[i].At, 0, ArmTask.PickUp, _salvage[i].Kind.Name, i);
@@ -167,20 +167,20 @@ public sealed partial class World
     /// <returns>What it said: what it started, or why it did not.</returns>
     public string UseArm(WalkerRobot w, ArmOption? choice = null)
     {
-        if (w.Params.Loadout.Arm is not { } arm) return "No arm fitted";
-        if (!w.Armed || w.Fallen || w.Airborne) return "Arm: the unit must stand";
+        if (w.Params.Loadout.Arm is not { } arm) return "ARM not fitted";
+        if (!w.Armed || w.Fallen || w.Airborne) return "ARM: unit not upright";
         if (w.Towing is not null) return Unhitch(w);
-        if (w.ArmJob is { } busy) { w.ArmJob = null; return $"Arm: gave up on {The(busy)}"; }
+        if (w.ArmJob is { } busy) { w.ArmJob = null; return $"ARM: {busy.What} aborted"; }
         List<ArmOption> all = ArmOptions(w);
         ArmOption? now = choice is null ? all.Count > 0 ? all[0] : null : all.Find(choice.SameAs);
-        if (now is null) return choice is null ? "Arm: nothing in reach" : $"Arm: the {choice.What} is out of reach";
+        if (now is null) return choice is null ? "ARM: nothing in reach" : $"ARM: {choice.What} out of reach";
         (ArmTask task, string what, int index) = (now.Task, now.What, now.Index);
         double time;
         switch (task)
         {
             case ArmTask.OpenDoor:
                 DoorLock how = _doors[index].Door.Lock;
-                if (how == DoorLock.Welded) return "Arm: the door is welded. It takes a charge";
+                if (how == DoorLock.Welded) return "ARM: door welded. Breaching charge required";
                 time = arm.Turn * (how == DoorLock.Rusted ? 4 : 1);
                 if (how == DoorLock.Rusted) what = "rusted door";
                 break;
@@ -190,32 +190,32 @@ public sealed partial class World
             case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
             case ArmTask.Repair: time = PackFor(w, now.Unit!)!.Params.Loadout.Utility!.Time; break;
             default:
-                if (w.Carried + _salvage[index].Kind.Mass > arm.Basket + 1e-9) return $"Arm: no room for the {what} ({_salvage[index].Kind.Mass:F2} kg, basket {w.Carried:F1}/{arm.Basket:F1} kg)";
+                if (w.Carried + _salvage[index].Kind.Mass > arm.Basket + 1e-9) return $"ARM: basket full. {what} {_salvage[index].Kind.Mass:F2} kg, load {w.Carried:F1}/{arm.Basket:F1} kg";
                 time = arm.Grab;
                 break;
         }
         w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero);
         return task switch
         {
-            ArmTask.OpenDoor => $"Arm: opening the {what}, {time:F0} s. Hold still",
-            ArmTask.CloseDoor => $"Arm: closing the door, {time:F0} s. Hold still",
-            ArmTask.CutWire => $"Arm: cutting the {what}, {time:F0} s. Hold still",
-            ArmTask.Upright => $"Arm: putting the {what} upright, {time:F0} s. Hold still",
-            ArmTask.Tow => $"Arm: hooking up the {what}, {time:F0} s. Hold still",
-            ArmTask.Repair => $"Arm: repairing {(now.Unit == w ? what : "the " + what)}, {time:F0} s. Hold still",
-            _ => $"Arm: picking up {what}, {time:F0} s. Hold still",
+            ArmTask.OpenDoor => $"ARM: opening {what}, {time:F0} s. Hold position",
+            ArmTask.CloseDoor => $"ARM: closing door, {time:F0} s. Hold position",
+            ArmTask.CutWire => $"ARM: cutting {what}, {time:F0} s. Hold position",
+            ArmTask.Upright => $"ARM: righting {what}, {time:F0} s. Hold position",
+            ArmTask.Tow => $"ARM: hooking {what}, {time:F0} s. Hold position",
+            ArmTask.Repair => $"ARM: repairing {(now.Unit == w ? "self" : what)}, {time:F0} s. Hold position",
+            _ => $"ARM: picking up {what}, {time:F0} s. Hold position",
         };
     }
 
     private void StepArm(WalkerRobot w)
     {
         if (w.ArmJob is not { } j) return;
-        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = ReferenceEquals(j.Unit, w) ? "Arm: the repair was broken off" : $"Arm: lost hold of the {j.What}"; return; }
+        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = ReferenceEquals(j.Unit, w) ? "ARM: repair aborted" : $"ARM: lost grip, {j.What}"; return; }
         if (j.Unit is { } held && !ReferenceEquals(held, w))
         {
-            if (j.Task == ArmTask.Upright && !held.Fallen) { w.ArmJob = null; w.ArmReport = $"Arm: the {j.What} is on its feet"; return; } // it helped along
+            if (j.Task == ArmTask.Upright && !held.Fallen) { w.ArmJob = null; w.ArmReport = $"ARM: {j.What} upright"; return; } // it helped along
             // (one that struggles to get up rolls about a little)
-            if (!_units.Contains(held) || (held.Position - j.Was).Length > (held.Fallen ? 0.5 : 0.25)) { w.ArmJob = null; w.ArmReport = $"Arm: the {j.What} moved away"; return; }
+            if (!_units.Contains(held) || (held.Position - j.Was).Length > (held.Fallen ? 0.5 : 0.25)) { w.ArmJob = null; w.ArmReport = $"ARM: {j.What} moved. Aborted"; return; }
         }
         if (j.Task == ArmTask.OpenDoor && _doors[j.Index].Door.Lock == DoorLock.Rusted && Time - _creakClock > 3)
         {
@@ -234,25 +234,25 @@ public sealed partial class World
                 d.Target = j.Task == ArmTask.OpenDoor ? Door.Open : Door.Shut;
                 d.MovedAt = Time;
                 if (j.Task == ArmTask.OpenDoor) Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
-                w.ArmReport = j.Task == ArmTask.OpenDoor ? "Arm: the door swings open" : "Arm: the door is shut";
+                w.ArmReport = j.Task == ArmTask.OpenDoor ? "ARM: door open" : "ARM: door closed";
                 break;
             case ArmTask.CutWire:
                 _hazards!.Disarm(_hazards.Hazards[j.Index]);
                 Report(new WorldEvent(Time, "snip", w.Position));
-                w.ArmReport = "Arm: wire cut. The charge is dead";
+                w.ArmReport = "ARM: wire cut. Mine safe";
                 break;
             case ArmTask.Upright:
                 SetUpright(w, j.Unit!);
-                w.ArmReport = $"Arm: the {j.What} is on its feet";
+                w.ArmReport = $"ARM: {j.What} upright";
                 break;
             case ArmTask.Tow:
                 Hitch(w, j.Unit!);
                 Report(new WorldEvent(Time, "pickup", w.Position));
-                w.ArmReport = $"Arm: the {j.What} is on the strap. Drive on; the menu (R) lets go";
+                w.ArmReport = $"ARM: {j.What} in tow. Release: R";
                 break;
             case ArmTask.Repair:
                 Robots.IRobot o = j.Unit!;
-                if (PackFor(w, o) is not { } from) { w.ArmReport = "Arm: the utility pack is gone"; break; }
+                if (PackFor(w, o) is not { } from) { w.ArmReport = "ARM: utility pack missing"; break; }
                 UtilityParams u = from.Params.Loadout.Utility!;
                 bool dead = !CanRun(o);
                 from.UtilitySpent = true;
@@ -269,7 +269,7 @@ public sealed partial class World
                 _ground!.MovePrim(it.Prim, it.At with { Z = -12 });
                 w.Basket.Add(it.Kind);
                 Report(new WorldEvent(Time, "pickup", w.Position));
-                w.ArmReport = $"Arm: {it.Kind.Name} in the basket ({w.Carried:F1} kg, worth {w.CarriedValue:F0})";
+                w.ArmReport = $"ARM: {it.Kind.Name} loaded. {w.Carried:F1} kg, value {w.CarriedValue:F0}";
                 break;
         }
     }

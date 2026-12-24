@@ -79,13 +79,13 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer hop = ModuleGroup(Module.Hop, "Drive · hop");
             Row(hop, Module.Hop, "Gait", new[] { "Chain", "Stop" }, c => c.Hop!.Gait == Gait.Stop ? 1 : 0,
                 (c, i) => c with { Hop = c.Hop! with { Gait = i == 1 ? Gait.Stop : Gait.Chain } },
-                new[] { "Chain hops without a pause: fast", "Settle after every hop: slow, steady" });
+                new[] { "Continuous hops", "Stop between hops" });
             Row(hop, Module.Hop, "Spin/hop", new[] { "0°", "360°", "720°" }, c => c.Hop!.ScanSpin > 3 * Math.PI ? 2 : c.Hop!.ScanSpin > 0 ? 1 : 0,
                 (c, i) => c with { Hop = c.Hop! with { ScanSpin = i * 2 * Math.PI } },
-                new[] { "No spin in flight", "One turn per hop: the dToF sweeps the room, hops get rougher", "Two turns per hop: more sweep, much rougher" });
+                new[] { "No spin", "1 turn per hop. Wider dToF sweep, rougher landing", "2 turns per hop. Unstable" });
             Row(hop, Module.Hop, "Face tgt", new[] { "On", "Off" }, c => c.Hop!.AssistFacesTarget ? 0 : 1,
                 (c, i) => c with { Hop = c.Hop! with { AssistFacesTarget = i == 0 } },
-                new[] { "Go-to turns the unit towards the target: the sensor looks where it hops", "Go-to hops with the heading it has" });
+                new[] { "Heading follows target", "Heading fixed" });
             SendKey(hop, Module.Hop);
         }
 
@@ -94,19 +94,19 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer tof = ModuleGroup(Module.Tof, "dToF");
             Row(tof, Module.Tof, "Grid", new[] { "8×8", "4×4" }, c => c.Tof!.Zones == 4 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Zones = i == 1 ? 4 : 8 } },
-                new[] { "64 zones at 15 Hz: detail", "16 zones at 60 Hz: speed, coarse" });
+                new[] { "64 zones, 15 Hz max", "16 zones, 60 Hz max" });
             Row(tof, Module.Tof, "Rate", new[] { "5 Hz", "10 Hz", "Max" }, c => c.Tof!.Rate is > 0 and < 7 ? 0 : c.Tof!.Rate is >= 7 and < 14 ? 1 : 2,
                 (c, i) => c with { Tof = c.Tof! with { Rate = i == 0 ? 5 : i == 1 ? 10 : 0 } },
-                new[] { "5 frames a second: little data, things that move are easily missed", "10 frames a second", "All the grid allows: 15 a second for 8×8, 60 for 4×4" });
+                new[] { "5 Hz. Low data load, fast targets missed", "10 Hz", "Grid maximum: 15 Hz at 8x8, 60 Hz at 4x4" });
             Row(tof, Module.Tof, "Emitter", new[] { "Std", "Strong" }, c => c.Tof!.Model == TofModel.L8 ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Model = i == 1 ? TofModel.L8 : TofModel.L5 } },
-                new[] { "Standard emitter", "Stronger emitter: about 1.7x the range in ambient light, less noise" });
+                new[] { "Standard power", "1.7x range, less noise" });
             Row(tof, Module.Tof, "Mode", new[] { "Auto", "Cont" }, c => c.Tof!.Mode == TofRangingMode.Continuous ? 1 : 0,
                 (c, i) => c with { Tof = c.Tof! with { Mode = i == 1 ? TofRangingMode.Continuous : TofRangingMode.Autonomous } },
-                new[] { "Integrates for the time set below", "Continuous: integrates the whole frame: more range, less noise, smears while turning" });
+                new[] { "Fixed integration time", "Full-frame integration. More range, smears in turns" });
             Row(tof, Module.Tof, "Integr", new[] { "10 ms", "20 ms", "50 ms" }, c => c.Tof!.IntegrationTime < 0.015 ? 0 : c.Tof!.IntegrationTime < 0.035 ? 1 : 2,
                 (c, i) => c with { Tof = c.Tof! with { IntegrationTime = i == 0 ? 0.01 : i == 1 ? 0.02 : 0.05 } },
-                new[] { "Short: sharp on the move, shorter range", "Balanced", "Long: further and steadier, smears while turning (4×4 cannot take longer than its frame)" });
+                new[] { "Sharp in motion, short range", "Balanced", "Long range, smears in turns" });
             SendKey(tof, Module.Tof);
         }
 
@@ -115,23 +115,23 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer cam = ModuleGroup(Module.Camera, "CAM");
             Row(cam, Module.Camera, "Res", new[] { "160", "320" }, c => c.Camera!.Resolution == CameraResolution.Qvga ? 1 : 0,
                 (c, i) => c with { Camera = c.Camera! with { Resolution = i == 1 ? CameraResolution.Qvga : CameraResolution.Qqvga } },
-                new[] { "160×120: fast", "320×240: finer features, slower to process (the still sent is the same size)" });
+                new[] { "160×120: fast", "320x240 processing, same downlink size" });
             Row(cam, Module.Camera, "Every", new[] { "0.5 s", "1 s", "2 s" }, c => c.Camera!.Period < 0.75 ? 0 : c.Camera!.Period < 1.5 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { Period = i == 0 ? 0.5 : i == 1 ? 1 : 2 } },
-                new[] { "Two stills a second: more radio and power", "One still a second", "One still every two seconds" });
+                new[] { "2 Hz. High data load", "1 Hz", "0.5 Hz" });
             Row(cam, Module.Camera, "Max exp", new[] { "15 ms", "30 ms", "60 ms" }, c => c.Camera!.MaxExposure < 0.02 ? 0 : c.Camera!.MaxExposure < 0.045 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { MaxExposure = i == 0 ? 0.015 : i == 1 ? 0.03 : 0.06 } },
-                new[] { "Short: sharp while moving, darker and noisier", "Balanced", "Long: brighter and cleaner in the dark, smears if anything moves" });
+                new[] { "Sharp in motion, dark", "Balanced", "Bright, motion blur" });
             Row(cam, Module.Camera, "Max gain", new[] { "4×", "16×", "32×" }, c => c.Camera!.MaxGain < 8 ? 0 : c.Camera!.MaxGain < 24 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { MaxGain = i == 0 ? 4 : i == 1 ? 16 : 32 } },
-                new[] { "Low gain: clean but dark", "Balanced", "High gain: sees further into the dark, grainy" });
+                new[] { "Low noise, dark", "Balanced", "Low light, grain" });
             Row(cam, Module.Camera, "Tilt", new[] { "−45°", "0°", "+30°", "+60°" }, c => c.Camera!.Tilt < -0.39 ? 0 : c.Camera!.Tilt < 0.26 ? 1 : c.Camera!.Tilt < 0.78 ? 2 : 3,
                 (c, i) => c with { Camera = c.Camera! with { Tilt = (i == 0 ? -45 : i == 1 ? 0 : i == 2 ? 30 : 60) * Math.PI / 180 } },
-                new[] { "Down at the floor right in front of the unit", "Where the dToF looks: 15° down", "Up: walls and what is on tables", "Far up: ceilings, pipes, openings above. PGUP and PGDN move it in steps of 15°" });
+                new[] { "Floor ahead", "dToF axis, 15° down", "Walls, table tops", "Ceiling. PGUP / PGDN step 15°" });
             if (hopper)
                 Row(cam, Module.Camera, "Shoot", new[] { "Both", "Apex", "Stand" }, c => (int)c.Camera!.When,
                     (c, i) => c with { Camera = c.Camera! with { When = (CameraWhen)i } },
-                    new[] { "Top of the hop while hopping, else standing", "Only at the top of a hop (about 1 m up, looking down)", "Only while standing" });
+                    new[] { "At apex, else standing", "At apex only", "Standing only" });
             SendKey(cam, Module.Camera);
         }
 
@@ -140,10 +140,10 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer led = ModuleGroup(Module.Led, "LED");
             Row(led, Module.Led, "Mode", new[] { "Auto", "On", "Off" }, c => (int)c.Led!.Mode,
                 (c, i) => c with { Led = c.Led! with { Mode = (CameraLed)i } },
-                new[] { "Lights for a still when it is dark", "Lights for every still", "Never: in the bunker the stills are black, and nothing sees it" });
+                new[] { "On in low light", "Always on", "Off. Images black, unit unseen" });
             Row(led, Module.Led, "Bright", new[] { "Low", "Mid", "High" }, c => c.Led!.Brightness < 0.6 ? 0 : c.Led!.Brightness < 1.4 ? 1 : 2,
                 (c, i) => c with { Led = c.Led! with { Brightness = i == 0 ? 0.4 : i == 1 ? LedParams.Default : 2.0 } },
-                new[] { "Dim: less power, seen from less far, darker stills", "Standard", "Bright: further and cleaner stills, more power, seen from further away" });
+                new[] { "Low signature", "Standard", "Long range, high signature" });
             SendKey(led, Module.Led);
         }
 
@@ -152,10 +152,10 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer laser = ModuleGroup(Module.Laser, "Line laser");
             Row(laser, Module.Laser, "Res", new[] { "CIF", "SVGA", "UXGA" }, c => (int)c.Laser!.Mode,
                 (c, i) => c with { Laser = c.Laser! with { Mode = (LaserMode)i } },
-                new[] { "400x300 at 12 fps: quick sweep, coarser line", "800x600 at 5 fps", "1600x1200 at 1.5 fps: slow, finest line" });
+                new[] { "400x300, 12 fps", "800x600, 5 fps", "1600x1200, 1.5 fps" });
             Row(laser, Module.Laser, "Sweep", new[] { "90°", "180°", "360°" }, c => c.Laser!.Sector < 2 ? 0 : c.Laser!.Sector < 4 ? 1 : 2,
                 (c, i) => c with { Laser = c.Laser! with { Sector = (i == 0 ? 90 : i == 1 ? 180 : 360) * Math.PI / 180 } },
-                new[] { "A quarter turn centred on where it looks", "Half a turn", "All round" });
+                new[] { "90° ahead", "180° ahead", "360°" });
             SendKey(laser, Module.Laser);
         }
 
@@ -164,15 +164,15 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer lidar = ModuleGroup(Module.Lidar, "Lidar");
             Row(lidar, Module.Lidar, "Power", new[] { "On", "Off" }, c => c.Lidar!.On ? 0 : 1,
                 (c, i) => c with { Lidar = c.Lidar! with { On = i == 0 } },
-                new[] { "Spinning: 10 m all round", "Stopped: saves 4.5 W" });
+                new[] { "360°, 10 m", "Stopped, saves 4.5 W" });
             Row(lidar, Module.Lidar, "Send", new[] { "250", "500", "1k", "2k" },
                 c => c.Lidar!.SendRate < 375 ? 0 : c.Lidar!.SendRate < 750 ? 1 : c.Lidar!.SendRate < 1500 ? 2 : 3,
                 (c, i) => c with { Lidar = c.Lidar! with { SendRate = 250 << i } },
-                new[] { "250 points a second over the radio: the map grows slowly", "500 points a second", "1000 points a second: a dense cloud, half of the channel",
-                    "2000 points a second: nearly all of the channel" });
+                new[] { "250 pts/s", "500 pts/s", "1000 pts/s, half the channel",
+                    "2000 pts/s, full channel" });
             Row(lidar, Module.Lidar, "Window", new[] { "Full", "Flat", "Up" }, c => c.Lidar!.FovDown > -0.1 ? 2 : c.Lidar!.FovUp < 0.5 ? 1 : 0,
                 (c, i) => c with { Lidar = c.Lidar! with { FovUp = i == 1 ? 0.2618 : Math.PI / 4, FovDown = i == 0 ? -Math.PI / 4 : i == 1 ? -0.2618 : 0 } },
-                new[] { "45° up and down: floor, walls and ceiling", "15° up and down: walls far away, all the points in a narrow band", "The horizon and up: pipes, ceilings, holes above" });
+                new[] { "±45°", "±15°, dense", "Horizon and up" });
             SendKey(lidar, Module.Lidar);
         }
 
@@ -187,19 +187,19 @@ public partial class ModuleBay : PanelContainer
                 Row(g, module, "Mode", ways, c => c.Of(kind)!.Alternative ? 1 : 0, (c, i) => c.With(kind, c.Of(kind)! with { Alternative = i == 1 }), wayTips!);
             SendKey(g, module);
         }
-        string[] Pace(string slow, string norm, string fast) => new[] { "Switched off: no power, no radio", slow, norm, fast };
-        Instrument(Module.Sonar, InstrumentKind.Sonar, "Ultrasonic", Pace("3 pings a second", "10 pings a second", "20 pings a second"),
-            new[] { "Wide", "Narrow" }, new[] { "Everything within 13° of straight ahead, to 4 m", "6° only, to 6 m: wires and roots from further away, nothing at the sides" });
-        Instrument(Module.Rangefinder, InstrumentKind.Rangefinder, "Rangefinder", Pace("3 readings a second", "10 readings a second", "20 readings a second"), null, null);
-        Instrument(Module.Radar, InstrumentKind.Radar, "Radar", Pace("3 looks a second", "10 looks a second", "20 looks a second"),
-            new[] { "Norm", "Sens" }, new[] { "To 8 m, few ghosts", "To 11 m, and it often sees what is not there" });
-        Instrument(Module.Microphone, InstrumentKind.Microphone, "Microphones", Pace("Listens less than twice a second", "Listens 5 times a second", "Listens 10 times a second"),
-            new[] { "Norm", "Sens" }, new[] { "Reports what is clearly louder than the unit", "Also what the unit nearly drowns out: the direction may be well off" });
-        Instrument(Module.Geiger, InstrumentKind.Geiger, "Geiger counter", Pace("Counts 3 s: a steady reading", "Counts 1 s", "Counts half a second: quick, jumpy"), null, null);
-        Instrument(Module.Environment, InstrumentKind.Environment, "Environment", Pace("Every 3 s", "Every second", "Twice a second"), null, null);
-        Instrument(Module.Thermal, InstrumentKind.Thermal, "Thermal camera", Pace("Just over one picture a second", "4 pictures a second", "8 pictures a second"),
-            new[] { "Coarse", "Fine" }, new[] { "16×12: little noise", "32×24: shapes, twice the noise, four times the radio" });
-        Instrument(Module.Magnetometer, InstrumentKind.Magnetometer, "Magnetometer", Pace("Less than twice a second", "5 times a second", "10 times a second"), null, null);
+        string[] Pace(string slow, string norm, string fast) => new[] { "Off", slow, norm, fast };
+        Instrument(Module.Sonar, InstrumentKind.Sonar, "Ultrasonic", Pace("3 Hz", "10 Hz", "20 Hz"),
+            new[] { "Wide", "Narrow" }, new[] { "13° cone, 4 m", "6° cone, 6 m. Finds wires" });
+        Instrument(Module.Rangefinder, InstrumentKind.Rangefinder, "Rangefinder", Pace("3 Hz", "10 Hz", "20 Hz"), null, null);
+        Instrument(Module.Radar, InstrumentKind.Radar, "Radar", Pace("3 Hz", "10 Hz", "20 Hz"),
+            new[] { "Norm", "Sens" }, new[] { "8 m, few false contacts", "11 m, false contacts" });
+        Instrument(Module.Microphone, InstrumentKind.Microphone, "Microphones", Pace("< 2 Hz", "5 Hz", "10 Hz"),
+            new[] { "Norm", "Sens" }, new[] { "Loud sources only", "Faint sources, bearing error" });
+        Instrument(Module.Geiger, InstrumentKind.Geiger, "Geiger counter", Pace("3 s window, stable", "1 s window", "0.5 s window, noisy"), null, null);
+        Instrument(Module.Environment, InstrumentKind.Environment, "Environment", Pace("3 s interval", "1 s interval", "2 Hz"), null, null);
+        Instrument(Module.Thermal, InstrumentKind.Thermal, "Thermal camera", Pace("1 Hz", "4 Hz", "8 Hz"),
+            new[] { "Coarse", "Fine" }, new[] { "16x12, low noise", "32x24, 2x noise, 4x data" });
+        Instrument(Module.Magnetometer, InstrumentKind.Magnetometer, "Magnetometer", Pace("< 2 Hz", "5 Hz", "10 Hz"), null, null);
 
         _building = Page.Payload;
         if (m.Turret is not null)
@@ -207,10 +207,10 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer g = ModuleGroup(Module.Turret, "Turret");
             Row(g, Module.Turret, "Range", new[] { "3 m", "6 m", "9 m" }, c => c.Turret!.Range < 4.5 ? 0 : c.Turret!.Range < 7.5 ? 1 : 2,
                 (c, i) => c with { Turret = c.Turret! with { Range = 3 + 3 * i } },
-                new[] { "Only what is nearly here: saves rounds", "Standard", "Opens fire early: many misses" });
+                new[] { "Close targets only", "Standard", "Long range, low hit rate" });
             Row(g, Module.Turret, "Fire", new[] { "Aimed", "Norm", "Rapid" }, c => c.Turret!.Cycle > 0.5 ? 0 : c.Turret!.Cycle > 0.2 ? 1 : 2,
                 (c, i) => c with { Turret = c.Turret! with { Cycle = i == 0 ? 0.8 : i == 1 ? 0.3 : 0.12, Scatter = i == 0 ? 0.015 : i == 1 ? 0.03 : 0.06 } },
-                new[] { "Slow and accurate", "Standard", "Fast, half as accurate, soon empty" });
+                new[] { "Slow, accurate", "Standard", "Fast, inaccurate" });
             SendKey(g, Module.Turret);
         }
         if (m.Siren is not null)
@@ -218,7 +218,7 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer g = ModuleGroup(Module.Siren, "Siren");
             Row(g, Module.Siren, "Volume", new[] { "Low", "High" }, c => c.Siren!.Range < 4 ? 0 : 1,
                 (c, i) => c with { Siren = c.Siren! with { Range = i == 0 ? 3 : 5, Power = i == 0 ? 4 : 9, HeardRange = i == 0 ? 14 : 25 } },
-                new[] { "Keeps them 3 m away, heard 14 m away, half the power", "Keeps them 5 m away, heard 25 m away" });
+                new[] { "Repels to 3 m, audible 14 m", "Repels to 5 m, audible 25 m" });
             SendKey(g, Module.Siren);
         }
         if (m.Sounder is not null)
@@ -226,10 +226,10 @@ public partial class ModuleBay : PanelContainer
             VBoxContainer g = ModuleGroup(Module.Sounder, "Sounder");
             Row(g, Module.Sounder, "Volume", new[] { "Low", "High" }, c => c.Sounder!.Range < 10 ? 0 : 1,
                 (c, i) => c with { Sounder = c.Sounder! with { Range = i == 0 ? 7 : 14, HeardRange = i == 0 ? 6 : 14 } },
-                new[] { "Echoes to 7 m, heard 6 m away", "Echoes and heard to 14 m" });
+                new[] { "Range 7 m, audible 6 m", "Range 14 m, audible 14 m" });
             Row(g, Module.Sounder, "Detail", new[] { "Quick", "Norm", "Fine" }, c => c.Sounder!.Around < 100 ? 0 : c.Sounder!.Around < 200 ? 1 : 2,
                 (c, i) => c with { Sounder = c.Sounder! with { Around = i == 0 ? 72 : i == 1 ? 144 : 288, Recharge = i == 0 ? 2 : i == 1 ? 4 : 8 } },
-                new[] { "Half the points, ready again in 2 s", "Ready again in 4 s", "Twice the points, ready again in 8 s" });
+                new[] { "50 % points, 2 s recharge", "4 s recharge", "200 % points, 8 s recharge" });
             SendKey(g, Module.Sounder);
         }
         BuildPages();
@@ -243,11 +243,11 @@ public partial class ModuleBay : PanelContainer
             () => System.Array.IndexOf(Budgets, _budget), i => _budget = Budgets[i]);
         LocalRow(disp, "Raster", new[] { "Off", "5", "10", "20", "40" },
             () => System.Array.IndexOf(Rasters, _raster), i => _raster = Rasters[i],
-            new[] { "Dots where they were measured", "One dot per 5 cm", "One dot per 10 cm", "One dot per 20 cm", "One dot per 40 cm" });
+            new[] { "Raw positions", "5 cm grid", "10 cm grid", "20 cm grid", "40 cm grid" });
         LocalRow(disp, "Dots", new[] { "1", "2", "3", "4", "6" },
             () => System.Array.IndexOf(DotSizes, _dot), i => _dot = DotSizes[i]);
         LocalRow(disp, "Near", new[] { "Fine", "Same" }, () => _fineNear ? 0 : 1, i => _fineNear = i == 0,
-            new[] { "The nearer a dot, the smaller: what is close does not hide what is behind", "Every dot as big as set" });
+            new[] { "Scaled by distance", "Uniform size" });
 
         VBoxContainer up = Group("Uplink", out _state, last: true);
         var upPanel = (Control)up.GetParent();
@@ -261,7 +261,7 @@ public partial class ModuleBay : PanelContainer
         up.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
         var action = new HBoxContainer();
         action.AddThemeConstantOverride("separation", 10);
-        _upload = new MainButton("Upload all") { TooltipText = "Send every staged module's settings to the unit over the radio (a command each)" };
+        _upload = new MainButton("Upload all") { TooltipText = "Send all staged settings" };
         _upload.Pressed += UploadAll;
         action.AddChild(_upload);
         _stagedDot = new StatusDot { SizeFlagsVertical = SizeFlags.ShrinkCenter };
@@ -284,7 +284,7 @@ public partial class ModuleBay : PanelContainer
         {
             var key = new RibbonKey(p switch { Page.Sensors => "Sensors", Page.Instruments => "Instr", _ => "Payload" })
             {
-                TooltipText = p switch { Page.Sensors => "What maps and sees", Page.Instruments => "The small instruments", _ => "What it can fire, drop or sound" },
+                TooltipText = p switch { Page.Sensors => "Mapping and vision", Page.Instruments => "Instruments", _ => "Weapons and deployables" },
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
             };
             key.Pressed += () => { _page = p; ShowPage(); };
@@ -314,7 +314,7 @@ public partial class ModuleBay : PanelContainer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 3);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(58, 0) });
-        var send = new RibbonKey("Send") { TooltipText = "Send this module's staged settings over the radio" };
+        var send = new RibbonKey("Send") { TooltipText = "Send staged settings" };
         send.Pressed += () => { Upload(m); Refresh(); };
         row.AddChild(send);
         group.AddChild(row);
@@ -399,14 +399,14 @@ public partial class ModuleBay : PanelContainer
     public string NextRaster()
     {
         _raster = Rasters[(System.Array.IndexOf(Rasters, _raster) + 1) % Rasters.Length];
-        return _raster > 0 ? $"Map raster {_raster * 100:F0} cm" : "Map raster off";
+        return _raster > 0 ? $"MAP raster {_raster * 100:F0} cm" : "MAP raster off";
     }
 
     /// <summary>The next size of the map's dots; says which.</summary>
     public string NextDotSize()
     {
         _dot = DotSizes[(System.Array.IndexOf(DotSizes, _dot) + 1) % DotSizes.Length];
-        return $"Map dots {_dot:F0} px";
+        return $"MAP dot size {_dot:F0} px";
     }
 
     /// <summary>Which modules a settings record has (the ribbon is rebuilt when it changes).</summary>
@@ -433,7 +433,7 @@ public partial class ModuleBay : PanelContainer
             _staged = now;
         }
         else if (first) _staged = now;
-        else if (_staged != now) _report = "Unit restarted with its defaults: settings staged again";
+        else if (_staged != now) _report = "Unit rebooted. Settings staged";
         _smoothPower = -1;
         Refresh();
     }
@@ -460,10 +460,10 @@ public partial class ModuleBay : PanelContainer
         if (_session is null || _robot is null) return false;
         ModuleSettings applied = _robot.Modules;
         int n = Changes(applied, m);
-        if (n == 0) { _report = $"{Title(m)} in sync: nothing to send"; return false; }
+        if (n == 0) { _report = $"{Title(m)} in sync"; return false; }
         if (!_session.Link.SendCommand())
         {
-            _report = _session.Link.Down ? $"{Title(m)} upload failed: the network is down" : $"{Title(m)} upload failed: no ack from the unit (link too weak). Retry";
+            _report = _session.Link.Down ? $"{Title(m)} upload failed, network down" : $"{Title(m)} upload failed, no ack";
             return false;
         }
         _robot.Configure(m switch
@@ -493,8 +493,8 @@ public partial class ModuleBay : PanelContainer
             staged++;
             if (Upload(m)) sent++;
         }
-        if (staged == 0) _report = "Settings in sync: nothing to send";
-        else if (sent < staged) _report = $"Uploaded {sent} of {staged} modules: no ack for the rest (link too weak). Retry";
+        if (staged == 0) _report = "Settings in sync";
+        else if (sent < staged) _report = $"Upload incomplete, {sent}/{staged} modules acknowledged";
         else _report = $"Settings uploaded to {sent} module{(sent == 1 ? "" : "s")}";
         Refresh();
     }
@@ -509,6 +509,8 @@ public partial class ModuleBay : PanelContainer
 
     /// <summary>While it works nothing is read.</summary>
     public Debug.SimThread? Runner { get; set; }
+    /// <summary>How long the battery lasts with the settings as they are staged [min].</summary>
+    public double Minutes { get; private set; }
 
     public override void _Process(double delta)
     {
@@ -572,7 +574,7 @@ public partial class ModuleBay : PanelContainer
                     air += _session.Link.Air(16 + 20 * 15 * 2 + 2500) / c.Period;
                     break;
                 case Module.Led when _staged.Led is { } l:
-                    note.Text = l.Mode == CameraLed.Off ? "DARK" : $"{l.Power(hw.PowerCameraLed):F2} W LIT · SEEN {l.SeenRange:F0} M";
+                    note.Text = l.Mode == CameraLed.Off ? "DARK" : $"{l.Power(hw.PowerCameraLed):F2} W · VISIBLE {l.SeenRange:F0} M";
                     continue;
                 case Module.Lidar when _staged.Lidar is { } d:
                     w = d.On ? d.Power : 0;
@@ -581,13 +583,13 @@ public partial class ModuleBay : PanelContainer
                     if (d.On) air += _session.Link.Air(64 + 7 * d.SendRate * d.PacketPeriod) / d.PacketPeriod;
                     break;
                 case Module.Turret when _staged.Turret is { } tu:
-                    note.Text = $"{tu.Power:F1} W WATCHING · KEY 5";
+                    note.Text = $"{tu.Power:F1} W · KEY 5";
                     continue;
                 case Module.Siren when _staged.Siren is { } si:
-                    note.Text = $"{si.Power:F0} W SOUNDING · KEY 4";
+                    note.Text = $"{si.Power:F0} W · KEY 4";
                     continue;
                 case Module.Sounder when _staged.Sounder is { } so:
-                    note.Text = $"HEARD {so.HeardRange:F0} M · KEY 8";
+                    note.Text = $"AUDIBLE {so.HeardRange:F0} M · KEY 8";
                     continue;
                 case >= Module.Sonar and <= Module.Magnetometer when _staged.Of(KindOf(m)) is { } set:
                     InstrumentParams part = InstrumentParams.Of(KindOf(m));
@@ -606,11 +608,12 @@ public partial class ModuleBay : PanelContainer
         }
         double power = Math.Max(0.1, _smoothPower + delta);
         double whLeft = _robot.Battery.Soc * capacity * 3.7;
-        _power.Text = $"POWER  {power:F2} W · {whLeft / power * 60:F0} min left";
+        Minutes = whLeft / power * 60;
+        _power.Text = $"POWER  {power:F2} W · {whLeft / power * 60:F0} min";
         var link = _session.Link;
         air /= Math.Max(0.05, 1 - link.PacketErrorRate);
-        _air.Text = link.Down ? $"NETWORK DOWN {link.DownUntil - _session.World.Time:F0} S" : $"AIR    up to {air * 100:F0} % of the channel{(air > 1 ? ": TOO MUCH" : "")}";
-        _air.TooltipText = "Above 100 % the network falls within seconds and takes a while to come back. A weak link eats more, a fibre next to nothing";
+        _air.Text = link.Down ? $"NETWORK DOWN {link.DownUntil - _session.World.Time:F0} S" : $"LOAD   {air * 100:F0} % of channel{(air > 1 ? ": TOO MUCH" : "")}";
+        _air.TooltipText = "Above 100 %: network drops and restarts. Weak link raises load, fibre bypasses it";
         _air.AddThemeColorOverride("font_color", air > 0.85 || link.Down ? TerminalStyle.Bad : TerminalStyle.Ink);
     }
 

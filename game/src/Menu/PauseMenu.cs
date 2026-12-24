@@ -28,13 +28,13 @@ public partial class PauseMenu : Control
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 12);
         panel.Content.AddChild(v);
-        v.AddChild(TerminalStyle.Text("The unit waits where it stands.", TerminalStyle.Type.Body, TerminalStyle.MutedStrong));
+        v.AddChild(TerminalStyle.Text("Unit holding position.", TerminalStyle.Type.Body, TerminalStyle.MutedStrong));
         var resume = new MainButton("Resume ▸");
         resume.Pressed += () => Resume?.Invoke();
         v.AddChild(resume);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 6);
-        var abandon = new RibbonKey(Career ? "abandon · units below are lost" : "abandon · main menu");
+        var abandon = new RibbonKey(Career ? "abandon · units below are written off" : "abandon · main menu");
         abandon.Pressed += () => Abandon?.Invoke();
         var quit = new RibbonKey("quit");
         quit.Pressed += () => GetTree().Quit();

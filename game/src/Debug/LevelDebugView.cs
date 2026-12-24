@@ -171,8 +171,10 @@ public partial class LevelDebugView : Node3D
             f.Root.AddChild(f.Stray = new Label3D { FontSize = 38, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, OutlineSize = 8 });
         var call = last!.Value.Call;
         f.Stray.Visible = true;
-        f.Stray.Text = $"U{call.Number}\n{call.Rssi:F0} DBM";
-        f.Stray.Position = SimConvert.ToGodot(call.At);
+        f.Stray.Text = Terminal.Glitch.Scramble($"UNKNOWN\n{call.Rssi:F0} DBM", f.Site.World.Time, 0.22);
+        // (where it says it is, and for a moment somewhere else)
+        int beat = (int)(f.Site.World.Time * 11);
+        f.Stray.Position = SimConvert.ToGodot(call.At) + (beat % 7 == 3 ? new Vector3((beat * 13 % 9 - 4) * 0.12f, 0, (beat * 29 % 9 - 4) * 0.12f) : Vector3.Zero);
         f.Stray.Modulate = HopperDebugView.UnitColour with { A = (float)(age < 3 ? 1 : 1 - (age - 3) / 9) };
     }
 
@@ -198,7 +200,7 @@ public partial class LevelDebugView : Node3D
     /// <summary>The same bunker from the start (T).</summary>
     public void Restart()
     {
-        if (Once) { if (_hopper is not null) _hopper.CommandReport = "There is no second try here"; return; }
+        if (Once) { if (_hopper is not null) _hopper.CommandReport = "No retries on contract"; return; }
         Rebuild();
     }
 
@@ -244,7 +246,7 @@ public partial class LevelDebugView : Node3D
             if (u.Was is not { } w || !ReferenceEquals(u.Site, f.Site)) continue;
             var tag = new Label3D
             {
-                Text = w.Foreign ? "UNKNOWN UNIT" : $"{w.Unit.Called.ToUpperInvariant()} STAYED HERE", FontSize = 34, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FixedSize = false,
+                Text = w.Foreign ? "UNKNOWN UNIT" : $"{w.Unit.Called.ToUpperInvariant()} LAST CONTACT", FontSize = 34, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FixedSize = false,
                 Modulate = new Color("#ff5823"), OutlineSize = 8, Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(w.X, w.Y), 0.35),
             };
             f.Root.AddChild(tag);
@@ -296,6 +298,12 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>Shows the floor unit <paramref name="i"/> is on and gives it the keys.</summary>
+    /// <summary>The operator takes this unit, if it can still be driven.</summary>
+    public void Select(int i)
+    {
+        if (i != _active && i >= 0 && i < _run.Team.Count && !_run.Team[i].Out && _run.Team[i].Carrier is null) Activate(i);
+    }
+
     private void Activate(int i)
     {
         _active = i;

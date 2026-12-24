@@ -87,7 +87,7 @@ public sealed class Mission
         if (!final && level.Lift is { } lift)
         {
             Vec2 to = new(lift.X - level.Base.X, lift.Y - level.Base.Y);
-            Hint = $"{MathUtil.JsRound(to.Length / 2) * 2:F0} m {Compass(Math.Atan2(to.Y, to.X))} of the entry";
+            Hint = $"{MathUtil.JsRound(to.Length / 2) * 2:F0} m {Compass(Math.Atan2(to.Y, to.X))} of entry";
             return;
         }
         Room room = far[(int)Math.Floor(rng.NextDouble() * far.Count)];
@@ -105,7 +105,7 @@ public sealed class Mission
         if (_prim < 0) _prim = _terrain.AddBox(c, CabinetSize, Materials.PaintedSteel, "cabinet", yaw);
         Cabinet = _terrain.Prims[_prim].Bounds;
         Vec2 d = new(at.X - level.Base.X, at.Y - level.Base.Y);
-        Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of the entry";
+        Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
     }
 
     private readonly bool _back;
@@ -212,27 +212,27 @@ public sealed class Mission
             case JobKind.Survey:
                 double share = seen.MappedFloorArea / Math.Max(1, SurveyShare * Floor);
                 met = share >= 1;
-                l.Add(new Objective($"Put {SurveyShare * 100:F0} % of this level on the plan", met, Math.Min(1, share), $"{100 * SurveyShare * share:F0} % of {Floor:F0} m²"));
+                l.Add(new Objective($"Map {SurveyShare * 100:F0} % of this level", met, Math.Min(1, share), $"{100 * SurveyShare * share:F0} % of {Floor:F0} m²"));
                 break;
             case JobKind.Recover:
                 met = Handed;
-                l.Add(new Objective($"A unit that is not ours lies {Hint}. Tow it to the way in", met, met ? 1 : 0, met ? "handed over" : "needs an arm"));
+                l.Add(new Objective($"Tow foreign unit to entry. Last known: {Hint}", met, met ? 1 : 0, met ? "delivered" : "requires arm"));
                 break;
             case JobKind.BlackBox:
                 met = Handed;
-                l.Add(new Objective($"Bring the recorder to the way in. It should be {Hint}", met, met ? 1 : 0, met ? "handed over" : "needs an arm, 2 kg"));
+                l.Add(new Objective($"Bring flight recorder to entry. Last known: {Hint}", met, met ? 1 : 0, met ? "delivered" : "requires arm, 2 kg"));
                 break;
             case JobKind.Power:
                 met = true;
                 foreach (Switch s in Switches)
                 {
                     met &= s.On;
-                    l.Add(new Objective($"Close the switch {s.Way} (R)", s.On, s.On ? 1 : 0, s.On ? "closed" : "open"));
+                    l.Add(new Objective($"Close breaker (R), {s.Way}", s.On, s.On ? 1 : 0, s.On ? "closed" : "open"));
                 }
                 break;
             default:
                 met = seen.Creatures > 0;
-                l.Add(new Objective("Bring back a still of what lives there. It has to be recognised for certain", met, met ? 1 : 0, met ? "on record" : "needs a camera"));
+                l.Add(new Objective($"Photograph a hostile. Classifier confidence {Certain * 100:F0} % or better", met, met ? 1 : 0, met ? "logged" : "requires camera"));
                 break;
         }
         return (l, met);
@@ -242,7 +242,7 @@ public sealed class Mission
     internal string Way(Vec3 to)
     {
         Vec2 d = new(to.X - _entry.X, to.Y - _entry.Y);
-        return $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of the entry";
+        return $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
     }
     private readonly Vec2 _entry;
 
@@ -275,7 +275,7 @@ public sealed class Mission
         return c;
     }
 
-    private static readonly Objective Home = new("Bring the unit back to the way in and pull it out (U)", false, 0, "finds count only there");
+    private static readonly Objective Home = new("Return to entry and extract (U)", false, 0, "salvage counts on delivery");
 
     /// <summary>Checks the objectives and the failure states (call a few times a second).</summary>
     public void Update(double time, IRobot unit, IReadOnlyList<Thing> things, MissionEvidence seen) => Update(time, new[] { unit }, things, seen);
@@ -287,19 +287,19 @@ public sealed class Mission
         if (Result != MissionResult.Running) return;
         if (Beyond)
         {
-            Objectives = new[] { new Objective("This level is on no plan. What is found and mapped here pays more; it is lost if nobody comes back", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
+            Objectives = new[] { new Objective("Uncharted level. Mapping and salvage at premium rate. No return, no pay", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
             Judge(time, units, things);
             return;
         }
         if (Kind == JobKind.Own)
         {
-            Objectives = new[] { new Objective("Nobody asked for anything here. Bring back what is worth it and pull out at the way in (U)", false, 0, $"{seen.MappedFloorArea:F0} m² on the map") };
+            Objectives = new[] { new Objective("No contract. Salvage at own risk, extract at entry (U)", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
             Judge(time, units, things);
             return;
         }
         if (!Final)
         {
-            Objectives = new[] { new Objective($"Find the freight lift ({Hint}) and ride it down (U)", deeper, deeper ? 1 : 0, deeper ? "been below" : "") };
+            Objectives = new[] { new Objective($"Take freight lift down (U), {Hint}", deeper, deeper ? 1 : 0, deeper ? "done" : "") };
             Judge(time, units, things);
             return;
         }
@@ -324,9 +324,9 @@ public sealed class Mission
         Objectives = new[]
         {
             Laser
-                ? new Objective($"Find the cabinet ({Hint}) and sweep it with the {_scanner}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
-                : new Objective($"Find the cabinet ({Hint}) and map it with the dToF", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
-            new Objective($"Map {AreaGoal:F0} m² of floor", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
+                ? new Objective($"Scan cabinet with {_scanner}, {Hint}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
+                : new Objective($"Scan cabinet with dToF, {Hint}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
+            new Objective($"Map {AreaGoal:F0} m² around it", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
         };
         GoalMet |= scanned && mapped;
         if (_back) Objectives = new[] { Objectives[0], Objectives[1], Home };
@@ -341,10 +341,10 @@ public sealed class Mission
         foreach (Thing th in things) if (th.Breed.Contact) contacts += th.Attacks;
         IRobot unit = units[0];
         foreach (IRobot r in units) if (r.Armed && r.Integrity > 0 && !r.Trapped) unit = r;
-        if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);
-        else if (contacts >= MaxContacts * units.Count) End(MissionResult.Failed, "Unit lost: something got to it", time);
-        else if (unit.Integrity <= 0) End(MissionResult.Failed, "Unit lost: destroyed", time);
-        else if (unit.Trapped) End(MissionResult.Failed, "Unit lost: caught in a rebar pit", time);
+        if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery depleted. Signal lost", time);
+        else if (contacts >= MaxContacts * units.Count) End(MissionResult.Failed, "Unit lost. Hostile contact", time);
+        else if (unit.Integrity <= 0) End(MissionResult.Failed, "Unit destroyed", time);
+        else if (unit.Trapped) End(MissionResult.Failed, "Unit lost. Rebar pit", time);
     }
 
     private void End(MissionResult r, string? why, double time)

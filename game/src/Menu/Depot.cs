@@ -97,7 +97,7 @@ public partial class Depot : Control
 
     private void Change(Career? next, string said)
     {
-        if (next is null) { _said = "Not enough scrap"; _sounds?.Play("ui_deny"); }
+        if (next is null) { _said = "Insufficient scrap"; _sounds?.Play("ui_deny"); }
         else
         {
             _career = next;
@@ -175,7 +175,7 @@ public partial class Depot : Control
         three.AddThemeConstantOverride("separation", 12);
         column.AddChild(three);
         Work(Column(three, "Map", 1.5f));
-        Team(Column(three, "Who goes in", 1.1f));
+        Team(Column(three, "Team", 1.1f));
         Shop(Column(three, "Shop", 1.1f));
 
         var actions = new HBoxContainer();
@@ -185,7 +185,7 @@ public partial class Depot : Control
         actions.AddChild(go);
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> Enter deploy · click or arrows choose the bunker · Esc main menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
@@ -213,20 +213,20 @@ public partial class Depot : Control
             v.AddChild(l);
         }
         v.AddChild(TerminalStyle.Text($"{c.Site.ToUpperInvariant()} · {(c.Kind == JobKind.Own ? "NO CLIENT" : $"PAYS {c.Pay}")}", TerminalStyle.Type.Title, TerminalStyle.Acc));
-        Say($"{c.Place.Planned} level{(c.Place.Planned > 1 ? "s" : "")} on the old plans, {w.Bunker.Size:0} m across, {(c.Place.At - Region.Depot).Length:F0} km from here.", TerminalStyle.MutedStrong);
+        Say($"{c.Place.Planned} level{(c.Place.Planned > 1 ? "s" : "")} on record · {w.Bunker.Size:0} m wide · {(c.Place.At - Region.Depot).Length:F0} km", TerminalStyle.MutedStrong);
         Say(Briefing.Task(c), TerminalStyle.Ink);
-        if (c.Needs is { } needs && !c.Equipped(Crew())) Say($"That takes {needs}, and nobody in the team has one.", TerminalStyle.Bad);
-        Say($"Those who were there spoke of {string.Join(", ", Briefing.Hearsay(c))}.", TerminalStyle.MutedStrong);
+        if (c.Needs is { } needs && !c.Equipped(Crew())) Say($"Requires {needs}. Not in team.", TerminalStyle.Bad);
+        Say($"Prior reports: {string.Join(". ", Briefing.Hearsay(c))}.", TerminalStyle.MutedStrong);
         if (was.Runs > 0)
         {
             double plan = 0;
             int relays = 0;
             foreach (FloorState f in was.Floors) { plan += f.Mapped; relays += f.Relays.Count; }
-            Say($"You have been there {(was.Runs == 1 ? "once" : was.Runs + " times")}: {plan:F0} m² on the plan, {relays} relay{(relays == 1 ? "" : "s")} still standing.", TerminalStyle.MutedStrong);
+            Say($"Visits {was.Runs} · mapped {plan:F0} m² · relays in place {relays}", TerminalStyle.MutedStrong);
         }
         foreach (Wreck k in was.Wrecks)
-            if (!k.Foreign) Say($"{k.Unit.Called}, a {k.Unit.Unit.ToLowerInvariant()}, lies on level {k.Floor + 1}. An arm and a strap could bring it home.", TerminalStyle.Bad);
-        Say($"Every new square metre pays {Contract.PerSquareMetre:0.#}, on levels that are on no plan {Contract.PerUnknownMetre:0.#}. What stays below stays there.", TerminalStyle.Muted);
+            if (!k.Foreign) Say($"{k.Unit.Called} ({k.Unit.Unit.ToLowerInvariant()}) down on level {k.Floor + 1}. Recoverable with arm.", TerminalStyle.Bad);
+        Say($"Mapping {Contract.PerSquareMetre:0.#}/m², uncharted {Contract.PerUnknownMetre:0.#}/m²", TerminalStyle.Muted);
     }
 
     /// <summary>The team as it would go.</summary>
@@ -239,7 +239,7 @@ public partial class Depot : Control
 
     private void Team(VBoxContainer v)
     {
-        v.AddChild(Small("TEAM · ONE RADIO NETWORK, ONE MAP · TAB SWITCHES"));
+        v.AddChild(Small("TEAM"));
         HFlowContainer slots = Flow(v);
         for (int i = 0; i < _team.Count; i++)
         {
@@ -247,8 +247,8 @@ public partial class Depot : Control
             Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Called}", i == _slot, () => Pick(() => _slot = n));
         }
         int free = Spare();
-        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add a unit to the team");
-        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove this unit from the team");
+        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add unit");
+        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove unit");
 
         v.AddChild(Small("UNIT"));
         HFlowContainer units = Flow(v);
@@ -265,7 +265,7 @@ public partial class Depot : Control
         Label past = TerminalStyle.Text($"{mine.Called}: {(mine.Runs == 0 ? "has not been below yet" : mine.Runs == 1 ? "one run" : mine.Runs + " runs")}{(mine.Scars.Count > 0 ? ". " + string.Join(", ", System.Linq.Enumerable.TakeLast(mine.Scars, 3)) : "")}", TerminalStyle.Type.Control, TerminalStyle.MutedStrong);
         past.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         v.AddChild(past);
-        v.AddChild(Small("WHAT IT TAKES ALONG · RIGHT CLICK TAKES OFF"));
+        v.AddChild(Small("LOADOUT · RMB REMOVES"));
         UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
         var panel = new PackPanel(_career.Has);
         panel.Changed += p => { _team[_slot] = (_team[_slot].Unit, p); _sounds?.Play("ui_move"); };
@@ -278,7 +278,7 @@ public partial class Depot : Control
             int n = i;
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } kind || Career.RepairOf(o, kind) is not (> 0 and var cost)) continue;
-            Key(v, $"repair {o.Called} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Called} as new"));
+            Key(v, $"repair {o.Called} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Called} repaired"));
         }
     }
 
@@ -292,13 +292,13 @@ public partial class Depot : Control
         v.AddChild(Small("UNITS"));
         HFlowContainer units = Flow(v);
         foreach (UnitKind u in _kinds) Item(units, u.Name, Career.PriceOf(u), u.Note, () => Change(_career.Buy(u), $"{u.Name}: {u.Note}"));
-        v.AddChild(Small("EQUIPMENT · BOUGHT ONCE, FOR EVERY UNIT"));
+        v.AddChild(Small("EQUIPMENT · ONE PURCHASE, ALL UNITS"));
         HFlowContainer things = Flow(v);
         bool any = false;
         foreach (PackItem i in PackItem.All)
             if (!_career.Has(i)) { any = true; Item(things, i.Name, i.Price, i.Note, () => Change(_career.Buy(i), $"{i.Name}: {i.Note}")); }
-        if (!any) v.AddChild(TerminalStyle.Text("all of it is here", TerminalStyle.Type.Control, TerminalStyle.Muted));
-        v.AddChild(Small("IMPROVEMENTS · EVERY UNIT GETS THEM"));
+        if (!any) v.AddChild(TerminalStyle.Text("sold out", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        v.AddChild(Small("UPGRADES · ALL UNITS"));
         foreach (Upgrade u in Upgrade.All)
         {
             int step = _career.StepOf(u);
@@ -323,7 +323,7 @@ public partial class Depot : Control
         var used = new List<int>();
         foreach (var (at, pack) in _team)
         {
-            if (KindOf(_career.Units[at]) is not { } k) { _said = "That unit's design is gone from the workshop"; Draw_(); return; }
+            if (KindOf(_career.Units[at]) is not { } k) { _said = "Design file missing"; Draw_(); return; }
             crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name });
             used.Add(at);
         }

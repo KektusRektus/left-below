@@ -45,7 +45,7 @@ public partial class PhotoMonitor : VBoxContainer
         _boxes = new SightBoxes { MouseFilter = MouseFilterEnum.Ignore };
         _boxes.SetAnchorsPreset(LayoutPreset.FullRect);
         frame.AddChild(_boxes);
-        _wait = TerminalStyle.Text("NO STILLS YET", TerminalStyle.Type.Label, TerminalStyle.WsMuted);
+        _wait = TerminalStyle.Text("NO IMAGE", TerminalStyle.Type.Label, TerminalStyle.WsMuted);
         _wait.SetAnchorsPreset(LayoutPreset.Center);
         _wait.GrowHorizontal = GrowDirection.Both;
         _wait.GrowVertical = GrowDirection.Both;
@@ -120,7 +120,7 @@ public partial class PhotoMonitor : VBoxContainer
     private void Refresh()
     {
         _wait.Visible = _shown.Count == 0;
-        _wait.Text = Fitted ? "NO STILLS YET" : "NO CAMERA FITTED";
+        _wait.Text = Fitted ? "NO IMAGE" : "NO CAMERA";
         for (int s = 0; s < StripLength; s++)
         {
             int i = _shown.Count - 1 - s; // newest first
@@ -134,14 +134,14 @@ public partial class PhotoMonitor : VBoxContainer
         {
             _big.Texture = null;
             _boxes.Show(null);
-            _caption.Text = Fitted ? "> Camera idle" : "> No camera on this unit";
+            _caption.Text = Fitted ? "> CAMERA idle" : "> CAMERA not fitted";
             return;
         }
         var (photo, tex) = _shown[_held ?? _shown.Count - 1];
         _big.Texture = tex;
         _boxes.Show(photo.Packet);
         var pk = photo.Packet;
-        _caption.Text = pk.Sequence == 0 ? $"> IMG ---- · T+{pk.Time:F1} · NO UNIT TOOK THIS" : $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
+        _caption.Text = pk.Sequence == 0 ? $"> IMG ---- · T+{pk.Time:F1} · SOURCE UNKNOWN" : $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
                         (pk.Led ? " · LED" : "") + $" · BLUR {pk.BlurPx:F1} PX · " + (_held is null ? "LIVE" : "HOLD");
     }
 }

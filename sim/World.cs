@@ -156,7 +156,7 @@ public sealed partial class World
         Unrest?.Noise(at, 40, Time);
         Shine(new Glow(GlowKind.Blast, at, size, Time));
         Breach(at, size);
-        foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "the blast");
+        foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "blast");
     }
 
     private bool Shielded(Vec3 from, Vec3 d, double l) =>

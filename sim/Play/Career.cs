@@ -20,7 +20,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
     public string Site => Place.Name;
     public JobKind Kind => Where.Kind;
     /// <summary>What at least one of the team has to have (null: anything will do).</summary>
-    public string? Needs => Kind switch { JobKind.Recover or JobKind.BlackBox => "an arm", JobKind.Evidence => "a camera", JobKind.Cabinet or JobKind.Survey => "a lidar or a laser", _ => null };
+    public string? Needs => Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Cabinet or JobKind.Survey => "LIDAR or LASER", _ => null };
     public bool Equipped(IReadOnlyList<Crew> team)
     {
         foreach (Crew c in team)
@@ -42,11 +42,11 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
 public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
 {
     public static readonly Upgrade Cells = new("cells", "Better cells", new[] { 90, 180, 340 }, "+20 % charge");
-    public static readonly Upgrade Plating = new("plating", "Plating", new[] { 120, 240, 420 }, "takes 25 % more damage");
-    public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "carries 0.8 kg more finds");
-    public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "opens doors and picks up finds a third faster");
-    public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m on the spool");
-    public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 on every unit");
+    public static readonly Upgrade Plating = new("plating", "Plating", new[] { 120, 240, 420 }, "+25 % hull");
+    public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "+0.8 kg salvage");
+    public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "-33 % arm time");
+    public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m");
+    public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 per unit");
     public static readonly Upgrade[] All = { Cells, Plating, Basket, Hands, Spool, Relays };
 }
 
@@ -169,7 +169,7 @@ public sealed record Career
 
     // ---------------------------------------------------------------- work
 
-    private static readonly string[] Clients = { "Land registry", "An insurer", "A museum", "A mining company", "Somebody's family", "The ministry", "A collector", "A client who gives no name" };
+    private static readonly string[] Clients = { "Land Registry", "Meridian Insurance", "A museum", "Orlik Mining", "Somebody's family", "Ministry, Dept. 6", "A collector", "Client withheld" };
     /// <summary>So many bunkers have a client at once, at most.</summary>
     public const int Clientele = 4;
 
@@ -244,23 +244,23 @@ public sealed record Career
             {
                 back = true;
                 double whole = Math.Round(Math.Clamp(u.Robot.Integrity, 0.05, 1), 2);
-                units[used[i]] = o with { Condition = whole, Runs = o.Runs + 1, Scars = o.Condition - whole >= 0.2 ? Add(o.Scars, $"{(o.Condition - whole) * 100:F0} % left in {c.Site}") : o.Scars };
+                units[used[i]] = o with { Condition = whole, Runs = o.Runs + 1, Scars = o.Condition - whole >= 0.2 ? Add(o.Scars, $"{(o.Condition - whole) * 100:F0} %, left in {c.Site}") : o.Scars };
                 continue;
             }
             all = false;
             units[used[i]] = null;
             lost++;
-            lines.Add(($"{o.Called} left on level {u.Site.Floor + 1} of {c.Site}", 0));
+            lines.Add(($"{o.Called} lost, {c.Site} level {u.Site.Floor + 1}", 0));
         }
         foreach (TeamUnit w in run.Wrecks)
         {
             if (!w.Out || w.Was is not { Foreign: false } old) continue;
-            units.Add(old.Unit with { Condition = 0.1, Scars = Add(old.Unit.Scars, $"lay in {c.Site}") });
-            lines.Add(($"{old.Unit.Called} is home", 0));
+            units.Add(old.Unit with { Condition = 0.1, Scars = Add(old.Unit.Scars, $"recovered from {c.Site}") });
+            lines.Add(($"{old.Unit.Called} recovered", 0));
         }
         bool done = run.GoalMet && back;
-        if (done) lines.Add(($"{c.Site}: target done", c.Pay));
-        else if (run.GoalMet) lines.Add(($"{c.Site}: target done, nobody came back: half pay", c.Pay / 2));
+        if (done) lines.Add(($"{c.Site}: contract fulfilled", c.Pay));
+        else if (run.GoalMet) lines.Add(($"{c.Site}: fulfilled, team lost. Half pay", c.Pay / 2));
         double plan = 0, unknown = 0;
         foreach (Site? s in run.Sites)
         {
@@ -269,16 +269,16 @@ public sealed record Career
             if (s.Floor > run.Setup.TargetFloor) unknown += more; else plan += more;
         }
         if (plan >= 1) lines.Add(($"{plan:F0} m² mapped", Math.Round(plan * Contract.PerSquareMetre)));
-        if (unknown >= 1) lines.Add(($"{unknown:F0} m² of what is on no plan", Math.Round(unknown * Contract.PerUnknownMetre)));
-        if (run.Hauled.Count > 0) lines.Add(($"{run.Hauled.Count} finds sold", run.HauledValue));
-        if (done && all && run.Setup.TargetFloor > 0) lines.Add(("Whole team returned", Math.Round(0.1 * c.Pay)));
+        if (unknown >= 1) lines.Add(($"{unknown:F0} m² uncharted", Math.Round(unknown * Contract.PerUnknownMetre)));
+        if (run.Hauled.Count > 0) lines.Add(($"{run.Hauled.Count} salvage sold", run.HauledValue));
+        if (done && all && run.Setup.TargetFloor > 0) lines.Add(("Full team returned", Math.Round(0.1 * c.Pay)));
         var known = new List<int>(Known);
         IReadOnlyList<Place> country = Region.Of(Seed);
         foreach (int _ in run.Read)
         {
-            if (Region.Next(country, c.Place, known) is not { } next) { lines.Add(("The papers tell nothing new", 0)); continue; }
+            if (Region.Next(country, c.Place, known) is not { } next) { lines.Add(("Documents: no new sites", 0)); continue; }
             known.Add(next.Id);
-            lines.Add(($"New on the map: {next.Name}", 0));
+            lines.Add(($"Site located: {next.Name}", 0));
         }
         double sum = 0;
         foreach (var (_, s) in lines) sum += s;
@@ -290,7 +290,7 @@ public sealed record Career
         if (units.Count == 0)
         {
             units.Add(new Owned(UnitKind.Rover.Name, 0.7));
-            lines.Add(("The depot lends an old rover", 0));
+            lines.Add(("Loan unit issued: rover. Condition: technically", 0));
         }
         bool well = done || (c.Kind == JobKind.Own && back);
         Career after = (this with

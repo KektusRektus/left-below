@@ -53,7 +53,7 @@ public class CarryingTests
         string said = x.Dock(big);
         Assert.True(ReferenceEquals(small.Carrier, big), said);
         Assert.Single(big.Site.World.Units);
-        Assert.StartsWith("It is aboard", x.Use(small));
+        Assert.StartsWith("Docked", x.Use(small));
         Vec3 from = b.Position;
         b.Input.Velocity = new Vec2(0.5 * b.Params.Chassis.TopSpeed, 0);
         Run(x, 4);
@@ -121,7 +121,7 @@ public class CarryingTests
         foreach (TeamUnit s in new[] { x.Team[1], x.Team[2] })
         {
             b.Drive.Reset(new Vec2(s.Robot.Position.X - 0.8, s.Robot.Position.Y), 0);
-            Assert.Contains("aboard", x.Dock(s));
+            Assert.Contains("docked", x.Dock(s));
         }
         Assert.Equal(2, x.Aboard(big).Count);
         x.Team[1].Robot.Battery.Draw(400, 4, 5);
@@ -129,7 +129,7 @@ public class CarryingTests
         Assert.True(soc < 0.9);
         b.Drive.Reset(big.Site.Level.Lift!.Value, 0);
         Run(x, 0.3);
-        Assert.StartsWith("The lift goes", x.Use(big));
+        Assert.StartsWith("Lift to", x.Use(big));
         Run(x, Expedition.RideTime + 1);
         _out.WriteLine($"> at {b.Position}, lift {x.Sites[0]!.Level.Lift}, {b.Drive.Status}, ride {big.Ride}");
         Assert.Equal(1, big.Site.Floor);

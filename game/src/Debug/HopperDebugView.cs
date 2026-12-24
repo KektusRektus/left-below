@@ -150,20 +150,20 @@ public partial class HopperDebugView : Node3D
         var (frames, points) = _station.Erase(EraseSeconds);
         _frames.Clear();
         _cloudDirty = true;
-        CommandReport = frames + points == 0 ? "Nothing on record to erase"
-            : _station.Relocating ? $"Last {EraseSeconds:F0} s erased ({frames} frames). Turn on the spot: the unit looks for its place" : $"Last {EraseSeconds:F0} s erased ({frames} frames)";
+        CommandReport = frames + points == 0 ? "No scan data to erase"
+            : _station.Relocating ? $"Last {EraseSeconds:F0} s erased, {frames} frames. Scan spin (C) to relocate" : $"Last {EraseSeconds:F0} s erased, {frames} frames";
     }
 
     /// <summary>The camera's servo, by a command over the radio.</summary>
     private void TiltCamera(double degrees)
     {
-        if (_unit.Modules.Camera is not { } cam) { CommandReport = "This unit has no camera"; return; }
+        if (_unit.Modules.Camera is not { } cam) { CommandReport = "CAMERA not fitted"; return; }
         double max = Saltopto.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(cam.Tilt + degrees * MathUtil.Deg, -max, max);
-        if (System.Math.Abs(to - cam.Tilt) < 1e-6) { CommandReport = "The camera is at its stop"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Camera tilt failed: no ack from the unit"; return; }
+        if (System.Math.Abs(to - cam.Tilt) < 1e-6) { CommandReport = "CAMERA at tilt limit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "CAMERA tilt failed, no ack"; return; }
         _unit.Configure(_unit.Modules with { Camera = cam with { Tilt = to } });
         double deg = System.Math.Round(to / MathUtil.Deg);
-        CommandReport = deg == 0 ? "Camera level with the dToF" : $"Camera {System.Math.Abs(deg):F0}° {(deg > 0 ? "up" : "down")}";
+        CommandReport = deg == 0 ? "CAMERA level" : $"CAMERA {System.Math.Abs(deg):F0}° {(deg > 0 ? "up" : "down")}";
     }
 
     /// <summary>What the terminal calls the unit this radio is on.</summary>
@@ -361,9 +361,9 @@ public partial class HopperDebugView : Node3D
                 if (_walker.Drive is not Rover) Acted?.Invoke("posture");
                 CommandReport = _walker.Drive switch
                 {
-                    Scout => _sitUp ? "Landing: rotors off on the floor" : "Taking off",
-                    Rover => "Wheels do not sit",
-                    _ => _sitUp ? "Sitting up: looking over" : "Standing",
+                    Scout => _sitUp ? "Landing" : "Taking off",
+                    Rover => "Not available on this chassis",
+                    _ => _sitUp ? "Raised" : "Standing",
                 };
                 break;
             default: return;
@@ -378,8 +378,8 @@ public partial class HopperDebugView : Node3D
     /// marks it where it believes the robot is.</summary>
     public void DropRelay()
     {
-        if (_link.RelaysLeft <= 0) { CommandReport = "No relays left on the unit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Relay command lost: no link, try again"; return; }
+        if (_link.RelaysLeft <= 0) { CommandReport = "RELAY none left"; return; }
+        if (!_link.SendCommand()) { CommandReport = "RELAY command lost, no link"; return; }
         _link.DropRelay(_unit.Position);
         Vec3 at = _station.LastFrame?.Position ?? _unit.Position;
         double yaw = _unit.Attitude.Yaw;
@@ -391,7 +391,7 @@ public partial class HopperDebugView : Node3D
         AddChild(marker);
         _relayMarkers.Add(marker);
         Acted?.Invoke("relay_deploy");
-        CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+        CommandReport = $"RELAY {_link.Relays.Count} deployed, {_link.RelaysLeft} left";
     }
 
     /// <summary>A relay that some unit has measured is drawn where it says it is, not where the unit believed it was dropped.</summary>
@@ -413,8 +413,8 @@ public partial class HopperDebugView : Node3D
     /// <summary>C: one slow turn on the spot (a command over the radio). Back at a known place it removes the drift.</summary>
     public void ScanSpin()
     {
-        if (_hopper?.Laser is { Busy: true }) { CommandReport = "Laser sweep running"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Spin command lost: no link"; return; }
+        if (_hopper?.Laser is { Busy: true }) { CommandReport = "LASER busy"; return; }
+        if (!_link.SendCommand()) { CommandReport = "SPIN command lost, no link"; return; }
         _hopper?.Assist.Cancel();
         _spinUntil = _world.Time + 2 * System.Math.PI / SpinRate;
         CommandReport = "Scan spin";
@@ -423,23 +423,23 @@ public partial class HopperDebugView : Node3D
     /// <summary>Z: starts a laser sweep (a command over the radio); Z again during a sweep stops it.</summary>
     public void LaserSweep()
     {
-        if (_hopper?.Laser is not { } laser) { CommandReport = "No laser fitted"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Laser command lost: no link"; return; }
+        if (_hopper?.Laser is not { } laser) { CommandReport = "LASER not fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "LASER command lost, no link"; return; }
         if (laser.Busy)
         {
             laser.Stop(_hopper.Input);
-            CommandReport = "Laser sweep stopped";
+            CommandReport = "LASER sweep aborted";
             return;
         }
-        CommandReport = _world.StartLaser(_hopper) is double t ? $"Laser sweep: about {t:F0} s, hold still" : "Laser cannot start (fallen?)";
+        CommandReport = _world.StartLaser(_hopper) is double t ? $"LASER sweep, {t:F0} s. Hold position" : "LASER unavailable, unit not upright";
     }
 
     /// <summary>L: the strobe goes off (a command over the radio, then the capacitor recharges).</summary>
     public void FireStrobe()
     {
-        if (_world.Time < _unit.StrobeReadyAt) { CommandReport = $"Strobe charging, {_unit.StrobeReadyAt - _world.Time:F0} s"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Strobe command lost: no link"; return; }
-        CommandReport = _world.FireStrobe(_unit) ? "Strobe fired" : "Strobe did not fire";
+        if (_world.Time < _unit.StrobeReadyAt) { CommandReport = $"STROBE charging, {_unit.StrobeReadyAt - _world.Time:F0} s"; return; }
+        if (!_link.SendCommand()) { CommandReport = "STROBE command lost, no link"; return; }
+        CommandReport = _world.FireStrobe(_unit) ? "STROBE fired" : "STROBE misfire";
     }
 
     private double _gunArmedUntil = -1;
@@ -447,19 +447,19 @@ public partial class HopperDebugView : Node3D
     /// <summary>K: the first press arms the shotgun (3 s), the second fires it (a command over the radio).</summary>
     public void FireShotgun()
     {
-        if (_walker?.Gun is not { } gun) { CommandReport = "No gun fitted"; return; }
-        if (!gun.Loaded) { Acted?.Invoke("gun_empty"); CommandReport = "Shotgun: no shells left"; return; }
+        if (_walker?.Gun is not { } gun) { CommandReport = "GUN not fitted"; return; }
+        if (!gun.Loaded) { Acted?.Invoke("gun_empty"); CommandReport = "GUN empty"; return; }
         if (_world.Time > _gunArmedUntil)
         {
             _gunArmedUntil = _world.Time + 3;
             Acted?.Invoke("gun_arm");
-            CommandReport = "Shotgun armed: K again within 3 s to fire";
+            CommandReport = "GUN armed. Fire: K";
             return;
         }
-        if (_world.Time < gun.ReadyAt) { CommandReport = "Loading the next shell"; return; }
+        if (_world.Time < gun.ReadyAt) { CommandReport = "GUN cycling"; return; }
         _gunArmedUntil = -1;
-        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link. Still armed? Press K twice"; return; }
-        CommandReport = _world.FireShotgun(_walker) is null ? "Shotgun did not fire" : gun.Loaded ? $"Shot fired. {gun.Shells} left" : "Shot fired. No shells left";
+        if (!_link.SendCommand()) { CommandReport = "GUN command lost, no link"; return; }
+        CommandReport = _world.FireShotgun(_walker) is null ? "GUN misfire" : gun.Loaded ? $"GUN fired, {gun.Shells} left" : "GUN fired, empty";
     }
 
     /// <summary>Marks on the map where the base believes the unit left something, and shows it in the truth view where it is
@@ -479,11 +479,11 @@ public partial class HopperDebugView : Node3D
     public void Lead()
     {
         SiteMap map = _host.CloudOf(Site).Map;
-        if (map.Stations.Count < 2) { CommandReport = "The only unit here: its map is the master"; return; }
-        if (ReferenceEquals(map.Master, _station)) { CommandReport = "This unit's map is the master already"; return; }
+        if (map.Stations.Count < 2) { CommandReport = "MAP master: only unit on level"; return; }
+        if (ReferenceEquals(map.Master, _station)) { CommandReport = "MAP already master"; return; }
         map.Lead(_station);
-        CommandReport = ReferenceEquals(map.Master, _station) ? "This unit's map is the master now: the others fit theirs to it"
-            : "No lidar on this unit: it would lead the others astray. A map made with a lidar stays the master";
+        CommandReport = ReferenceEquals(map.Master, _station) ? "MAP set as master"
+            : "MAP master requires lidar";
     }
 
     /// <summary>How this unit's map lies on the master map, for the MAP line ("" for a unit alone).</summary>
@@ -499,30 +499,30 @@ public partial class HopperDebugView : Node3D
 
     private void Fitted(BaseStation s, MapMove m)
     {
-        if (ReferenceEquals(s, _station)) CommandReport = $"Map of this unit moved to fit: turned {Mathf.Abs(Mathf.RadToDeg(m.Turn)):F0}°";
+        if (ReferenceEquals(s, _station)) CommandReport = $"MAP realigned, {Mathf.Abs(Mathf.RadToDeg(m.Turn)):F0}°";
     }
 
     /// <summary>1: a lure on the floor. It starts to chirp after 3 s, for a minute.</summary>
     public void DropDecoy()
     {
-        if (_walker is not { DecoysLeft: > 0 } w) { CommandReport = "No decoys on the unit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Decoy command lost: no link"; return; }
-        if (!_world.DropDecoy(w)) { CommandReport = "Decoy did not drop"; return; }
+        if (_walker is not { DecoysLeft: > 0 } w) { CommandReport = "DECOY none left"; return; }
+        if (!_link.SendCommand()) { CommandReport = "DECOY command lost, no link"; return; }
+        if (!_world.DropDecoy(w)) { CommandReport = "DECOY jammed"; return; }
         Mark(PartCatalogue.Decoy, new Color("#3fc6ff"), _world.Decoys[^1].At, 0);
         Acted?.Invoke("decoy_deploy");
-        CommandReport = $"Decoy down: calls for a minute. {w.DecoysLeft} left";
+        CommandReport = $"DECOY deployed, active 60 s. {w.DecoysLeft} left";
     }
 
     /// <summary>2: a directional mine, facing where the unit faces, live after 4 s.</summary>
     public void SetMine()
     {
-        if (_walker is not { MinesLeft: > 0 } w) { CommandReport = "No mines on the unit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Mine command lost: no link"; return; }
-        if (!_world.SetClaymore(w)) { CommandReport = "Mine not set: the unit must stand"; return; }
+        if (_walker is not { MinesLeft: > 0 } w) { CommandReport = "MINE none left"; return; }
+        if (!_link.SendCommand()) { CommandReport = "MINE command lost, no link"; return; }
+        if (!_world.SetClaymore(w)) { CommandReport = "MINE not set, unit not upright"; return; }
         Claymore mine = _world.Claymores[^1];
         Mark(PartCatalogue.Mine, new Color("#ff5823"), mine.At, w.Attitude.Yaw, () => mine.Spent);
         Acted?.Invoke("mine_deploy");
-        CommandReport = $"Mine set, live in {World.ClaymoreDelay:F0} s. It faces where the unit faces: back away";
+        CommandReport = $"MINE set, armed in {World.ClaymoreDelay:F0} s. Clear front arc";
     }
 
     private double _flameArmedUntil = -1;
@@ -530,50 +530,50 @@ public partial class HopperDebugView : Node3D
     /// <summary>3 twice: the flamethrower, once.</summary>
     public void LightFlamer()
     {
-        if (_walker?.Params.Loadout.Flamer is null) { CommandReport = "No flamethrower fitted"; return; }
-        if (_walker.FlamerSpent) { CommandReport = "Flamethrower: the tank is empty"; return; }
+        if (_walker?.Params.Loadout.Flamer is null) { CommandReport = "FLAMER not fitted"; return; }
+        if (_walker.FlamerSpent) { CommandReport = "FLAMER empty"; return; }
         if (_world.Time > _flameArmedUntil)
         {
             _flameArmedUntil = _world.Time + 3;
             Acted?.Invoke("gun_arm");
-            CommandReport = "Flamethrower armed: 3 again within 3 s. Not in gas";
+            CommandReport = "FLAMER armed. Fire: 3";
             return;
         }
         _flameArmedUntil = -1;
-        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Fire command lost, no link"; return; }
         Acted?.Invoke("flame_ignite");
-        CommandReport = _world.LightFlamer(_walker) ? "Burning" : "It did not light";
+        CommandReport = _world.LightFlamer(_walker) ? "Burning" : "FLAMER no ignition";
     }
 
     /// <summary>4: the siren on and off.</summary>
     public void SwitchSiren()
     {
-        if (_walker?.Params.Loadout.Siren is null) { CommandReport = "No siren fitted"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Siren command lost: no link"; return; }
+        if (_walker?.Params.Loadout.Siren is null) { CommandReport = "SIREN not fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "SIREN command lost, no link"; return; }
         _world.SwitchSiren(_walker);
         Acted?.Invoke("switch");
-        CommandReport = _walker.SirenOn ? "Siren on: keeps them off, and everything knows where the unit is" : "Siren off";
+        CommandReport = _walker.SirenOn ? "SIREN on. Position compromised" : "SIREN off";
     }
 
     /// <summary>5: the turret watches or sleeps.</summary>
     public void SwitchTurret()
     {
-        if (_walker?.Turret is not { } t) { CommandReport = "No turret fitted"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Turret command lost: no link"; return; }
+        if (_walker?.Turret is not { } t) { CommandReport = "TURRET not fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "TURRET command lost, no link"; return; }
         _world.SwitchTurret(_walker);
         Acted?.Invoke(t.On ? "turret_deploy" : "turret_stow");
-        CommandReport = t.On ? $"Turret watching, {t.Rounds} rounds. Steadier when the unit stands" : "Turret off";
+        CommandReport = t.On ? $"TURRET active, {t.Rounds} rounds" : "TURRET off";
     }
 
     /// <summary>6: a breaching charge where the unit stands.</summary>
     public void SetCharge()
     {
-        if (_walker is not { ChargesLeft: > 0 } w) { CommandReport = "No breaching charges on the unit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Charge command lost: no link"; return; }
-        if (!_world.DropCharge(w)) { CommandReport = "Charge not set: the unit must stand"; return; }
+        if (_walker is not { ChargesLeft: > 0 } w) { CommandReport = "CHARGE none left"; return; }
+        if (!_link.SendCommand()) { CommandReport = "CHARGE command lost, no link"; return; }
+        if (!_world.DropCharge(w)) { CommandReport = "CHARGE not set, unit not upright"; return; }
         Charge charge = _world.Charges[^1];
         Mark(PartCatalogue.Charge, new Color("#ff5823"), charge.At, charge.Yaw, () => charge.Spent);
-        CommandReport = $"Charge set, {World.ChargeDelay:F0} s: get away, round a corner. {w.ChargesLeft} left";
+        CommandReport = $"CHARGE set, {World.ChargeDelay:F0} s. Take cover. {w.ChargesLeft} left";
     }
 
     private ulong _echoClock;
@@ -594,23 +594,23 @@ public partial class HopperDebugView : Node3D
             near = System.Math.Min(near, d);
             far = System.Math.Max(far, d);
         }
-        CommandReport = $"Sounder: {e.Points.Count} echoes added to the map, nearest {near:F1} m, farthest {far:F1} m";
+        CommandReport = $"SONAR {e.Points.Count} echoes, {near:F1} to {far:F1} m";
     }
 
     /// <summary>8: the sounder, one loud chirp.</summary>
     public void Chirp()
     {
-        if (_walker is not { Params.Loadout.Sounder: not null } w) { CommandReport = "No sounder fitted"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Sounder command lost: no link"; return; }
-        CommandReport = _world.Chirp(w) is int n ? n > 0 ? "Chirp out. Everything near heard it" : "Chirp: nothing answered" : $"Sounder charging, {System.Math.Max(0, w.SounderReadyAt - _world.Time):F0} s";
+        if (_walker is not { Params.Loadout.Sounder: not null } w) { CommandReport = "SONAR not fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "SONAR command lost, no link"; return; }
+        CommandReport = _world.Chirp(w) is int n ? n > 0 ? "SONAR ping" : "SONAR no echo" : $"SONAR charging, {System.Math.Max(0, w.SounderReadyAt - _world.Time):F0} s";
     }
 
     /// <summary>9: a flashbang ahead.</summary>
     public void ThrowFlashbang()
     {
-        if (_walker is not { FlashbangsLeft: > 0 } w) { CommandReport = "No flashbangs on the unit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Throw command lost: no link"; return; }
-        CommandReport = _world.ThrowFlashbang(w) ? $"Flashbang out. {w.FlashbangsLeft} left" : "Not thrown: the unit must stand";
+        if (_walker is not { FlashbangsLeft: > 0 } w) { CommandReport = "FLASHBANG none left"; return; }
+        if (!_link.SendCommand()) { CommandReport = "FLASHBANG command lost, no link"; return; }
+        CommandReport = _world.ThrowFlashbang(w) ? $"FLASHBANG out, {w.FlashbangsLeft} left" : "FLASHBANG blocked, unit not upright";
     }
 
     private double _launchArmedUntil = -1;
@@ -618,45 +618,45 @@ public partial class HopperDebugView : Node3D
     /// <summary>0 twice: one grenade.</summary>
     public void FireLauncher()
     {
-        if (_walker is not { Params.Loadout.Launcher: { } l } w) { CommandReport = "No launcher fitted"; return; }
-        if (w.GrenadesLeft <= 0) { Acted?.Invoke("gun_empty"); CommandReport = "Launcher empty"; return; }
+        if (_walker is not { Params.Loadout.Launcher: { } l } w) { CommandReport = "LAUNCHER not fitted"; return; }
+        if (w.GrenadesLeft <= 0) { Acted?.Invoke("gun_empty"); CommandReport = "LAUNCHER empty"; return; }
         if (_world.Time > _launchArmedUntil)
         {
             _launchArmedUntil = _world.Time + 3;
             Acted?.Invoke("gun_arm");
-            CommandReport = $"Launcher armed: 0 again within 3 s. Not under {l.ArmsAfter:F0} m";
+            CommandReport = $"LAUNCHER armed. Fire: 0. Minimum range {l.ArmsAfter:F1} m";
             return;
         }
         _launchArmedUntil = -1;
-        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link"; return; }
-        CommandReport = _world.FireLauncher(w) ? $"Grenade away. {w.GrenadesLeft} left" : "Launcher not ready";
+        if (!_link.SendCommand()) { CommandReport = "Fire command lost, no link"; return; }
+        CommandReport = _world.FireLauncher(w) ? $"LAUNCHER fired, {w.GrenadesLeft} left" : "LAUNCHER cycling";
     }
 
     /// <summary>J: the utility pack.</summary>
     public void Patch()
     {
-        if (_walker is not { Params.Loadout.Utility: { } u } w) { CommandReport = "No utility pack fitted"; return; }
-        if (w.UtilitySpent) { CommandReport = "Utility pack: used up"; return; }
-        if (!_link.SendCommand()) { CommandReport = "Repair command lost: no link"; return; }
+        if (_walker is not { Params.Loadout.Utility: { } u } w) { CommandReport = "UTILITY not fitted"; return; }
+        if (w.UtilitySpent) { CommandReport = "UTILITY used"; return; }
+        if (!_link.SendCommand()) { CommandReport = "UTILITY command lost, no link"; return; }
         bool begun = _world.StartPatch(w);
         if (begun) Acted?.Invoke("patch_start");
-        CommandReport = begun ? $"Repairing: stand still for {u.Time:F0} s" : "The unit must stand for that";
+        CommandReport = begun ? $"UTILITY repairing, {u.Time:F0} s. Hold position" : "UTILITY blocked, unit not upright";
     }
 
     /// <summary>U: the freight lift, or the way in.</summary>
     public void UseLift()
     {
-        if (!_link.SendCommand()) { CommandReport = "Command lost: no link"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Command lost, no link"; return; }
         CommandReport = _host.Run.Use(Member);
     }
 
     /// <summary>7: lets the fibre go.</summary>
     public void ReleaseFibre()
     {
-        if (_walker is not { } w || w.Params.Loadout.Fibre is null) { CommandReport = "No fibre fitted"; return; }
+        if (_walker is not { } w || w.Params.Loadout.Fibre is null) { CommandReport = "FIBRE not fitted"; return; }
         bool gone = _world.ReleaseFibre(w);
         if (gone) Acted?.Invoke("fibre_release");
-        CommandReport = gone ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
+        CommandReport = gone ? "FIBRE released. On radio" : "FIBRE already cut";
     }
 
     /// <summary>What could be done now, one for each key of <see cref="MenuKeys"/>, while the operator chooses (null: no menu).</summary>
@@ -669,7 +669,7 @@ public partial class HopperDebugView : Node3D
     {
         if (Menu is not null) { CloseMenu(); return; }
         List<UnitAction> l = Actions();
-        if (l.Count == 0) { CommandReport = "Nothing to do here"; return; }
+        if (l.Count == 0) { CommandReport = "No actions available"; return; }
         Menu = new UnitAction?[MenuKeys.Length];
         foreach (UnitAction a in l) Put(Menu, a);
     }
@@ -707,30 +707,30 @@ public partial class HopperDebugView : Node3D
     private List<UnitAction> Actions()
     {
         var l = new List<UnitAction>();
-        void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost: no link"));
+        void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost, no link"));
         if (_unit.Limp is { } limp)
         {
-            if (limp.Folds) Add("stand", "stand up", limp.By is null ? "legs out, on its feet" : "comes off the strap", () => _world.Unfold(_unit));
+            if (limp.Folds) Add("stand", "stand up", limp.By is null ? "unfold legs" : "releases tow", () => _world.Unfold(_unit));
             return l;
         }
         if (_walker is { Armed: true, Fallen: false } w)
         {
-            if (w.Towing is { } o) Add("drop", "let go of the " + World.NameOf(o), "off the strap", () => _world.UseArm(w));
-            else if (w.ArmJob is { } j) Add("stop", "stop the arm", "gives up on the " + j.What, () => _world.UseArm(w));
+            if (w.Towing is { } o) Add("drop", "release " + World.NameOf(o), "end tow", () => _world.UseArm(w));
+            else if (w.ArmJob is { } j) Add("stop", "stop arm", "abort " + j.What, () => _world.UseArm(w));
             // (two keys stay free for the unit itself)
             else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w).Take(MenuKeys.Length - 2))
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
-        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close the switch", "it will be loud", () => _host.Run.Throw(Member));
-        if (_host.Run.CanRead(Member)) Add("papers", "read the papers", "box on the floor", () => _host.Run.ReadPapers(Member));
+        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", "loud", () => _host.Run.Throw(Member));
+        if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "box on floor", () => _host.Run.ReadPapers(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
         if (here != LiftUse.None && Member.Ride is null)
-            Add("lift", here switch { LiftUse.Down => "ride the lift down", LiftUse.Up => "ride the lift up", _ => "the way in" }, here == LiftUse.Out ? "hand finds over, twice: out" : "the freight lift", () => _host.Run.Use(Member));
+            Add("lift", here switch { LiftUse.Down => "lift down", LiftUse.Up => "lift up", _ => "entry" }, here == LiftUse.Out ? "deliver, 2x extract" : "freight lift", () => _host.Run.Use(Member));
         if (_walker is { Params.Loadout: { Arm: null, Utility: { } u }, UtilitySpent: false, PatchDone: null, Fallen: false } p && p.Integrity < 0.995)
-            l.Add(new UnitAction("patch", "repair itself", $"utility pack, {u.Time:F0} s", Patch));
+            l.Add(new UnitAction("patch", "repair self", $"utility pack, {u.Time:F0} s", Patch));
         if (_walker is { Fallen: false } f && f.Params.Loadout.Fibre is not null && f.Fibre is { Whole: true })
-            l.Add(new UnitAction("fibre", "let the fibre go", "back on the radio", ReleaseFibre));
-        if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold up for towing", "goes limp, legs in after 2 s", () => _world.Fold(_unit));
+            l.Add(new UnitAction("fibre", "release fibre", "back to radio", ReleaseFibre));
+        if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "tow-ready, plays dead", () => _world.Fold(_unit));
         return l;
     }
 
@@ -790,7 +790,7 @@ public partial class HopperDebugView : Node3D
             if (_fibreTrail[^1].DistanceTo(p) > 0.12f) { _fibreTrail.Add(p); grew = true; }
         }
         if (!grew && _fibreCut == !f.Whole) return;
-        if (!f.Whole && !_fibreCut) CommandReport = $"Fibre gone: {f.Cut}. On the radio now";
+        if (!f.Whole && !_fibreCut) CommandReport = $"FIBRE cut, {f.Cut}. On radio";
         _fibreCut = !f.Whole;
         if (_fibreView is null)
         {
@@ -852,7 +852,7 @@ public partial class HopperDebugView : Node3D
     /// robot there.</summary>
     private void PickTarget(Vector2 mouse)
     {
-        if (_hopper is null) { CommandReport = "The walker has no go-to assist: drive it with WASD"; return; }
+        if (_hopper is null) { CommandReport = "GO-TO not available on this chassis"; return; }
         Vec3 from = SimConvert.ToSim(_camera.ProjectRayOrigin(mouse));
         Vec3 dir = SimConvert.ToSim(_camera.ProjectRayNormal(mouse)).Normalized();
         // On the base station's map first: the robot's estimate lives in the map's frame, so a target picked on the

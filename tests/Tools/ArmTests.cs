@@ -170,7 +170,7 @@ public class ArmTests
         Assert.True(all[0].Bearing < 0 && all[1].Bearing > 0); // left is positive
         w.UseArm(u, all[1]);
         Assert.Same(b, u.ArmJob!.Unit);
-        Assert.Contains("gave up", w.UseArm(u, all[0])); // busy: it lets go first
+        Assert.Contains("aborted", w.UseArm(u, all[0])); // busy: it lets go first
         w.UseArm(u, all[2]);
         w.Run(13);
         Assert.Equal(1, u.Integrity, 6);

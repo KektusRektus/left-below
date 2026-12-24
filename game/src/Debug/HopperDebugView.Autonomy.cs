@@ -26,29 +26,29 @@ public partial class HopperDebugView
     public void GoHome()
     {
         if (_walker?.Pilot is not { } pilot) return;
-        if (!Heard) { CommandReport = "Command lost: no link"; return; }
+        if (!Heard) { CommandReport = "Command lost, no link"; return; }
         StopExploring();
-        if (pilot.Steering) { pilot.Release(); CommandReport = "The unit stops"; }
-        else CommandReport = pilot.GoHome() ? "Back along its own track. N or any stick stops it" : "It has not been anywhere yet";
+        if (pilot.Steering) { pilot.Release(); CommandReport = "Return cancelled"; }
+        else CommandReport = pilot.GoHome() ? "Returning on own track. Cancel: N" : "No track recorded";
     }
 
     /// <summary>I: the scout looks through the bunker by itself; again: it stops.</summary>
     public void Explore()
     {
-        if (_walker is not { Drive: Scout, Pilot: { } pilot }) { CommandReport = "Only the scout explores by itself"; return; }
-        if (!Heard) { CommandReport = "Command lost: no link"; return; }
+        if (_walker is not { Drive: Scout, Pilot: { } pilot }) { CommandReport = "AUTO-EXPLORE is scout only"; return; }
+        if (!Heard) { CommandReport = "Command lost, no link"; return; }
         if (Exploring)
         {
             StopExploring();
             pilot.Release();
-            CommandReport = "Exploring stopped: the unit hovers";
+            CommandReport = "AUTO-EXPLORE off. Hovering";
             return;
         }
         pilot.Release();
         _explorer = new Explorer(_host.CloudOf(Site).Map);
         (_returnsSeen, _givenUpSeen, _goingHome) = (pilot.Returns, pilot.GivenUp, false);
         _sitUp = false;
-        CommandReport = "Exploring by itself. I or any stick stops it";
+        CommandReport = "AUTO-EXPLORE on. Cancel: I";
     }
 
     private void StopExploring()
@@ -68,7 +68,7 @@ public partial class HopperDebugView
         {
             StopExploring();
             _sitUp = true;
-            CommandReport = $"Scout is back and landed. {x.Looked} places looked at";
+            CommandReport = $"AUTO-EXPLORE done. {x.Looked} points visited, landed";
             return;
         }
         if (_walkerAirborneFor < 1.2) return; // up first, a look round, then the first leg
@@ -79,14 +79,14 @@ public partial class HopperDebugView
             case ExplorerStep.Fly:
                 pilot.Take(x.Order!);
                 ShowGoal(x.Goal!.Value);
-                CommandReport = $"Exploring: {x.Looked} places looked at, {x.Edges} open edges on the map";
+                CommandReport = $"AUTO-EXPLORE {x.Looked} points visited, {x.Edges} frontiers";
                 break;
             case ExplorerStep.DropRelay:
                 DropRelay();
                 break;
             default:
                 _goingHome = true;
-                CommandReport = $"Exploring done, {x.Why}: the scout comes back";
+                CommandReport = $"AUTO-EXPLORE ends, {x.Why}. Returning";
                 if (_goalMark is not null) _goalMark.Visible = false;
                 if (!pilot.GoHome()) _goingHome = false;
                 break;
@@ -115,7 +115,7 @@ public partial class HopperDebugView
     /// <summary>O: a small unit onto a big one, or down again.</summary>
     public void Dock()
     {
-        if (!_link.SendCommand()) { CommandReport = "Command lost: no link"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Command lost, no link"; return; }
         CommandReport = _host.Dock(Member);
     }
 

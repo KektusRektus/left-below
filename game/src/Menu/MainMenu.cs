@@ -70,27 +70,27 @@ public partial class MainMenu : Control
             panel.Content.AddChild(v);
             return v;
         }
-        VBoxContainer team = Side("Play · who goes in"), rows = Side("Play · where to");
+        VBoxContainer team = Side("Quick run · team"), rows = Side("Quick run · site");
 
         Slots(team);
         Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
         Built(team);
-        team.AddChild(TerminalStyle.Text("WHAT IT TAKES ALONG · CLICK ADDS, RIGHT CLICK TAKES OFF", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        team.AddChild(TerminalStyle.Text("LOADOUT · LMB ADD, RMB REMOVE", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         var pack = new PackPanel(_ => true);
         pack.Changed += p => { Change(Chosen with { Pack = p }); _sounds?.Play("ui_move"); Refresh(); };
         pack.Refused += () => _sounds?.Play("ui_deny");
         team.AddChild(pack);
         _refresh.Add(() => pack.Show(Chosen.Unit, Chosen.Pack));
 
-        Choice(rows, "Levels, one under another", Depth.All, d => d.Name, () => System.Array.Find(Depth.All, d => d.Floors == _setup.Floors) ?? Depth.All[0],
+        Choice(rows, "Levels", Depth.All, d => d.Name, () => System.Array.Find(Depth.All, d => d.Floors == _setup.Floors) ?? Depth.All[0],
             d => _setup = _setup with { Floors = d.Floors, Return = _setup.Return || d.Floors > 1 });
-        Choice(rows, "The run ends", Ending.All, e => e.Name, () => Ending.All[_setup.Return ? 1 : 0], e => _setup = _setup with { Return = e.Return });
+        Choice(rows, "Ends", Ending.All, e => e.Name, () => Ending.All[_setup.Return ? 1 : 0], e => _setup = _setup with { Return = e.Return });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
-        Choice(rows, "What lives there", Fauna.All, f => f.Name, () => _setup.Fauna, f => _setup = _setup with { Fauna = f });
+        Choice(rows, "Hostiles", Fauna.All, f => f.Name, () => _setup.Fauna, f => _setup = _setup with { Fauna = f });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
         Choice(rows, "Hazards", HazardLevel.All, h => h.Name, () => _setup.Hazards, h => _setup = _setup with { Hazards = h });
-        Choice(rows, "Bunker size", BunkerSize.All, s => s.Name, () => _setup.Size, s => _setup = _setup with { Size = s });
+        Choice(rows, "Site size", BunkerSize.All, s => s.Name, () => _setup.Size, s => _setup = _setup with { Size = s });
 
         rows.AddChild(TerminalStyle.Text("SITE SEED", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         var seedRow = new HBoxContainer();
@@ -116,9 +116,9 @@ public partial class MainMenu : Control
         var deploy = new MainButton("Deploy ▸");
         deploy.Pressed += DoDeploy;
         actions.AddChild(deploy);
-        var editor = new RibbonKey("workshop · build a unit") { TooltipText = "The robot editor: undercarriage, bodies, components" };
+        var editor = new RibbonKey("workshop") { TooltipText = "Unit designer" };
         editor.Pressed += () => OpenEditor?.Invoke();
-        var depot = new RibbonKey("depot · career") { TooltipText = "Contracts, scrap, a shop: units and equipment have to be earned", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var depot = new RibbonKey("depot · career") { TooltipText = "Contracts, salvage, upgrades", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         depot.Pressed += () => OpenDepot?.Invoke();
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -133,7 +133,7 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> Enter deploy · ←/→ seed · C career · W workshop · S settings · Esc quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
@@ -153,7 +153,7 @@ public partial class MainMenu : Control
     /// <summary>One key per place in the team; the lit one is what the rows below are about.</summary>
     private void Slots(VBoxContainer rows)
     {
-        rows.AddChild(TerminalStyle.Text("TEAM · ONE RADIO NETWORK, ONE MAP · TAB SWITCHES UNITS IN THE FIELD", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        rows.AddChild(TerminalStyle.Text("TEAM", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         var row = new HFlowContainer();
         foreach (string s in new[] { "h_separation", "v_separation" }) row.AddThemeConstantOverride(s, 4);
         rows.AddChild(row);
@@ -177,7 +177,7 @@ public partial class MainMenu : Control
                 key.Shown = at == _slot ? RibbonKey.State.On : RibbonKey.State.Off;
             });
         }
-        var remove = new RibbonKey("remove") { TooltipText = "Remove this unit from the team" };
+        var remove = new RibbonKey("remove") { TooltipText = "Remove unit" };
         remove.Pressed += () =>
         {
             if (_setup.Team.Count < 2) return;
@@ -193,7 +193,7 @@ public partial class MainMenu : Control
     }
 
     private sealed record Depth(string Name, int Floors) { public static readonly Depth[] All = { new("One", 1), new("Two", 2), new("Three", 3), new("Five", 5) }; }
-    private sealed record Ending(string Name, bool Return) { public static readonly Ending[] All = { new("At the target", false), new("Back outside", true) }; }
+    private sealed record Ending(string Name, bool Return) { public static readonly Ending[] All = { new("On objective", false), new("On extraction", true) }; }
 
     /// <summary>The units built in the workshop that can go in (the newest list from disk), if there are any.</summary>
     private void Built(VBoxContainer rows)
@@ -209,7 +209,7 @@ public partial class MainMenu : Control
             _setup = _setup.With(l);
         }
         foreach (Crew c in _setup.Team) if (c.Unit.AsBuilt && !units.Contains(c.Unit)) units.Insert(0, c.Unit);
-        if (units.Count > 0) Choice(rows, "From the workshop", units.ToArray(), u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
+        if (units.Count > 0) Choice(rows, "Custom design", units.ToArray(), u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
     }
 
     /// <summary>One setting: a label and a ribbon key per option, the chosen one lit.</summary>

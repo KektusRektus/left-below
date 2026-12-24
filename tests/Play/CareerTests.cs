@@ -104,7 +104,7 @@ public class CareerTests
         Assert.True(x.GoalMet);
         x.Team[0].Site.World.Run(0.2);
         x.Use(x.Team[0]);
-        Assert.Contains("is out", x.Use(x.Team[0]));
+        Assert.Contains("extracted", x.Use(x.Team[0]));
         Assert.Equal(MissionResult.Running, x.Result);
         // the hopper stays below
         var (next, bill) = c.Settle(job, x, new[] { 1, 0 }, _ => 50);

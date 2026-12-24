@@ -56,8 +56,7 @@ public partial class TerminalView : Control
     private InstrumentPanel? _instruments;
     private string? _warned;
     private double _strain;
-    private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
-    private readonly Dictionary<string, StatusDot> _dots = new();
+    private Label _truthWarning = null!;
     private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
     private readonly Dictionary<string, Label> _rowNames = new();
     private double _camFlash;
@@ -67,7 +66,7 @@ public partial class TerminalView : Control
     private double _laserAt = -1, _demoLift = -1;
     private double _elapsed;
     private int _photosSeen;
-    private string _event = "Terminal up. Waiting for the unit";
+    private string _event = "Terminal ready. Awaiting unit";
     private double _eventAt;
 
     public override void _Ready()
@@ -84,51 +83,113 @@ public partial class TerminalView : Control
         ground.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Bg));
         AddChild(ground);
 
-        var margin = new MarginContainer();
-        margin.SetAnchorsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 16);
-        margin.AddThemeConstantOverride("margin_right", 16);
-        margin.AddThemeConstantOverride("margin_top", 14);
-        margin.AddThemeConstantOverride("margin_bottom", 14);
-        AddChild(margin);
+        // the map is the whole screen; everything else floats over it, and only the settings push it up when they are open
         var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 10);
-        margin.AddChild(column);
-
-        column.AddChild(BuildBrand());
-
-        var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 10);
-        column.AddChild(body);
-
-        // left: the map, under it the mission and the numbers; right, from top to bottom: camera and instruments
-        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.1f };
-        left.AddThemeConstantOverride("separation", 10);
-        body.AddChild(left);
-        var map = new TerminalPanel("Map · base station", workspace: true, scanlines: false) { SizeFlagsVertical = SizeFlags.ExpandFill };
-        left.AddChild(map);
-        var under = new HBoxContainer();
-        under.AddThemeConstantOverride("separation", 10);
-        left.AddChild(under);
-        var mapArea = new Control { ClipContents = true };
-        map.Content.AddChild(mapArea);
-        var container = new SubViewportContainer { Stretch = true, StretchShrink = 2, TextureFilter = TextureFilterEnum.Nearest };
-        container.SetAnchorsPreset(LayoutPreset.FullRect);
-        mapArea.AddChild(container);
+        column.SetAnchorsPreset(LayoutPreset.FullRect);
+        column.AddThemeConstantOverride("separation", 0);
+        AddChild(column);
+        var mapArea = new Control { ClipContents = true, SizeFlagsVertical = SizeFlags.ExpandFill };
+        column.AddChild(mapArea);
+        _screen = new SubViewportContainer { Stretch = true, StretchShrink = 2, TextureFilter = TextureFilterEnum.Nearest };
+        _screen.SetAnchorsPreset(LayoutPreset.FullRect);
+        mapArea.AddChild(_screen);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
-        container.AddChild(viewport);
+        _screen.AddChild(viewport);
         _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed, Survey = Survey };
         _level.Rebuilt += AttachSession;
         _level.Arrived += OnArrived;
         viewport.AddChild(_level);
-        _truthWarning = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
-        _truthWarning.Position = new Vector2(10, 8);
-        _truthWarning.Visible = false;
-        mapArea.AddChild(_truthWarning);
-        mapArea.AddChild(MapLegend());
+
+        // left: the unit, the team, the contract, the numbers
+        var left = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        left.AddThemeConstantOverride("separation", 6);
+        left.SetAnchorsPreset(LayoutPreset.TopLeft);
+        (left.OffsetLeft, left.OffsetTop, left.OffsetRight) = (Edge, Edge, Edge + LeftWide);
+        mapArea.AddChild(left);
+        left.AddChild(_plate = new UnitPlate());
+        left.AddChild(_team = new TeamList { Visible = false });
+        _team.Chosen += i => { _level.Runner.Settle(); _level.Select(i); };
+        var mission = new HudPlate();
+        mission.Content.AddChild(_mission = new MissionPanel());
+        left.AddChild(mission);
+        _telemetry = new HudPlate { Visible = false };
+        _telemetry.Content.AddChild(BuildTelemetry());
+        left.AddChild(_telemetry);
+
+        // right: the camera, the instruments, the legend
+        _right = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _right.AddThemeConstantOverride("separation", 6);
+        _right.SetAnchorsPreset(LayoutPreset.TopRight);
+        _right.GrowHorizontal = GrowDirection.Begin;
+        (_right.OffsetTop, _right.OffsetRight) = (Edge, -Edge);
+        mapArea.AddChild(_right);
+        _cam = new HudPlate(4);
+        _photos = new PhotoMonitor { Runner = _level.Runner, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _photos.NewPhoto += () => _camFlash = 0.25;
+        _photos.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _cam.Content.AddChild(_photos);
+        _right.AddChild(_cam);
+        if (Setup.Anybody(o => o.Loadout.Instruments.Count > 0))
+        {
+            var ins = new HudPlate();
+            ins.Content.AddChild(_instruments = new InstrumentPanel());
+            _right.AddChild(ins);
+            _instrumentPanel = ins;
+        }
+        _legend = MapLegend();
+        _legend.Visible = false;
+        _right.AddChild(_legend);
+
+        // top: heading, under it what is wrong
+        _tape = new HeadingTape();
+        _tape.SetAnchorsPreset(LayoutPreset.CenterTop);
+        _tape.GrowHorizontal = GrowDirection.Both;
+        _tape.OffsetTop = Edge;
+        mapArea.AddChild(_tape);
         _alerts = new AlertStrip();
         _alerts.SetAnchorsPreset(LayoutPreset.FullRect);
         mapArea.AddChild(_alerts);
+        _truthWarning = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
+        _truthWarning.SetAnchorsPreset(LayoutPreset.CenterTop);
+        _truthWarning.GrowHorizontal = GrowDirection.Both;
+        _truthWarning.OffsetTop = 84;
+        _truthWarning.Visible = false;
+        mapArea.AddChild(_truthWarning);
+
+        // bottom: the log, the tools, the switches for the panels
+        _log = new LogFeed();
+        _log.SetAnchorsPreset(LayoutPreset.BottomLeft);
+        _log.GrowVertical = GrowDirection.Begin;
+        (_log.OffsetLeft, _log.OffsetTop, _log.OffsetBottom) = (Edge, -Edge, -Edge);
+        mapArea.AddChild(_log);
+        var tools = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+        tools.SetAnchorsPreset(LayoutPreset.BottomWide);
+        tools.GrowVertical = GrowDirection.Begin;
+        tools.OffsetTop = tools.OffsetBottom = -Edge - 38; // (over the log's and the switches' line: a full bar is wide)
+        tools.AddChild(_bar = new HotBar());
+        _bar.Used += Press;
+        mapArea.AddChild(tools);
+        var tabs = new HBoxContainer();
+        tabs.AddThemeConstantOverride("separation", 4);
+        tabs.SetAnchorsPreset(LayoutPreset.BottomRight);
+        tabs.GrowHorizontal = GrowDirection.Begin;
+        tabs.GrowVertical = GrowDirection.Begin;
+        (tabs.OffsetLeft, tabs.OffsetRight, tabs.OffsetTop, tabs.OffsetBottom) = (-Edge, -Edge, -Edge, -Edge);
+        mapArea.AddChild(tabs);
+        foreach (var (name, key) in Panels)
+        {
+            var tab = new RibbonKey($"{key} {name}");
+            tab.Pressed += () => Toggle(key);
+            tabs.AddChild(tab);
+            _tabs[key] = tab;
+        }
+        _help = new HudPlate { Visible = false };
+        _help.SetAnchorsPreset(LayoutPreset.BottomRight);
+        _help.GrowHorizontal = GrowDirection.Begin;
+        _help.GrowVertical = GrowDirection.Begin;
+        (_help.OffsetLeft, _help.OffsetRight, _help.OffsetTop, _help.OffsetBottom) = (-Edge, -Edge, -Edge - 34, -Edge - 34);
+        mapArea.AddChild(_help);
+
         _menu = new ActionMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.Choose(slot); });
         mapArea.AddChild(_menu);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -137,134 +198,82 @@ public partial class TerminalView : Control
         reviewBox.AddChild(_review);
         mapArea.AddChild(reviewBox);
         _debug = new DebugPanel(_level);
-        _debug.SetAnchorsPreset(LayoutPreset.TopRight);
-        _debug.GrowHorizontal = GrowDirection.Begin;
-        _debug.OffsetLeft = _debug.OffsetRight = -10;
-        _debug.OffsetTop = 10;
+        _debug.SetAnchorsPreset(LayoutPreset.TopLeft);
+        (_debug.OffsetLeft, _debug.OffsetTop) = (Edge * 2 + LeftWide, 110);
         mapArea.AddChild(_debug);
         _debug.Visible = _openDebug;
 
-        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddThemeConstantOverride("separation", 10);
-        body.AddChild(right);
-        var cam = new TerminalPanel("CAM", workspace: true, scanlines: false)
-        { SizeFlagsVertical = SizeFlags.ExpandFill };
-        right.AddChild(cam);
-        _photos = new PhotoMonitor { Runner = _level.Runner };
-        _photos.NewPhoto += () => _camFlash = 0.25;
-        cam.Content.AddChild(Padded(_photos, 8));
-        var mission = new TerminalPanel("Mission") { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        under.AddChild(mission);
-        _mission = new MissionPanel();
-        mission.Content.AddChild(_mission);
-        if (Setup.Anybody(o => o.Loadout.Instruments.Count > 0))
-        {
-            var ins = new TerminalPanel("Instruments");
-            right.AddChild(ins);
-            _instrumentPanel = ins;
-            _instruments = new InstrumentPanel();
-            ins.Content.AddChild(_instruments);
-        }
-        var tele = new TerminalPanel("Telemetry") { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.2f };
-        under.AddChild(tele);
-        tele.Content.AddChild(BuildTelemetry());
-
-        _bay = new ModuleBay { Runner = _level.Runner };
+        _bay = new ModuleBay { Runner = _level.Runner, Visible = false };
         column.AddChild(_bay);
-        column.AddChild(BuildStatusBar());
+        foreach (char c in _openPanels) Toggle("F" + c);
+        Resized += Fit;
+        Fit();
         AttachSession();
     }
 
-    private static MarginContainer Padded(Control c, int px)
+    private const int Edge = 12, LeftWide = 300;
+    /// <summary>The panels that can be put away, with their keys.</summary>
+    private static readonly (string Name, string Key)[] Panels = { ("MODULES", "F6"), ("TELEMETRY", "F7"), ("LEGEND", "F8"), ("KEYS", "F9") };
+    private readonly Dictionary<string, RibbonKey> _tabs = new();
+    private SubViewportContainer _screen = null!;
+    private UnitPlate _plate = null!;
+    private TeamList _team = null!;
+    private HudPlate _telemetry = null!, _cam = null!, _help = null!;
+    private VBoxContainer _right = null!;
+    private Control _legend = null!;
+    private HeadingTape _tape = null!;
+    private LogFeed _log = null!;
+    private HotBar _bar = null!;
+    private bool _bigCam;
+    private string _openPanels = "";
+
+    private void Toggle(string key)
     {
-        var m = new MarginContainer();
-        foreach (string side in new[] { "left", "right", "top", "bottom" }) m.AddThemeConstantOverride("margin_" + side, px);
-        m.AddChild(c);
-        return m;
+        Control p = key switch { "F6" => _bay, "F7" => _telemetry, "F8" => _legend, _ => _help };
+        p.Visible = !p.Visible;
+        _tabs[key].Shown = p.Visible ? RibbonKey.State.On : RibbonKey.State.Off;
     }
 
-    /// <summary>Header (ct-brand without the wordmark, to leave the room to the panels): which unit, then the status
-    /// dots and live readouts (KPI) on one line.</summary>
-    private Control BuildBrand()
+    /// <summary>The camera takes a good quarter of the window, or half of it when enlarged.</summary>
+    private void Fit()
     {
-        var brand = new PanelContainer();
-        brand.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 10, 4));
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 16);
-        brand.AddChild(row);
-
-        _unitName = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Acc);
-        _unitName.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        row.AddChild(_unitName);
-        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-
-        foreach (string d in new[] { "LINK", "DTOF", "CAM", "FALL" })
-        {
-            var box = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            box.AddThemeConstantOverride("separation", 6);
-            var dot = new StatusDot { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            box.AddChild(dot);
-            box.AddChild(TerminalStyle.Text(d, TerminalStyle.Type.Micro, TerminalStyle.Muted));
-            row.AddChild(box);
-            _dots[d] = dot;
-        }
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });
-        _kpiCells = Kpi(row, "Map cells");
-        _kpiLink = Kpi(row, "RSSI dBm");
-        _kpiBatt = Kpi(row, "Battery");
-        _clock = Kpi(row, "Mission");
-        return brand;
+        float w = Mathf.Clamp(Size.X * (_bigCam ? 0.5f : 0.27f), 340, 1100);
+        _right.OffsetLeft = -Edge - w;
+        _cam.CustomMinimumSize = new Vector2(w, w * 0.75f + 62);
     }
 
-    /// <summary>A KPI: micro label beside a glowing tabular value, a 2 px rule on the left.</summary>
-    private static Label Kpi(HBoxContainer row, string label)
+    /// <summary>A tool on the bar was clicked: the same as its key.</summary>
+    private static void Press(string key)
     {
-        var p = new PanelContainer { CustomMinimumSize = new Vector2(140, 0) };
-        StyleBoxFlat rule = TerminalStyle.Box(Colors.Transparent);
-        rule.BorderWidthLeft = 2;
-        rule.BorderColor = TerminalStyle.Line2;
-        rule.ContentMarginLeft = 8;
-        p.AddThemeStyleboxOverride("panel", rule);
-        var v = new HBoxContainer();
-        v.AddThemeConstantOverride("separation", 8);
-        v.AddChild(TerminalStyle.Text(label.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
-        Label value = TerminalStyle.Text("--", TerminalStyle.Type.Kpi, TerminalStyle.Ink, glow: true);
-        v.AddChild(value);
-        p.AddChild(v);
-        row.AddChild(p);
-        return value;
+        Key k = key switch { "ESC" => Key.Escape, _ when key[0] is >= '0' and <= '9' => Key.Key0 + (key[0] - '0'), _ => Key.A + (key[0] - 'A') };
+        foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
     }
 
     /// <summary>Floating legend for the map's height bands (workspace colours).</summary>
     private Control MapLegend()
     {
-        var p = new PanelContainer();
-        p.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.94f }, TerminalStyle.Line2, 1, 8, 5));
-        p.SetAnchorsPreset(LayoutPreset.BottomLeft);
-        p.GrowVertical = GrowDirection.Begin;
-        p.OffsetLeft = 10;
-        p.OffsetBottom = -10;
-        p.OffsetTop = -10;
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 3);
-        v.AddChild(TerminalStyle.Text("HEIGHT ABOVE FLOOR", TerminalStyle.Type.Micro, TerminalStyle.Acc));
+        var p = new HudPlate();
+        var v = new GridContainer { Columns = 3 };
+        v.AddThemeConstantOverride("h_separation", 14);
+        v.AddThemeConstantOverride("v_separation", 2);
+        p.Content.AddChild(TerminalStyle.Text("ELEVATION / MARKERS", TerminalStyle.Type.Micro, TerminalStyle.Acc));
         string[] names = { "floor", "< 0.4 m", "< 1.0 m", "< 1.8 m", "above" };
         for (int i = 0; i < names.Length; i++) v.AddChild(Swatch(BaseMapView.WorkspaceBands[i], names[i]));
-        v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
-        v.AddChild(Swatch(RadioPathView.Good, "radio path (dBm)"));
-        v.AddChild(Swatch(HopperDebugView.MovingColour, "moving"));
-        if (Setup.Mates.Count > 0) v.AddChild(Swatch(HopperDebugView.UnitColour, "our units"));
-        v.AddChild(Swatch(EchoView.Colour, "sounder echo"));
-        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Sound), "sound from"));
+        v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit"));
+        v.AddChild(Swatch(RadioPathView.Good, "radio path"));
+        v.AddChild(Swatch(HopperDebugView.MovingColour, "motion"));
+        if (Setup.Mates.Count > 0) v.AddChild(Swatch(HopperDebugView.UnitColour, "team"));
+        v.AddChild(Swatch(EchoView.Colour, "sonar"));
+        v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Sound), "acoustic"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
         if (Setup.Anybody(o => o.Loadout.Arm is not null))
         {
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Salvage), "salvage"));
-            v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Door), "door (bars: how shut)"));
+            v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Door), "door"));
         }
-        p.AddChild(v);
+        p.Content.AddChild(v);
         return p;
     }
 
@@ -279,9 +288,8 @@ public partial class TerminalView : Control
 
     private Control BuildTelemetry()
     {
-        // two columns of rows side by side: power, radio and map; the unit and what it carries
-        var both = new HBoxContainer();
-        both.AddThemeConstantOverride("separation", 18);
+        var both = new VBoxContainer();
+        both.AddThemeConstantOverride("separation", 3);
         GridContainer Column()
         {
             var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -314,59 +322,35 @@ public partial class TerminalView : Control
         foreach (string k in new[] { "BATT", "LINK" }) Row(one, k, true);
         foreach (string k in new[] { "AIR", "MAP", "CORR", "DTOF" }) Row(one, k, false);
         foreach (string k in new[] { "UNIT", "GOTO", "LASR", "STRB", "LOAD", "CAM" }) Row(two, k, false);
-        // room for the instruments: the frame counters are the least useful rows
-        if (_instruments is not null)
-            foreach (string k in new[] { "DTOF", "CAM" })
-            {
-                _rowNames[k].Visible = false;
-                ((Control)_rows[k].Value.GetParent()).Visible = false;
-            }
         return both;
-    }
-
-    /// <summary>Status bar (ct-status): the latest report after a ">" prompt, keyboard hints in kbd frames.</summary>
-    private Control BuildStatusBar()
-    {
-        var bar = new PanelContainer();
-        bar.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 16, 7));
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
-        bar.AddChild(row);
-        row.AddChild(TerminalStyle.Text(">", TerminalStyle.Type.Body, TerminalStyle.Acc));
-        _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
-        _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        row.AddChild(_status);
-        _keyRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.6f };
-        row.AddChild(_keyRow);
-        return bar;
     }
 
     /// <summary>The keys that do something on this unit.</summary>
     private Control Keys(Saltopto.Sim.Play.TeamUnit unit)
     {
-        var row = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = FlowContainer.AlignmentMode.End };
-        row.AddThemeConstantOverride("h_separation", 6);
-        row.AddThemeConstantOverride("v_separation", 3);
+        var row = new GridContainer { Columns = 3 };
+        row.AddThemeConstantOverride("h_separation", 14);
+        row.AddThemeConstantOverride("v_separation", 4);
         var keys = new List<(string, string)>();
         if (unit.Outfit is { } o)
         {
-            keys.AddRange(new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow") });
+            keys.AddRange(new[] { ("WASD", "move"), ("Q/E", "turn"), ("SHIFT", "slow") });
             if (o.Chassis is QuadrupedParams or HeavyParams or Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("CTRL", "force"));
             // what the same keys do differs with the undercarriage
-            if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up") });
+            if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "raise"), ("SPACE", "rear") });
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
-            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "sit up"));
-            keys.AddRange(new[] { ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("N", "go back") });
+            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "raise"));
+            keys.AddRange(new[] { ("C", "spin"), ("X", "relay"), ("L", "strobe"), ("N", "return") });
             if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
         }
-        else keys.AddRange(new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
+        else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("RMB", "go to"), ("C", "spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F4", "raster"), ("F5", "dots"), ("F12", "debug") });
-        if (!Career) keys.Insert(keys.Count - 5, ("T", "restart"));
+        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("F", "follow"), ("F1", "truth"), ("F2", "map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
+        if (!Career) keys.Insert(keys.Count - 8, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
             var pair = new HBoxContainer(); // (a key and its word stay together when the row wraps)
@@ -388,33 +372,29 @@ public partial class TerminalView : Control
         _photosSeen = 0;
         h.Acted -= _audio.Did;
         h.Acted += _audio.Did;
-        var team = _level.Run.Team;
-        _unitName.Text = $"UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}{(h.Member.Name is { } called ? " " + called.ToUpperInvariant() : "")}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
-                         + (_level.Run.Floors > 1 ? $" · LEVEL {h.Site.Floor + 1}" : "");
+        _plate.Head($"{h.Member.Kind.Code} {(h.Member.Name ?? h.Member.Kind.Name).ToUpperInvariant()}", _level.Run.Floors > 1 ? $"LEVEL {h.Site.Floor + 1}" : "");
         if (_instrumentPanel is not null) _instrumentPanel.Visible = h.Walker is { Params.Loadout.Instruments.Count: > 0 };
         _keys?.QueueFree();
         _keys = Keys(h.Member);
-        _keyRow.AddChild(_keys);
-        Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} on the line" : h.Mission.Final ? "Unit up. " + h.Mission.Kind switch
+        _help.Content.AddChild(_keys);
+        Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} selected" : h.Mission.Final ? "Unit online. " + h.Mission.Kind switch
             {
-                Saltopto.Sim.Missions.JobKind.Cabinet => "Find the cabinet, " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Recover => "The unit to tow out lies " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.BlackBox => "The recorder should be " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Power => "The first switch is " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Survey => "Put this level on the plan",
-                Saltopto.Sim.Missions.JobKind.Evidence => "Get a clear still of what lives here",
-                _ => "Nobody waits for anything here",
-            } : "Unit up. Find the lift down, " + h.Mission.Hint);
+                Saltopto.Sim.Missions.JobKind.Cabinet => "Locate cabinet, " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Recover => "Locate disabled unit, " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.BlackBox => "Locate flight recorder, " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Power => "First breaker " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Survey => "Map this level",
+                Saltopto.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
+                _ => "No contract",
+            } : "Unit online. Lift down " + h.Mission.Hint);
     }
 
-    private Label _unitName = null!;
     private Control? _instrumentPanel, _keys;
-    private HBoxContainer _keyRow = null!;
     private Saltopto.Sim.Play.LiftUse _offered;
 
     private void OnArrived(Saltopto.Sim.Play.TeamUnit u)
     {
-        Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. The antenna came down the shaft with it");
+        Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. Antenna lowered through shaft");
     }
 
     private int _callsFrom;
@@ -423,12 +403,31 @@ public partial class TerminalView : Control
     private void CallsIn(HopperDebugView h)
     {
         int now = h.Station.Stray is { } s && h.World.Time - s.At < 6 ? s.Call.Number : 0;
-        if (now == _callsFrom) return;
+        if (now == _callsFrom || (_callsFrom < 0 && now == 0)) return;
         int was = _callsFrom;
         _callsFrom = now;
         int ours = _level.Run.Team.Count(u => !u.Out && !u.Lost);
-        if (now != 0) { Report($"U{now} on the network. {(ours == 1 ? "There is only one unit in there" : $"There are only {ours} units in there")}"); _audio.Did("still_in"); }
-        else if (was != 0) Report($"U{was} does not answer");
+        if (now != 0) { Report("UNKNOWN connected to network"); _audio.Did("still_in"); _disturbed = 1; }
+        else if (was != 0) { Report("UNKNOWN disconnected"); _disturbed = 0.7; }
+    }
+
+    private double _disturbed, _burstAt;
+    private ShaderMaterial? _glitch;
+
+    /// <summary>The map while UNKNOWN is on the network: torn when it comes and goes, and in short bursts as long as it stays.</summary>
+    private void Disturb(double delta)
+    {
+        if (_callsFrom != 0 && _elapsed > _burstAt)
+        {
+            uint n = (uint)(_elapsed * 7) * 2654435761u; // (looks only: nothing depends on it)
+            _burstAt = _elapsed + 0.5 + (n >> 16) % 1900 / 1000.0;
+            _disturbed = System.Math.Max(_disturbed, 0.25 + (n >> 8) % 100 / 180.0);
+        }
+        _disturbed = System.Math.Max(_callsFrom != 0 ? 0.05 : 0, _disturbed - delta * 1.1);
+        _screen.Material = _disturbed > 0.01 ? _glitch ??= Glitch.Make() : null; // (costs nothing when it is off)
+        if (_disturbed <= 0.01) return;
+        _glitch!.SetShaderParameter("amount", _disturbed);
+        _glitch.SetShaderParameter("clock", _elapsed % 600);
     }
 
     /// <summary>Tells the operator once when the unit stands on the lift or at the way in.</summary>
@@ -438,16 +437,25 @@ public partial class TerminalView : Control
         if (now == _offered) return;
         _offered = now;
         if (h.World.Time < 3) return;
-        if (now == Saltopto.Sim.Play.LiftUse.Down) Report("On the freight lift: U rides it down");
-        else if (now == Saltopto.Sim.Play.LiftUse.Up) Report("Under the shaft: U rides the lift up");
-        else if (now == Saltopto.Sim.Play.LiftUse.Out && Setup.Return) Report("At the way in: U hands the finds over and changes the pack");
+        if (now == Saltopto.Sim.Play.LiftUse.Down) Report("Freight lift. Descend: U");
+        else if (now == Saltopto.Sim.Play.LiftUse.Up) Report("Freight lift. Ascend: U");
+        else if (now == Saltopto.Sim.Play.LiftUse.Out && Setup.Return) Report("Entry. Deliver salvage, swap battery: U");
     }
 
     private void Report(string text)
     {
+        if (text != _event || _elapsed - _eventAt > 3)
+        {
+            double t = _level.Hopper?.World.Time ?? 0;
+            _log.Add($"{(int)t / 60:00}:{(int)t % 60:00}", text, Wrong(text));
+        }
         _event = text;
         _eventAt = _elapsed;
     }
+
+    private static readonly string[] Trouble = { "lost", "down", "destroyed", "UNKNOWN", "Impact", "failed", "overload", "Detonation", "snagged", "contact", "cut,", "Multiple" };
+
+    private static bool Wrong(string text) => System.Array.Exists(Trouble, w => text.Contains(w));
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -463,7 +471,7 @@ public partial class TerminalView : Control
                 break;
             case Key.Y:
                 _board.Silence();
-                Report("Alarms silenced until something gets worse");
+                Report("Alarms muted");
                 break;
             case Key.F12:
                 _debug.Visible = !_debug.Visible;
@@ -476,6 +484,13 @@ public partial class TerminalView : Control
                 break;
             case Key.F5:
                 Report(_bay.NextDotSize());
+                break;
+            case Key.F6 or Key.F7 or Key.F8 or Key.F9:
+                Toggle(key.Keycode.ToString());
+                break;
+            case Key.F10:
+                _bigCam = !_bigCam;
+                Fit();
                 break;
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
@@ -498,6 +513,7 @@ public partial class TerminalView : Control
     {
         _elapsed += delta;
         _late += delta;
+        Disturb(delta);
         if (_level.Runner.Busy) return; // (all of this reads the simulation: with the next picture)
         (delta, _late) = (_late, 0);
         using var _ = Perf.Of("terminal");
@@ -530,7 +546,6 @@ public partial class TerminalView : Control
             _telemetryDue = 0.1;
             UpdateReadouts(h);
         }
-        _status.Text = _event;
         if (_demoLift >= 0 && _elapsed >= _demoLift && h.Walker is { } dw && h.Level.Lift is { } pad)
         {
             _demoLift = -1;
@@ -579,62 +594,60 @@ public partial class TerminalView : Control
         if (h.Station.Photos.Count > _photosSeen)
         {
             _photosSeen = h.Station.Photos.Count;
-            Photo p = h.Station.Photos[^1];
-            if (_elapsed - _eventAt > 1.5) Report($"Still {p.Packet.Sequence:D4} received: {(p.Packet.AtApex ? "apex" : "standing")}, gain {p.Packet.Gain:F2}");
         }
         bool linked = h.World.Time - h.Link.LastAckTime < 0.5;
-        if (linked != _wasLinked) Report(linked ? "Link restored" : h.Link.Down ? $"Too much data: the network fell. Back in {h.Link.DownUntil - h.World.Time:F0} s. Send less" : "Link lost: frames are queued on the unit");
-        else if (h.Link.Strain > 0.3 && _strain <= 0.3) Report("Channel overloaded: send less, or the network falls");
+        if (linked != _wasLinked && h.World.Time > 2) Report(linked ? "Link restored" : h.Link.Down ? $"Network overload. Restart in {h.Link.DownUntil - h.World.Time:F0} s" : "Link lost. Buffering on unit");
+        else if (h.Link.Strain > 0.3 && _strain <= 0.3) Report("Channel overload. Reduce data rate");
         _strain = h.Link.Strain;
         _wasLinked = linked;
-        if (r.Fallen && !_wasFallen) Report(r.Limp is { Folds: true } ? "Folding up. R stands it up again" : r.Limp is not null ? "Unit on the tow strap: it goes where it is taken" : h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
+        if (r.Fallen && !_wasFallen) Report(r.Limp is { Folds: true } ? "Unit folding. Stand up: R" : r.Limp is not null ? "Unit in tow" : h.Walker is not null ? "Unit down. Self-righting" : "Unit down");
         _wasFallen = r.Fallen;
-        if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit caught: down a hole among the rebar" : "Unit caught: the leg is snagged in rebar down a hole");
+        if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit snagged in rebar pit" : "Leg snagged in rebar pit");
         _wasTrapped = r.Trapped;
         // what the unit itself feels: its own shock sensor and its own restarts
         for (; _eventsSeen < h.World.Events.Count; _eventsSeen++)
         {
             var ev = h.World.Events[_eventsSeen];
             double away = (ev.At - r.Position).Length;
-            if (ev.Kind == "tripwire" && away < 2) Report("A click. Something pulled tight against the unit");
-            else if (ev.Kind is "blast" or "breach") Report(away < 4 ? "Blast at the unit" : "A blast somewhere in the bunker");
-            else if (ev.Kind == "collapse" && away < 8) Report("Something came down: the way may be open");
-            else if (ev.Kind == "upset") Report("Unit restarted itself: memory errors");
+            if (ev.Kind == "tripwire" && away < 2) Report("Tripwire contact");
+            else if (ev.Kind is "blast" or "breach") Report(away < 4 ? "Detonation, close" : "Detonation, distant");
+            else if (ev.Kind == "collapse" && away < 8) Report("Structure collapsed nearby. Path may be open");
+            else if (ev.Kind == "upset") Report("Unit rebooted. Memory corruption");
         }
         if (r.Integrity <= 0 && !_wasDestroyed) Report("Unit destroyed");
         _wasDestroyed = r.Integrity <= 0;
-        if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
+        if (h.Station.SpinWanted && !_spinAsked) Report("Known area. Scan spin (C) to re-anchor");
         _spinAsked = h.Station.SpinWanted;
         var rs = h.Robot?.Recovery?.State;
         if (rs != _recoverySeen && _recoverySeen is not null)
             Report(rs switch
             {
-                Saltopto.Sim.Firmware.RecoveryState.Retracing => "No link: the unit retraces its steps",
-                Saltopto.Sim.Firmware.RecoveryState.Exhausted => "End of the trail and still no link: the unit waits",
-                _ => "Link back: the unit holds here",
+                Saltopto.Sim.Firmware.RecoveryState.Retracing => "Link lost. Backtracking",
+                Saltopto.Sim.Firmware.RecoveryState.Exhausted => "End of track, no link. Holding",
+                _ => "Link restored. Holding",
             });
         _recoverySeen = rs;
         var ps = h.Walker?.Pilot?.State;
         if (ps != _pilotSeen && _pilotSeen is not null && ps is not null)
             Report(ps switch // (an order done or taken over: the explorer says so)
             {
-                Saltopto.Sim.Firmware.PilotState.ToSignal => "No link: the unit goes back along its own track",
-                Saltopto.Sim.Firmware.PilotState.Home => "The unit goes back along its own track to the start (N or any stick stops it)",
-                Saltopto.Sim.Firmware.PilotState.Lost => "The unit cannot get further back and hears nothing: it waits",
-                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.ToSignal => "Link back: the unit holds here",
-                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.Home => "The unit stopped: back at the start or called off",
+                Saltopto.Sim.Firmware.PilotState.ToSignal => "Link lost. Backtracking",
+                Saltopto.Sim.Firmware.PilotState.Home => "Returning to start. Cancel: N",
+                Saltopto.Sim.Firmware.PilotState.Lost => "Backtrack blocked, no link. Holding",
+                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.ToSignal => "Link restored. Holding",
+                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.Home => "Return ended",
                 _ => _event,
             });
         _pilotSeen = ps;
         int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? 0 : t.Attacks);
-        if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
+        if (hits > _hitsSeen) Report("Impact. Radio down");
         else if (bites > _bitesSeen && h.World.Time > _bittenAt + 6)
         {
             _bittenAt = h.World.Time;
-            Report("Many small contacts on the hull. Light keeps them off (L)");
+            Report("Multiple contacts on hull. Strobe: L");
         }
         (_hitsSeen, _bitesSeen) = (hits, bites);
-        if (h.Paused && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
+        if (h.Paused && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Paused") Report("Paused");
     }
 
     private int _bitesSeen;
@@ -650,38 +663,36 @@ public partial class TerminalView : Control
         double now = h.World.Time;
         bool linked = now - l.LastAckTime < 0.5;
 
-        _clock.Text = $"T+{now:F1}";
-        _kpiBatt.Text = $"{r.Battery.Soc * 100:F0} %";
-        _kpiLink.Text = $"{l.Rssi:F0}";
-        _kpiCells.Text = $"{h.MapView?.Cloud.Map.Count ?? 0}";
-
-        _dots["LINK"].Shown = linked ? StatusDot.State.Live : StatusDot.State.Dead;
-        _dots["DTOF"].Shown = now - b.LastReceiveTime < 0.5 ? StatusDot.State.Steady : StatusDot.State.Off;
-        _dots["CAM"].Shown = _camFlash > 0 ? StatusDot.State.Steady : StatusDot.State.Off;
-        _dots["FALL"].Shown = r.Fallen || r.Trapped ? StatusDot.State.Dead : StatusDot.State.Off;
+        ShowUnit(h, linked);
+        ShowTools(h);
+        ShowTeam(h);
+        var known = b.LastFrame is PlacedFrame lf ? lf.Position : default;
+        Saltopto.Sim.Numerics.Vec2 home = h.Level.Spawn;
+        double hx = home.X - known.X, hy = home.Y - known.Y, away = System.Math.Sqrt(hx * hx + hy * hy);
+        if (b.LastFrame is PlacedFrame at) _tape.Show(90 - Mathf.RadToDeg(at.Attitude.Yaw), away > 1.5 ? (90 - Mathf.RadToDeg(System.Math.Atan2(hy, hx)), away) : null);
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", (linked ? $"{l.Rssi:F0} dBm" + (l.PacketErrorRate >= 0.005 ? $"  loss {l.PacketErrorRate * 100:F0} %" : "") : l.Down ? $"network down {l.DownUntil - now:F0} s" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via tied unit" : l.ViaMate is { } on ? $"  via {h.NameOf(on.Link)}" : l.ViaShared ? "  via team relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  {l.RelaysLeft} left", !linked, (l.Rssi + 100) / 60);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm" + (l.PacketErrorRate >= 0.005 ? $"  loss {l.PacketErrorRate * 100:F0} %" : "") : l.Down ? $"network down {l.DownUntil - now:F0} s" : "no ack") + (l.Wired ? "  fibre" : l.ViaWired ? "  via tethered unit" : l.ViaMate is { } on ? $"  via {h.NameOf(on.Link)}" : l.ViaShared ? "  via team relay" : l.Via > 0 ? $"  via R{l.Via}" : "") + $"  {l.RelaysLeft} left", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"{l.Load * 100:F0} % of channel  queue {l.Queued}  {l.Throughput:F0} kbit/s", l.Load > 0.9 || l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            Set("UNIT", r.Limp is { Folds: true } folded ? folded.By is not null ? "folded, on the strap" : folded.Folded ? "folded: R, stand up" : "folding up" : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, on the strap" : "on the strap" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
+            Set("UNIT", r.Limp is { Folds: true } folded ? folded.By is not null ? "folded, in tow" : folded.Folded ? "folded" : "folding" : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, in tow" : "in tow" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "snagged" : r.Fallen ? "down, self-righting" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
-                : "none fitted", false);
+                : "not fitted", false);
             Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
-            Set("UNIT", r.Limp is { Folds: true } ? "folded: R, stand up" : r.Limp?.By is not null ? "on the strap" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            Set("UNIT", r.Limp is { Folds: true } ? "folded" : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
             string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
-                ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
+                ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
         }
-        Set("MAP", b.Relocating ? "UNIT LOST ITS PLACE: TURN ON THE SPOT (C)" : b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
+        Set("MAP", b.Relocating ? "POSITION LOST. SCAN SPIN (C)" : b.SpinWanted ? "KNOWN AREA. SCAN SPIN (C)" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}" + (b.MarkOff is double mo ? $"  relay {mo * 100:F0} cm off" : ""), false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
@@ -696,8 +707,75 @@ public partial class TerminalView : Control
         Set("LOAD", h.Walker is { } lw ? LoadText(lw) : "no mounts", false);
         double charge = r.StrobeReadyAt - now;
         Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}" +
-                    (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell{(gun.Shells == 1 ? "" : "s")}" : "   gun: spent") : ""), false);
-        Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
+                    (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell{(gun.Shells == 1 ? "" : "s")}" : "   gun: empty") : ""), false);
+        Set("CAM", $"{b.Photos.Count} images" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
+    }
+
+    private void ShowUnit(HopperDebugView h, bool linked)
+    {
+        IRobot r = h.Unit;
+        RadioLink l = h.Link;
+        double soc = r.Battery.Soc;
+        _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
+        _plate.Show(1, soc, $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
+        string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : "";
+        _plate.Show(2, linked ? (l.Rssi + 100) / 60 : 0, linked ? $"{l.Rssi:F0} dBm{over}" : "NO LINK", !linked || l.PacketErrorRate > 0.35);
+        _plate.Show(3, l.Down ? 1 : l.Load, l.Down ? $"RESTART {l.DownUntil - h.World.Time:F0} s" : $"{l.Load * 100:F0} %", l.Down || l.Load > 0.9);
+        _plate.State(_rows["UNIT"].Value.Text, r.Fallen || r.Trapped || r.Integrity <= 0);
+    }
+
+    private void ShowTeam(HopperDebugView h)
+    {
+        var mates = new List<Mate>();
+        foreach (var u in _level.Run.Team)
+        {
+            IRobot r = u.Robot;
+            bool linked = u.Site.World.Time - u.Link.LastAckTime < 0.5;
+            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is not null ? "FOLDED" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
+            mates.Add(new Mate($"{u.Kind.Code} {(u.Name ?? u.Kind.Name).ToUpperInvariant()}", System.Math.Round(r.Integrity, 2), System.Math.Round(r.Battery.Soc, 2), state, u.Lost || (!u.Out && (r.Fallen || !linked) && r.Limp is null && u.Carrier is null), u == h.Member));
+        }
+        _team.Show(mates);
+    }
+
+    private readonly List<ToolSlot> _tools = new();
+
+    /// <summary>The bar: what this unit has, with its key and what is left of it.</summary>
+    private void ShowTools(HopperDebugView h)
+    {
+        double now = h.World.Time;
+        IRobot r = h.Unit;
+        _tools.Clear();
+        float Wait(double ready, double whole) => (float)System.Math.Round(System.Math.Clamp((ready - now) / System.Math.Max(0.1, whole), 0, 1), 2);
+        void Add(string key, string name, string count = "", bool on = false, bool empty = false, float wait = 0) => _tools.Add(new ToolSlot(key, name, count, on, empty, wait));
+        void Stock(string key, string name, int left) => Add(key, name, $"{left}", empty: left == 0);
+
+        Add("R", "ACTION", on: h.Menu is not null);
+        Stock("X", "RELAY", h.Link.RelaysLeft);
+        Add("L", "STROBE", wait: Wait(r.StrobeReadyAt, r.StrobeRecharge));
+        Add("C", "SPIN", on: h.Station.SpinWanted || h.Station.Relocating);
+        if (h.Robot?.Laser is { } lz) Add("Z", "LASER", lz.Busy ? $"{lz.Progress * 100:F0}" : "", lz.Busy);
+        if (h.Walker is { } w)
+        {
+            var o = w.Params.Loadout;
+            if (w.Gun is { } gun) Add("K", "GUN", $"{gun.Shells}", empty: !gun.Loaded, wait: Wait(gun.ReadyAt, gun.Params.Reload));
+            if (o.Decoys > 0) Stock("1", "DECOY", w.DecoysLeft);
+            if (o.Mines > 0) Stock("2", "MINE", w.MinesLeft);
+            if (o.Flamer is not null) Add("3", "FLAMER", empty: w.FlamerSpent);
+            if (o.Siren is not null) Add("4", "SIREN", on: w.SirenOn);
+            if (w.Turret is { } t) Add("5", "TURRET", $"{t.Rounds}", t.On, t.Rounds == 0);
+            if (o.Charges > 0) Stock("6", "CHARGE", w.ChargesLeft);
+            if (o.Fibre is not null) Add("7", "FIBRE", w.Fibre is { Whole: true } line ? $"{line.Left:F0}" : "", empty: w.Fibre is not { Whole: true });
+            if (o.Sounder is { } so) Add("8", "SONAR", wait: Wait(w.SounderReadyAt, 4));
+            if (o.Flashbangs > 0) Stock("9", "FLASH", w.FlashbangsLeft);
+            if (o.Launcher is not null) Stock("0", "GRENADE", w.GrenadesLeft);
+            if (o.Utility is not null) Add("J", "REPAIR", w.PatchDone is double pd ? $"{System.Math.Max(0, pd - now):F0}" : "", w.PatchDone is not null, w.UtilitySpent);
+            if (w.Pilot is not null) Add("N", "RETURN", on: w.Pilot.State is Saltopto.Sim.Firmware.PilotState.Home or Saltopto.Sim.Firmware.PilotState.ToSignal);
+            if (w.Params.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) Add("I", "EXPLORE", on: h.Exploring);
+        }
+        if (h.Member.Kind.Berths > 0 || h.Member.Kind.Rides)
+            if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) Add("O", "CARRY", on: _level.Run.Team.Any(o => o.Carrier == h.Member));
+        if (_offered is not Saltopto.Sim.Play.LiftUse.None) Add("U", _offered is Saltopto.Sim.Play.LiftUse.Out ? "ENTRY" : "LIFT", on: true);
+        _bar.Show(_tools);
     }
 
     /// <summary>What the unit can still drop and fire, with the key for each.</summary>
@@ -707,7 +785,7 @@ public partial class TerminalView : Control
         var s = new List<string>();
         if (l.Decoys > 0) s.Add($"1 decoy {w.DecoysLeft}");
         if (l.Mines > 0) s.Add($"2 mine {w.MinesLeft}");
-        if (l.Flamer is not null) s.Add(w.FlamerSpent ? "3 flame spent" : "3 flame");
+        if (l.Flamer is not null) s.Add(w.FlamerSpent ? "3 flame empty" : "3 flame");
         if (l.Siren is not null) s.Add(w.SirenOn ? "4 SIREN ON" : "4 siren");
         if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
         if (l.Charges > 0) s.Add($"6 charge {w.ChargesLeft}");
@@ -716,9 +794,9 @@ public partial class TerminalView : Control
         if (l.Sounder is not null) s.Add(now < w.SounderReadyAt ? $"8 sounder {w.SounderReadyAt - now:F0} s" : "8 sounder");
         if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");
         if (l.Launcher is not null) s.Add($"0 grenade {w.GrenadesLeft}");
-        if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "pack used" : "J repair");
+        if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "utility used" : "J repair");
         if (l.Arm is { } arm) s.Add(w.Towing is not null ? "TOWING" : w.ArmJob is { } j ? $"ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
-        return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
+        return s.Count == 0 ? "empty" : string.Join("  ", s);
     }
 
     private void Set(string key, string value, bool bad, double? bar = null)
@@ -785,6 +863,8 @@ public partial class TerminalView : Control
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a == "--debug") _openDebug = true;
+            else if (a.StartsWith("--panels=")) _openPanels = a["--panels=".Length..]; // 6 modules, 7 telemetry, 8 legend, 9 keys (screenshots)
+            else if (a == "--demo-stray") GetTree().CreateTimer(3).Timeout += () => { _callsFrom = -1; _disturbed = 1; Report("UNKNOWN connected to network"); }; // (screenshots)
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)

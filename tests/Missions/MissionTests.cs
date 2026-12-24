@@ -28,7 +28,7 @@ public class MissionTests
         double cx = (c.X0 + c.X1) / 2, cy = (c.Y0 + c.Y1) / 2;
         Assert.True(MathUtil.Hypot(cx - level.Spawn.X, cy - level.Spawn.Y) > 8);
         Assert.True(level.Terrain.SolidAt(new Vec3(cx, cy, 0.35)));
-        Assert.Contains("of the entry", m.Hint);
+        Assert.Contains("of entry", m.Hint);
         var again = new Mission(level, new Rng(77));
         Assert.Equal(prims + 1, level.Terrain.Prims.Count);
         Assert.Equal(c, again.Cabinet);

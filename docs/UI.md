@@ -19,24 +19,43 @@ artifact, "Cassette Terminal"; first built for Anten-O-Matic 3.1). The UI is in 
   block cursor after the wordmark (menu only), dashed progress fill (`DashBar`), scanline overlay on the chrome panels (F3).
 - **Solid fills mean "on".** In the settings ribbon a solid key is what runs on the robot now; a staged key (not
   yet uploaded) is an accent outline with a 16 % fill.
-- **Voice.** Terse, present tense, no exclamation marks: "Still 0012 received: apex, gain 0.25", "Upload failed: no
-  ack from the unit (link too weak). Retry".
+- **Voice.** A technical log: `SUBJECT state. Key figure`, no articles, no "you", no explaining, no exclamation marks.
+  "UNKNOWN connected to network", "RELAY 2 deployed, 6 left", "GUN armed. Fire: K", "ARM: basket full. ...". A message says
+  what is, at most what to press; how a thing works belongs in the docs. The same thing has the same word everywhere (link,
+  salvage, contract, entry, extract, hostile, tow). Dry humour is allowed about once an hour ("Loan unit issued: rover.
+  Condition: technically"), never in an alarm or an instruction.
 
 ## Components (game/src/Terminal)
 | System | Here |
 | --- | --- |
-| ct-brand (no wordmark: one line with the unit), ct-kpi, ct-dot | `TerminalView.BuildBrand`, `StatusDot` |
+| ct-dot | `StatusDot` |
 | ct-panel (legend, corner tick), ct-scan | `TerminalPanel` |
 | ct-view, ct-fpanel | map and camera panels (`workspace: true`), map legend |
 | ct-bar | `DashBar` |
 | ct-ribbon, ct-rg, ct-rb | `ModuleBay`, `RibbonKey` |
 | ct-main | `MainButton` (UPLOAD SETTINGS) |
-| ct-status, ct-msg, ct-kbd | `TerminalView.BuildStatusBar`, `TerminalStyle.Kbd` |
+| ct-status, ct-msg, ct-kbd | `LogFeed`, `TerminalStyle.Kbd` |
 
-Layout: the map with mission and telemetry under it on the left; camera and instruments, as big as the window allows,
-on the right.
+## The mission screen
+The map is the whole window; everything else floats over it (`Hud.cs`: dark plate, corner brackets).
 
-Not used yet: ct-tape (moving-scale indicator; a candidate for altitude or RSSI), tabs, menus, console log.
+| Where | What |
+| --- | --- |
+| top left | `UnitPlate`: hull, battery with the minutes left, link with the way it takes, network load, what the unit is doing; red when it is down |
+| under it | `TeamList` (hull and battery bars, state; a click takes the unit over), the contract's objectives |
+| top | `HeadingTape`: compass scale with the way back to the entry on it; alarms under it |
+| top right | camera (**F10** enlarges it), instruments |
+| bottom | `HotBar`: one square per tool the unit really has, with its key and what is left; filled = running, covered = recharging, dim = spent. A click is the key |
+| bottom left | `LogFeed`: the last six reports with their time, trouble in red |
+| bottom right | panels that are put away until wanted: **F6** module settings, **F7** the full telemetry table, **F8** legend, **F9** keys |
+
+Nothing was dropped against the older screen with fixed panels: the numbers that were always on are on F7.
+
+**UNKNOWN.** When a call sign that is not ours comes on the network, the map tears (`Glitch`: slipped rows, blocks gone, colours
+apart), settles, and jumps in short bursts for as long as it stays; its mark on the map does not keep still and its letters
+do not either. The panels stay clean, so nothing one has to read is lost. The shader is only on while there is something to show.
+
+ct-tape is the heading scale, the console log is `LogFeed`. Not used yet: tabs, menus.
 
 ## Settings (gamified)
 The robot's settings are staged on the ribbon and sent with UPLOAD SETTINGS over the radio
@@ -71,8 +90,8 @@ A thin line from the driven unit over the relays to the antenna (`RadioPathView`
 the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:
 more than half are. No link: broken red line and "NO LINK". The other units have a faint line without numbers.
 
-Every running unit passes the others' signals on, like a relay: LINK then says "via H-01" (the unit), "via R2" (own
-relay) or "via team relay"; "5 left" is the relays still on board.
+Every running unit passes the others' signals on, like a relay: LINK then says "H-01" (the unit), "R2" (own
+relay) or "TEAM" (a team relay).
 A relay some unit has measured is drawn where it says it is; CORR shows how far off the unit was from it ("relay 3 cm off").
 
 ## Our own units on the map
@@ -92,7 +111,7 @@ still at once.
 ## Camera tilt and erasing
 **PgUp / PgDn** tilt the camera in steps of 15° (60° at most either way; CAM ribbon, row TILT, for the usual ones). It is
 a command over the radio and fails without a link. **Backspace** takes the last 5 s of the driven unit's record out of
-the map; pressed again, the 5 s before those. The unit then looks for its place: MAP says "UNIT LOST ITS PLACE" and draws
+the map; pressed again, the 5 s before those. The unit then looks for its place: MAP says "POSITION LOST" and draws
 nothing new until it has found it (turning on the spot helps), for at most 30 batches of frames (about 12 s). Photos stay.
 
 ## Debug panel (F12)

@@ -73,14 +73,14 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
-    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "small, fast and loud; jumps over obstacles; carries a line laser. Big units can carry it") { Price = 110 };
-    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "four legs; steady, climbs steps and squeezes through small gaps; lidar and shotgun") { Price = 340 };
-    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "four wheels; quick, quiet, runs for hours; stopped by anything higher than a few centimetres. No camera") { Price = 150 };
-    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "rubber tracks; climbs rubble and is a steady base for weapons; slow and loud. Carries one small unit. No camera") { Price = 420 };
-    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "six legs, three always on the ground; very stable, high payload; wide and slow. Carries one small unit. No camera") { Price = 380 };
-    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "two legs; tall and narrow, sees over obstacles; easily knocked over, cannot sidestep") { Price = 230 };
-    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "small drone; flies over obstacles and explores by itself; about ten minutes of flight, and everything hears it. Big units can carry it") { Price = 190 };
-    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "large four-legged unit; steps over rubble, survives mines, highest payload; loud, wide and expensive. Carries two small units. No camera") { Price = 640 };
+    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "Jumps obstacles. Line laser, camera. Fast, loud. Dockable.") { Price = 110 };
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "Quadruped. Climbs steps, fits narrow gaps. Lidar, camera, shotgun.") { Price = 340 };
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "4 wheels. Quick, quiet, long range. Max step 3 cm. No camera.") { Price = 150 };
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "Tracked. Crosses rubble, stable weapon platform. Slow, loud. 1 berth. No camera.") { Price = 420 };
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "6 legs. Very stable, high payload. Wide, slow. 1 berth. No camera.") { Price = 380 };
+    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "2 legs. Tall, narrow, high viewpoint. Easily toppled, no strafe. Camera.") { Price = 230 };
+    public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "Drone. Autonomous exploration. 10 min endurance. Audible everywhere. Camera. Dockable.") { Price = 190 };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "Large quadruped. Survives one mine, highest payload. Loud, wide, expensive. 2 berths. No camera.") { Price = 640 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>

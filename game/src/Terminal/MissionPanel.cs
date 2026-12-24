@@ -45,12 +45,12 @@ public partial class MissionPanel : VBoxContainer
     public void Show(Mission m, Saltopto.Sim.Play.Expedition run, int floor)
     {
         int planned = run.Setup.TargetFloor + 1;
-        string where = floor >= planned ? $"LEVEL {floor + 1}, ON NO PLAN · " : run.Floors > 1 ? $"LEVEL {floor + 1}/{planned} · " : "";
+        string where = floor >= planned ? $"LEVEL {floor + 1}, UNCHARTED · " : run.Floors > 1 ? $"LEVEL {floor + 1}/{planned} · " : "";
         _state.Text = where + m.Result switch
         {
             MissionResult.Complete => "COMPLETE",
             MissionResult.Failed => "FAILED · " + m.FailReason?.ToUpperInvariant(),
-            _ => "IN PROGRESS · CONTACTS ALLOWED " + Mission.MaxContacts,
+            _ => $"ACTIVE · MAX {Mission.MaxContacts} HITS",
         };
         _state.AddThemeColorOverride("font_color", m.Result == MissionResult.Failed ? TerminalStyle.Bad : TerminalStyle.MutedStrong);
         for (int i = 0; i < _rows.Count; i++)
@@ -91,11 +91,11 @@ public partial class ReviewPanel : PanelContainer
         var keys = new HBoxContainer();
         keys.AddThemeConstantOverride("separation", 6);
         keys.AddChild(TerminalStyle.Kbd("ENTER"));
-        keys.AddChild(TerminalStyle.Text(career ? "BACK TO THE DEPOT" : "NEXT BUNKER  ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        keys.AddChild(TerminalStyle.Text(career ? "DEPOT" : "NEXT SITE  ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         if (!career)
         {
             keys.AddChild(TerminalStyle.Kbd("T"));
-            keys.AddChild(TerminalStyle.Text("SAME BUNKER AGAIN", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+            keys.AddChild(TerminalStyle.Text("RETRY", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         }
         v.AddChild(keys);
     }
@@ -108,7 +108,7 @@ public partial class ReviewPanel : PanelContainer
         if (ReferenceEquals(_shownFor, m)) return; // written once
         _shownFor = m;
         bool ok = run.Result == MissionResult.Complete;
-        _title.Text = ok ? "▌ MISSION COMPLETE" : "▌ MISSION FAILED";
+        _title.Text = ok ? "▌ CONTRACT FULFILLED" : "▌ CONTRACT FAILED";
         _title.AddThemeColorOverride("font_color", ok ? TerminalStyle.Acc : TerminalStyle.Bad);
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.97f }, ok ? TerminalStyle.Acc : TerminalStyle.Bad, 1, 18, 14));
         var r = h.Unit;
@@ -121,13 +121,13 @@ public partial class ReviewPanel : PanelContainer
         lines.Add($"Time            T+{m.EndTime:F0} s");
         lines.Add(h.Walker is { } wk ? $"Steps           {wk.Drive.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");
         lines.Add($"Battery used    {r.Battery.UsedMah:F0} mAh ({(1 - r.Battery.Soc) * 100:F0} %)");
-        lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m² of floor");
+        lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m²");
         lines.Add($"Laser           {s.LaserFramesReceived} lines, {s.Laser.Count} points");
         lines.Add($"Stills          {s.Photos.Count}");
-        lines.Add($"Relays dropped  {h.Link.Relays.Count}");
+        lines.Add($"Relays deployed {h.Link.Relays.Count}");
         lines.Add($"Strobe flashes  {r.StrobeFlashes}");
         if (h.Walker?.Gun is { } gun) lines.Add($"Shots fired     {gun.Fired}");
-        if (run.Setup.Return) lines.Add($"Brought out     {run.Hauled.Count} finds worth {run.HauledValue:F0}");
+        if (run.Setup.Return) lines.Add($"Salvage         {run.Hauled.Count}, value {run.HauledValue:F0}");
         if (run.Floors > 1) lines.Add($"Deepest level   {run.Deepest + 1} of {run.Floors}");
         lines.Add($"Unexplained     {sightings} returns, {contacts} contacts");
         _body.Text = string.Join("\n", lines);

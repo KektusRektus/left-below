@@ -214,15 +214,15 @@ public sealed partial class Expedition
     /// <summary>The unit leans on the lever. With the last one the current is on and nothing sleeps any more.</summary>
     public string Throw(TeamUnit u)
     {
-        if (SwitchBy(u) is not { } s) return "No switch here";
+        if (SwitchBy(u) is not { } s) return "No breaker in reach";
         s.On = true;
         World w = u.Site.World;
         w.Report(new WorldEvent(w.Time, "switch", s.At));
         w.Noise(s.At, 14);
-        if (!u.Site.Mission.Switches.TrueForAll(o => o.On)) return "The switch is closed. One more";
+        if (!u.Site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
         w.Report(new WorldEvent(w.Time, "power", s.At));
         w.Unrest?.Wake(80);
-        return "The current is on. You can hear it all over the level";
+        return "Mains restored. Everything on this level heard it";
     }
 
     /// <summary>A wreck's body on a floor.</summary>
@@ -346,11 +346,11 @@ public sealed partial class Expedition
     /// <summary>The unit's camera and dToF go through the papers it stands at.</summary>
     public string ReadPapers(TeamUnit u)
     {
-        if (!CanRead(u)) return "No papers here";
+        if (!CanRead(u)) return "No documents in reach";
         u.Site.PapersRead = true;
         _read.Add(u.Site.Floor);
         u.Site.World.Report(new WorldEvent(u.Site.World.Time, "papers", u.Site.Papers!.Value));
-        return "Papers sent up: there is another bunker in them";
+        return "Documents scanned. New site located";
     }
 
     /// <summary>The place as this run leaves it. <paramref name="owned"/>: what the depot knows of each of the team.</summary>
@@ -385,15 +385,15 @@ public sealed partial class Expedition
     /// within 5 s pulls the unit out.</summary>
     public string Use(TeamUnit u)
     {
-        if (u.Carrier is not null) return "It is aboard: the carrier takes it along";
-        if (u.Ride is not null) return "The lift is moving";
+        if (u.Carrier is not null) return "Docked. Carrier in control";
+        if (u.Ride is not null) return "Lift in motion";
         double now = u.Site.World.Time;
-        if (u.Lost || u.Robot.Fallen) return "The unit cannot do that";
+        if (u.Lost || u.Robot.Fallen) return "Unit unable";
         switch (Offers(u))
         {
             case LiftUse.None when u.Site.Level.Lift is { } l && !GoesBelow(u.Site.Floor) && MathUtil.Hypot(u.Robot.Position.X - l.X, u.Robot.Position.Y - l.Y) < LiftPlanner.Reach:
-                return "The lift goes on down, but the key is only given for what the client wants. First the job";
-            case LiftUse.None: return u.Site.Level.Lift is null ? "Not at the way in" : "Not on the lift, not at the way in";
+                return "Lift locked below this level. Objective first";
+            case LiftUse.None: return u.Site.Level.Lift is null ? "Not at entry" : "Not on lift, not at entry";
             case LiftUse.Out:
                 if (now - _outAsked < 5)
                 {
@@ -407,7 +407,7 @@ public sealed partial class Expedition
                     }
                     bool more = _team.Exists(o => !o.Out && !o.Lost);
                     if (!more) End();
-                    return towed is not null ? $"{u.Kind.Code} is out and has {(towed.Was is { } wreck ? wreck.Unit.Name ?? "a wreck" : "the " + towed.Kind.Name.ToLowerInvariant())} with it" : more ? $"{u.Kind.Code} is out" : "The unit is out";
+                    return towed is not null ? $"{u.Kind.Code} extracted, {(towed.Was is { } wreck ? wreck.Unit.Name ?? "wreck" : towed.Kind.Name.ToLowerInvariant())} in tow" : $"{u.Kind.Code} extracted";
                 }
                 _outAsked = now;
                 int n = Unload(u);
@@ -417,14 +417,14 @@ public sealed partial class Expedition
                 {
                     // somebody takes it off the strap there
                     HandOver(wreck2);
-                    got = $"{wreck2.Name ?? "The wreck"} is out. ";
+                    got = $"{wreck2.Name ?? "Wreck"} recovered. ";
                 }
-                return got + (n > 0 ? $"{n} find{(n == 1 ? "" : "s")} handed over, {HauledValue:F0} in all. " : "") + "Fresh pack. U again pulls the unit out";
+                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + "Battery swapped. U again to extract";
             default:
                 int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
                 u.Ride = (to, now + RideTime, u.Robot.Position);
                 Clank(u.Site.World, u.Robot.Position);
-                return $"The lift goes to level {to + 1}. Hold still";
+                return $"Lift to level {to + 1}. Hold position";
         }
     }
 
@@ -504,7 +504,7 @@ public sealed partial class Expedition
             if (here.Count == 0 && !s.Mission.Handed) continue;
             if (here.Count == 0) { GoalMet = true; continue; }
             if (s.Papers is not null)
-                s.Mission.Side = new Objective($"Papers in the {s.PapersIn} room ({s.Mission.Way(s.Papers.Value)}) tell of other bunkers: read them (R)", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "read" : "nobody asked for it");
+                s.Mission.Side = new Objective($"Scan site documents (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;
             s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
             GoalMet |= s.Mission.GoalMet;
@@ -527,6 +527,6 @@ public sealed partial class Expedition
     {
         bool well = GoalMet || Setup.Kind == JobKind.Own;
         Result = well ? MissionResult.Complete : MissionResult.Failed;
-        FailReason = well ? null : "Pulled out before the work was done";
+        FailReason = well ? null : "Extracted before objective was met";
     }
 }

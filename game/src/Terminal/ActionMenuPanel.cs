@@ -24,11 +24,11 @@ public partial class ActionMenuPanel : PanelContainer
         SetAnchorsPreset(LayoutPreset.CenterBottom);
         GrowHorizontal = GrowDirection.Both;
         GrowVertical = GrowDirection.Begin;
-        OffsetTop = OffsetBottom = -14;
+        OffsetTop = OffsetBottom = -116; // (over the tool bar)
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 6);
         AddChild(v);
-        v.AddChild(TerminalStyle.Text("▌ WHAT TO DO", TerminalStyle.Type.Legend, TerminalStyle.Acc));
+        v.AddChild(TerminalStyle.Text("▌ ACTIONS", TerminalStyle.Type.Legend, TerminalStyle.Acc));
         var grid = new GridContainer { Columns = 3 };
         foreach (string s in new[] { "h_separation", "v_separation" }) grid.AddThemeConstantOverride(s, 5);
         v.AddChild(grid);
@@ -39,7 +39,7 @@ public partial class ActionMenuPanel : PanelContainer
             key.Pressed += () => choose(slot);
             grid.AddChild(_cells[i] = key);
         }
-        v.AddChild(TerminalStyle.Text("PRESS ITS KEY OR CLICK · R OR ESC CLOSES", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        v.AddChild(TerminalStyle.Text("R / ESC CLOSE", TerminalStyle.Type.Micro, TerminalStyle.Muted));
     }
 
     public ActionMenuPanel() : this(_ => { }) { }
@@ -59,14 +59,14 @@ public partial class ActionMenuPanel : PanelContainer
 
     internal static string What(ArmOption o) => (o.Task switch
     {
-        ArmTask.OpenDoor => "open the door", ArmTask.CloseDoor => "shut the door", ArmTask.CutWire => "cut the wire", ArmTask.Tow => $"{o.What}: tow", ArmTask.Upright => $"{o.What}: set upright",
-        ArmTask.Repair => o.Away <= 0 ? "this unit: repair" : $"{o.What}: repair", _ => $"take {o.What}",
+        ArmTask.OpenDoor => "open door", ArmTask.CloseDoor => "close door", ArmTask.CutWire => "cut wire", ArmTask.Tow => $"tow {o.What}", ArmTask.Upright => $"right {o.What}",
+        ArmTask.Repair => o.Away <= 0 ? "repair self" : $"repair {o.What}", _ => $"take {o.What}",
     });
 
     internal static string Where(ArmOption o)
     {
-        if (o.Index < 0 && o.Away <= 0) return "with the utility pack";
+        if (o.Index < 0 && o.Away <= 0) return "utility pack";
         double b = Mathf.RadToDeg((float)o.Bearing);
-        return $"{o.Away * 100:F0} cm {(b > 20 ? "to the left" : b < -20 ? "to the right" : "ahead")}";
+        return $"{o.Away * 100:F0} cm {(b > 20 ? "left" : b < -20 ? "right" : "ahead")}";
     }
 }

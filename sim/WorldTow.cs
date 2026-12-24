@@ -38,24 +38,24 @@ public sealed partial class World
     /// <returns>What came of it.</returns>
     public string Fold(IRobot o)
     {
-        if (o.Limp is not null) return o.Limp.Folds ? "It is folded already" : "It is limp already";
-        if (!CanRun(o)) return "The unit does not answer";
-        if (o.Airborne) return "It has to stand on the floor for that";
+        if (o.Limp is not null) return o.Limp.Folds ? "Already folded" : "Already limp";
+        if (!CanRun(o)) return "No response from unit";
+        if (o.Airborne) return "Unit must be on the ground";
         if (o is WalkerRobot { Towing: not null } w) w.ArmReport = Unhitch(w);
         if (o is WalkerRobot p) p.Pilot?.StartOver();
         o.GoLimp(FloorFor(o)).Fold();
-        return "Folding up: ready to be towed in 2 s";
+        return "Folding. Tow-ready in 2 s";
     }
 
     /// <summary>A folded unit stands up again, on a strap or not.</summary>
     public string Unfold(IRobot o)
     {
-        if (o.Limp is not { Folds: true } l) return "It is not folded";
-        if (!CanRun(o)) return "The unit does not answer";
+        if (o.Limp is not { Folds: true } l) return "Not folded";
+        if (!CanRun(o)) return "No response from unit";
         Vec3 to = l.By?.Position ?? o.Position;
         CutLoose(o);
         SetBeside(o, o, Free(o.Position, to), o.Attitude.Yaw);
-        return "Unit on its feet";
+        return "Unit upright";
     }
 
     /// <summary>The floor as a limp unit feels it: a hole is as good as covered.</summary>
@@ -87,11 +87,11 @@ public sealed partial class World
         {
             l.Place(new Vec3(at.X, at.Y, Math.Max(l.Position.Z, Terrain.Height(at.X, at.Y) + 0.02)), l.Attitude);
             l.By = null;
-            return $"Arm: let go of the {NameOf(o)}. It stays {(l.Folds ? "folded" : "where it is")}";
+            return $"ARM: {NameOf(o)} released{(l.Folds ? ", still folded" : "")}";
         }
         l.By = null;
         SetBeside(w, o, at, o.Attitude.Yaw);
-        return $"Arm: the {NameOf(o)} is on its feet";
+        return $"ARM: {NameOf(o)} released, upright";
     }
 
     /// <summary>The nearest free place to <paramref name="at"/> on the way to <paramref name="to"/>.</summary>

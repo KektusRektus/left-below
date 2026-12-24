@@ -82,7 +82,7 @@ public class PlaceTests
         Assert.False(x.CanRead(u));
         Put(u, new Vec2(papers.X + 0.6, papers.Y));
         Assert.True(x.CanRead(u));
-        Assert.Contains("another bunker", x.ReadPapers(u));
+        Assert.Contains("New site", x.ReadPapers(u));
         Assert.False(x.CanRead(u));
         Vec2 home = u.Site.Level.Spawn;
         Put(u, home);
@@ -147,7 +147,7 @@ public class PlaceTests
         Put(u, lift);
         u.Site.World.Run(0.2);
         Assert.Equal(LiftUse.None, x.Offers(u));
-        Assert.Contains("First the job", x.Use(u));
+        Assert.Contains("Objective first", x.Use(u));
         x.Check(Seen);
         Assert.Equal(LiftUse.Down, x.Offers(u));
         x.Use(u);

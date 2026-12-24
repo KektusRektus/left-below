@@ -38,7 +38,7 @@ public partial class PackPanel : VBoxContainer
         _head.AddChild(_bar);
         _head.AddChild(_load);
         _head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var clear = new RibbonKey("empty") { TooltipText = "Put everything back" };
+        var clear = new RibbonKey("empty") { TooltipText = "Remove all" };
         clear.Pressed += () => Set(Pack.Empty);
         _head.AddChild(clear);
         _none = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Muted);
@@ -69,7 +69,7 @@ public partial class PackPanel : VBoxContainer
             {
                 if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) Less(item);
             };
-            var less = new RibbonKey("−") { CustomMinimumSize = new Vector2(22, 0), TooltipText = "One less" };
+            var less = new RibbonKey("−") { CustomMinimumSize = new Vector2(22, 0), TooltipText = "Remove one" };
             less.Pressed += () => Less(item);
             cell.AddChild(key);
             cell.AddChild(less);
@@ -87,7 +87,7 @@ public partial class PackPanel : VBoxContainer
         _head.Visible = mounts;
         foreach (Control g in _grids) g.Visible = mounts;
         _none.Visible = !mounts;
-        _none.Text = unit is null ? "-" : unit.AsBuilt ? "Goes in as it was built in the workshop" : "The hopper has no mounting points";
+        _none.Text = unit is null ? "-" : unit.AsBuilt ? "Fixed loadout" : "No mounts";
         if (!mounts) return;
         var d = unit!.Design!;
         double kg = pack.MassOn(d), most = d.Chassis.Payload;
@@ -135,6 +135,6 @@ public partial class PackPanel : VBoxContainer
         var s = new List<string>();
         foreach (PackItem i in PackItem.All)
             if (pack.Count(i) is > 0 and var n && i.Fits(d)) s.Add((n > 1 ? $"{n} × " : "") + i.Name.ToLowerInvariant());
-        return s.Count == 0 ? "nothing extra" : string.Join(", ", s);
+        return s.Count == 0 ? "empty" : string.Join(", ", s);
     }
 }

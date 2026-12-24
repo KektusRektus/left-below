@@ -29,24 +29,24 @@ public sealed partial class Expedition
     public string Dock(TeamUnit u)
     {
         if (u.Carrier is { } on) return SetDown(on);
-        if (!Ready(u)) return "The unit cannot do that";
+        if (!Ready(u)) return "Unit unable";
         if (u.Kind.Berths > 0)
         {
             if (Aboard(u).Count > 0) return SetDown(u);
             var near = _team.FindAll(o => o.Kind.Rides && o.Carrier is null && Ready(o) && Between(u, o) < DockReach);
-            if (near.Count == 0) return "Nothing small enough beside the unit";
+            if (near.Count == 0) return "No dockable unit in reach";
             near.Sort((a, b) => Between(u, a) != Between(u, b) ? Between(u, a).CompareTo(Between(u, b)) : a.Index.CompareTo(b.Index));
             int n = Math.Min(near.Count, u.Kind.Berths);
             for (int i = 0; i < n; i++) TakeOn(u, near[i]);
-            return n == 1 ? $"{near[0].Kind.Name} aboard. O sets it down" : $"{n} units aboard. O sets them down";
+            return n == 1 ? $"{near[0].Kind.Name} docked. Release: O" : $"{n} units docked. Release: O";
         }
-        if (!u.Kind.Rides) return "This unit neither carries nor rides";
+        if (!u.Kind.Rides) return "No dock on this unit";
         TeamUnit? best = null;
         foreach (TeamUnit o in _team)
             if (o.Kind.Berths > Aboard(o).Count && Ready(o) && Between(u, o) < DockReach && (best is null || Between(u, o) < Between(u, best))) best = o;
-        if (best is null) return "No carrier with room beside the unit";
+        if (best is null) return "No carrier with a free berth in reach";
         TakeOn(best, u);
-        return $"{u.Kind.Name} aboard {best.Kind.Name}";
+        return $"{u.Kind.Name} docked on {best.Kind.Name}";
     }
 
     private void TakeOn(TeamUnit carrier, TeamUnit small)
@@ -60,19 +60,19 @@ public sealed partial class Expedition
 
     private string SetDown(TeamUnit carrier)
     {
-        if (carrier.Ride is not null) return "The lift is moving";
+        if (carrier.Ride is not null) return "Lift in motion";
         int n = 0;
         foreach (TeamUnit s in Aboard(carrier))
         {
             if (Room(carrier) is not Vec2 at)
             {
-                if (!carrier.Lost) return n > 0 ? "No room here for the other one" : "No room to set it down here";
+                if (!carrier.Lost) return n > 0 ? "No clearance for second unit" : "No clearance";
                 at = new Vec2(carrier.Robot.Position.X, carrier.Robot.Position.Y); // thrown off a wreck
             }
             PutDown(carrier, s, at);
             n++;
         }
-        return n == 1 ? "Set down. TAB takes it over" : $"{n} units set down. TAB takes them over";
+        return n == 1 ? "Undocked. Control: TAB" : $"{n} units undocked. Control: TAB";
     }
 
     private static void PutDown(TeamUnit carrier, TeamUnit s, Vec2 at)
