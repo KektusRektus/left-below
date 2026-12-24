@@ -231,10 +231,33 @@ Works well:
 - Relays as marks: a knocked drone's error goes from a median of 227 cm to 4.5 cm.
 - Standing feet as a speed measurement, and corrections over 30 cm taken at once instead of blended in.
 - Since today height after blows: 1.3 and 2.4 m/s leave a few centimetres. A height lost by a metre is found again on the map's floor.
+- Since today the unit knows when it slides, and tells the base how sure it is (below).
 
 Weak, the most useful to mend first:
-1. The unit does not tell the base how sure it is. After a blow or a slide the base looks no farther around than after a calm step.
+1. Blasts: of 8 runs each with 7 m/s, 2-5 are still more than 30 cm off 14 s later, bipeds the most; at 4 m/s 3 of 8 bipeds and 1 of 8 walkers. A wrong place that looks alike can be taken (one walker ended metres off).
 2. A drone with dToF alone: 5-33 % of the points are more than 10 cm off.
 3. Loops rarely close without a relay: one look one way does not tell two places apart.
-4. Long smooth corridors leave the way along them to odometry, and wheels that slip count as travel.
+4. Long smooth corridors leave the way along them to odometry.
 5. Blasts beyond 16 g. Of 24 runs with blows of 4 and 7 m/s one walker stayed 2.5 m off in height after it fell.
+
+### How sure the unit is, and looking for it after a blow
+The filter was wrongly sure of itself: a rover slid 0.3-4 m and believed to be 5 cm off, because it trusted its standing wheels. Now:
+- **Slides** (`WalkerEstimator.Slips`): after a blow at the end of the accelerometer's range, or when wheels or feet disagree with the
+  filter, they are left out until the difference is steady for 0.15 s (4 s at most). A drone's optical flow is always believed.
+- **`Wander`** goes with every lidar and dToF packet (2 bytes): the speed's standard deviation added up over time. The base takes the
+  difference since it last knew the place.
+- **The search** (`BaseStation.HoldByLidar`, `PlaneMap.Search`): from 20 cm of doubt on nothing is drawn and the scan is tried all
+  around, up to three times the doubt (1-4 m). A place counts when 3 searches, and more than half of them, agree: places that only
+  look alike change from scan to scan. After 4 s without one the slower search over the whole map helps. One search takes 7 ms at most.
+
+Error 14 s after a blow, median of 8 runs [cm] and runs over 30 cm:
+
+| unit | 2.4 m/s | 4 m/s | 7 m/s |
+|---|---|---|---|
+| Rover | 2 (0) | 3 (0) | 4 (3) |
+| Walker | 2 (0) | 3 (1) | 4 (2) |
+| Biped | 3 (0) | 5 (3) | 140 (5) |
+| Scout | 5 (0) | 4 (0) | 22 (3) |
+
+Before, rovers were 16-78 cm off after 2.4 m/s and up to 5 m after 7 m/s. Without blows nothing changes that can be measured: 12 bunkers,
+four units, 8.4 % of the points over 10 cm off against 7.7 % (difference 0.7 +- 1.2). Asking for 4 agreeing searches lost more units than it saved.

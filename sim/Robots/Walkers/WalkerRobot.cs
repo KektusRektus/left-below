@@ -319,8 +319,15 @@ public sealed class WalkerRobot : IRobot
         {
             // wheels or rotors: their own velocity sensor
             HeightAboveFeet = Drive is Scout sc ? sc.Altitude : Params.Chassis.RideHeight;
-            if (Drive.Fallen) { if (Estimator.Gyro.Length < 0.05) Estimator.UpdateStill(0.02); }
-            else if (Drive.MeasureVelocity(_rng) is var (v, sigma)) Estimator.UpdateBodyVelocity(v, sigma);
+            if (Drive.Fallen)
+            {
+                // (sliding along, friction shows on the accelerometer)
+                if (Estimator.Gyro.Length < 0.05 && Math.Abs(Imu.Acc.Length - Params.Electronics.G) < 0.3) Estimator.UpdateStill(0.02);
+                else if ((_blind += dt) > 1.5) Estimator.UpdateStill(0.3);
+                return;
+            }
+            _blind = 0;
+            if (Drive.MeasureVelocity(_rng) is var (v, sigma)) Estimator.UpdateBodyVelocity(v, sigma, slips: Drive is not Scout);
             return;
         }
         for (int i = 0; i < feet.Count; i++)

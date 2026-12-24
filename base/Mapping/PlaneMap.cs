@@ -100,6 +100,40 @@ public sealed class PlaneMap
 
     private static readonly double[] Gates = { 0.45, 0.45, 0.35, 0.28, 0.2, 0.15, 0.12, 0.1, 0.1 };
 
+    /// <summary>Points of a try, and how far apart the tries begin [m].</summary>
+    private const int TryPoints = 90;
+    private const double TryStep = 0.4;
+
+    /// <summary>Looks for the place of a scan within <paramref name="reach"/> [m] of where it lies: a fit from every point of a grid. Null:
+    /// nowhere does it lie well. In rooms that look alike one scan alone may well be wrong.</summary>
+    public static SweepFit? Search(IReadOnlyList<PlaneMap> maps, int own, IReadOnlyList<SweepPoint> pts, double reach)
+    {
+        var few = new List<SweepPoint>();
+        for (int i = 0; i < pts.Count; i += 1 + pts.Count / TryPoints) few.Add(pts[i]);
+        if (few.Count < 60) return null;
+        int n = (int)Math.Ceiling(reach / TryStep);
+        var starts = new List<Vec3>();
+        for (int i = -n; i <= n; i++)
+            for (int j = -n; j <= n; j++)
+                if (Math.Sqrt(i * i + j * j) * TryStep <= reach + 1e-9) starts.Add(new Vec3(i * TryStep, j * TryStep, 0));
+        SweepFit From(Vec3 start, List<SweepPoint> of)
+        {
+            SweepFit f = Fit(maps, own, of.ConvertAll(s => s with { P = s.P + start }));
+            return f with { Move = new MapMove(f.Move.Apply(start), f.Move.Turn) };
+        }
+        static double Score(SweepFit f) => f.Rms < 0.07 && f.Used >= 30 ? f.On * Math.Min(1, f.Known / 0.6) : 0;
+        var tried = new SweepFit[starts.Count];
+        System.Threading.Tasks.Parallel.For(0, tried.Length, i => tried[i] = From(starts[i], few));
+        int best = 0;
+        for (int i = 1; i < tried.Length; i++) if (Score(tried[i]) > Score(tried[best])) best = i;
+        if (Score(tried[best]) < 0.55) return null;
+        // all the points from there
+        MapMove m = tried[best].Move;
+        SweepFit full = Fit(maps, own, new List<SweepPoint>(pts).ConvertAll(s => s with { P = m.Apply(s.P) }));
+        if (full.Used < 40 || full.On < 0.6 || full.Known < 0.4 || full.Rms > 0.06) return null;
+        return full with { Move = new MapMove(full.Move.Apply(m.Shift), m.Turn + full.Move.Turn) };
+    }
+
     /// <summary>Fits points to the first of <paramref name="maps"/> that knows a surface near each of them.</summary>
     /// <param name="own">Which of them is the unit's own.</param>
     public static SweepFit Fit(IReadOnlyList<PlaneMap> maps, int own, IReadOnlyList<SweepPoint> pts)

@@ -47,9 +47,11 @@ public sealed class LidarPacket : Packet
     public required Vec3 Gyro { get; init; }
     public required int ResetCount { get; init; }
     public required MapCorrection? AppliedCorrection { get; init; }
+    /// <summary>How far off the unit's own reckoning may have gone since it started [m]: it only grows, fast when it is hit or slides.</summary>
+    public double Wander { get; init; }
     public int Count => Range.Length;
-    /// <summary>Header and pose, then 7 bytes a point (age 1, two angles 2 each, range 2).</summary>
-    public override int Bytes => 64 + Count * 7;
+    /// <summary>Header and pose, how sure it is of it, then 7 bytes a point (age 1, two angles 2 each, range 2).</summary>
+    public override int Bytes => 66 + Count * 7;
 
     /// <summary>The same window with only the points <paramref name="keep"/> says.</summary>
     public LidarPacket With(bool[] keep)
@@ -64,7 +66,7 @@ public sealed class LidarPacket : Packet
         {
             Time = Time, Sequence = Sequence, Echo = Echo, Age = Of(Age), Head = Of(Head), Fast = Of(Fast), Range = Of(Range), MountPosition = MountPosition, Tilt = Tilt,
             EstimatedPosition = EstimatedPosition, EstimatedAttitude = EstimatedAttitude, EstimatedVelocity = EstimatedVelocity, Gyro = Gyro, ResetCount = ResetCount,
-            AppliedCorrection = AppliedCorrection,
+            AppliedCorrection = AppliedCorrection, Wander = Wander,
         };
     }
 

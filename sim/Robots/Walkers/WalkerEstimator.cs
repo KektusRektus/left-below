@@ -51,6 +51,9 @@ public sealed class WalkerEstimator
     /// <summary>Standard deviation of the position estimate (horizontal) [m] and of the heading [rad].</summary>
     public double PositionSigma => Math.Sqrt(Math.Max(0, _p[0, 0] + _p[1, 1]));
     public double YawSigma => Math.Sqrt(Math.Max(0, _p[Ith + 2, Ith + 2]));
+    /// <summary>How far off its own reckoning may have gone so far [m]: the speed's standard deviation added up over the time. It only grows,
+    /// corrections do not touch it, so the base sees from any two packets what may have gone wrong between them.</summary>
+    public double Wander { get; private set; }
     /// <summary>Measurement updates so far (leg odometry, standstill, SLAM).</summary>
     public int LegUpdates { get; private set; }
     public int StillUpdates { get; private set; }
@@ -75,6 +78,7 @@ public sealed class WalkerEstimator
             _p[Iba + i, Iba + i] = Sq(0.08);
         }
         LegUpdates = StillUpdates = SlamUpdates = 0;
+        Adrift = false;
     }
 
     /// <summary>One IMU sample: <paramref name="gyro"/> [rad/s] and <paramref name="acc"/> (specific force) [m/s²],
@@ -82,6 +86,7 @@ public sealed class WalkerEstimator
     /// <param name="clipped">The accelerometer was at the end of its range: the blow was harder than it says.</param>
     public void Predict(double dt, Vec3 gyro, Vec3 acc, bool clipped = false)
     {
+        if (clipped) (Adrift, _steady, _adriftFor) = (true, 0, 0);
         Vec3 w = gyro - GyroBias, a = acc - AccBias;
         Gyro = w;
         Mat3 r = Mat3.FromQuat(Attitude);
@@ -104,6 +109,7 @@ public sealed class WalkerEstimator
                 _f[Iv + i, Iba + j] = -r[3 * i + j] * dt;
                 _f[Ith + i, Ibg + j] = -r[3 * i + j] * dt;
             }
+        Wander += Math.Sqrt(Math.Max(0, _p[Iv, Iv] + _p[Iv + 1, Iv + 1])) * dt;
         // P = F P F^T + Q
         Mul(_f, _p, _tmp);
         MulTransposed(_tmp, _f, _p);
@@ -124,7 +130,8 @@ public sealed class WalkerEstimator
     /// <summary>Leg odometry: the body's velocity in the body frame [m/s] (the standing feet's displacement worked out
     /// from the joint encoders). As a body-frame measurement it also depends on the attitude: y = Rᵀv, so the
     /// filter does not mistake a heading error for a velocity error.</summary>
-    public void UpdateBodyVelocity(Vec3 vBody, double sigma)
+    /// <param name="slips">Wheels or feet, which may slip; a camera that watches the floor go by does not.</param>
+    public void UpdateBodyVelocity(Vec3 vBody, double sigma, bool slips = true)
     {
         Mat3 r = Mat3.FromQuat(Attitude);
         Vec3 pred = r.TransposeMultiply(Velocity);
@@ -142,6 +149,9 @@ public sealed class WalkerEstimator
                 h[i * N + Ith + j] = sum; // R^T [v]x
             }
         Span<double> res = stackalloc double[] { vBody.X - pred.X, vBody.Y - pred.Y, vBody.Z - pred.Z };
+        var off = new Vec3(res[0], res[1], res[2]);
+        if (!slips) Believe(off.Length, sigma);
+        else if (Slips(r * off, sigma)) return;
         double q = sigma * sigma;
         Update(h, res, q, q, q);
         LegUpdates++;
@@ -152,9 +162,51 @@ public sealed class WalkerEstimator
     {
         Span<int> idx = stackalloc int[] { Iv, Iv + 1, Iv + 2 };
         Span<double> res = stackalloc double[] { -Velocity.X, -Velocity.Y, -Velocity.Z };
+        // (nothing to doubt: it lies there. A speed that does not fit is the error a blow left)
+        Believe(Velocity.Length, sigma);
         Update(idx, res, sigma * sigma);
         StillUpdates++;
     }
+
+    /// <summary>Wheels that stand while the unit slides, feet that slip or hang in the air: what they say is far from what the inertial
+    /// sensors felt, more than either's error allows. Such measurements are left out, and all of them after a blow the accelerometer could not
+    /// measure, until the difference (<paramref name="off"/>, world frame) stays the same for a moment. While it slides, friction
+    /// changes it; once wheels or feet hold again it is just the error the filter has gathered, and is taken out.</summary>
+    private bool Slips(Vec3 off, double sigma)
+    {
+        bool fits = Fits(off.Length, sigma);
+        if (!Adrift)
+        {
+            if (fits) return false;
+            Adrift = true;
+            (_drift0, _steady, _adriftFor) = (off, 0, 0);
+        }
+        _adriftFor += SpeedPeriod;
+        if ((off - _drift0).Length > SteadyWithin + 2 * sigma) (_drift0, _steady) = (off, 0);
+        else _steady += SpeedPeriod;
+        if (_steady < SteadyFor && _adriftFor < AdriftFor) return true;
+        Believe(off.Length, sigma);
+        return false;
+    }
+
+    private bool Fits(double off, double sigma) => off <= Gate * Math.Sqrt(_p[Iv, Iv] + _p[Iv + 1, Iv + 1] + _p[Iv + 2, Iv + 2] + 3 * sigma * sigma);
+
+    /// <summary>The measurement is right; if it does not fit, the filter was too sure of its speed.</summary>
+    private void Believe(double off, double sigma)
+    {
+        if (!Fits(off, sigma)) for (int i = 0; i < 3; i++) _p[Iv + i, Iv + i] += off * off;
+        Adrift = false;
+    }
+
+    /// <summary>It slides or was hit hard: it goes by its inertial sensors alone.</summary>
+    public bool Adrift { get; private set; }
+    private Vec3 _drift0;
+    private double _steady, _adriftFor;
+    /// <summary>Beyond so many standard deviations a speed does not fit.</summary>
+    private const double Gate = 3;
+    /// <summary>Time between speed measurements, how long and within what [m/s] the difference has to stay the same, and after what time
+    /// it is rather the filter that is wrong [s].</summary>
+    private const double SpeedPeriod = 0.01, SteadyFor = 0.15, SteadyWithin = 0.1, AdriftFor = 4;
 
     /// <summary>
     /// The base station's correction <paramref name="m"/> arrived while the estimate already holds
@@ -195,7 +247,7 @@ public sealed class WalkerEstimator
     }
 
     /// <summary>What a clipped reading may have missed in one step [m/s].</summary>
-    private const double ClippedSpeed = 0.3;
+    private const double ClippedSpeed = 0.5;
     private const double JumpDistance = 0.3, JumpYaw = 8 * MathUtil.Deg;
 
     /// <summary>Undoes correction <paramref name="c"/> (same arithmetic as the base's matcher).</summary>

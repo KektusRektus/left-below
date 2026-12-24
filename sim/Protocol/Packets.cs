@@ -47,7 +47,7 @@ public sealed class TofPacket : Packet
         Time = Time, Sequence = Sequence, Zones = Zones, FieldOfView = FieldOfView, Depression = Depression, MountPosition = MountPosition, Ranges = Ranges,
         Valid = valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma, TargetSignal = TargetSignal,
         TargetReflectance = TargetReflectance, EstimatedPosition = EstimatedPosition, EstimatedAttitude = EstimatedAttitude, GyroRate = GyroRate,
-        ResetCount = ResetCount, AppliedCorrection = AppliedCorrection, StanceFoot = StanceFoot, Feet = Feet, FeetStance = FeetStance,
+        ResetCount = ResetCount, AppliedCorrection = AppliedCorrection, StanceFoot = StanceFoot, Feet = Feet, FeetStance = FeetStance, Wander = Wander,
     };
     public required byte[] TargetCount { get; init; }
     public required float[] TargetDistance { get; init; }
@@ -71,6 +71,8 @@ public sealed class TofPacket : Packet
     public Vec3[]? Feet { get; init; }
     /// <summary>Bit i: walker leg i stands.</summary>
     public byte FeetStance { get; init; }
+    /// <summary>How far off a walker's own reckoning may have gone since it started [m] (<see cref="LidarPacket.Wander"/>).</summary>
+    public double Wander { get; init; }
 
     /// <summary>Header (pose, time) 36 bytes, a status byte per zone and 5 bytes per target. Reference: <c>Link.push</c>.</summary>
     public override int Bytes
@@ -81,6 +83,7 @@ public sealed class TofPacket : Packet
             for (int k = 0; k < Zones * Zones; k++) b += 5 * TargetCount[k];
             if (StanceFoot is not null) b += 13; // a flag byte and three floats
             if (Feet is not null) b += 1 + 6 * Feet.Length; // stance bits and three int16 mm per foot
+            if (Wander > 0) b += 2;
             return b;
         }
     }

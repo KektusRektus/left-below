@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Saltopto.Base;
+using Saltopto.Base.Mapping;
 using Saltopto.Sim;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Play;
@@ -78,5 +79,62 @@ public class BlowTests
             Assert.InRange(x.Off, -0.15, 0.15);
             Assert.True(x.Regained > 0);
         }
+    }
+
+    /// <summary>A rover is hit, slides sideways with its wheels standing still, and is hit harder. Its own reckoning follows the slide (the
+    /// wheels are not believed), it says how unsure it is, and after the harder blow the base looks for it all around.</summary>
+    [Fact]
+    public void A_rover_that_slides_knows_it_and_is_found_again()
+    {
+        var r = new (double Slid, double Reckoned, double Unsure, double Off, int Searches)[4];
+        int[] seeds = { 2, 3, 5, 6 };
+        Parallel.For(0, r.Length, i =>
+        {
+            var rng = new Rng(70 + seeds[i]);
+            SiteMap map = null!;
+            int k = 0;
+            double hit = 0;
+            (Vec3 P, double Yaw, Vec3 True, double TrueYaw, double Wander) from = default;
+            TeamMapScenario.Run(seeds[i], 1, 40, (m, st) => { map = m; foreach (BaseStation b in st) m.Join(b); }, kinds: new[] { UnitKind.Rover },
+                each: (t, x) =>
+                {
+                    var u = (WalkerRobot)x.Team[0].Robot;
+                    var (p, q) = Matcher.Raw(u.Estimator.Position, u.Estimator.Attitude, u.AppliedCorrection);
+                    if (k > 0 && Math.Abs(t - hit - 3) < 0.1)
+                    {
+                        double turn = from.TrueYaw - from.Yaw, c = Math.Cos(turn), s = Math.Sin(turn);
+                        Vec3 d = p - from.P, w = u.Position - from.True;
+                        double off = MathUtil.Hypot(c * d.X - s * d.Y - w.X, s * d.X + c * d.Y - w.Y);
+                        if (k == 1) (r[i].Slid, r[i].Reckoned) = (MathUtil.Hypot(w.X, w.Y), off);
+                        else r[i].Unsure = u.Estimator.Wander - from.Wander;
+                    }
+                    if (map.Stations[0].LastFrame is { } f)
+                    {
+                        Vec3 e = f.Position - f.Packet.EstimatedPosition + u.Estimator.Position - u.Position;
+                        r[i].Off = MathUtil.Hypot(e.X, e.Y);
+                    }
+                    if (k < 2 && t >= 12 + 13 * k - 0.1)
+                    {
+                        (from, hit) = ((p, q.Yaw, u.Position, u.Attitude.Yaw, u.Estimator.Wander), t);
+                        double a = 2 * Math.PI * rng.NextDouble(), v = k++ == 0 ? 2.4 : 4;
+                        u.Kick(new Vec3(v * Math.Cos(a), v * Math.Sin(a), 0.4 * v), new Vec3(3 * v * (rng.NextDouble() - 0.5), 3 * v * (rng.NextDouble() - 0.5), v));
+                    }
+                });
+            r[i].Searches = map.Stations[0].Searches;
+        });
+        int found = 0;
+        for (int i = 0; i < r.Length; i++)
+        {
+            var x = r[i];
+            found += x.Searches;
+            _out.WriteLine($"> seed {seeds[i]}: went {100 * x.Slid:F0} cm, reckoned {100 * x.Reckoned:F0} cm off; after the blast unsure by {100 * x.Unsure:F0} cm, found {x.Searches} times, {100 * x.Off:F0} cm off at the end");
+        }
+        foreach (var x in r)
+        {
+            Assert.True(x.Reckoned < 0.2, $"reckoned {100 * x.Reckoned:F0} cm off");
+            Assert.True(x.Unsure > 0.3, "it does not say so");
+            Assert.True(x.Off < 0.15, $"{100 * x.Off:F0} cm off");
+        }
+        Assert.True(found >= 3, $"found {found} times");
     }
 }

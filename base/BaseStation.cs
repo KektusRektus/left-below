@@ -122,7 +122,7 @@ public sealed class BaseStation
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
         _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
         _wait.Clear(); _loose.Clear(); _lost = 0; LostSince = null; Surfaces = new PlaneMap(); Held = false;
-        _erased.Clear(); _since.Clear(); _relocate = 0;
+        _erased.Clear(); _since.Clear(); _relocate = 0; _seeking = 0; _votes.Clear(); _unplaced.Clear(); _heldBack.Clear();
         _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
         _sole = null;
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
@@ -245,6 +245,7 @@ public sealed class BaseStation
         _laserLog.RemoveAll(l => l.Time > cut);
         _lidarLog.RemoveAll(d => d.Time > cut);
         _wait.RemoveAll(d => d.Time > cut);
+        _votes.Clear(); _unplaced.Clear(); _heldBack.Clear();
         Instruments.Forget(cut);
         _motion = new MotionDetector();
         _moving.Clear();
@@ -434,6 +435,8 @@ public sealed class BaseStation
         _sole += move.Shift.Z;
         Changed(Matcher.NodeFrames(node).First);
         _loose.Clear(); _lost = 0; LostSince = null; _markErr.Clear();
+        if (_seeking > 0 && _lidarLog.Count > 0) (_sure, _seeking) = (_lidarLog[^1].Wander, 0);
+        _votes.Clear(); _unplaced.Clear();
         _spin.Clear(); _spinFix.Clear();
         if (LastFrame is { } f) LastFrame = Matcher.Correct(f.Packet);
         _moving.Clear();
@@ -628,6 +631,22 @@ public sealed class BaseStation
     private const double SweepRange = 8;
     /// <summary>Packets of one fit (0.05 s each).</summary>
     private const int SweepPackets = 2;
+    /// <summary>The unit's <see cref="LidarPacket.Wander"/> when its place was last known, and after which reset that was.</summary>
+    private double _sure;
+    private int _sureCount = -1;
+    /// <summary>Its reckoning may be off by so much [m]: its place is looked for all around before anything more goes on the map.</summary>
+    private const double Doubtful = 0.2;
+    /// <summary>Scans without a place after which what it sees goes on record all the same (4 s).</summary>
+    private const int SeekFor = 40;
+    /// <summary>What was seen when it was less sure by more than this is left out [m].</summary>
+    private const double Settled = 0.1;
+    private int _seeking;
+    private readonly List<LidarPacket> _unplaced = new();
+    private readonly List<TofPacket> _heldBack = new();
+    /// <summary>After a blow or a slide its place is being looked for.</summary>
+    public bool Seeking => _seeking > 0 && _seeking < SeekFor;
+    /// <summary>How often it was found again that way.</summary>
+    public int Searches { get; private set; }
     /// <summary>The lidar has moved the correction so far since the last batch [m].</summary>
     private double _slid;
 
@@ -650,7 +669,33 @@ public sealed class BaseStation
         var maps = new List<PlaneMap>();
         foreach (BaseStation o in Ahead) if (o.Surfaces.Points >= 1500) maps.Add(o.Surfaces);
         maps.Add(Surfaces);
-        SweepFit f = PlaneMap.Fit(maps, maps.Count - 1, pts);
+        LidarPacket last = _wait[^1];
+        if (last.Wander < _sure || last.ResetCount != _sureCount) (_sure, _sureCount, _seeking) = (last.Wander, last.ResetCount, 0);
+        double doubt = last.Wander - _sure;
+        SweepFit? found = null;
+        if (doubt > Doubtful && Surfaces.Points >= 1500 && _seeking < LostFor)
+        {
+            // it was hit or slid: a fit close by proves nothing now
+            bool calm = last.Gyro.Length < 1 && (Mat3.FromQuat(last.EstimatedAttitude) * Vec3.UnitZ).Z > 0.9;
+            if (_seeking++ % 3 == 0 && calm && PlaneMap.Search(maps, maps.Count - 1, pts, MathUtil.Clamp(3 * doubt, 1, 4)) is { } place && Again(place.Move)) found = place;
+            if (found is null)
+            {
+                foreach (LidarPacket d in _wait) { _loose.Add(d); _unplaced.Add(d); }
+                if (_seeking >= SeekFor) LostSince ??= Matcher.LastNode + 1; // (what comes goes on record; the site's map looks for it too)
+                _wait.Clear();
+                return;
+            }
+            Searches++;
+            if (LostSince is int since && since <= Matcher.LastNode)
+            {
+                // all that was recorded meanwhile goes with it
+                (_sure, _seeking) = (last.Wander, 0);
+                _votes.Clear(); _unplaced.Clear();
+                MoveFrom(since, found.Value.Move);
+                return;
+            }
+        }
+        SweepFit f = found ?? PlaneMap.Fit(maps, maps.Count - 1, pts);
         LastSweep = f;
         bool fits = f.Used >= 40 && f.On > 0.6 && f.Rms < 0.06;
         // (at the start, and where all is new, there is nothing to lie on)
@@ -665,6 +710,7 @@ public sealed class BaseStation
                 LastFrame = now;
             }
             Held = f.Known > 0.3;
+            if (Held) _sure = last.Wander;
             Fit = f.Mates > 0.3 ? f.On : Ahead.Count > 0 ? null : Fit;
         }
         if (fits || fresh || ++_lost > LostFor)
@@ -679,6 +725,14 @@ public sealed class BaseStation
             LostSince ??= Matcher.LastNode + 1;
             foreach (LidarPacket d in _wait) _loose.Add(d);
         }
+        if (_unplaced.Count > 0)
+        {
+            // what it saw since it came to rest lies where it belongs now
+            if (found is not null) foreach (LidarPacket d in _unplaced) if (last.Wander - d.Wander < Settled && _loose.Remove(d)) _wait.Add(d);
+            _unplaced.Clear();
+        }
+        _seeking = 0;
+        _votes.Clear();
         foreach (LidarPacket d in _wait)
         {
             if (_loose.Contains(d)) continue;
@@ -689,6 +743,20 @@ public sealed class BaseStation
         }
         _wait.Clear();
     }
+
+    /// <summary>Is this where most of the last scans said it is? While it reckons well again the right place comes out the same every
+    /// time, those that only look alike do not.</summary>
+    private bool Again(MapMove move)
+    {
+        Vec3 t = move.Apply(Matcher.T);
+        double turn = Matcher.Theta + move.Turn;
+        _votes.Add((t, turn));
+        int same = 0;
+        foreach (var (at, a) in _votes) if (MathUtil.Hypot(at.X - t.X, at.Y - t.Y) < 0.2 && Math.Abs(Pose4.Wrap(a - turn)) < 3 * MathUtil.Deg) same++;
+        return same >= 3 && 2 * same > _votes.Count;
+    }
+
+    private readonly List<(Vec3 T, double Turn)> _votes = new();
 
     private void AddSurfaces(LidarPacket d, Vec3[] pts) => AddSurfaces(d, pts, Surfaces);
 
@@ -953,6 +1021,18 @@ public sealed class BaseStation
             if (--_relocate > 0) { m.Batch.Clear(); m.RawBatch.Clear(); return; }
             _since.Clear();
             for (int i = 0; i < m.Batch.Count; i++) m.Batch[i] = m.Correct(m.RawBatch[i]);
+        }
+        if (Seeking && _newest - _lidarLog[^1].Time < 0.5)
+        {
+            _heldBack.AddRange(m.RawBatch);
+            m.Batch.Clear(); m.RawBatch.Clear();
+            return;
+        }
+        if (_heldBack.Count > 0)
+        {
+            List<TofPacket> since = Held ? _heldBack.FindAll(x => Math.Abs(_sure - x.Wander) < Settled) : new List<TofPacket>(_heldBack);
+            _heldBack.Clear();
+            if (since.Count > 0) { var now = new List<TofPacket>(m.RawBatch); m.Batch.Clear(); m.RawBatch.Clear(); Commit(since, since.ConvertAll(m.Correct)); m.RawBatch.AddRange(now); }
         }
         MapCorrection before = m.Correction;
         if (Held && _wait.Count == 0 && _newest - _lidarLog[^1].Time > 0.5) Held = false; // (it is off)

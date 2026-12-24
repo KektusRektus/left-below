@@ -53,12 +53,12 @@ public sealed class TofFrame
 
     /// <summary>What goes over the radio: everything but the truth.</summary>
     public Protocol.TofPacket ToPacket(int resetCount, Protocol.MapCorrection? appliedCorrection, Vec3? stanceFoot = null,
-        Vec3[]? feet = null, byte feetStance = 0) => new()
+        Vec3[]? feet = null, byte feetStance = 0, double wander = 0) => new()
     {
         Time = Time, Sequence = Sequence, Zones = Zones, FieldOfView = FieldOfView, Depression = Depression, MountPosition = MountPosition,
         Ranges = Ranges, Valid = Valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma,
         TargetSignal = TargetSignal, TargetReflectance = TargetReflectance, EstimatedPosition = EstimatedPosition,
         EstimatedAttitude = EstimatedAttitude, GyroRate = GyroRate, ResetCount = resetCount, AppliedCorrection = appliedCorrection,
-        StanceFoot = stanceFoot, Feet = feet, FeetStance = feetStance,
+        StanceFoot = stanceFoot, Feet = feet, FeetStance = feetStance, Wander = wander,
     };
 }
