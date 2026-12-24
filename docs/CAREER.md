@@ -9,7 +9,7 @@ way to the others is in boxes of papers that lie in the bunkers, on the target's
 
 Four known bunkers at most have a client at a time; the others can be visited too, for finds, plans and papers. What was done
 in a bunker stays done: doors, holes, wires, what was taken, relays left standing, units left behind, and the map, which is
-shown dimmed until somebody sees better. Creatures have moved. Lost units lie where they were lost and can be towed home.
+shown dimmed until somebody sees better. The machines have moved. Lost units lie where they were lost and can be towed home.
 
 ## A run
 1. Choose a bunker (arrows or a click). The text says what the client wants, what it takes, and what those who were there spoke
@@ -48,7 +48,7 @@ to 40 and they keep away for a while. What gives it away: pipes, steel, thuds, t
 
 ## Data that should not be there (hidden as well)
 Each once on a floor at most, and only when it is not quiet (`World.AddHaunt`). A call sign that belongs to nobody is exactly where
-the nearest creature is. A still that no unit took was taken from where a creature stands. Between two visits a passage may have
+the nearest machine is. A still that no unit took was taken from where a machine stands. Between two visits a passage may have
 been walled up, never the only way to anything, and gone the next time.
 
 A unit on the arm's tow strap comes along in the lift and out of the way in, also a wreck: it is not lost then, only in
@@ -81,9 +81,19 @@ the heavy unit survives one, badly damaged. Look for the wire, cut it with the a
 ## What lives there
 | | Does | Against it |
 |---|---|---|
-| Stalker | hides, peeks, strikes when its patience is over | watch it; strobe |
-| Spider | hangs over a passage and drops on what goes under it | look up with the lidar: found out, it leaves |
-| Swarm | many small ones; gnaw at the unit and the fibre | light: LED, strobe, flashbang |
-| Husk | slow, comes straight on, strikes hard, takes three shots | outrun it; explosives |
+| Stalker | patrol machine: hides, peeks, strikes when its patience is over | watch it; strobe |
+| Rigger | pipe fitter: hangs over a passage and drops on what goes under it | look up with the lidar: found out, it leaves |
+| Ticks | 6 to 16 duct cleaners that keep together and to the walls; gnaw at the unit and the fibre; travel by the ventilation | light: LED, strobe, flashbang; seal the grilles with the arm |
+| Loader | stacker: slow, comes straight on, strikes hard, takes three shots | outrun it; explosives |
+| Sentry | a gun on the floor or under the ceiling: asks for identification, waits 5 s, fires at what it still sees | get out of its sight in time; its back; explosives |
+
+All of them are machines (Patrik, 2026-12-24). They are drawn from simple shapes on joints (`sim/Looks/MachineLook.cs`),
+the same for the cameras of the units and for the game.
+
+**Ventilation.** Grilles near the floor, joined by ducts nobody drew. Ticks that are hurt, blinded or lose the trail leave by
+the nearest one and come out of another. The arm (R) seals a grille for good.
+
+**Air and power.** Smoke hides everything from the camera and scatters the lidar; the radar and the sounder see through it.
+Steam blows off every 9 s for 2.4 s and scalds. Live water shocks whatever stands in it; a drone flies over.
 
 Calm has stalkers only on the top level. Every step of difficulty and every level down adds one more of the others.

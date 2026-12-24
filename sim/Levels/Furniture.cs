@@ -46,7 +46,7 @@ public enum RoomUse
 }
 
 /// <summary>The furniture of the bunker, by room.</summary>
-public static class Furniture
+public static partial class Furniture
 {
     private const int Steel = Materials.PaintedSteel, Rust = Materials.RustySteel, Wood = Materials.Wood, Conc = Materials.Concrete, Rubber = Materials.Rubber;
 

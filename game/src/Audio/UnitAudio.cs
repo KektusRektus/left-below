@@ -305,6 +305,7 @@ public partial class UnitAudio : Node
         Set("vent_loop", 0.35 * on * (0.6 + 0.4 * Math.Sin(p.X * 0.7 + p.Y * 0.5)));
         Set("water_loop", 0.5 * wet * on);
         Set("gas_loop", 0.7 * Math.Min(1, hz?.Gas(p) ?? 0) * on);
+        Set("smoulder_loop", 0.8 * Math.Min(1, (hz?.Smoke(p, p + new Vec3(0.5, 0, 0)) ?? 0) / 1.5) * on);
         double odd = hz is null ? 0 : Math.Max(MathUtil.Clamp((hz.Magnetic(p) - 55) / 200, 0, 1), MathUtil.Clamp(hz.RadioLoss(p) / 25, 0, 1));
         Set("anomaly_loop", 0.8 * odd * on);
         if (on <= 0) return;
@@ -461,10 +462,17 @@ public partial class UnitAudio : Node
             case "collapse": At(h, "collapse", e.At, 4); break;
             case "voice": At(h, "whisper", e.At, -2); break;
             case "upset": _bank!.Play("glitch", -4); break;
+            case "sentry_challenge": At(h, "sentry_challenge", e.At, 3); break;
+            case "sentry_shot": At(h, "sentry_shot", e.At, 4); Deafen(0.5 - away / 12); break;
+            case "sentry_lost": At(h, "sentry_turn", e.At, -4); break;
+            case "vent": At(h, "vent_rattle", e.At, 0); break;
+            case "steam": At(h, "steam", e.At, 3); break;
+            case "zap": At(h, "zap", e.At, 2); break;
+            case "bones": At(h, "bones", e.At, -3); break;
         }
     }
 
-    /// <summary>The breeds that are not stalkers. <paramref name="many"/> gathers how loud the swarm is here.</summary>
+    /// <summary>The breeds that are not stalkers. <paramref name="many"/> gathers how loud the ticks are here.</summary>
     private void Other(HopperDebugView h, Thing t, int i, double delta, ref double many)
     {
         Vec3 p = t.Position;
@@ -473,46 +481,61 @@ public partial class UnitAudio : Node
         _states[i] = t.State;
         if (t.Breed.Mind == Mind.Swarm)
         {
-            if (!t.Dead) many += (t.Moving ? 0.22 : 0.08) / (0.4 + away * away);
-            else if (was != ThingState.Dead) At(h, "swarm_dies", p, -4);
+            if (t.DuctAt is { } inside) // in the wall: a rattle over sheet metal, from where they are
+            {
+                _breaths[i] -= delta;
+                if (_breaths[i] > 0) return;
+                _breaths[i] = _rng.RandfRange(0.8f, 2.4f);
+                At(h, "vent_rattle", inside, -7);
+            }
+            else if (!t.Dead) many += (t.Moving ? 0.22 : 0.08) / (0.4 + away * away);
+            else if (was != ThingState.Dead) At(h, "ticks_dies", p, -4);
             return;
         }
         if (t.State != was)
         {
-            if (t.State == ThingState.Attack) At(h, t.Breed.Mind == Mind.Ambush ? "spider_drop" : "husk_wail", p, 2);
-            else if (t.State == ThingState.Dead) At(h, t.Breed.Mind == Mind.Ambush ? "spider_dies" : "thing_dies", p, 1);
-            else if (t.State == ThingState.Fleeing && t.Breed.Mind == Mind.Ambush) At(h, "spider_chitter", p, -2); // found out
+            if (t.State == ThingState.Attack) At(h, t.Breed.Mind == Mind.Ambush ? "rigger_drop" : t.Breed.Mind == Mind.Guard ? "clank" : "loader_horn", p, 2);
+            else if (t.State == ThingState.Dead) At(h, t.Breed.Mind == Mind.Ambush ? "rigger_dies" : t.Breed.Mind == Mind.Guard ? "sentry_dies" : "thing_dies", p, 1);
+            else if (t.State == ThingState.Fleeing && t.Breed.Mind == Mind.Ambush) At(h, "rigger_ratchet", p, -2); // found out
         }
         if (t.Dead) return;
-        if (t.Breed.Mind == Mind.Ambush) { Spider(h, t, i, delta, away); return; }
+        if (t.Breed.Mind == Mind.Ambush) { Rigger(h, t, i, delta, away); return; }
+        if (t.Breed.Mind == Mind.Guard)
+        {
+            _breaths[i] -= delta;
+            if (_breaths[i] > 0 || t.State != ThingState.Lurk || away > 9) return;
+            _breaths[i] = _rng.RandfRange(3.5f, 6);
+            At(h, "sentry_turn", p, -5);
+            return;
+        }
         if (t.Moving)
         {
             _strides[i] += delta * h.TimeScale;
-            if (_strides[i] > 0.95) { _strides[i] = 0; At(h, "husk_step", p, 2); }
+            if (_strides[i] > 0.95) { _strides[i] = 0; At(h, "loader_step", p, 2); }
         }
         _breaths[i] -= delta;
         if (t.Breed.Mind == Mind.Press && _breaths[i] <= 0 && away < 8)
         {
             _breaths[i] = _rng.RandfRange(4, 8);
-            // it has pieces of units in it, and they still call
-            At(h, _rng.Randf() < 0.3f ? "decoy_chirp" : "husk_wail", p, -6);
+            // it has parts of units in it, and they still call
+            At(h, _rng.Randf() < 0.3f ? "decoy_chirp" : "loader_horn", p, -6);
         }
     }
 
     /// <summary>It crawls in short bursts, runs when it was seen, and while it hangs still a dry clicking now and then is all
     /// there is to tell that something is up there.</summary>
-    private void Spider(HopperDebugView h, Thing t, int i, double delta, double away)
+    private void Rigger(HopperDebugView h, Thing t, int i, double delta, double away)
     {
         bool runs = t.State is ThingState.Fleeing or ThingState.Attack;
         if (t.Moving && t.State != ThingState.Attack)
         {
             _strides[i] += delta * h.TimeScale;
-            if (_strides[i] > (runs ? 0.85 : 0.30)) { _strides[i] = 0; At(h, runs ? "spider_run" : "spider_step", t.Position, runs ? -4 : -9); }
+            if (_strides[i] > (runs ? 0.85 : 0.30)) { _strides[i] = 0; At(h, runs ? "rigger_run" : "rigger_step", t.Position, runs ? -4 : -9); }
         }
         _breaths[i] -= delta;
         if (_breaths[i] > 0 || t.State != ThingState.Lurk || away > 6) return;
         _breaths[i] = _rng.RandfRange(7, 16);
-        At(h, "spider_chitter", t.Position, -12);
+        At(h, "rigger_ratchet", t.Position, -12);
     }
 
     private double _roomDue;
@@ -581,8 +604,8 @@ public partial class UnitAudio : Node
             double away = (t.Position - h.Unit.Position).Length;
             if (t.State != _states[i])
             {
-                if (t.State == ThingState.Attack) At(h, "thing_shriek", mouth, 2);
-                else if (t.State == ThingState.Stalk && _states[i] is ThingState.Hunt or ThingState.Roam) At(h, "thing_growl", mouth, 0);
+                if (t.State == ThingState.Attack) At(h, "thing_charge", mouth, 2);
+                else if (t.State == ThingState.Stalk && _states[i] is ThingState.Hunt or ThingState.Roam) At(h, "thing_spool", mouth, 0);
                 else if (t.State == ThingState.Dead) At(h, "thing_dies", mouth, 1);
                 _states[i] = t.State;
             }
@@ -597,11 +620,11 @@ public partial class UnitAudio : Node
             if (_breaths[i] <= 0 && away < 4.5)
             {
                 _breaths[i] = _rng.RandfRange(3.2f, 6);
-                At(h, "thing_breath", mouth, -7);
+                At(h, "thing_idle", mouth, -7);
             }
         }
         int hits = Contacts(h);
-        Set("swarm_loop", h.Paused ? 0 : Math.Min(0.9, many) * _radio);
+        Set("ticks_loop", h.Paused ? 0 : Math.Min(0.9, many) * _radio);
         if (hits > _attacks) Own("hit", 0);
         _attacks = hits;
     }

@@ -85,6 +85,14 @@ public sealed partial class World
                 default: Burst(f, g, t); break;
             }
         }
+        if (_things.Count > 0)
+        {
+            var machines = Machines();
+            for (int i = 0; i < _things.Count; i++)
+                if (_things[i].Breed.Mind != Creatures.Mind.Swarm && Looks.MachineModel.Lit(_things[i], time))
+                    (f ??= new Fire()).Puffs.Add(new(machines[i].Lamp(), 0.016, _things[i].Breed.Mind == Creatures.Mind.Press ? new Vec3(0.9, 0.4, 0.03) : new Vec3(1.1, 0.05, 0.02), 0));
+        }
+        if (_hazards is { } hz) foreach (var (at, radius, thick) in hz.Clouds(time)) (f ??= new Fire()).Clouds.Add(new(at, radius, thick));
         foreach (WalkerRobot w in _walkers)
             if (time < w.FlameUntil && w.Params.Loadout.Flamer is { } gun) Jet(f ??= new Fire(), w, gun, time - (w.FlameUntil - gun.Burn));
         return f;

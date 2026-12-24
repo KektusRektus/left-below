@@ -388,107 +388,291 @@ def whisper(s, v):
     return fade_out(out, .15)
 
 
-# ================================================================ the creature
+# ================================================================ what is still running down there
+def motor(s, n, hz, load=.02):
+    """A gearmotor whose speed follows hz(t): the poles, the teeth, the brushes."""
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    slip = 1 + load * s.noise(n, pink(3, 40))[:N]
+    ph = np.cumsum(TAU * hz(t) * slip / SR)
+    x = sum(a * np.sin(k * ph + s.rng.uniform(0, 6)) for k, a in ((1, .5), (2, .6), (3, .25), (7, .30), (14, .16), (21, .08)))
+    return x + .10 * s.noise(n, band(1500, 8000))[:N] * (1 + .5 * np.sin(ph))
+
+
+def hiss(s, n, at, long, lo=1800, hi=9500):
+    """A valve lets air out."""
+    N = int(n * SR)
+    return s.noise(n, band(lo, hi))[:N] * env(N, [(0, 0), (at, 0), (at + .006, 1), (at + long * .4, .35), (at + long, 0), (n, 0)])
+
+
 @sound("world", "thing_step", variants=5, db=-4)
 def thing_step(s, v):
-    """Bare weight on wet concrete: a soft low slap, and something that drags."""
+    """The walking mast sets a foot down: rubber over steel, an ankle that has lost its grease."""
     n = .5
-    out = s.modes(n, [(s.rng.uniform(62, 80), 1, .045), (130, .5, .03)], .003) + .45 * s.burst(n, pink(250, 2400), .002, .022)
-    drag = s.noise(n, pink(500, 3200))[: len(out)] * env(len(out), [(0, 0), (.09, 0), (.2, 1), (.42, .2), (.5, 0)])
-    return out + .16 * drag
+    out = s.modes(n, [(s.rng.uniform(70, 86), 1, .035), (164, .5, .025)], .002) + .5 * s.modes(n, s.plate(s.rng.uniform(420, 560), 6, 5, .03, .6)) + .35 * s.burst(n, pink(300, 3000), .001, .014)
+    N = len(out)
+    f = s.rng.uniform(260, 330)
+    servo = motor(s, n, lambda t: f + 180 * np.sin(np.pi * np.clip((t - .10) / .3, 0, 1)))[:N]
+    return out + .13 * servo * env(N, [(0, 0), (.10, 0), (.16, 1), (.36, .8), (.42, 0), (.5, 0)])
 
 
-@sound("world", "thing_breath", variants=4, db=-5)
-def thing_breath(s, v):
-    """In through something too narrow, out through something torn."""
+@sound("world", "thing_idle", variants=4, db=-6)
+def thing_idle(s, v):
+    """It stands near: a fan with a bent blade spins up and runs down, a head turns a few degrees and stops."""
     n = 2.8
     N = int(n * SR)
-    a = s.noise(n, lambda f: peak(620, 5)(f) + .6 * peak(1500, 8)(f) + .2 * peak(3100, 6)(f))[:N] * env(N, [(0, 0), (.6, .7), (1.0, 0), (2.8, 0)])
-    b = s.noise(n, lambda f: peak(330, 4)(f) + .5 * peak(900, 6)(f))[:N] * env(N, [(0, 0), (1.15, 0), (1.5, 1), (2.5, .25), (2.8, 0)])
     t = np.arange(N) / SR
-    rattle = .5 + .5 * np.sign(np.sin(TAU * (23 + 4 * np.sin(TAU * .9 * t)) * t))
-    rattle = shot_filter(rattle, band(1, 300, 1))
-    return .7 * a + b * (.45 + .75 * rattle)
+    speed = 14 + 9 * np.sin(np.pi * t / n)
+    ph = np.cumsum(TAU * speed / SR)
+    fan = s.noise(n, lambda f: peak(520, 3)(f) + .5 * peak(1400, 5)(f))[:N] * (.6 + .4 * np.sin(ph)) * np.sin(np.pi * t / n)
+    out = .8 * fan
+    k = 0.0
+    while k < n - .1: # the blade touches the cage once a turn
+        add(out, s.modes(.03, [(2300, 1, .002), (3700, .5, .0015)]), k, .22 * np.sin(np.pi * k / n))
+        k += 1 / float(np.interp(k, t, speed))
+    at = s.rng.uniform(1.2, 1.9)
+    turn = motor(s, .35, lambda t: 540 - 160 * t) * env(int(.35 * SR), [(0, 0), (.02, 1), (.28, 1), (.35, 0)])
+    return add(out, turn, at, .22)
 
 
-def voice(s, n, pitch, rough, formants):
-    """A throat: pulses at pitch(t) with rough timing, through formants."""
-    N = int(n * SR)
-    t = np.arange(N) / SR
-    jitter = s.noise(n, pink(15, 140))[:N]
-    ph = np.cumsum(TAU * pitch(t) * (1 + rough * jitter) / SR)
-    src = np.sin(ph) + .7 * np.sin(2 * ph + .4) + .5 * np.sin(3 * ph) + .6 * np.sin(.5 * ph) + .35 * s.noise(n, band(300, 6000))[:N]
-    src = drive(src, 3)
-    return shot_filter(src, lambda f: sum(a * peak(hz, q)(f) for hz, q, a in formants) + .03)
-
-
-@sound("world", "thing_growl", variants=4, db=-3)
-def thing_growl(s, v):
+@sound("world", "thing_spool", variants=4, db=-3)
+def thing_spool(s, v):
+    """It has found something: relays close one after the other and a heavy drive comes up to speed."""
     n = 2.4
     N = int(n * SR)
-    base = s.rng.uniform(44, 62)
-    x = voice(s, n, lambda t: base * (1 + .25 * np.sin(np.pi * t / n)), .22, [(240, 3, 1), (560, 5, .7), (1150, 7, .35), (2300, 8, .12)])
-    return x * env(N, [(0, 0), (.5, .7), (1.3, 1), (2.4, 0)])
+    base = s.rng.uniform(46, 60)
+    x = motor(s, n, lambda t: base * (1 + 2.4 * (1 - np.exp(-t / .8))), .05) * env(N, [(0, 0), (.2, .4), (1.3, 1), (2.4, 0)])
+    out = drive(1.2 * x, 1.6)
+    for i, at in enumerate((.0, .11, .19, .42)):
+        add(out, s.modes(.1, [(900 + 130 * i, 1, .006), (2600, .6, .003), (240, .8, .012)]), at, 1.1)
+    return out
 
 
-@sound("world", "thing_shriek", variants=3, db=-1)
-def thing_shriek(s, v):
-    """It has decided."""
+@sound("world", "thing_charge", variants=3, db=-1)
+def thing_charge(s, v):
+    """All drives on full: a cutter runs up and screams on its own bearing."""
     n = 1.9
     N = int(n * SR)
-    top = s.rng.uniform(620, 820)
-    a = voice(s, n, lambda t: 180 + (top - 180) * (1 - np.exp(-t / .12)) - 320 * np.clip((t - .9) / 1.0, 0, 1), .10, [(900, 3, 1), (1900, 4, .9), (3300, 5, .6), (5200, 5, .25)])
-    b = voice(s, n, lambda t: 95 + 60 * np.exp(-t), .3, [(300, 3, 1), (700, 4, .6)])
-    return drive((a + .6 * b) * env(N, [(0, 0), (.05, 1), (1.0, .9), (1.9, 0)]), 1.8)
+    top = s.rng.uniform(900, 1150)
+    a = motor(s, n, lambda t: 160 + (top - 160) * (1 - np.exp(-t / .16)) - 420 * np.clip((t - 1.1) / .8, 0, 1), .03)
+    b = motor(s, n, lambda t: 62 + 50 * np.exp(-t / .3), .08)
+    ring = shot_filter(s.noise(n, band(1200, 9000))[:N], lambda f: peak(2150, 25)(f) + .7 * peak(3480, 30)(f) + .5 * peak(5900, 30)(f))
+    return fade_out(drive((a + .8 * b + 1.2 * ring) * env(N, [(0, 0), (.04, 1), (1.1, .9), (1.9, 0)]), 2.4), .1)
 
 
 @sound("world", "thing_dies", db=-2)
 def thing_dies(s, v):
+    """A short in the drive, the motors run down, and it all comes to the floor."""
     n = 3.0
     N = int(n * SR)
-    x = voice(s, n, lambda t: 300 * np.exp(-t / .9) + 38, .25, [(420, 3, 1), (1100, 5, .6), (2400, 6, .3)])
-    out = x * env(N, [(0, 0), (.04, 1), (.9, .7), (2.2, .2), (3, 0)])
-    return add(out, thud_far(s, 0) * .5, 1.5, 1.0)
+    out = drive(motor(s, n, lambda t: 420 * np.exp(-t / .7) + 18, .15) * env(N, [(0, 0), (.02, 1), (.8, .7), (2.0, .15), (3, 0)]), 1.6)
+    for i in range(16):
+        add(out, s.burst(.05, band(1800, 11000), .0002, .004), s.rng.uniform(0, .9), s.rng.uniform(.4, 1.3))
+    for i in range(5):
+        add(out, s.modes(.6, s.plate(s.rng.uniform(140, 420), 9, 10, .06, .6)), 1.35 + .13 * i * s.rng.uniform(.7, 1.3), 1.3 * .7 ** i)
+    return fade_out(add(out, thud_far(s, 0) * .6, 1.35, 1.0), .3)
 
 
-@sound("world", "husk_step", variants=4, db=-2)
-def husk_step(s, v):
-    """Too much weight, not enough legs: a thud, wet, and metal that comes along."""
-    n = .9
-    out = s.modes(n, [(s.rng.uniform(44, 54), 1, .09), (96, .5, .05)], .004) + .5 * s.burst(n, pink(120, 1400), .004, .05)
-    add(out, s.modes(.4, s.plate(s.rng.uniform(380, 700), 7, 6, .05, .6)), .16, .16)
-    drag = s.noise(n, pink(250, 2600))[: len(out)] * env(len(out), [(0, 0), (.25, 0), (.45, 1), (.8, .2), (.9, 0)])
-    return fade_out(out + .20 * drag, .1)
+@sound("world", "loader_step", variants=4, db=-2)
+def loader_step(s, v):
+    """Two hundred kilograms on a steel foot, and the hydraulics that lift the next one."""
+    n = 1.0
+    out = s.modes(n, [(s.rng.uniform(40, 50), 1, .10), (92, .6, .06)], .003) + .7 * s.modes(n, s.plate(s.rng.uniform(210, 300), 10, 9, .07, .6)) + .5 * s.burst(n, pink(120, 1800), .002, .04)
+    N = len(out)
+    pump = motor(s, n, lambda t: 96 + 26 * np.sin(np.pi * t / n), .04)[:N] * env(N, [(0, 0), (.25, 0), (.4, 1), (.85, .6), (1, 0)])
+    return fade_out(out + .22 * pump + .10 * hiss(s, n, .28, .3)[:N], .1)
 
 
-@sound("world", "husk_wail", variants=4, db=-3)
-def husk_wail(s, v):
-    """Several throats, none of them alone."""
-    n = 3.0
+@sound("world", "loader_horn", variants=4, db=-3)
+def loader_horn(s, v):
+    """It still gives way signals: a buzzer with a dying membrane, or the beeper for going backwards."""
+    n = 2.6
     N = int(n * SR)
-    out = np.zeros(N)
-    for k in range(3):
-        f = s.rng.uniform(70, 210)
-        w = s.rng.uniform(.5, 1.3)
-        x = voice(s, n, lambda t: f * (1 + .10 * np.sin(TAU * w * t) - .12 * t / n), .16, [(320 * (1 + .2 * k), 4, 1), (850, 6, .7), (2100, 7, .25)])
-        a = s.rng.uniform(.1, .9)
-        out += x * env(N, [(0, 0), (a, .2), (a + .5, 1), (2.4, .5), (3, 0)]) * (1 - .2 * k)
-    return drive(out, 1.3)
+    t = np.arange(N) / SR
+    if v % 2 == 0:
+        f = s.rng.uniform(172, 196) * (1 - .06 * t) * (1 + .02 * s.noise(n, pink(1, 12))[:N])
+        ph = np.cumsum(TAU * f / SR)
+        x = np.sign(np.sin(ph)) * .6 + np.sin(2.01 * ph) + .6 * np.sin(3 * ph)
+        x = shot_filter(drive(x, 3), lambda f: peak(420, 3)(f) + .7 * peak(1250, 5)(f) + .3 * peak(2700, 6)(f))
+        return x * s.wander(n, 14, .25, 1)[:N] * env(N, [(0, 0), (.03, 1), (1.7, .8), (1.9, 0), (2.6, 0)])
+    on = ((t % .86) < .42).astype(float)
+    on = shot_filter(on, band(0, 260, 1))
+    ph = np.cumsum(TAU * (1010 - 90 * t / n - 160 * np.clip((t % .86) - .25, 0, 1)) / SR)
+    return fade_out(drive((np.sin(ph) + .5 * np.sin(2 * ph) + .3 * np.sin(3 * ph)) * on, 2) * .8 + .1 * s.noise(n, band(900, 5000))[:N] * on, .06)
 
 
-@sound("world", "swarm_loop", loop=True, db=-6)
-def swarm_loop(s, v):
-    """Hundreds of hard little feet on concrete, and shells rubbing."""
+@sound("world", "ticks_loop", loop=True, db=-6)
+def ticks_loop(s, v):
+    """Magnet feet on concrete and steel, a hundred a second, over little motors that are never quite in tune."""
     T = 4.0
-    out = .06 * s.noise(T, band(3500, 9500)) * s.wander(T, 6, .5, 1)
-    for i in range(900):
-        add(out, s.burst(.012, band(2200, 9000), .0002, .0016) * s.rng.uniform(.1, 1) ** 2, s.rng.uniform(0, T), .5, wrap=True)
+    out = .05 * s.noise(T, band(3500, 9500)) * s.wander(T, 6, .5, 1)
+    out += .10 * s.hum(T, [(f, a) for f, a in ((612, 1), (655, .8), (701, .9), (1224, .5), (1311, .4), (2103, .3))], .01, 5)
+    for i in range(520):
+        k = s.rng.uniform(2600, 5200)
+        add(out, s.modes(.014, [(k, 1, .0014), (1.7 * k, .6, .0009), (.4 * k, .5, .002)]) * s.rng.uniform(.1, 1) ** 2, s.rng.uniform(0, T), .6, wrap=True)
     return out
 
 
-@sound("world", "swarm_dies", variants=2, db=-8)
-def swarm_dies(s, v):
-    return s.modes(.18, s.plate(1500 + 500 * v, 5, 3, .008, .5)) + 1.0 * s.burst(.18, band(900, 7000), .0005, .012)
+@sound("world", "ticks_dies", variants=2, db=-8)
+def ticks_dies(s, v):
+    out = s.modes(.3, s.plate(1500 + 500 * v, 5, 3, .012, .5)) + s.burst(.3, band(900, 7000), .0005, .012)
+    return add(out, motor(s, .2, lambda t: 1300 * np.exp(-t / .07)) * env(int(.2 * SR), [(0, 1), (.2, 0)]), .02, .25)
+
+
+@sound("world", "vent_rattle", variants=3, db=-5)
+def vent_rattle(s, v):
+    """Something small goes over sheet metal inside the wall."""
+    n = 1.1
+    out = np.zeros(int(n * SR))
+    at = 0.0
+    while at < .9:
+        add(out, s.modes(.16, s.plate(s.rng.uniform(330, 760), 8, 7, .03, .7)) + .3 * s.burst(.16, band(1500, 8000), .0003, .004), at, s.rng.uniform(.25, 1))
+        at += s.rng.uniform(.03, .11)
+    return fade_out(out, .2)
+
+
+@sound("world", "rigger_step", variants=4, db=-9)
+def rigger_step(s, v):
+    """Clamps let go and take hold again, one after another."""
+    n = .34
+    out = np.zeros(int(n * SR))
+    for i in range(3):
+        at = i * .08 * s.rng.uniform(.8, 1.2)
+        add(out, s.modes(.08, [(1500 * s.rng.uniform(.9, 1.1), 1, .004), (3300, .6, .002), (520, .7, .008)]), at, s.rng.uniform(.6, 1))
+    return out + .12 * hiss(s, n, .03, .10)
+
+
+@sound("world", "rigger_run", variants=3, db=-5)
+def rigger_run(s, v):
+    n = .95
+    out = .16 * motor(s, n, lambda t: 430 + 120 * np.sin(np.pi * t / n)) * env(int(n * SR), [(0, 0), (.05, 1), (.85, 1), (.95, 0)])
+    for i in range(15):
+        add(out, s.modes(.07, [(1500 * s.rng.uniform(.85, 1.2), 1, .004), (3400, .6, .002), (460, .8, .008)]), i * .06 * s.rng.uniform(.9, 1.1), s.rng.uniform(.5, 1))
+    return out
+
+
+@sound("world", "rigger_ratchet", variants=4, db=-9)
+def rigger_ratchet(s, v):
+    """All that is to be heard while it hangs there: a pawl on a wheel, slower and slower."""
+    n = 1.2
+    out = np.zeros(int(n * SR))
+    at, gap = 0.0, s.rng.uniform(.03, .05)
+    while at < .95:
+        add(out, s.modes(.03, [(2900, 1, .002), (4700, .6, .0014), (1300, .5, .003)]), at, s.rng.uniform(.6, 1))
+        at += gap
+        gap *= 1.16
+    return out
+
+
+@sound("world", "rigger_drop", variants=2, db=-2)
+def rigger_drop(s, v):
+    """Eight clamps open at once, a cable runs off its drum."""
+    n = 1.0
+    N = int(n * SR)
+    out = 1.2 * s.modes(n, s.plate(620, 9, 8, .03, .6)) + .8 * hiss(s, n, .0, .25)[:N]
+    return fade_out(out + .7 * motor(s, n, lambda t: 300 + 900 * t, .06) * env(N, [(0, 0), (.03, 1), (.42, 1), (.5, 0), (1, 0)]), .2)
+
+
+@sound("world", "rigger_dies", db=-3)
+def rigger_dies(s, v):
+    n = 1.8
+    N = int(n * SR)
+    out = .6 * motor(s, n, lambda t: 700 * np.exp(-t / .35) + 20, .12) * env(N, [(0, 1), (.8, .3), (1.8, 0)])
+    out += hiss(s, n, .05, 1.1)[:N] * .5
+    for i in range(8):
+        add(out, s.modes(.3, s.plate(s.rng.uniform(500, 1100), 7, 6, .03, .6)), .1 + .1 * i * s.rng.uniform(.8, 1.4), .8 ** i)
+    return fade_out(out, .3)
+
+
+@sound("world", "sentry_challenge", variants=2, db=-2)
+def sentry_challenge(s, v):
+    """Two tones, then a request from a speech chip that nobody has cleaned for decades."""
+    n = 2.4
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    tone = np.where(t < .16, 1180, np.where(t < .34, 1480, 0))
+    out = .8 * np.sin(np.cumsum(TAU * tone / SR)) * (tone > 0) * env(N, [(0, 0), (.004, 1), (.33, 1), (.35, 0), (2.4, 0)])
+    at = .5
+    for a, b, d in ((420, 1900, .16), (300, 2300, .12), (650, 1100, .2), (500, 1700, .10), (360, 850, .22), (560, 1850, .14), (310, 2100, .26)):
+        m = int(d * SR)
+        u = np.arange(m) / SR
+        buzz = np.sign(np.sin(TAU * 98 * u)) + .3 * s.noise(d, band(500, 6000))[:m]
+        add(out, shot_filter(buzz, lambda f: peak(a, 9)(f) + .8 * peak(b, 12)(f) + .3 * peak(3200, 9)(f)) * np.hanning(m) ** .4, at, 1.1)
+        at += d + s.rng.uniform(.015, .05)
+    return drive(shot_filter(drive(out, 3), band(350, 3600, 2)), 1.6)
+
+
+@sound("world", "sentry_shot", variants=4, db=-0.5)
+def sentry_shot(s, v):
+    """One round of an automatic gun in a concrete room."""
+    n = .9
+    return fade_out(heavy(s, explosion(s, n, 62, 6500, 1.6), 55, .28, 2.2) + .15 * s.modes(n, s.plate(900 + 60 * v, 6, 6, .03, .6)), .25)
+
+
+@sound("world", "sentry_turn", variants=3, db=-9)
+def sentry_turn(s, v):
+    """The head goes from one end to the other."""
+    n = 1.3
+    N = int(n * SR)
+    f = s.rng.uniform(300, 360)
+    out = .5 * motor(s, n, lambda t: f * (1 - .5 * np.exp(-t / .06))) * env(N, [(0, 0), (.04, 1), (1.05, 1), (1.12, 0), (1.3, 0)])
+    return add(out, s.modes(.1, [(980, 1, .006), (2700, .5, .003)]), 1.12, .5)
+
+
+@sound("world", "sentry_dies", db=-2)
+def sentry_dies(s, v):
+    n = 2.2
+    N = int(n * SR)
+    out = .7 * motor(s, n, lambda t: 520 * np.exp(-t / .5) + 12, .1) * env(N, [(0, 1), (1.4, .4), (2.2, 0)])
+    out += .5 * hiss(s, n, .1, 1.4, 900, 6000)[:N]
+    for i in range(22):
+        add(out, s.burst(.06, band(1500, 11000), .0002, .005), s.rng.exponential(.35), s.rng.uniform(.3, 1.2))
+    return fade_out(add(out, s.modes(.7, s.plate(260, 10, 10, .07, .6)), .55, 1.0), .3)
+
+
+@sound("world", "steam", variants=2, db=-3)
+def steam(s, v):
+    """A split pipe lets go for two and a half seconds."""
+    n = 3.0
+    N = int(n * SR)
+    x = s.noise(n, lambda f: band(700, 11000, 1)(f) + 1.5 * peak(2600 + 300 * v, 14)(f))[:N]
+    out = x * env(N, [(0, 0), (.05, 1), (2.0, .8), (2.5, .2), (3, 0)]) * s.wander(n, 9, .7, 1)[:N]
+    for i in range(3):
+        add(out, s.modes(.4, s.plate(s.rng.uniform(300, 500), 7, 8, .05, .6)), .07 * i, .8)
+    return out
+
+
+@sound("world", "zap", variants=3, db=-3)
+def zap(s, v):
+    """Mains through something that was not built for it."""
+    n = .5
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    x = s.noise(n, band(900, 12000))[:N] * (np.abs(np.sin(TAU * 50 * t)) ** 6) + .4 * np.sign(np.sin(TAU * 100 * t))
+    return fade_out(drive(x * env(N, [(0, 0), (.002, 1), (.12, .9), (.2, .15), (.3, .5), (.36, 0), (.5, 0)]), 2.5) + .8 * s.burst(n, band(1500, 12000), .0002, .006), .05)
+
+
+@sound("world", "smoulder_loop", loop=True, db=-10)
+def smoulder_loop(s, v):
+    """Cable insulation, going slowly."""
+    T = 6.0
+    out = .10 * s.noise(T, pink(300, 4000)) * s.wander(T, 3, .4, 1)
+    for i in range(110):
+        add(out, s.burst(.02, band(1200, 9000), .0002, .0012), s.rng.uniform(0, T), s.rng.uniform(.05, .8) ** 2, wrap=True)
+    return out
+
+
+@sound("world", "bones", variants=4, db=-6)
+def bones(s, v):
+    """Somebody who has been here for a long time is moved."""
+    n = .8
+    out = .25 * s.noise(n, pink(400, 4500))[: int(n * SR)] * env(int(n * SR), [(0, 0), (.05, 1), (.35, .4), (.8, 0)]) # cloth
+    at = 0.0
+    for i in range(int(s.rng.integers(5, 9))):
+        k = s.rng.uniform(620, 1500)
+        add(out, s.modes(.09, [(k, 1, .010), (2.3 * k, .5, .005), (3.9 * k, .25, .003)], .0004), at, s.rng.uniform(.3, 1))
+        at += s.rng.exponential(.06)
+    return out
 
 
 # ================================================================ the operator's side
@@ -544,6 +728,18 @@ def link_lost(s, v):
     t = np.arange(N) / SR
     f = np.where(t < .18, 880, np.where(t < .36, 660, 440))
     return drive(np.sin(np.cumsum(TAU * f / SR)), 1.6) * env(N, [(0, 0), (.004, 1), (.5, 1), (.55, 0)]) + .2 * s.burst(.55, band(800, 4000), .001, .2)
+
+
+@sound("terminal", "alarm_sentry", db=-4)
+def alarm_sentry(s, v):
+    """Interrogation received: four hard pips and a long one, all on one note."""
+    N = int(1.15 * SR)
+    t = np.arange(N) / SR
+    gate = np.zeros(N)
+    for a, d in ((0, .07), (.13, .07), (.26, .07), (.39, .07), (.56, .5)):
+        gate[int(a * SR):int((a + d) * SR)] = 1
+    gate = shot_filter(gate, band(0, 400, 1))
+    return fade_out(drive(np.sin(TAU * 1240 * t) + .5 * np.sin(TAU * 1860 * t), 2.5) * gate, .05)
 
 
 @sound("terminal", "link_back", db=-9)
@@ -710,6 +906,8 @@ def main():
             if not loop:
                 x = x[max(0, np.argmax(np.abs(x) > .02 * np.abs(x).max()) - 20):]  # no silence before it starts
             x = level(x, db)
+            if not loop and name.startswith(("thing_", "loader_", "sentry_")):
+                x[-400:] = x[-400:] * np.linspace(1, 0, 400)  # no click at the end
             file = name if variants == 1 else f"{name}_{v + 1:02d}"
             notes = []
             if not np.all(np.isfinite(x)):

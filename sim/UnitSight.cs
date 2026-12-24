@@ -41,33 +41,60 @@ public sealed class UnitSight : ITerrain
     public RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng)
     {
         RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
-        if (Detailed) foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
+        if (Detailed)
+        {
+            if (_world.Things.Count > 0)
+            {
+                hit = Past(hit, origin, dir, tMax, _t, null, null, rng);
+                foreach (Looks.MachineLook m in _world.Machines()) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
+            }
+            foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
+        }
         if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
         return hit;
     }
 
+    /// <summary>A camera sees the machine itself, not the cylinder it is for everything else: on through that one.</summary>
+    private static RayHit? Past(RayHit? hit, Vec3 origin, Vec3 dir, double tMax, ITerrain? terrain, IRayBatch? batch, RayNotes? notes, Rng? rng)
+    {
+        double gone = 0;
+        for (int i = 0; i < 8 && hit is { Material: Materials.Unknown, Paint: 0 }; i++)
+        {
+            gone = hit.Value.T + 1e-4;
+            if (gone >= tMax) return null;
+            Vec3 from = origin + dir * gone;
+            hit = (batch is null ? terrain!.RayAll(from, dir, tMax - gone, rng) : batch.Cast(from, dir, tMax - gone, notes!)) is { } next ? next with { T = next.T + gone } : null;
+        }
+        return hit;
+    }
+
     public IRayBatch? Batch()
     {
         if (_t.Batch() is not { } batch) return null;
-        if (_world.Units.Count < Least && (!Detailed || _world.Dropped().Count == 0)) return batch;
+        if (_world.Units.Count < Least && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, _world.Dropped());
+            return new WithLooks(batch, looks, _world.Dropped(), _world.Machines());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others);
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
             RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
+            if (machines.Count > 0)
+            {
+                hit = Past(hit, origin, dir, tMax, null, terrain, notes, null);
+                foreach (Looks.MachineLook m in machines) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
+            }
             foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
             return hit;
@@ -178,6 +205,16 @@ public sealed partial class World
         foreach (Claymore c in _claymores) if (!c.Spent) Add(Design.PartCatalogue.Mine, c.At, Math.Atan2(c.Facing.Y, c.Facing.X));
         foreach (Charge c in _charges) if (!c.Spent) Add(Design.PartCatalogue.Charge, c.At, c.Yaw);
         return _dropped = l;
+    }
+
+    private readonly List<Looks.MachineLook> _machines = new();
+
+    /// <summary>The hostile machines as cameras see them.</summary>
+    internal IReadOnlyList<Looks.MachineLook> Machines()
+    {
+        while (_machines.Count < _things.Count) _machines.Add(new Looks.MachineLook(_things[_machines.Count], _machines.Count));
+        foreach (Looks.MachineLook m in _machines) m.Now(Time);
+        return _machines;
     }
 
     /// <summary>A unit as the others' cameras see it.</summary>

@@ -9,7 +9,7 @@ Every effect, drive and ambience in `game/assets/audio/robot|world|terminal|ui/`
 - `rain_loop`, `thunder_*`, `water_loop` and `engine_idle_loop` were rendered with the engine/rain/water synthesiser of
   another project of the author; only the rendered files are here.
 
-- Everything mechanical (reloads, turret, deployment, relays, mines, docking, arm, doors, the spider) and the
+- Everything mechanical (reloads, turret, deployment, relays, mines, docking, arm, doors, the rigger) and the
   terminal's alarms (`alarm_*`) were rendered with the mechanical and alarm modules of the same author's sound
   generator, which is a separate project too (`game_sounds.py` there). The cue names are its preset names.
 
@@ -31,16 +31,17 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
   (bus `Muffled`), and from its side relative to the unit's nose (left and right are the unit's, not the camera's).
 - **Guns and blasts** overload the microphone: music and ambience drop by up to 24 dB and come back within about two
   seconds. The output has no room above a bang, so this is what makes it loud.
-- **Creatures**: steps while they walk, breath within 4.5 m, a growl when one starts to stalk, a shriek when it attacks.
+- **The stalker**: steps while it walks, its idling servos within 4.5 m, a motor spooling up when it starts to stalk, a charge when it attacks.
 - **The room**: rays round the unit give its size and openings; Sabine's formula turns that into the reverb of the `Sfx`
   bus, so a hall rings and a passage is dry. On the top level rain and thunder come down the way in.
-- **The other creatures**: a husk's steps and wail, the swarm's patter.
+- **The other machines**: a loader's steps and horn, the ticks' feet on sheet metal and their rattle in the ducts, a sentry's challenge, its
+  turning head and its shots. **Bad air and power**: steam that blows off, a cable end that arcs, something that smoulders.
 - **The bunker**: air, draught, water near puddles, hiss in gas, tones near anomalies; now and then a drip, groaning
   steel, falling crumbs, a thud, a knock.
 - **What the unit does on command** (`HopperDebugView.Acted` names the cue): arming, an empty weapon, relay, decoy, mine,
   turret out and in, siren switch, posture, repair, fibre. The autoloader and the launcher sound by themselves after a
   shot. At the start of a run the unit is let out, the rest of its team after it.
-- **The spider**: hooked feet while it crawls, a run when it was seen, and dry clicking now and then while it hangs
+- **The rigger**: clamps while it crawls, a run when it was seen, and a ratchet now and then while it hangs
   within 6 m: the only thing that tells it is there.
 - **The terminal**: hum, link lost and back, stills arriving, a click for every Geiger count, and the alarms (`docs/UI.md`).
 

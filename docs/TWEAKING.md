@@ -9,7 +9,7 @@ Open `game/project.godot` in Godot (.NET edition). Build once (the hammer icon, 
 | Game flow (menu → intro → terminal) | `scenes/Main.tscn` + `src/Main.cs` | code only, nothing to tweak in the editor |
 | Intro cutscene | `scenes/Intro.tscn` | everything below |
 | Hopper model in the intro | `models/hopper.tscn` (you create it) | used instead of the simulated body's plain shapes |
-| Thing model on the truth map | `models/thing.tscn` (you create it) | used instead of the black capsule |
+| Hostile machines (truth view and what cameras see) | `sim/Looks/MachineLook.cs` | boxes and rods on joints, one method per machine |
 | Dead tree model | `models/dead_tree.tscn` (you create it) | used instead of the generated trunks |
 
 Run only the intro: open `Intro.tscn` and press **F6** (Run Current Scene). It plays silently (sounds come from
@@ -66,11 +66,11 @@ The units' timing is `Team` → **Last At**; keep it before the `Glasses` keys t
 
 ## 4. Your own models
 1. Model in Blender (1 unit = 1 m, see docs/ASSETS.md), export **glTF Binary (.glb)** into
-   `game/assets/models/robots/` (or `creatures/`, `props/`).
+   `game/assets/models/robots/` (or `props/`).
 2. In Godot's FileSystem dock, double-click the .glb → **Import** settings (scale, materials) → Reimport.
-3. Right-click the .glb → **New Inherited Scene**, then Save As `models/hopper.tscn` (or `thing.tscn`,
+3. Right-click the .glb → **New Inherited Scene**, then Save As `models/hopper.tscn` (or another name,
    `dead_tree.tscn`). The game picks that file up instead of its placeholder; nothing to code.
-   - Hopper: origin at the foot, facing **-Z** (Godot's forward). Thing: origin between the feet, facing -Z.
+   - Hopper: origin at the foot, facing **-Z** (Godot's forward).
    - Dead tree: origin at the foot of the trunk; it is randomly turned and scaled 0.7-1.3.
 4. To replace the APC cube: put your APC .glb as a child of `APC` in `Intro.tscn` and hide (eye icon) or delete
    `APC/Body`. Keep the hatch where the camera rises (x 0, z 0.6), or move the camera keys with it.

@@ -563,7 +563,8 @@ public partial class TerminalView : Control
         double now = h.World.Time;
         if (!h.Paused)
         {
-            var known = new UnitReadings(now - h.Link.LastAckTime < 0.5, h.Link.PacketErrorRate, h.Link.RelaysLeft, r.Battery.Soc, r.Integrity, r.Fallen && r.Limp is not { Folds: true }, r.Trapped);
+            var known = new UnitReadings(now - h.Link.LastAckTime < 0.5, h.Link.PacketErrorRate, h.Link.RelaysLeft, r.Battery.Soc, r.Integrity, r.Fallen && r.Limp is not { Folds: true }, r.Trapped)
+                { Challenged = r.Radio?.Challenge is { } ask && now - ask.Heard < 1 ? System.Math.Max(0, ask.FireAt - now) : null };
             if (_board.Update(now, known, h.Station.Instruments) is { } cue) _audio.Alarm(cue);
         }
         _alerts.Show(_board.Active, _elapsed);
@@ -612,6 +613,10 @@ public partial class TerminalView : Control
             if (ev.Kind == "tripwire" && away < 2) Report("Tripwire contact");
             else if (ev.Kind is "blast" or "breach") Report(away < 4 ? "Detonation, close" : "Detonation, distant");
             else if (ev.Kind == "collapse" && away < 8) Report("Structure collapsed nearby. Path may be open");
+            else if (ev.Kind == "sentry_challenge" && away < 9) Report("IFF challenge received. No valid reply on file");
+            else if (ev.Kind == "sentry_lost" && away < 12 && r.Radio?.Challenge is { } asked && ev.Time - asked.Heard < 4) Report("Sentry lost track");
+            else if (ev.Kind == "zap" && away < 0.6) Report("Electric shock. Standing water is live");
+            else if (ev.Kind == "steam" && away < 2) Report("Steam discharge");
             else if (ev.Kind == "upset") Report("Unit rebooted. Memory corruption");
         }
         if (r.Integrity <= 0 && !_wasDestroyed) Report("Unit destroyed");
@@ -639,7 +644,7 @@ public partial class TerminalView : Control
                 _ => _event,
             });
         _pilotSeen = ps;
-        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? 0 : t.Attacks);
+        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Mind == Saltopto.Sim.Creatures.Mind.Swarm ? t.Attacks : 0);
         if (hits > _hitsSeen) Report("Impact. Radio down");
         else if (bites > _bitesSeen && h.World.Time > _bittenAt + 6)
         {

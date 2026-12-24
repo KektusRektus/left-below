@@ -49,7 +49,7 @@ public class HazardTests
         for (int seed = 1; seed <= 12; seed++)
         {
             BunkerLevel plain = BunkerGenerator.Generate(seed, new BunkerOptions(Pits: 1));
-            BunkerLevel a = BunkerGenerator.Generate(seed, new BunkerOptions(Pits: 1, Hazards: 20)), b = BunkerGenerator.Generate(seed, new BunkerOptions(Pits: 1, Hazards: 20));
+            BunkerLevel a = BunkerGenerator.Generate(seed, new BunkerOptions(Pits: 1, Hazards: 20) { Air = 4 }), b = BunkerGenerator.Generate(seed, new BunkerOptions(Pits: 1, Hazards: 20) { Air = 4 });
             Assert.Equal(plain.Terrain.Heights, a.Terrain.Heights);
             Assert.Equal(plain.Terrain.Prims.Select(p => p.Center), a.Terrain.Prims.Take(plain.Terrain.Prims.Count).Select(p => p.Center));
             Assert.Equal(a.Hazards.Select(h => (h.Kind, h.At)), b.Hazards.Select(h => (h.Kind, h.At)));

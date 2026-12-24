@@ -50,6 +50,47 @@ internal static class TrapLooks
         }
     }
 
+    /// <summary>A heap of cable that has been smouldering for longer than it should be able to.</summary>
+    public static void Smoulder(Terrain ter, Rng rng, Vec3 c)
+    {
+        double yaw = Math.Tau * rng.NextDouble();
+        ter.AddCylinder(c + new Vec3(0, 0, 0.10), new Vec3(Math.Cos(yaw), Math.Sin(yaw), 0), 0.10, 0.22, Materials.DarkRock, "smoulder");
+        for (int i = 0; i < 7; i++)
+        {
+            double a = Math.Tau * rng.NextDouble(), l = 0.12 + 0.25 * rng.NextDouble();
+            Vec3 from = c + new Vec3(0.12 * Math.Cos(a + 1), 0.12 * Math.Sin(a + 1), 0.02 + 0.14 * rng.NextDouble());
+            ter.AddThin(from, c + new Vec3((0.12 + l) * Math.Cos(a), (0.12 + l) * Math.Sin(a), 0.012), 0.006 + 0.004 * rng.NextDouble(), Materials.Rubber, "cable");
+        }
+        for (int i = 0; i < 4; i++) ter.AddBox(c + new Vec3((rng.NextDouble() - 0.5) * 0.4, (rng.NextDouble() - 0.5) * 0.4, 0.012), new Vec3(0.07, 0.05, 0.02), Materials.DarkRock, "smoulder", 6 * rng.NextDouble());
+    }
+
+    /// <summary>A cable that hangs from the ceiling into the water.</summary>
+    public static void LiveEnd(Terrain ter, Rng rng, Vec3 c)
+    {
+        Vec3 last = new(c.X + 0.5 * (rng.NextDouble() - 0.5), c.Y + 0.5 * (rng.NextDouble() - 0.5), BunkerGenerator.WallHeight);
+        for (int i = 1; i <= 4; i++)
+        {
+            double k = i / 4.0;
+            Vec3 next = new(last.X + (c.X - last.X) * 0.5 + 0.12 * (rng.NextDouble() - 0.5), last.Y + (c.Y - last.Y) * 0.5 + 0.12 * (rng.NextDouble() - 0.5), BunkerGenerator.WallHeight * (1 - k) + 0.01);
+            ter.AddThin(last, next, 0.007, Materials.Rubber, "cable");
+            last = next;
+        }
+        ter.AddThin(last, last + new Vec3(0.04, 0.02, 0.012), 0.004, Rust, "cable");
+    }
+
+    /// <summary>A length of pipe on the wall with a split in it.</summary>
+    public static void Cracked(Terrain ter, Rng rng, Vec3 at, Vec3 wall)
+    {
+        var side = new Vec3(-wall.Y, wall.X, 0);
+        double l = 0.7 + 0.5 * rng.NextDouble();
+        ter.AddCylinder(at - wall * 0.05, side, 0.035, l, Rust, "pipe");
+        foreach (int s in new[] { -1, 1 })
+        {
+            ter.AddCylinder(at - wall * 0.05 + side * (s * l / 2), side, 0.05, 0.03, Rust, "pipe");
+            ter.AddCylinder(at - wall * 0.02 + side * (s * l / 2), wall, 0.03, 0.08, Rust, "pipe");
+        }
+    }
+
     /// <summary>Everything in the doorway but the hole. <paramref name="slab"/> fills from..to across, z0..z1.</summary>
     public static void Barricade(Terrain ter, Rng rng, Action<double, double, double, double> slab, Vec3 mid, Vec3 side, Vec3 along, double half, double at, double gap, double roof)
     {

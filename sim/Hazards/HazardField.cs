@@ -25,7 +25,7 @@ public sealed class HazardField
     private readonly Rng _rng;
     private readonly List<(Vec3 At, double When)> _fuses = new();
     private readonly HashSet<Hazard> _spent = new(ReferenceEqualityComparer.Instance);
-    private readonly List<double> _upsetUntil = new();
+    private readonly List<double> _upsetUntil = new(), _shockAt = new();
     private double _nextVoice = 12;
 
     public HazardField(IReadOnlyList<Hazard> hazards, ITerrain terrain, Rng rng)
@@ -88,6 +88,67 @@ public sealed class HazardField
         return sum;
     }
 
+    /// <summary>A vent of steam opens for <see cref="SteamTime"/> s in every <see cref="SteamPeriod"/> s.</summary>
+    public const double SteamPeriod = 9, SteamTime = 2.4;
+    /// <summary>What a light has to get through [optical depth] before nothing is seen on the other side.</summary>
+    public const double Blind = 2;
+    private double _now;
+
+    public bool Blows(Hazard h, double time) => h.Kind == HazardKind.Steam && (time + 3.7 * h.At.X + 2.3 * h.At.Y) is var t && t - SteamPeriod * Math.Floor(t / SteamPeriod) < SteamTime;
+
+    /// <summary>Everything that hides at <paramref name="time"/>: where, how wide, how thick in the middle.</summary>
+    public IEnumerable<(Vec3 At, double Radius, double Thick)> Clouds(double time)
+    {
+        foreach (Hazard h in Hazards)
+        {
+            if (h.Kind == HazardKind.Smoke) yield return (h.At, h.Radius, h.Strength);
+            else if (Blows(h, time)) for (int i = 0; i < 3; i++) yield return (h.At + (h.To - h.At) * (0.15 + 0.35 * i), h.Radius * (0.6 + 0.25 * i), h.Strength);
+        }
+    }
+
+    /// <summary>Optical depth of the smoke along a line: 0 = clear, <see cref="Blind"/> = nothing to be seen. It fills a
+    /// room from the floor to the ceiling.</summary>
+    public double Smoke(Vec3 from, Vec3 to) => Smoke(from, to, _now);
+    private double Smoke(Vec3 from, Vec3 to, double time)
+    {
+        double sum = 0;
+        foreach (var (at, radius, thick) in Clouds(time)) sum += Through(from, to, at, radius, thick);
+        return sum;
+    }
+
+    /// <summary>One cloud: (1 - r²/R²) thick, along the line, exactly.</summary>
+    public static double Through(Vec3 from, Vec3 to, Vec3 at, double radius, double thick)
+    {
+        double dx = to.X - from.X, dy = to.Y - from.Y, len = (to - from).Length, a = dx * dx + dy * dy;
+        double fx = from.X - at.X, fy = from.Y - at.Y, c = fx * fx + fy * fy - radius * radius;
+        if (len < 1e-9) return 0;
+        double t0 = 0, t1 = 1, b = 2 * (fx * dx + fy * dy);
+        if (a < 1e-12) { if (c >= 0) return 0; }
+        else
+        {
+            double disc = b * b - 4 * a * c;
+            if (disc <= 0) return 0;
+            double s = Math.Sqrt(disc);
+            t0 = Math.Max(0, (-b - s) / (2 * a));
+            t1 = Math.Min(1, (-b + s) / (2 * a));
+            if (t1 <= t0) return 0;
+        }
+        double F(double t) => -(c * t + b * t * t / 2 + a * t * t * t / 3);
+        return thick * len * (F(t1) - F(t0)) / (radius * radius);
+    }
+
+    private readonly Rng _haze = new(90121);
+
+    /// <summary>What smoke does to a pulse that would come back from <paramref name="t"/> metres away: mostly it gets through;
+    /// the thicker it is the more are lost (NaN), and a few come back from the smoke itself.</summary>
+    public double Scatter(Vec3 o, Vec3 d, double t)
+    {
+        double depth = Smoke(o, o + d * t);
+        if (depth < 0.05) return t;
+        double lost = 1 - Math.Exp(-0.10 * depth), u = _haze.NextDouble();
+        return u >= lost ? t : u < 0.08 * lost ? t * (0.3 + 0.6 * _haze.NextDouble()) : double.NaN;
+    }
+
     /// <summary>1 in the middle, 0 at the hazard's radius.</summary>
     private static double Fall(Hazard h, Vec3 p)
     {
@@ -110,7 +171,10 @@ public sealed class HazardField
     /// <summary>One step at <paramref name="time"/> on every unit; events go to the world.</summary>
     internal void Step(double time, World world)
     {
-        while (_upsetUntil.Count < world.Units.Count) _upsetUntil.Add(-1);
+        _now = time;
+        while (_upsetUntil.Count < world.Units.Count) { _upsetUntil.Add(-1); _shockAt.Add(-1); }
+        foreach (Hazard h in Hazards)
+            if (h.Kind == HazardKind.Steam && Blows(h, time) && !Blows(h, time - Period)) world.Report(new WorldEvent(time, "steam", h.At));
         for (int u = 0; u < world.Units.Count; u++)
         {
             IRobot r = world.Units[u];
@@ -138,6 +202,14 @@ public sealed class HazardField
                     world.Report(new WorldEvent(time, "tripwire", h.At));
                 }
                 else if (h.Kind == HazardKind.Lianas && near < 1.3) Tangle(r, h);
+                else if (h.Kind == HazardKind.Steam && Blows(h, time)) Scald(r, h);
+                else if (h.Kind == HazardKind.LiveWater && r.Position.Z < 0.5 && _terrain.MaterialAt(r.Position.X, r.Position.Y) == Materials.Water && near < 1.4 * h.Radius && time >= _shockAt[u])
+                {
+                    _shockAt[u] = time + 0.7;
+                    r.Hurt(ShockHarm);
+                    if (r.Radio is { } rad) rad.JamUntil = Math.Max(rad.JamUntil, time + 0.4);
+                    world.Report(new WorldEvent(time, "zap", r.Position));
+                }
             }
         }
         for (int i = _fuses.Count - 1; i >= 0; i--)
@@ -152,6 +224,19 @@ public sealed class HazardField
             _nextVoice = time + 7 + 16 * _rng.NextDouble();
             foreach (Hazard h in Hazards) if (h.Kind == HazardKind.Voices) world.Report(new WorldEvent(time, "voice", h.At));
         }
+    }
+
+    /// <summary>Damage from one shock, and from a second in the steam.</summary>
+    public const double ShockHarm = 0.02, ScaldHarm = 0.03;
+
+    /// <summary>Steam pushes a unit along with it and gets in everywhere.</summary>
+    private static void Scald(IRobot r, Hazard h)
+    {
+        Vec3 d = h.To - h.At;
+        double l = d.Length, along = Vec3.Dot(r.Position - h.At, d) / (l * l);
+        if (along < -0.05 || along > 1.05 || (r.Position - (h.At + d * along)).Length > 0.45) return;
+        r.Kick(d * (2.2 * Period / l), Vec3.Zero);
+        r.Hurt(ScaldHarm * Period);
     }
 
     /// <summary>A hanging root drags on what pushes through it; what flies gets it in the rotors.</summary>

@@ -57,9 +57,7 @@ public partial class HopperDebugView : Node3D
         }
         mm.VisibleInstanceCount = n;
     }
-    /// <summary>Drop a model scene here to replace the placeholder (origin on the floor, facing +Z).</summary>
-    private const string ThingModelPath = "res://models/thing.tscn";
-    private readonly List<Node3D> _thingViews = new();
+    private readonly List<CreatureView> _thingViews = new();
     /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
     private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
@@ -288,7 +286,7 @@ public partial class HopperDebugView : Node3D
             _cloudDirty = true;
         };
         if (_primary) UpdateCabinet();
-        // --meet=husk: one of that kind 2.2 m ahead (smoke runs)
+        // --meet=loader: one of that kind 2.2 m ahead (smoke runs)
         if (_primary && Site.Floor == 0)
             foreach (string a in OS.GetCmdlineUserArgs())
                 if (a.StartsWith("--meet=") && System.Array.Find(Saltopto.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
@@ -806,7 +804,7 @@ public partial class HopperDebugView : Node3D
         mesh.SurfaceEnd();
     }
 
-    /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
+    /// <summary>The hostile machines, in the truth view only.</summary>
     private void UpdateThing()
     {
         for (int i = 0; i < _thingViews.Count; i++) _thingViews[i].Visible = i < _world.Things.Count && SharedShown;
@@ -817,35 +815,13 @@ public partial class HopperDebugView : Node3D
     {
         if (index >= _thingViews.Count)
         {
-            Node3D _thingView;
-            Saltopto.Sim.Creatures.Breed b = thing.Breed;
-            if (b.Mind != Saltopto.Sim.Creatures.Mind.Stalk) _thingView = CreatureView.Build(b, index);
-            else if (ResourceLoader.Exists(ThingModelPath) && GD.Load<PackedScene>(ThingModelPath) is { } scene) _thingView = scene.Instantiate<Node3D>();
-            else
-                _thingView = new MeshInstance3D
-                {
-                    Name = "ThingPlaceholder",
-                    Mesh = new CapsuleMesh { Radius = (float)Saltopto.Sim.Creatures.Thing.Radius, Height = (float)Saltopto.Sim.Creatures.Thing.Height },
-                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.04f, 0.04f), Roughness = 1 },
-                };
-            AddChild(_thingView);
-            _thingViews.Add(_thingView);
+            var made = CreatureView.Build(thing.Breed, index);
+            AddChild(made);
+            _thingViews.Add(made);
         }
-        Node3D view = _thingViews[index];
+        CreatureView view = _thingViews[index];
         view.Visible = SharedShown;
-        Vec3 p = thing.Position;
-        if (view is CreatureView other) { other.Show(thing, _world.Time, _unit.Position); return; }
-        if (thing.Dead)
-        {
-            // shot: lying on the floor
-            view.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), Saltopto.Sim.Creatures.Thing.Radius);
-            view.Rotation = new Vector3(Mathf.Pi / 2, view.Rotation.Y, 0);
-            return;
-        }
-        // the placeholder capsule is centred; a model scene stands on the floor
-        view.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), view.Name.ToString().StartsWith("ThingPlaceholder") ? p.Z : 0);
-        Vec3 to = _unit.Position - p;
-        view.Rotation = new Vector3(0, Mathf.Atan2((float)to.X, (float)-to.Y), 0);
+        view.Show(thing, _world.Time);
     }
 
     /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the

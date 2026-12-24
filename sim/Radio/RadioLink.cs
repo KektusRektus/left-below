@@ -143,6 +143,8 @@ public sealed class RadioLink
     public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + _mates.Length + 1 || ViaMate is { Link.Wired: true };
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
+    /// <summary>Somebody on the unit's own channel asks who it is: when they open fire, and when this was heard last.</summary>
+    public (double FireAt, double Heard)? Challenge { get; internal set; }
     /// <summary>What the place takes away [dB] (a radio shadow; 0 = nothing).</summary>
     public double ExtraLoss { get; set; }
 

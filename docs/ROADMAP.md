@@ -34,7 +34,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Teams of up to four on one radio network with one shared map per floor (lidar and echoes fused into the same cloud)
 - [x] Return along the own track (N, and by itself when the link is lost); the scout explores on its own (I); big units carry small ones (O)
 - [x] Settings for every instrument, turret, siren and sounder; generic part names
-- [x] Husk (body horror), swarm and spider besides the stalker; reverb from the room's shape
+- [x] Loader, ticks (with ventilation), rigger and sentry besides the stalker, all of them machines; smoke, steam, live water; reverb from the room's shape
 - [x] Bunkers laid out like built ones; a map of the country, bunkers that last, papers that lead to others
 - [x] Jobs of six kinds, hearsay before a run, one level deeper after the job, unrest, strange data (docs/CAREER.md)
 - [ ] A bunker of the week with a shared seed; the first half hour (jobs that teach)
@@ -44,7 +44,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [ ] Models for the placeholders (docs/TWEAKING.md)
 
 ## After VS1 (not now)
-Hop preview · Thing models (Patrik) at `game/models/thing.tscn` · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more tools and weapons · more objective types ·
+Hop preview · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more tools and weapons · more objective types ·
 sound that goes round corners · first-person-quality animations ·
 squad of 4 · microphone and sound-based Thing ·
 more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · free mechanisms in the

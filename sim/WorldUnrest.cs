@@ -66,6 +66,7 @@ public sealed partial class World
         _sendDue = Time + (u.Mood == Mood.Hunting ? 9 : 18);
         foreach (Thing th in _things)
         {
+            if (th.Breed.Mind == Mind.Guard) continue;
             // to the noise; in a hunt to about where somebody is
             if (u.Mood == Mood.Hunting)
             {
@@ -114,7 +115,7 @@ public sealed partial class World
     /// <summary>Blows on the welded door it is shut in behind; the fourth takes the door down.</summary>
     private void Batter(Thing th, List<IRobot> here)
     {
-        if (th.Breed.Mind == Mind.Swarm) return;
+        if (th.Breed.Mind is Mind.Swarm or Mind.Guard) return;
         DoorState? near = null;
         foreach (DoorState d in _doors)
         {

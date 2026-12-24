@@ -90,7 +90,7 @@ public sealed partial class World
             if (_derelicts.Contains(r) || r.Radio is null or { Down: true }) continue;
             foreach (Thing th in _things)
             {
-                if (th.Dead || (sight is not null && th.Breed.Mind == Mind.Swarm)) continue;
+                if (th.Dead || th.State == ThingState.Duct || (sight is not null && th.Breed.Mind is Mind.Swarm or Mind.Guard)) continue;
                 Vec3 to = r.Position - th.Position;
                 double d = to.Length;
                 if (d >= bd || (sight is not null && (d < 1.2 || !th.Sees(r.Position)))) continue;

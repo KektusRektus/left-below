@@ -23,12 +23,16 @@ public enum ThingState
     Fleeing,
     /// <summary>Shot: a heap on the floor, for good.</summary>
     Dead,
-    /// <summary>Hangs quite still and waits (spider).</summary>
+    /// <summary>Quite still, waiting (rigger), or looking about (sentry).</summary>
     Lurk,
+    /// <summary>In the ventilation: nothing sees it (ticks).</summary>
+    Duct,
+    /// <summary>Has asked who is there and counts down (sentry).</summary>
+    Challenge,
 }
 
 /// <summary>
-/// Whatever lives in the bunker. Started as a port of the reference's <c>class Thing</c> (walks the open cells to the
+/// One of the machines that still run in the bunker. Started as a port of the reference's <c>class Thing</c> (walks the open cells to the
 /// robot while nobody looks, knocks it over, jams the radio); the behaviour is now a state machine (docs/DECISIONS.md
 /// 2026-12-07): it roams, hunts what it hears (hops) or sees (the LED, the laser, the strobe), stalks the robot from
 /// cover and peeks out, ducks back when a sensor catches it, and only attacks after stalking for a while. After a hit or
@@ -100,7 +104,10 @@ public sealed partial class Thing
         {
             _pack = pack ?? new Pack();
             _pack.Members.Add(this);
+            _feet = position;
+            _perch = 0.12 + 1.5 * rng.NextDouble();
         }
+        if (b.Mind == Mind.Guard) Bolt(position);
         var c = new Vec3(position.X, position.Y, _z);
         if (reuse >= 0)
         {
@@ -158,6 +165,7 @@ public sealed partial class Thing
     {
         if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
         double d = Flat(at);
+        if (Params.Breed.Mind == Mind.Guard) { if (d < range) TurnTo(at, time); return; }
         if (Asleep) range *= 0.5;
         if (d > range || (d > range / 2 && !LineOfSight(at))) return;
         if (Params.Breed.Mind == Mind.Ambush) { if (State == ThingState.Lurk && d > 1.5) { State = ThingState.Hunt; _goal = NewLair(new Vec2(at.X, at.Y)); _phaseUntil = time + 30; } return; }
@@ -179,7 +187,7 @@ public sealed partial class Thing
         if (Health <= 0) { Kill(); return; }
         _blow = time - _blowAt < 0.2 ? _blow + hp : hp;
         _blowAt = time;
-        if (Params.Breed.Mind == Mind.Press)
+        if (Params.Breed.Mind is Mind.Press or Mind.Guard)
         {
             if (_blow >= Heavy) _stunUntil = time + 1.2;
             return; // it does not run
@@ -197,7 +205,54 @@ public sealed partial class Thing
         _goal = null;
         Moving = false;
         Vec3 p = Position;
+        if (Overhead) return; // it stays where it is bolted, and hangs its head
         _terrain.MovePrim(_prim, new Vec3(p.X, p.Y, Params.Breed.Mind is Mind.Stalk or Mind.Press ? HeapHeight - Tall / 2 : 0.2 * Tall));
+    }
+
+    private Vec3 _was, _ahead = Vec3.UnitX;
+    private bool _tracked;
+
+    /// <summary>How far it has gone [m], for its legs; where its head is turned from straight ahead [rad].</summary>
+    public double Walked { get; private set; }
+    public double Look { get; private set; }
+
+    /// <summary>What is up for its feet: they are on the floor, on the ceiling or on a wall.</summary>
+    public Vec3 Up => Params.Breed.Mind switch
+    {
+        Mind.Ambush when !Dead && _z > 1.2 => new Vec3(0, 0, -1),
+        Mind.Guard when Overhead => new Vec3(0, 0, -1),
+        Mind.Swarm when !Dead && _face is (int side, _) && _z > Tall && MathUtil.Hypot(Position.X - _feet.X, Position.Y - _feet.Y) > 0.01 => side < 2 ? new Vec3(side == 0 ? -1 : 1, 0, 0) : new Vec3(0, side == 2 ? -1 : 1, 0),
+        _ => Vec3.UnitZ,
+    };
+
+    /// <summary>Its axes: ahead, left, up.</summary>
+    public Mat3 Axes
+    {
+        get
+        {
+            Vec3 z = Up, x = _ahead - z * Vec3.Dot(_ahead, z);
+            if (x.Length < 0.05) x = Math.Abs(z.Z) > 0.5 ? Vec3.UnitX : Vec3.UnitZ;
+            x = x.Normalized();
+            Vec3 y = Vec3.Cross(z, x);
+            return new Mat3(x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z);
+        }
+    }
+
+    /// <summary>Which way it goes and how far (only for its looks).</summary>
+    internal void Track(double dt)
+    {
+        Vec3 p = Position, d = p - _was;
+        _was = p;
+        if (!_tracked) { _tracked = true; return; }
+        double l = d.Length;
+        if (Dead || l > 1) return;
+        Walked += l;
+        Vec3 to = l > 0.002 ? d * (1 / l) : State is ThingState.Attack && Prey is { } r ? (r.Position - p) with { Z = 0 } : default;
+        if (to.Length > 1e-6) _ahead = _ahead * (1 - Math.Min(1, 6 * dt)) + to.Normalized() * Math.Min(1, 6 * dt);
+        if (_ahead.Length < 1e-3) _ahead = to.Length > 0 ? to.Normalized() : Vec3.UnitX;
+        double want = Prey is { } u && State is ThingState.Stalk or ThingState.Attack
+            ? Angle(Math.Atan2(Prey!.Position.Y - p.Y, Prey.Position.X - p.X) - Math.Atan2(_ahead.Y, _ahead.X)) : 0.5 * Math.Sin(0.7 * Walked + 0.13 * p.X);
+        Look += MathUtil.Clamp(MathUtil.Clamp(want, -1.6, 1.6) - Look, -2 * dt, 2 * dt);
     }
 
     private double _luredUntil = -9;
@@ -206,17 +261,18 @@ public sealed partial class Thing
     /// off to attack).</summary>
     public void Lure(Vec3 at, double range, double time)
     {
-        if (Calm(time) || State == ThingState.Attack || Flat(at) > range) return;
+        if (Calm(time) || State is ThingState.Attack or ThingState.Duct || Params.Breed.Mind == Mind.Guard || Flat(at) > range) return;
         if (Flat(at) > range / 2 && !LineOfSight(at)) return;
         _luredUntil = time + 2.5;
         StrikeAt = null;
+        if (_pack is { } k) { k.Goal = new Vec2(at.X, at.Y); k.Until = time + 5; k.Hunting = true; return; }
         if (State != ThingState.Hunt || Flat(at) > 0.8) StartHunt(at, time);
     }
 
     /// <summary>Drives it off for <paramref name="seconds"/> (a siren, a flame, a wound).</summary>
     public void Repel(double time, double seconds)
     {
-        if (Dead) return;
+        if (Dead || Params.Breed.Mind == Mind.Guard) return;
         if (Params.Breed.Mind == Mind.Press) seconds *= 0.4;
         _fleeUntil = Math.Max(_fleeUntil, time + seconds);
         _cooldownUntil = Math.Max(_cooldownUntil, _fleeUntil + 6 * Params.Cooldown);
@@ -231,6 +287,7 @@ public sealed partial class Thing
         if (Flat(at) > range || !LineOfSight(at)) return;
         if (Params.Breed.Mind == Mind.Swarm) { if (Flat(at) < ScatterRange) Scatter(time); return; }
         if (Params.Breed.Mind == Mind.Ambush) return;
+        if (Params.Breed.Mind == Mind.Guard) { TurnTo(at, time); return; }
         StartHunt(at, time);
     }
 
@@ -242,7 +299,7 @@ public sealed partial class Thing
     /// <summary>It sets off to look at a place, unless it has something better to do.</summary>
     internal void Send(Vec3 to, double time)
     {
-        if (Calm(time) || State is ThingState.Stalk or ThingState.Attack || Params.Breed.Mind == Mind.Ambush) return;
+        if (Calm(time) || State is ThingState.Stalk or ThingState.Attack || Params.Breed.Mind is Mind.Ambush or Mind.Guard) return;
         if (_pack is { } k) { k.Goal = new Vec2(to.X, to.Y); k.Until = time + 25; k.Hunting = true; return; }
         StartHunt(to, time);
     }
@@ -254,7 +311,11 @@ public sealed partial class Thing
         _phaseUntil = time + 25; // gives up after a while
     }
 
-    private double Flat(Vec3 p) => MathUtil.Hypot(p.X - Position.X, p.Y - Position.Y);
+    /// <summary>Where it walks: under itself, for one that hangs on a wall at the foot of it.</summary>
+    private Vec3 Here => _pack is null ? Position : new Vec3(_feet.X, _feet.Y, _z);
+    private double Flat(Vec3 p) => MathUtil.Hypot(p.X - Here.X, p.Y - Here.Y);
+    /// <summary>What hides one thing from another without being solid (smoke), if the world has any.</summary>
+    internal Func<Vec3, Vec3, bool>? Veil { get; set; }
 
     /// <summary>Nothing stands between it and a place.</summary>
     public bool Sees(Vec3 p) => LineOfSight(p);
@@ -268,6 +329,7 @@ public sealed partial class Thing
         Vec3 d = target - head;
         double len = d.Length;
         if (len < 1e-6) return true;
+        if (Veil?.Invoke(head, target) == true) return false;
         Vec3 u = d * (1 / len);
         Vec3 start = head + u * (Girth + 0.05); // out of its own body
         double rest = len - Girth - 0.05;
@@ -279,9 +341,9 @@ public sealed partial class Thing
     /// line of sight, it freezes and then flees. True if it was hit.</summary>
     public bool Flash(Vec3 from, double range, double time)
     {
-        if (Dead || Flat(from) > range || !LineOfSight(from)) return false;
+        if (Dead || State == ThingState.Duct || Flat(from) > range || !LineOfSight(from)) return false;
         _stunUntil = time + StunTime;
-        if (Params.Breed.Mind == Mind.Press) { _stunUntil = time + 2 * StunTime; return true; } // dazed, not driven off
+        if (Params.Breed.Mind is Mind.Press or Mind.Guard) { _stunUntil = time + 2 * StunTime; return true; } // dazed, not driven off
         _fleeUntil = _stunUntil + FleeTime;
         _cooldownUntil = _fleeUntil + StrobeCooldown * Params.Cooldown;
         _goal = null;
@@ -295,6 +357,8 @@ public sealed partial class Thing
         _now = time;
         Prey = r;
         if (Dead) return;
+        if (State == ThingState.Duct) { InDuct(time); return; }
+        if (Params.Breed.Mind == Mind.Guard) { Guard(dt, time, r); return; }
         bool watched = time - SeenTime < WatchHold;
         if (time < _stunUntil) { State = ThingState.Stunned; StrikeAt = null; return; }
         if (time < _fleeUntil)
@@ -302,7 +366,9 @@ public sealed partial class Thing
             State = ThingState.Fleeing;
             StrikeAt = null;
             if (Params.Breed.Mind == Mind.Ambush) _z = Math.Min(_ceiling - Tall / 2, _z + 0.9 * dt); // up and away
+            if (_pack is { Duct: not null } bolted) { ToVent(dt, FleeSpeed, bolted, time); return; }
             Walk(dt, FleeSpeed, new Vec2(r.Position.X, r.Position.Y), away: true, time);
+            if (_pack is not null) Cling(dt, time);
             return;
         }
         if (State is ThingState.Stunned || (State == ThingState.Fleeing && Params.Breed.Mind != Mind.Ambush)) { State = ThingState.Roam; _goal = null; }
@@ -424,7 +490,7 @@ public sealed partial class Thing
 
     /// <summary>Whether its middle can be in cell <paramref name="k"/>: small ones creep under and between things, what
     /// hangs under the ceiling passes over them.</summary>
-    private bool Free(int k) => _level.Open[k] && (Params.Breed.Mind is Mind.Swarm or Mind.Ambush || !_level.Furnished(k));
+    internal bool Free(int k) => _level.Open[k] && (Params.Breed.Mind is Mind.Swarm or Mind.Ambush || !_level.Furnished(k));
 
     private int CellOf(double x, double y)
     {
@@ -494,8 +560,9 @@ public sealed partial class Thing
 
     /// <summary>Breadth-first distances (in cells) from <paramref name="target"/> over the open cells; null if the
     /// target is nowhere near open space.</summary>
-    private int[]? Flow(Vec2 target)
+    internal int[]? Flow(Vec2 target)
     {
+        if (_pack is not null) return AlongWalls(target);
         int n = _level.OpenN;
         int rk = NearestFree(target);
         if (rk < 0) return null;
@@ -523,13 +590,13 @@ public sealed partial class Thing
     private void Walk(double dt, double speed, Vec2 goal, bool away, double time)
     {
         speed *= Params.Speed;
-        Vec3 p = Position;
+        Vec3 p = Here;
         double tx = goal.X - p.X, ty = goal.Y - p.Y, d = MathUtil.Hypot(tx, ty);
         Vec2 dir = d > 1e-6 ? new Vec2(tx / d, ty / d) : new Vec2(0, 0);
         if (away) dir = new Vec2(-dir.X, -dir.Y);
         if (_field is null || time - _fieldTime > 1 || (goal - _fieldGoal).Length > 0.25)
         {
-            _field = Flow(goal);
+            _field = _pack is { } all ? all.Way(this, goal, time) : Flow(goal);
             _fieldTime = time;
             _fieldGoal = goal;
         }
@@ -591,7 +658,7 @@ public sealed partial class Thing
     public bool HasWay(Vec3 to)
     {
         if (Flow(new Vec2(to.X, to.Y)) is not { } f) return false;
-        int k = NearestFree(new Vec2(Position.X, Position.Y));
+        int k = NearestFree(new Vec2(Here.X, Here.Y));
         return k >= 0 && f[k] >= 0;
     }
 
@@ -603,7 +670,7 @@ public sealed partial class Thing
         if (State != ThingState.Roam) return;
         _goal = null;
         _phaseUntil = time + 1;
-        if (_pack is { Hunting: false } k) k.Goal = null;
+        if (_pack is { Hunting: false } k) (k.Goal, k.Chosen) = (null, null);
     }
 
     /// <summary>Goes there as far as walls and furniture let it: never into a cell that is not free, and its body keeps off
@@ -611,7 +678,7 @@ public sealed partial class Thing
     /// <param name="through">It squeezes through a gap that way: nothing pushes it back.</param>
     private void MoveTo(Vec2 at, Vec2? through = null)
     {
-        Vec3 p = Position;
+        Vec3 p = Here;
         int from = CellOf(p.X, p.Y);
         bool Ok(double x, double y) { int k = CellOf(x, y); return k >= 0 && (k == from || Free(k)); }
         if (from >= 0 && Free(from))
@@ -638,6 +705,7 @@ public sealed partial class Thing
             if (Ok(x + px, y + py)) (x, y) = (x + px, y + py);
             at = new Vec2(x, y);
         }
+        _feet = at;
         _terrain.MovePrim(_prim, new Vec3(at.X, at.Y, _z));
     }
 }

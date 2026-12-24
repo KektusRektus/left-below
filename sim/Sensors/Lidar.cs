@@ -61,6 +61,8 @@ public sealed class Lidar
     public long Points { get; private set; }
     /// <summary>Called with the world point of a return from a creature.</summary>
     public Action<Vec3>? CreatureHit { get; set; }
+    /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
+    public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
     /// <summary>Measures the points due up to <paramref name="time"/> from the true pose; true when a window is
     /// complete and its points wait in <see cref="TakeWindow"/>.</summary>
@@ -86,11 +88,13 @@ public sealed class Lidar
             if (_terrain.RayAll(o, d, p.Range, _rng) is not { } hit || hit.T < p.MinRange) continue;
             double refl = Materials.All[hit.Material].Reflectance;
             if (hit.T > p.Range * Math.Sqrt(Math.Clamp(refl / 0.9, 0.02, 1))) continue;
-            if (hit.Material == Materials.Unknown) CreatureHit?.Invoke(o + d * hit.T);
+            double back = Air?.Invoke(o, d, hit.T) ?? hit.T;
+            if (double.IsNaN(back)) continue;
+            if (hit.Material == Materials.Unknown && back == hit.T) CreatureHit?.Invoke(o + d * hit.T);
             _time.Add(ts);
             _head.Add((float)head);
             _fast.Add((float)fast);
-            _range.Add((float)(hit.T + _rng.NextGaussian() * p.RangeNoise));
+            _range.Add((float)(back + _rng.NextGaussian() * p.RangeNoise));
         }
         if (time - _windowStart < p.PacketPeriod) return false;
         _windowStart = time;

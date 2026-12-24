@@ -55,7 +55,7 @@ public sealed partial class World
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         var sight = new UnitSight(this) { Owner = h };
-        if (tofRng != null) h.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
+        if (tofRng != null) h.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen, Air = Air };
         if (cameraRng != null) h.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = h, Detailed = true }, cameraRng), h);
         if (laserRng != null) h.Laser = new LaserLine(p.Laser, sight, laserRng);
         _robots.Add(h);
@@ -74,8 +74,8 @@ public sealed partial class World
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
         var sight = new UnitSight(this) { Owner = w };
-        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, sight, lidarRng) { CreatureHit = ThingSeen };
-        if (tofRng != null) w.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen };
+        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, sight, lidarRng) { CreatureHit = ThingSeen, Air = Air };
+        if (tofRng != null) w.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen, Air = Air };
         if (cameraRng != null) w.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = w, Detailed = true }, cameraRng), w);
         if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
             w.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
@@ -119,6 +119,8 @@ public sealed partial class World
     /// <summary>What happened so far that makes a sound or a light (truth side), oldest first.</summary>
     public IReadOnlyList<Hazards.WorldEvent> Events => _events;
     internal void Report(Hazards.WorldEvent e) => _events.Add(e);
+
+    private double Air(Vec3 o, Vec3 d, double t) => _hazards?.Scatter(o, d, t) ?? t;
 
     /// <summary>Puts the level's hazards to work. <paramref name="rng"/> is their own random stream.</summary>
     public void AddHazards(Levels.BunkerLevel level, Rng rng)
@@ -182,8 +184,7 @@ public sealed partial class World
         if (at is Vec2 here)
         {
             var placed = new Creatures.Thing(level, here, rng, reuse, p, pack);
-            _things.Add(placed);
-            return placed;
+            return Wire(placed);
         }
         var far = new List<Levels.Room>();
         foreach (Levels.Room rm in level.Rooms)
@@ -196,15 +197,31 @@ public sealed partial class World
         }
         if (far.Count == 0) return null;
         Levels.Room room = far[(int)System.Math.Floor(rng.NextDouble() * far.Count)];
-        var th = new Creatures.Thing(level, level.NearestOpen(room.Center), rng, reuse, p);
+        return Wire(new Creatures.Thing(level, level.NearestOpen(room.Center), rng, reuse, p));
+    }
+
+    private Creatures.Thing Wire(Creatures.Thing th)
+    {
         _things.Add(th);
+        th.Veil = (a, b) => _hazards is { } hz && hz.Smoke(a, b) > Saltopto.Sim.Hazards.HazardField.Blind;
+        th.Did = (kind, at) =>
+        {
+            Report(new Hazards.WorldEvent(Time, kind, at));
+            if (kind != "sentry_shot") return;
+            Shine(new Glow(GlowKind.Muzzle, at, 0.05, Time));
+            Noise(at, SentryHeard, 0.25);
+        };
         return th;
     }
+
+    /// <summary>A sentry's shots carry this far [m].</summary>
+    private const double SentryHeard = 10;
 
     /// <summary>A whole pack (or a single creature) of a breed, somewhere far from the way in.</summary>
     public void AddPack(Levels.BunkerLevel level, Rng rng, Creatures.ThingParams p, Vec2? at = null)
     {
         if (p.Breed.Mind == Creatures.Mind.Stalk) { AddThing(level, rng, at, p); return; }
+        if (p.Breed.Mind == Creatures.Mind.Guard && at is null && (at = Post(level, rng)) is null) return;
         if (at is null)
         {
             // anywhere open and not near the way in; spiders in the passages
@@ -226,11 +243,43 @@ public sealed partial class World
             if (at is null) return;
         }
         var pack = new Creatures.Pack();
-        for (int i = 0; i < p.Breed.Pack; i++)
+        int many = p.Breed.Fewest + (int)(rng.NextDouble() * (p.Breed.Pack - p.Breed.Fewest + 1));
+        for (int i = 0; i < many; i++)
         {
-            double a = 2.4 * i, r = p.Breed.Pack == 1 ? 0 : 0.12 * System.Math.Sqrt(i);
+            double a = 2.4 * i, r = many == 1 ? 0 : 0.12 * System.Math.Sqrt(i);
             AddThing(level, new Rng(unchecked((int)(rng.NextDouble() * int.MaxValue))), new Vec2(at.Value.X + r * System.Math.Cos(a), at.Value.Y + r * System.Math.Sin(a)), p, pack);
         }
+    }
+
+    /// <summary>Where a sentry is bolted down: far from the way in and out of sight of it, off the ways, much in view.</summary>
+    private Vec2? Post(Levels.BunkerLevel level, Rng rng)
+    {
+        int n = level.OpenN;
+        double g = level.OpenCell, o = level.Terrain.Origin, worth = double.MinValue;
+        Vec2? best = null;
+        var way = new Vec3(level.Spawn.X, level.Spawn.Y, 0.4);
+        for (int k = 0; k < 500; k++)
+        {
+            int i = (int)(rng.NextDouble() * n), j = (int)(rng.NextDouble() * n);
+            if (!level.Open[j * n + i] || level.Furnished(j * n + i)) continue;
+            var c = new Vec2(o + (i + 0.5) * g, o + (j + 0.5) * g);
+            if (MathUtil.Hypot(c.X - level.Spawn.X, c.Y - level.Spawn.Y) < 8 || level.Terrain.TopAt(c.X, c.Y) > 0.03) continue;
+            if (level.Lift is { } l && MathUtil.Hypot(c.X - l.X, c.Y - l.Y) < 2.5) continue;
+            if (_things.Exists(t => t.Breed.Mind == Creatures.Mind.Guard && MathUtil.Hypot(t.Position.X - c.X, t.Position.Y - c.Y) < 6)) continue;
+            // in a corner or against a wall: at most five of the eight cells around are open, and there is room beside it
+            int open = 0;
+            for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) if ((a != 0 || b != 0) && i + a >= 0 && j + b >= 0 && i + a < n && j + b < n && level.Open[(j + b) * n + i + a]) open++;
+            if (open is < 3 or > 5) continue;
+            var eye = new Vec3(c.X, c.Y, 0.45);
+            Vec3 to = way - eye;
+            if (level.Terrain.RayAll(eye, to * (1 / to.Length), to.Length, null) is null) continue;
+            double seen = 0;
+            for (int s = 0; s < 24; s++)
+                seen += System.Math.Min(6, level.Terrain.RayAll(eye, new Vec3(System.Math.Cos(s * System.Math.Tau / 24), System.Math.Sin(s * System.Math.Tau / 24), 0), 6, null)?.T ?? 6);
+            double w = seen + 12 * rng.NextDouble();
+            if (w > worth) { worth = w; best = c; }
+        }
+        return best;
     }
 
     /// <summary>The unit a creature is after: the one it stalks already, else the nearest that still runs.</summary>
@@ -238,11 +287,12 @@ public sealed partial class World
     {
         if (_units.Count == 1) return _units[0];
         if (th.State is Creatures.ThingState.Stalk or Creatures.ThingState.Attack && th.Prey is { Armed: true } same && _units.Contains(same)) return same;
+        if (th.State == Creatures.ThingState.Challenge && th.Prey is { Armed: true } asked && _units.Contains(asked)) return asked;
         IRobot best = _units[0];
         double bd = double.MaxValue;
         foreach (IRobot r in _units)
         {
-            double d = MathUtil.Hypot(r.Position.X - th.Position.X, r.Position.Y - th.Position.Y) + (r.Armed ? 0 : 1000);
+            double d = (th.Breed.Mind == Creatures.Mind.Guard && !th.Sees(r.Position) ? 100 : 0) + MathUtil.Hypot(r.Position.X - th.Position.X, r.Position.Y - th.Position.Y) + (r.Armed ? 0 : 1000);
             if (d >= bd) continue;
             bd = d;
             best = r;
@@ -369,7 +419,7 @@ public sealed partial class World
             }
             StepUnrest();
             StepHaunt();
-            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, PreyOf(th));
+            foreach (Creatures.Thing th in _things) { th.Update(0.05, Time, PreyOf(th)); th.Track(0.05); }
         }
         foreach (Hopper h in _robots)
         {

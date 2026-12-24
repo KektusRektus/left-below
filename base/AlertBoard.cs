@@ -20,7 +20,11 @@ public sealed record Alert(string Id, AlertLevel Level, string Text, string Cue)
 /// <param name="Loss">Share of packets lost.</param>
 /// <param name="Battery">0 to 1.</param>
 /// <param name="Integrity">1 whole, 0 destroyed.</param>
-public readonly record struct UnitReadings(bool Linked, double Loss, int RelaysLeft, double Battery, double Integrity, bool Fallen, bool Trapped);
+public readonly record struct UnitReadings(bool Linked, double Loss, int RelaysLeft, double Battery, double Integrity, bool Fallen, bool Trapped)
+{
+    /// <summary>Somebody asks on its channel who it is: seconds until they open fire (0: they do); null: nobody.</summary>
+    public double? Challenged { get; init; }
+}
 
 /// <summary>
 /// The alarms of the terminal: which are on, how bad each is, and which sounds next. They sound one at a time, the worst
@@ -90,6 +94,8 @@ public sealed class AlertBoard
             double hurt = (1 - u.Integrity) * 100;
             if (u.Integrity < 0.35) On("damage", AlertLevel.Critical, $"DAMAGE {hurt:F0} %", "alarm_damage_critical");
             else if (now < _hitUntil) On("damage", AlertLevel.Warning, $"IMPACT. DAMAGE {hurt:F0} %", "alarm_damage");
+            if (r.Linked && u.Challenged is double left)
+                On("sentry", left > 0 ? AlertLevel.Warning : AlertLevel.Critical, left > 0 ? $"IFF CHALLENGE. FIRE IN {Math.Ceiling(left):F0} s" : "UNDER FIRE", left > 0 ? "alarm_sentry" : "alarm_damage_critical");
             if (u.Trapped) On("stance", AlertLevel.Critical, "UNIT SNAGGED", "alarm_trapped");
             else if (u.Fallen) On("stance", AlertLevel.Warning, "UNIT DOWN", "alarm_fallen");
 

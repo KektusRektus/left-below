@@ -17,7 +17,7 @@ public readonly record struct Target(Sighting What, Vec3 Centre, Vec3 Half, Mat3
     {
         Vec3 d = p - Centre;
         if (d.Length > Reach) return false;
-        if (What == Sighting.Unit) return hit.Paint != 0;
+        if (What == Sighting.Unit) return hit.Paint != 0 && hit.Material != Materials.Unknown;
         if (What == Sighting.Hostile) return hit.Material == Materials.Unknown;
         if (hit.Paint != 0) return false;
         Vec3 q = Axes.TransposeMultiply(d);
@@ -47,7 +47,20 @@ public sealed class Fire
     /// <param name="Power">Irradiance one metre away.</param>
     public readonly record struct Lamp(Vec3 At, Vec3 Power);
 
+    /// <summary>Smoke that fills a place from the floor to the ceiling, thinner towards its edge.</summary>
+    /// <param name="Thick">Optical depth of a metre in the middle.</param>
+    public readonly record struct Cloud(Vec3 At, double Radius, double Thick);
+
+    public List<Cloud> Clouds { get; } = new();
     public List<Puff> Puffs { get; } = new();
+
+    /// <summary>What the clouds let through between two points, 1 = all.</summary>
+    internal double Clear(Vec3 from, Vec3 to)
+    {
+        double depth = 0;
+        foreach (Cloud c in Clouds) depth += Hazards.HazardField.Through(from, to, c.At, c.Radius, c.Thick);
+        return depth < 1e-3 ? 1 : Math.Exp(-depth * (0.7 + 0.6 * Noise((from + to) * 1.7)));
+    }
     public List<Lamp> Lamps { get; } = new();
 
     /// <summary>What is seen along a ray that ends after <paramref name="far"/> on something that looks like <paramref name="behind"/>.</summary>
@@ -55,6 +68,23 @@ public sealed class Fire
     {
         Vec3 glow = Vec3.Zero;
         double clear = 1, haze = 0;
+        if (Clouds.Count > 0)
+        {
+            // the camera's own light comes back from the smoke in front of it, and from the near side more
+            const int steps = 6;
+            double cast = Math.Min(far, 4);
+            Vec3 at = o;
+            for (int i = 1; i <= steps; i++)
+            {
+                double t = cast * i / steps;
+                Vec3 next = o + d * t;
+                double through = Clear(at, next), mid = t - cast / steps / 2;
+                haze += clear * (1 - through) * led / (mid * mid + 0.25);
+                clear *= through;
+                at = next;
+            }
+            if (far > cast) clear *= Clear(at, o + d * far);
+        }
         foreach (Puff p in Puffs)
         {
             Vec3 c = p.At - o;

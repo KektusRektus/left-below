@@ -133,14 +133,14 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public bool Haunted { get; init; } = true;
     /// <summary>Which creatures.</summary>
     public Fauna Fauna { get; init; } = Fauna.Mix;
-    /// <summary>The other breeds on a floor: a spider first, then a swarm, then a husk; more of them the harder and the
+    /// <summary>The other breeds on a floor: a rigger first, then ticks, a sentry, a loader; more of them the harder and the
     /// deeper it is. Calm has none on the top floor.</summary>
     public IReadOnlyList<Breed> Others(int floor)
     {
         var l = new List<Breed>();
         if (!Fauna.Mixed) return l;
         int hard = Math.Max(0, Array.IndexOf(Difficulty.All, Difficulty)), n = hard + floor;
-        Breed[] order = { Breed.Spider, Breed.Swarm, Breed.Husk, Breed.Spider, Breed.Swarm, Breed.Husk };
+        Breed[] order = { Breed.Rigger, Breed.Tick, Breed.Sentry, Breed.Loader, Breed.Sentry, Breed.Tick, Breed.Rigger, Breed.Loader };
         for (int i = 0; i < Math.Min(n, order.Length); i++) l.Add(order[i]);
         return l;
     }
@@ -242,6 +242,6 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor),
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor),
     };
 }

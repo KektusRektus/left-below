@@ -49,6 +49,8 @@ public sealed class TofSensor
 
     /// <summary>Called with the world point of every sub-ray that hits a creature (reference: <c>sim.thingSeen</c>).</summary>
     public Action<Vec3>? CreatureHit { get; set; }
+    /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
+    public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
     public TofFrame Capture(double time, TofPose truth, Vec3 estimatedPosition, Quat estimatedAttitude, double gyroRate)
     {
@@ -96,7 +98,8 @@ public sealed class TofSensor
                         Vec3 d = (d0 + Vec3.Cross(wWorld, d0) * tb).Normalized();
                         Vec3 os = o + truth.Velocity * tb;
                         if (_terrain.RayAll(os, d, MaxRay, _rng) is not { } hit) continue;
-                        double t = hit.T;
+                        double t = Air?.Invoke(os, d, hit.T) ?? hit.T;
+                        if (double.IsNaN(t)) continue;
                         Vec3 hp = os + d * t;
                         double cosI = Math.Max(0.05, Math.Abs(Vec3.Dot(hit.Normal, d)));
                         double matRefl = Materials.All[hit.Material].Reflectance;
@@ -108,7 +111,7 @@ public sealed class TofSensor
                             continue;
                         }
                         _returns.Add(new Return(t, refl / (t * t), matRefl, hit.Leaf));
-                        if (hit.Material == ThingMaterial) CreatureHit?.Invoke(hp);
+                        if (hit.Material == ThingMaterial && t == hit.T) CreatureHit?.Invoke(hp);
                         if (best < 0 || t < best)
                         {
                             best = t;

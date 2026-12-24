@@ -38,9 +38,10 @@ public static class Briefing
             foreach (Breed b in s.Others(f)) breeds.Add(b.Name);
             things = Math.Max(things, s.ThingsAt(f));
         }
-        if (breeds.Contains(Breed.Spider.Name)) known.Add("Scraping above ceiling panels");
-        if (breeds.Contains(Breed.Swarm.Name)) known.Add("Fibre severed in 10 places. Rodents ruled out");
-        if (breeds.Contains(Breed.Husk.Name)) known.Add("Heavy footfall, slow, constant heading");
+        if (breeds.Contains(Breed.Rigger.Name)) known.Add("Scraping above ceiling panels");
+        if (breeds.Contains(Breed.Tick.Name)) known.Add("Fibre severed in 10 places. Rodents ruled out");
+        if (breeds.Contains(Breed.Loader.Name)) known.Add("Heavy footfall, slow, constant heading");
+        if (breeds.Contains(Breed.Sentry.Name)) known.Add("IFF challenge on open channel. Origin below ground");
         if (things > 1) known.Add("Movement on two bearings at once");
         else known.Add("Footsteps. Stop when crew stops");
         if (s.Hazards.Count >= HazardLevel.Many.Count) known.Add("Tripwires at ankle height");

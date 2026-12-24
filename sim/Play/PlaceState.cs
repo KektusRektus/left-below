@@ -14,6 +14,8 @@ public sealed record FloorState(int Floor)
     /// <summary>Finds that are gone, traps that went off or were cut.</summary>
     public IReadOnlyList<int> Taken { get; init; } = Array.Empty<int>();
     public IReadOnlyList<int> Spent { get; init; } = Array.Empty<int>();
+    /// <summary>Grilles that were sealed.</summary>
+    public IReadOnlyList<int> Vents { get; init; } = Array.Empty<int>();
     /// <summary>Relays that stand there and still work.</summary>
     public IReadOnlyList<Spot> Relays { get; init; } = Array.Empty<Spot>();
     /// <summary>Where barricades and doors were blown up.</summary>

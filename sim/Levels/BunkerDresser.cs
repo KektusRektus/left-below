@@ -34,10 +34,10 @@ public sealed class BunkerDresser
     // cells each unit gets to
     private bool[] _seen = Array.Empty<bool>(), _slim = Array.Empty<bool>();
 
-    private BunkerDresser(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, int seed)
+    private BunkerDresser(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, int seed, int stream = 41)
     {
         (_ter, _open, _n, _g, _rooms, _start) = (ter, open, n, g, rooms, start);
-        _rng = new Rng(unchecked(seed * 7919 + 41));
+        _rng = new Rng(unchecked(seed * 7919 + stream));
         _m = (int)Math.Round(n * g / Q);
         _solid = new bool[_m * _m];
         _tight = new bool[_m * _m];
@@ -61,24 +61,30 @@ public sealed class BunkerDresser
         return (uses, lanes);
     }
 
+    /// <summary>A second helping of furniture for a level that is otherwise finished: what is there stays where it is, and
+    /// the ways that were open stay open.</summary>
+    /// <param name="amount">1 = about four more pieces in a room of 7 m².</param>
+    /// <param name="free">Places where nothing may stand: middle and radius.</param>
+    public static void More(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, double amount, IReadOnlyList<(Vec2 At, double Radius)> free, int seed)
+    {
+        if (amount <= 0 || uses.Count == 0) return;
+        var d = new BunkerDresser(ter, open, n, g, rooms, start, seed, 53) { _free = free };
+        d.Survey();
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            Room rm = rooms[i];
+            if (!rm.Big || ReferenceEquals(rm, start) && uses[i] != RoomUse.Entrance) continue;
+            FurnitureKind[] kinds = Furniture.MoreOf(uses[i]);
+            int want = (int)Math.Round((3 + 3 * d._rng.NextDouble()) * amount * Math.Min(2, rm.Width * rm.Depth / 7)), first = (int)(2 * d._rng.NextDouble());
+            for (int k = 0; k < want; k++) d.Put(rm, kinds[(first + k) % kinds.Length]);
+        }
+    }
+
+    private IReadOnlyList<(Vec2 At, double Radius)> _free = Array.Empty<(Vec2, double)>();
+
     private IReadOnlyList<RoomUse> Run(double amount, double debris, IReadOnlyList<RoomUse>? given)
     {
-        _ter.BuildGrid(); // bounds of what is there already (the caller builds it again when all is in)
-        for (int k = 0; k < _solid.Length; k++)
-        {
-            double x = _ter.Origin + (k % _m + 0.5) * Q, y = _ter.Origin + (k / _m + 0.5) * Q;
-            _solid[k] = _ter.Height(x, y) < -0.10 || !Free(x, y, 0) && _ter.SolidAt(new Vec3(x, y, 1.2)); // a pit, a wall
-        }
-        var there = new HashSet<int>();
-        foreach (Prim p in _ter.Prims) if (p.Kind is not ("wall" or "ceiling")) Footprint(p, there);
-        foreach (int k in there) _solid[k] = true;
-        for (int k = 0; k < _solid.Length; k++) _solid[k] |= High(k);
-        _tight = Widen(_solid, _disc);
-        _narrow = Widen(_solid, _small);
-        Flood(_narrow, out bool[] slim);
-        _reached = Flood(_tight, out bool[] seen);
-        (_seen, _slim) = (seen, slim);
-        for (int i = 0; i < _rooms.Count; i++) (_reachable[i], _squeezed[i]) = (Nearest(seen, _rooms[i]), Nearest(slim, _rooms[i]));
+        Survey();
 
         // uses: spread over the bunker, none missing in a big one
         RoomUse[] all = { RoomUse.Barracks, RoomUse.Office, RoomUse.Plant, RoomUse.Store, RoomUse.Control, RoomUse.Wash };
@@ -107,6 +113,28 @@ public sealed class BunkerDresser
         Corridors(debris);
         Litter((int)(6 * _rooms.Count * amount * Math.Min(2, 0.5 + 0.5 * debris)));
         return uses;
+    }
+
+    /// <summary>What stands where now, and how far each unit gets. (A door counts as open: what is behind it is furnished
+    /// too, and has to stay passable.)</summary>
+    private void Survey()
+    {
+        _ter.BuildGrid(); // bounds of what is there already (the caller builds it again when all is in)
+        for (int k = 0; k < _solid.Length; k++)
+        {
+            double x = _ter.Origin + (k % _m + 0.5) * Q, y = _ter.Origin + (k / _m + 0.5) * Q;
+            _solid[k] = _ter.Height(x, y) < -0.10 || !Free(x, y, 0) && _ter.SolidAt(new Vec3(x, y, 1.2)); // a pit, a wall
+        }
+        var there = new HashSet<int>();
+        foreach (Prim p in _ter.Prims) if (p.Kind is not ("wall" or "ceiling" or "door")) Footprint(p, there);
+        foreach (int k in there) _solid[k] = true;
+        for (int k = 0; k < _solid.Length; k++) _solid[k] |= High(k);
+        _tight = Widen(_solid, _disc);
+        _narrow = Widen(_solid, _small);
+        Flood(_narrow, out bool[] slim);
+        _reached = Flood(_tight, out bool[] seen);
+        (_seen, _slim) = (seen, slim);
+        for (int i = 0; i < _rooms.Count; i++) (_reachable[i], _squeezed[i]) = (Nearest(seen, _rooms[i]), Nearest(slim, _rooms[i]));
     }
 
     // ---------------------------------------------------------------- the floor plan
@@ -195,6 +223,7 @@ public sealed class BunkerDresser
             double x = _ter.Origin + (k % _m + 0.5) * Q, y = _ter.Origin + (k / _m + 0.5) * Q;
             if (MathUtil.Hypot(x - _start.Center.X, y - _start.Center.Y) < 1.3) return false;
             foreach (Room r in _rooms) if (MathUtil.Hypot(x - r.Center.X, y - r.Center.Y) < 0.40) return false; // the middle stays free
+            foreach (var (at, radius) in _free) if (MathUtil.Hypot(x - at.X, y - at.Y) < radius) return false;
         }
         if (cells.Count == 0) return true;
         var tight = (bool[])_tight.Clone();

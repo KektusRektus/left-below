@@ -31,7 +31,7 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
@@ -133,6 +133,9 @@ public sealed partial class World
             if (o.Fallen && CanRun(o) && o.Limp is null) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
             if (Worn(o) && PackFor(w, o) is not null) Try(o.Position, half, ArmTask.Repair, NameOf(o), -1, o);
         }
+        if (_site is { } level)
+            for (int i = 0; i < level.Vents.Count; i++)
+                if (!level.Vents[i].Sealed) Try(level.Vents[i].Middle, 0.1, ArmTask.SealVent, "vent", i);
         // (a stable order for what is equally far)
         for (int i = 1; i < l.Count; i++)
             for (int k = i; k > 0 && Rank(l[k]) < Rank(l[k - 1]); k--) (l[k], l[k - 1]) = (l[k - 1], l[k]);
@@ -186,6 +189,7 @@ public sealed partial class World
                 break;
             case ArmTask.CloseDoor: time = arm.Turn; break;
             case ArmTask.CutWire: time = arm.Cut; break;
+            case ArmTask.SealVent: time = 1.5 * arm.Turn; break;
             case ArmTask.Upright: time = arm.Lift; break;
             case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
             case ArmTask.Repair: time = PackFor(w, now.Unit!)!.Params.Loadout.Utility!.Time; break;
@@ -200,6 +204,7 @@ public sealed partial class World
             ArmTask.OpenDoor => $"ARM: opening {what}, {time:F0} s. Hold position",
             ArmTask.CloseDoor => $"ARM: closing door, {time:F0} s. Hold position",
             ArmTask.CutWire => $"ARM: cutting {what}, {time:F0} s. Hold position",
+            ArmTask.SealVent => $"ARM: sealing vent, {time:F0} s. Hold position",
             ArmTask.Upright => $"ARM: righting {what}, {time:F0} s. Hold position",
             ArmTask.Tow => $"ARM: hooking {what}, {time:F0} s. Hold position",
             ArmTask.Repair => $"ARM: repairing {(now.Unit == w ? "self" : what)}, {time:F0} s. Hold position",
@@ -241,6 +246,11 @@ public sealed partial class World
                 Report(new WorldEvent(Time, "snip", w.Position));
                 w.ArmReport = "ARM: wire cut. Mine safe";
                 break;
+            case ArmTask.SealVent:
+                _site!.Vents[j.Index].Sealed = true;
+                Report(new WorldEvent(Time, "door", _site.Vents[j.Index].Middle));
+                w.ArmReport = "ARM: vent sealed";
+                break;
             case ArmTask.Upright:
                 SetUpright(w, j.Unit!);
                 w.ArmReport = $"ARM: {j.What} upright";
@@ -260,7 +270,7 @@ public sealed partial class World
                 o.Battery.Set(Math.Min(1, o.Battery.Soc + u.Charge));
                 if (dead) SetUpright(w, o);
                 Report(new WorldEvent(Time, "patched", o.Position));
-                w.ArmReport = $"Arm: {(ReferenceEquals(o, w) ? "the unit" : "the " + j.What)} {(dead ? "runs again" : "is repaired")}, {o.Integrity * 100:F0} % whole";
+                w.ArmReport = $"ARM: {(ReferenceEquals(o, w) ? "self" : j.What)} {(dead ? "back online" : "repaired")}, hull {o.Integrity * 100:F0} %";
                 break;
             default:
                 if (_taken[j.Index]) return;

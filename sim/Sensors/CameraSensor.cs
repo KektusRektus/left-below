@@ -248,7 +248,8 @@ public sealed class CameraSensor
                     {
                         a0 *= 0.85 + 0.3 * nz; a1 *= 0.85 + 0.3 * nz; a2 *= 0.85 + 0.3 * nz;
                     }
-                    if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0) { if (seen is null) CreatureSeen?.Invoke(hp); else seen.Add(hp); }
+                    bool veiled = fire is { Clouds.Count: > 0 } && fire.Clear(os, hp) < 0.12;
+                    if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0 && !veiled) { if (seen is null) CreatureSeen?.Invoke(hp); else seen.Add(hp); }
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (hit.T * hit.T + 0.05);
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;
@@ -257,7 +258,7 @@ public sealed class CameraSensor
                         Vec3 lit = fire.On(hp, hit.Normal, (from, way, far) => batch is null ? _terrain.RayAll(from, way, far, null) : batch.Cast(from, way, far, notes!));
                         (c0, c1, c2) = fire.Through(os, d, hit.T, new Vec3(c0 + a0 * lit.X, c1 + a1 * lit.Y, c2 + a2 * lit.Z), ledOn * _p.LedK);
                     }
-                    for (int i = 0; i < targets.Count; i++) if (targets[i].Has(hp, hit)) { found[i * h + y].Add(x); break; }
+                    if (!veiled) for (int i = 0; i < targets.Count; i++) if (targets[i].Has(hp, hit)) { found[i * h + y].Add(x); break; }
                 }
                 img[k] = (float)c0; img[k + 1] = (float)c1; img[k + 2] = (float)c2;
                 light[y * w + x] = (c0 + c1 + c2) / 3;

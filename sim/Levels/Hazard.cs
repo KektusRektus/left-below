@@ -26,6 +26,13 @@ public enum HazardKind
     Voices,
     /// <summary>A doorway blocked but for a gap a small body fits through.</summary>
     Barricade,
+    // ---- put in by HazardPlanner.More
+    /// <summary>Cables that smoulder: no camera sees through the smoke, and nothing that aims by eye.</summary>
+    Smoke,
+    /// <summary>A cracked pipe that blows off steam every few seconds: blind, hot, and it pushes.</summary>
+    Steam,
+    /// <summary>A puddle with a live cable in it. A dToF sees no floor there.</summary>
+    LiveWater,
 }
 
 /// <summary>One hazard of a level.</summary>
@@ -33,7 +40,8 @@ public enum HazardKind
 /// <param name="To">A tripwire's other end (otherwise the same as <paramref name="At"/>).</param>
 /// <param name="Radius">How far it reaches [m].</param>
 /// <param name="Strength">Radiation: dose rate at 1 m [µSv/h]; gas: share of the explosive limit in the middle; radio
-/// shadow: loss in the middle [dB]; magnetic: gyro disturbance in the middle [rad/s].</param>
+/// shadow: loss in the middle [dB]; magnetic: gyro disturbance in the middle [rad/s]; smoke, steam: how thick it is in the
+/// middle [1/m].</param>
 /// <param name="Lines">Lianas: each one's top and bottom end.</param>
 public sealed record Hazard(HazardKind Kind, Vec3 At, Vec3 To, double Radius, double Strength, IReadOnlyList<(Vec3 A, Vec3 B)> Lines);
 
@@ -55,7 +63,8 @@ public static class HazardPlanner
         var look = new Rng(seed * 7919 + 31); // what each one is made of: changes nothing about where it is
         List<Slice> slices = Slices(open, n, g, ter.Origin, rooms, start);
         // every kind once before any comes twice, in an order of its own per level
-        var order = (HazardKind[])Enum.GetValues(typeof(HazardKind));
+        var order = new HazardKind[(int)HazardKind.Barricade + 1];
+        for (int i = 0; i < order.Length; i++) order[i] = (HazardKind)i;
         for (int i = order.Length - 1; i > 0; i--)
         {
             int j = (int)(rng.NextDouble() * (i + 1));
@@ -70,6 +79,66 @@ public static class HazardPlanner
             if (h is not null) made.Add(h);
         }
         return made;
+    }
+
+    /// <summary>Smoke, steam and live water, one after the other, into a level that is otherwise finished.</summary>
+    public static void More(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, Vec2? lift, List<Hazard> made, int count, int seed)
+    {
+        if (count <= 0) return;
+        var rng = new Rng(unchecked(seed * 7919 + 89));
+        int first = (int)(3 * rng.NextDouble());
+        var none = Array.Empty<(Vec3, Vec3)>();
+        for (int k = 0; k < count; k++)
+        {
+            HazardKind kind = (HazardKind)((int)HazardKind.Smoke + (first + k) % 3);
+            for (int tries = 0; tries < 60; tries++)
+            {
+                Room rm = rooms[(int)(rng.NextDouble() * rooms.Count)];
+                var c = new Vec3(rm.Center.X + (rng.NextDouble() - 0.5) * (rm.Width - 1), rm.Center.Y + (rng.NextDouble() - 0.5) * (rm.Depth - 1), 0);
+                if (ReferenceEquals(rm, start) || !rm.Big || Near(made, c, 1.5) || MathUtil.Hypot(c.X - start.Center.X, c.Y - start.Center.Y) < 5) continue;
+                if (lift is Vec2 l && MathUtil.Hypot(c.X - l.X, c.Y - l.Y) < 2.2) continue;
+                if (Math.Abs(ter.Height(c.X, c.Y)) > 0.03 || ter.TopAt(c.X, c.Y) > 0.05) continue; // on the bare floor
+                if (kind == HazardKind.Smoke)
+                {
+                    TrapLooks.Smoulder(ter, rng, c);
+                    made.Add(new Hazard(kind, c + new Vec3(0, 0, 0.1), c, 1.9 + 1.3 * rng.NextDouble(), 4.5 + 2 * rng.NextDouble(), none));
+                    break;
+                }
+                if (kind == HazardKind.LiveWater)
+                {
+                    double rx = 0.45 + 0.35 * rng.NextDouble(), ry = 0.4 + 0.3 * rng.NextDouble();
+                    Pool(ter, c, rx, ry, Materials.Water);
+                    TrapLooks.LiveEnd(ter, rng, c);
+                    made.Add(new Hazard(kind, c, c, Math.Max(rx, ry), 1, none));
+                    break;
+                }
+                // steam: out of a wall, across the way
+                int side = (int)(4 * rng.NextDouble());
+                var way = new Vec3(side == 0 ? 1 : side == 1 ? -1 : 0, side == 2 ? 1 : side == 3 ? -1 : 0, 0);
+                double z = 0.18 + 0.35 * rng.NextDouble();
+                if (ter.RayAll(c + new Vec3(0, 0, z), way, 3, null) is not { } wall) continue;
+                Vec3 root = c + new Vec3(0, 0, z) + way * wall.T;
+                if (!ter.Inside(root + way * 0.02, q => q.Kind == "wall")) continue;
+                double free = ter.RayAll(root - way * 0.05, way * -1, 1.8, null)?.T ?? 1.8;
+                if (free < 1.1) continue;
+                TrapLooks.Cracked(ter, rng, root, way);
+                made.Add(new Hazard(kind, root - way * 0.06, root - way * (free - 0.05), 0.75, 7, none));
+                break;
+            }
+        }
+    }
+
+    /// <summary>A puddle with a ragged edge on the bare floor.</summary>
+    private static void Pool(Terrain ter, Vec3 c, double rx, double ry, int stuff)
+    {
+        for (int iy = 0; iy < ter.N; iy++)
+            for (int ix = 0; ix < ter.N; ix++)
+            {
+                double x = (ter.Origin + ix * ter.Resolution - c.X) / rx, y = (ter.Origin + iy * ter.Resolution - c.Y) / ry;
+                if (x * x + y * y > 2) continue;
+                double a = Math.Atan2(y, x), edge = 1 + 0.12 * Math.Sin(3 * a + c.X) + 0.08 * Math.Sin(5 * a + c.Y);
+                if (x * x + y * y < edge * edge && ter.Materials[ter.Index(ix, iy)] == Materials.ConcreteFloor) ter.Materials[ter.Index(ix, iy)] = (byte)stuff;
+            }
     }
 
     /// <summary>Corridor slices outside rooms: 1 to 1.8 m of open cells between two walls, three cells deep.</summary>

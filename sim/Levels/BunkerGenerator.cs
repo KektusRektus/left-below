@@ -73,6 +73,8 @@ public sealed class BunkerLevel
     public IReadOnlyList<RoomUse> Uses { get; init; } = Array.Empty<RoomUse>();
     /// <summary>Doors across corridors, shut at the start.</summary>
     public IReadOnlyList<Door> Doors { get; init; } = Array.Empty<Door>();
+    /// <summary>Grilles of the ventilation.</summary>
+    public IReadOnlyList<Vent> Vents { get; init; } = Array.Empty<Vent>();
     /// <summary>Things worth carrying out.</summary>
     public IReadOnlyList<SalvageItem> Salvage { get; init; } = Array.Empty<SalvageItem>();
     /// <summary>The freight lift further down (null: none).</summary>
@@ -124,6 +126,7 @@ public sealed class BunkerLevel
         if (_homes is null) return;
         for (int i = 0; i < _homes.Length; i++) if (Terrain.Prims[i].Center != _homes[i]) Terrain.MovePrim(i, _homes[i]);
         _openThen!.CopyTo(Open, 0);
+        foreach (Vent v in Vents) v.Sealed = false;
         Changed();
     }
 }
@@ -146,6 +149,12 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public int Doors { get; init; }
     /// <summary>Things worth carrying out, besides those behind doors (<see cref="SalvagePlanner"/>).</summary>
     public int Salvage { get; init; }
+    /// <summary>A second helping of furniture, put in last (<see cref="BunkerDresser.More"/>).</summary>
+    public double Extra { get; init; }
+    /// <summary>Grilles of the ventilation at most (<see cref="VentPlanner"/>).</summary>
+    public int Vents { get; init; }
+    /// <summary>Smoke, steam and live water besides the other hazards (<see cref="HazardPlanner.More"/>).</summary>
+    public int Air { get; init; }
     /// <summary>A freight lift to the floor below (<see cref="LiftPlanner"/>).</summary>
     public bool Lift { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
@@ -412,13 +421,31 @@ public static class BunkerGenerator
         var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed, hall);
         Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed, hall) : null;
         List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
+        // (after the rest and each from its own random stream: what was there before stays where it was)
+        List<Vent> vents = VentPlanner.Place(ter, open, n, g, rooms, startRoom, options.Vents, seed);
+        HazardPlanner.More(ter, open, n, g, rooms, startRoom, lift, hazards, options.Air, seed);
+        if (options.Extra > 0)
+        {
+            var free = new List<(Vec2, double)> { (new Vec2(startRoom.Center.X, startRoom.Center.Y), 1.3) };
+            foreach (Door d in doors) free.Add((new Vec2(d.At.X, d.At.Y), 1.05));
+            foreach (Vent v in vents) free.Add((v.At, 0.35));
+            foreach (SalvageItem s in salvage) free.Add((new Vec2(s.At.X, s.At.Y), 0.3));
+            if (lift is Vec2 pad) free.Add((pad, 1.4));
+            foreach (Hazard h in hazards)
+            {
+                double r = h.Kind is HazardKind.Tripwire or HazardKind.Barricade ? 0.8 : h.Kind is HazardKind.Oil or HazardKind.LiveWater ? h.Radius : 0.5;
+                for (int i = 0; i <= 3; i++) free.Add((new Vec2(h.At.X + (h.To.X - h.At.X) * i / 3, h.At.Y + (h.To.Y - h.At.Y) * i / 3), r));
+            }
+            BunkerDresser.More(ter, open, n, g, rooms, startRoom, uses, options.Extra, free, seed);
+            ter.BuildGrid();
+        }
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
         return new BunkerLevel
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
-            Lift = lift, Antenna = antenna, Doors = doors, Salvage = salvage, Sealed = locked,
+            Lift = lift, Antenna = antenna, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         }.Keep();
     }
