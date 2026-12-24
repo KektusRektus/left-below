@@ -80,8 +80,8 @@ public class LongRecordTests
         {
             SiteMap map = null!;
             bool erased = false;
-            TeamMapResult r = TeamMapScenario.Run(2, 2, 60, (m, st) => { map = m; m.PlanAside = plan; foreach (var b in st) m.Join(b); },
-                kinds: new[] { Saltopto.Sim.Play.UnitKind.Rover, Saltopto.Sim.Play.UnitKind.Scout }, jolt: 0.7, aside: aside, relays: 12,
+            TeamMapResult r = TeamMapScenario.Run(2, 2, 60, (m, st) => { map = m; (m.PlanAside, m.PlanRest) = (plan, double.PositiveInfinity); foreach (var b in st) m.Join(b); },
+                kinds: new[] { Saltopto.Sim.Play.UnitKind.Rover, Saltopto.Sim.Play.UnitKind.Quadruped }, jolt: 0.7, aside: aside, relays: 12,
                 during: (t, m) => { if (!erased && t > 40) { erased = true; m.Stations[0].Erase(1); } }); // (that makes the plan anew)
             int made = 0;
             foreach (BaseStation b in map.Stations) made += b.MadeAside;

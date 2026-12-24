@@ -276,9 +276,14 @@ public sealed class BaseStation
     /// <summary>The record was moved or cut from this look on since <see cref="SiteMap"/> last asked (none: beyond the end).</summary>
     internal (int Frames, int Scans) ChangedFrom { get; set; } = (int.MaxValue, int.MaxValue);
 
+    /// <summary>Some of the record lies elsewhere than when <see cref="SiteMap"/> last asked.</summary>
+    internal bool Stale { get; set; }
+
     private void Changed(int frame)
     {
-        double t = frame < Matcher.Log.Count ? Matcher.Log[frame].Frame.Time : double.MaxValue;
+        if (frame >= Matcher.Log.Count) return;
+        Stale = true;
+        double t = Matcher.Log[frame].Frame.Time;
         int scan = _lidarLog.Count;
         while (scan > 0 && _lidarLog[scan - 1].Time >= t) scan--;
         ChangedFrom = (Math.Min(ChangedFrom.Frames, frame), Math.Min(ChangedFrom.Scans, scan));

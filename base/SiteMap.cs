@@ -281,8 +281,9 @@ public sealed class SiteMap
     {
         // from the last save before anything that changed
         while (_plans.Count > 0 && !Holds(_plans[^1])) _plans.RemoveAt(_plans.Count - 1);
-        foreach (BaseStation s in _stations) s.ChangedFrom = (int.MaxValue, int.MaxValue);
+        foreach (BaseStation s in _stations) (s.ChangedFrom, s.Stale) = ((int.MaxValue, int.MaxValue), false);
         _planning = null;
+        _planned = _now;
         FloorPlan? save = _plans.Count > 0 ? _plans[^1].Plan : null;
         var looks = new List<Func<(Vec3 From, IReadOnlyList<Vec3> Ends)>>();
         double? floor = FloorZ;
@@ -299,7 +300,9 @@ public sealed class SiteMap
         _planning = new Planning(System.Threading.Tasks.Task.Run(Make), _batches + due * _stations.Count, _now + due * BaseStation.BatchTime, new());
     }
 
-    private double _now;
+    private double _now, _planned = double.NegativeInfinity;
+    /// <summary>When relays or a loop moved a record the plan follows, but is made anew no more often than this [s].</summary>
+    public double PlanRest { get; set; } = 10;
     /// <summary>A plan in the making, the batch it takes over with, not before when [s], and what was looked at since it was begun.</summary>
     private sealed record Planning(System.Threading.Tasks.Task<FloorPlan> Plan, int Due, double Until, List<(Vec3 From, IReadOnlyList<Vec3> Ends)> Since);
     private Planning? _planning;
@@ -341,6 +344,12 @@ public sealed class SiteMap
             Plan!.Restore(p.Plan.Result);
             foreach (var (from, ends) in p.Since) Plan.See(from, ends, z);
             PlansAside++;
+        }
+        foreach (BaseStation s in _stations)
+        {
+            if (!s.Stale) continue;
+            if (_now >= _planned + PlanRest) Replan();
+            return;
         }
         if (_batches - (_plans.Count > 0 ? _plans[^1].Batch : 0) < PlanEvery) return;
         var seen = new Dictionary<BaseStation, (int, int)>();
