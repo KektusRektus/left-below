@@ -79,12 +79,10 @@ public partial class DesignViewport : SubViewportContainer
             var body = new Node3D { Position = SimConvert.ToGodot(b.BodyOrigin) };
             _model.AddChild(body);
             bool on = IsUndercarriage(selected);
-            foreach (BodyPart p in (chassis with { Fittings = Array.Empty<BodyPart>() }).Parts(Array.Empty<Vec3>()))
-            {
-                var m = new MeshInstance3D { Mesh = UnitBodyView.PartMesh(p), MaterialOverride = on ? Selected : Frame };
-                UnitBodyView.PlacePart(m, p);
-                body.AddChild(m);
-            }
+            var model = new ChassisModel(chassis);
+            var nodes = new ModelNodes(body, model.Parts, model.Joints, _ => on ? Selected : null);
+            model.Pose(Array.Empty<Vec3>(), default, nodes.At, nodes.Turn);
+            nodes.Place(lit: true);
         }
 
         var csg = new CsgCombiner3D();

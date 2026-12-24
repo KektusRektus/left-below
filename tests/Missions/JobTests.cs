@@ -111,6 +111,7 @@ public class JobTests
             TeamUnit u = x.Team[0], other = Assert.Single(x.Wrecks);
             World w = u.Site.World;
             var r = (WalkerRobot)u.Robot;
+            Assert.True(other.Robot.Position.Z < 0.45, "it hangs in the air");
             w.Run(1);
             Beside(u, other.Robot.Position, 0.55);
             ArmOption hook = w.ArmOptions(r).Find(o => o.Task == ArmTask.Tow)!;
@@ -150,6 +151,47 @@ public class JobTests
     }
 
     [Fact]
+    public void A_floor_is_clear_when_the_last_machine_is_down_and_a_swarm_counts_as_one()
+    {
+        var x = new Expedition(PlaySetup.Default(7) with
+        {
+            Floors = 2, Target = 0, Return = true, Kind = JobKind.Clear, Before = new PlaceState(0), Unit = UnitKind.Tracks, Pack = Pack.Of("mine", "charge"), Difficulty = Difficulty.Hard, Hazards = HazardLevel.None, Pits = PitLevel.None,
+        });
+        TeamUnit u = x.Team[0];
+        World w = u.Site.World;
+        var r = (WalkerRobot)u.Robot;
+        var (down, all) = Mission.Contacts(w.Things);
+        Assert.Equal((0, x.Setup.ContactsAt(0)), (down, all));
+        Assert.True(w.Things.Count > all + 4); // ticks
+        List<Thing> ticks = w.Things.Where(t => t.With is not null).ToList();
+        ticks[0].Hurt(1000, w.Time);
+        Assert.Equal(0, Mission.Contacts(w.Things).Down);
+        foreach (Thing t in ticks) t.Hurt(1000, w.Time);
+        Assert.Equal(1, Mission.Contacts(w.Things).Down);
+        x.Check(Nothing);
+        Assert.False(x.GoalMet);
+        List<Thing> rest = w.Things.Where(t => !t.Dead).ToList();
+        foreach (Thing t in rest.SkipLast(1)) t.Hurt(5000, w.Time);
+        w.Run(0.1);
+        x.Check(Nothing);
+        foreach (Objective o in u.Site.Mission.Objectives) _out.WriteLine($"> {o.Text} ({o.Note})");
+        Assert.Contains(u.Site.Mission.Objectives, o => o.Text.StartsWith("Last contact") && o.Text.Contains("m "));
+        rest[^1].Hurt(5000, w.Time);
+        x.Check(Nothing);
+        Assert.True(x.GoalMet);
+        Assert.Equal(MissionResult.Running, x.Result); // it still has to come out
+
+        // what was used up is there again at the entry
+        w.Run(0.3);
+        Assert.True(w.SetClaymore(r));
+        int left = r.MinesLeft;
+        Put(u, u.Site.Level.Spawn);
+        w.Run(0.3);
+        _out.WriteLine("> " + x.Use(u));
+        Assert.Equal(left + 1, r.MinesLeft);
+    }
+
+    [Fact]
     public void Every_bunker_can_have_every_job()
     {
         var bad = new List<string>();
@@ -162,7 +204,9 @@ public class JobTests
                 var s = new Site(all[i].Where with { Kind = k, Job = i, Before = new PlaceState(i), Unit = UnitKind.Rover }, all[i].Where.TargetFloor, true, "lidar");
                 BunkerLevel l = s.Level;
                 bool Open(Vec3 p) => l.Open[(int)((p.Y - l.Terrain.Origin) / l.OpenCell) * l.OpenN + (int)((p.X - l.Terrain.Origin) / l.OpenCell)];
-                bool ok = k switch { JobKind.Power => s.Mission.Switches.Count == 2 && s.Mission.Switches.TrueForAll(w => Open(w.At)), JobKind.Recover or JobKind.BlackBox => s.Mission.Goal is { } g && Open(g), JobKind.Survey => s.Mission.Floor > 50, _ => true };
+                bool ok = k switch { JobKind.Power => s.Mission.Switches.Count == 2 && s.Mission.Switches.TrueForAll(w => Open(w.At)), JobKind.Recover or JobKind.BlackBox => s.Mission.Goal is { } g && Open(g), JobKind.Survey => s.Mission.Floor > 50, JobKind.Clear => Mission.Contacts(s.World.Things).All > 0, _ => true };
+                // and what is to be brought out lies on the floor, not on a table
+                if (k == JobKind.Recover && s.Mission.Goal is { } low) for (double up = 0.1; up < 1.15; up += 0.05) ok &= !l.Terrain.SolidAt(low + new Vec3(0, 0, up));
                 if (!ok) lock (bad) bad.Add($"{all[i].Name} {k}");
             }
         });

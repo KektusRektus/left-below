@@ -4,6 +4,7 @@ using System.Linq;
 using Saltopto.Game.Terminal;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
+using Saltopto.Sim.Looks;
 using Saltopto.Sim;
 using Saltopto.Sim.Firmware;
 using Saltopto.Sim.Levels;
@@ -207,6 +208,7 @@ public partial class HopperDebugView : Node3D
         set
         {
             _truthShown = value;
+            if (_mapView is not null) _mapView.Filled = !value;
             if (_bodyView is not null) _bodyView.Shown = value;
         }
     }
@@ -237,7 +239,7 @@ public partial class HopperDebugView : Node3D
         _bodyView = new UnitBodyView(_unit) { Shown = _truthShown };
         AddChild(_bodyView);
         BuildOverlays();
-        _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis };
+        _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis, Filled = !_truthShown };
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
@@ -989,7 +991,7 @@ public partial class HopperDebugView : Node3D
         {
             if (i >= _flying.Count)
             {
-                var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.03f, Height = 0.06f, RadialSegments = 10, Rings = 6 }, MaterialOverride = UnitBodyView.LimbMaterial };
+                var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.03f, Height = 0.06f, RadialSegments = 10, Rings = 6 }, MaterialOverride = ModelNodes.Paint(Paints.Limb) };
                 AddChild(m);
                 _flying.Add(m);
             }

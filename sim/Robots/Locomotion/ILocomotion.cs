@@ -68,6 +68,9 @@ public readonly record struct BodyPart(PartShape Shape, Vec3 A, Vec3 B, double R
     public static BodyPart Rod(Vec3 a, Vec3 b, double radius) => new(PartShape.Cylinder, a, b, radius, Vec3.Zero);
 }
 
+/// <summary>A leg with two segments in the body frame.</summary>
+public readonly record struct LegLine(Vec3 Hip, Vec3 Knee, Vec3 Foot);
+
 /// <summary>What every kind of undercarriage has in common: a data record per kind builds its own body.</summary>
 public abstract record ChassisParams
 {
@@ -122,6 +125,8 @@ public abstract record ChassisParams
         foreach (BodyPart p in OwnParts(feet)) yield return p;
         foreach (BodyPart p in Fittings) yield return p;
     }
+    /// <summary>Its legs with the feet at <paramref name="feet"/> (body frame; empty: as it stands).</summary>
+    public virtual IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet) => Array.Empty<LegLine>();
     protected abstract IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet);
 
     /// <summary>Points of the fittings that bump into things: corners of boxes, both ends of rods.</summary>

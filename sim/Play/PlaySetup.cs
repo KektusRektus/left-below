@@ -238,6 +238,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>A floor's own seed (the top one: the seed itself).</summary>
     public int SeedOf(int floor) => unchecked(Seed + 100003 * floor);
     /// <summary>Every second floor down has one creature more.</summary>
+    /// <summary>Hostiles on a floor, a swarm counted as one.</summary>
+    public int ContactsAt(int floor) => ThingsAt(floor) + Others(floor).Count;
     public int ThingsAt(int floor) => Difficulty.Things + (floor + 1) / 2;
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))

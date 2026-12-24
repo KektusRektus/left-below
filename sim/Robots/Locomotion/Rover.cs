@@ -125,6 +125,8 @@ public sealed class Rover : ChassisBody
     private readonly RoverParams _p;
     private readonly Vec3[,] _bristle;
     private double _speed, _turn, _turnFix, _left, _right, _rolled;
+    /// <summary>How far the wheels of each side have rolled [m] (drawing).</summary>
+    public (double Left, double Right) Travelled { get; private set; }
     // drive force of each side in the last step, cut when it is over what the motors have
     private double _pushLeft, _pushRight;
 
@@ -236,6 +238,7 @@ public sealed class Rover : ChassisBody
         _right = nr > 0 ? gr / nr : 0;
         Straining = strain && Math.Abs(_speed) > 0.05 && Math.Abs(Vec3.Dot(Velocity, r * Vec3.UnitX)) < 0.25 * Math.Abs(_speed);
         Stalled = Straining;
+        Travelled = (Travelled.Left + _left * Dt, Travelled.Right + _right * Dt);
         _rolled += (Math.Abs(_left) + Math.Abs(_right)) / 2 * Dt;
         while (_rolled >= 0.25) { _rolled -= 0.25; Steps++; }
     }

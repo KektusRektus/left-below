@@ -412,6 +412,8 @@ public sealed partial class Expedition
                 _outAsked = now;
                 int n = Unload(u);
                 u.Robot.Battery.Set(1);
+                bool armed = Setup.Kind == JobKind.Clear && u.Robot is WalkerRobot;
+                if (armed) ((WalkerRobot)u.Robot).Rearm();
                 string got = "";
                 if (Towed(u) is { Was: not null } wreck2)
                 {
@@ -419,7 +421,7 @@ public sealed partial class Expedition
                     HandOver(wreck2);
                     got = $"{wreck2.Name ?? "Wreck"} recovered. ";
                 }
-                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + "Battery swapped. U again to extract";
+                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (armed ? "Battery swapped, ammunition restocked. U again to extract" : "Battery swapped. U again to extract");
             default:
                 int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
                 u.Ride = (to, now + RideTime, u.Robot.Position);

@@ -118,14 +118,24 @@ public sealed record QuadrupedParams : ChassisParams
     protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         yield return BodyPart.Box(Vec3.Zero, BodySize);
+        foreach (LegLine l in LegLines(feet))
+        {
+            yield return BodyPart.Rod(l.Hip, l.Knee, 0.007);
+            yield return BodyPart.Rod(l.Knee, l.Foot, 0.007);
+        }
+    }
+
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    {
+        var legs = new LegLine[4];
         for (int i = 0; i < 4; i++)
         {
             Vec3 hip = new(i < 2 ? Hip.X : -Hip.X, (i & 1) == 0 ? Hip.Y : -Hip.Y, Hip.Z);
             int side = hip.Y >= 0 ? 1 : -1;
             Vec3 foot = i < feet.Count ? feet[i] : hip + new Vec3(0, side * Splay, -StandHeight);
             Vec3 knee = hip + LegKinematics.Knee(this, foot - hip, side, hip.X > 0);
-            yield return BodyPart.Rod(hip, knee, 0.007);
-            yield return BodyPart.Rod(knee, foot, 0.007);
+            legs[i] = new(hip, knee, foot);
         }
+        return legs;
     }
 }

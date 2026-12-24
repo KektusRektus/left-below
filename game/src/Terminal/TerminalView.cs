@@ -385,6 +385,7 @@ public partial class TerminalView : Control
                 Saltopto.Sim.Missions.JobKind.Power => "First breaker " + h.Mission.Hint,
                 Saltopto.Sim.Missions.JobKind.Survey => "Map this level",
                 Saltopto.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
+                Saltopto.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } : "Unit online. Lift down " + h.Mission.Hint);
     }

@@ -20,7 +20,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
     public string Site => Place.Name;
     public JobKind Kind => Where.Kind;
     /// <summary>What at least one of the team has to have (null: anything will do).</summary>
-    public string? Needs => Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Cabinet or JobKind.Survey => "LIDAR or LASER", _ => null };
+    public string? Needs => Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Cabinet or JobKind.Survey => "LIDAR or LASER", JobKind.Clear => "WEAPON", _ => null };
     public bool Equipped(IReadOnlyList<Crew> team)
     {
         foreach (Crew c in team)
@@ -31,6 +31,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
                 JobKind.Recover or JobKind.BlackBox => p?.Loadout.Arm is not null,
                 JobKind.Evidence => p is null || p.HasCamera,
                 JobKind.Cabinet or JobKind.Survey => p is null || c.Unit.Lidar,
+                JobKind.Clear => p is { Shotgun: not null } || p?.Loadout is { Turret: not null } or { Launcher: not null } or { Flamer: not null } or { Mines: > 0 } or { Charges: > 0 },
                 _ => true,
             }) return true;
         }
@@ -201,12 +202,12 @@ public sealed record Career
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());
             string client = Clients[(int)(rng.NextDouble() * Clients.Length)];
             // the first job is the plain one; without an arm nobody asks for what takes one
-            var kinds = new List<JobKind> { JobKind.Cabinet, JobKind.Survey, JobKind.Power, JobKind.Evidence };
+            var kinds = new List<JobKind> { JobKind.Cabinet, JobKind.Survey, JobKind.Power, JobKind.Evidence, JobKind.Clear };
             if (Contains(Items, PartCatalogue.Arm)) { kinds.Add(JobKind.Recover); kinds.Add(JobKind.BlackBox); }
             JobKind kind = Runs == 0 && id == 0 ? JobKind.Cabinet : kinds[(int)(rng.NextDouble() * kinds.Count)];
             // (what is nearly all on the plan needs no survey)
             if (kind == JobKind.Survey && was.On(p.Where.TargetFloor) is { Mapped: > 90 }) kind = JobKind.Power;
-            pay *= kind switch { JobKind.Survey => 1.1, JobKind.Power => 1.2, JobKind.Evidence => 1.1, JobKind.Recover => 1.35, JobKind.BlackBox => 1.3, _ => 1 };
+            pay *= kind switch { JobKind.Survey => 1.1, JobKind.Power => 1.2, JobKind.Evidence => 1.1, JobKind.Recover => 1.35, JobKind.BlackBox => 1.3, JobKind.Clear => 1.15 + 0.08 * where.ContactsAt(where.TargetFloor), _ => 1 };
             l.Add(new Contract(p, client, (int)(5 * Math.Round(pay / 5)), where with { Kind = kind }));
         }
         return l;

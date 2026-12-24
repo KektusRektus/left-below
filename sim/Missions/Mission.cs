@@ -22,8 +22,10 @@ public enum JobKind
     BlackBox,
     /// <summary>Close two switches in two rooms. Then the current is on, and everything knows.</summary>
     Power,
-    /// <summary>A still with something alive in it.</summary>
+    /// <summary>A still of one of the machines.</summary>
     Evidence,
+    /// <summary>Nothing on the floor is to move any more.</summary>
+    Clear,
 }
 
 public enum MissionResult { Running, Complete, Failed }
@@ -203,7 +205,7 @@ public sealed class Mission
     public bool Handed { get; internal set; }
 
     /// <summary>The objectives of the jobs that are not a cabinet, and whether they are done.</summary>
-    private (List<Objective> List, bool Met) Judge(MissionEvidence seen)
+    private (List<Objective> List, bool Met) Judge(MissionEvidence seen, IReadOnlyList<Thing> things, double time)
     {
         var l = new List<Objective>();
         bool met;
@@ -230,12 +232,54 @@ public sealed class Mission
                     l.Add(new Objective($"Close breaker (R), {s.Way}", s.On, s.On ? 1 : 0, s.On ? "closed" : "open"));
                 }
                 break;
+            case JobKind.Clear:
+                var (down, all) = Contacts(things);
+                met = down == all;
+                l.Add(new Objective("Disable all hostiles on this level", met, all == 0 ? 1 : (double)down / all, $"{down} of {all} contacts"));
+                // the last one can hide for ever: the client's geophones help out, coarsely and now and then
+                if (!met && all - down == 1)
+                {
+                    if (time >= _heardAt) (_heard, _heardAt) = (Last(things), time + HeardEvery);
+                    l.Add(new Objective($"Last contact, seismic fix: {_heard}", false, 0, $"{HeardEvery:F0} s interval"));
+                }
+                break;
             default:
                 met = seen.Creatures > 0;
                 l.Add(new Objective($"Photograph a hostile. Classifier confidence {Certain * 100:F0} % or better", met, met ? 1 : 0, met ? "logged" : "requires camera"));
                 break;
         }
         return (l, met);
+    }
+
+    private const double HeardEvery = 20;
+    private double _heardAt = double.NegativeInfinity;
+    private string _heard = "";
+
+    /// <summary>Hostiles out of action, and all there are. A swarm is one until its last member is down.</summary>
+    public static (int Down, int All) Contacts(IReadOnlyList<Thing> things)
+    {
+        int down = 0, all = 0;
+        for (int i = 0; i < things.Count; i++)
+        {
+            if (things[i].With is not { } s) { all++; if (things[i].Dead) down++; continue; }
+            bool first = true, dead = true;
+            for (int k = 0; k < things.Count; k++)
+            {
+                if (!ReferenceEquals(things[k].With, s)) continue;
+                first &= k >= i;
+                dead &= things[k].Dead;
+            }
+            if (!first) continue;
+            all++;
+            if (dead) down++;
+        }
+        return (down, all);
+    }
+
+    private string Last(IReadOnlyList<Thing> things)
+    {
+        foreach (Thing t in things) if (!t.Dead) return Way(t.Position);
+        return "";
     }
 
     /// <summary>Roughly how far and which way from the entry, as a briefing puts it.</summary>
@@ -253,26 +297,33 @@ public sealed class Mission
         return n[((k % 8) + 8) % 8];
     }
 
-    /// <summary>An open spot near <paramref name="c"/> where the cabinet stands clear of walls and furniture.</summary>
-    internal static Vec2 FreeSpot(BunkerLevel level, Vec2 c)
+    /// <summary>An open spot near <paramref name="c"/> where the cabinet stands clear of walls and furniture; in a crowded
+    /// room one that is just big enough for a unit.</summary>
+    internal static Vec2 FreeSpot(BunkerLevel level, Vec2 c) => Spot(level, c, 0.45, 2.5) ?? Spot(level, c, 0.30, 4) ?? c;
+
+    /// <param name="half">Half of what has to be free each way [m].</param>
+    private static Vec2? Spot(BunkerLevel level, Vec2 c, double half, double far)
     {
-        Terrain _terrain = level.Terrain;
-        for (double r = 0; r < 2.5; r += 0.25)
+        Terrain t = level.Terrain;
+        for (double r = 0; r < far; r += 0.25)
             for (int k = 0; k < Math.Max(1, (int)(r * 12)); k++)
             {
                 double a = k * Math.Tau / Math.Max(1, (int)(r * 12));
                 var p = new Vec2(c.X + Math.Cos(a) * r, c.Y + Math.Sin(a) * r);
-                bool clear = true;
-                foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > 0.5;
-                for (double dx = -0.45; dx <= 0.45 && clear; dx += 0.15)
-                    for (double dy = -0.45; dy <= 0.45 && clear; dy += 0.15)
+                int cell = (int)((p.Y - t.Origin) / level.OpenCell) * level.OpenN + (int)((p.X - t.Origin) / level.OpenCell);
+                bool clear = cell >= 0 && cell < level.Open.Length && level.Open[cell];
+                foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.05;
+                for (double dx = -half; dx <= half + 1e-9 && clear; dx += 0.15)
+                    for (double dy = -half; dy <= half + 1e-9 && clear; dy += 0.15)
                     {
-                        double z = _terrain.Height(p.X + dx, p.Y + dy);
-                        clear = !_terrain.SolidAt(new Vec3(p.X + dx, p.Y + dy, z + 0.3)) && Math.Abs(z) < 0.05; // not on a heap, not over a pit
+                        double z = t.Height(p.X + dx, p.Y + dy);
+                        clear = Math.Abs(z) < 0.05; // not on a heap, not over a pit
+                        // nor under a table: what is put there would end up on top of it
+                        for (double up = 0.3; up < 1.2 && clear; up += 0.05) clear = !t.SolidAt(new Vec3(p.X + dx, p.Y + dy, z + up));
                     }
                 if (clear) return p;
             }
-        return c;
+        return null;
     }
 
     private static readonly Objective Home = new("Return to entry and extract (U)", false, 0, "salvage counts on delivery");
@@ -305,7 +356,7 @@ public sealed class Mission
         }
         if (Kind != JobKind.Cabinet)
         {
-            var (list, met) = Judge(seen);
+            var (list, met) = Judge(seen, things, time);
             GoalMet |= met;
             if (_back) list.Add(Home);
             Objectives = list;

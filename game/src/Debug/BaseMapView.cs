@@ -45,6 +45,7 @@ public partial class BaseMapView : Node3D
             Cloud.Colours = value;
             _serial = -1; // redraw the points (surface chunks take the new colours as they are updated)
             _ghostMaterial.AlbedoColor = value == Palette.Workspace ? WorkspaceRobot : new Color(0.3f, 0.95f, 1f);
+            foreach (var (paint, m) in _inks) m.SetShaderParameter("tint", Tint(paint));
         }
     }
     private Palette _palette = Palette.Lidar;
@@ -97,8 +98,55 @@ public partial class BaseMapView : Node3D
     /// <summary>What the unit sent in looks like (the operator knows what went in); null: the hopper.</summary>
     public Saltopto.Sim.Robots.Locomotion.ChassisParams? Design { get; set; }
 
+    /// <summary>The unit is filled in under its wireframe (false where the true one is shown in the same place).</summary>
+    public bool Filled { get => _filled; set { _filled = value; _wirePacket = null; } }
+    private bool _filled = true;
+    private Saltopto.Sim.Looks.ChassisModel? _model;
+    private ModelNodes? _fill;
+    private Node3D? _fillRoot;
+
+    private static readonly Shader DrawnShader = new()
+    {
+        Code = "shader_type spatial;\nrender_mode unshaded;\nuniform vec3 tint : source_color;\nvoid fragment() { vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz); ALBEDO = tint * (0.62 + 0.38 * n.y + 0.16 * n.x); }",
+    };
+    private static readonly Dictionary<int, ShaderMaterial> _inks = new();
+
+    /// <summary>A paint as the map draws it: how bright it is, in the colour units have there.</summary>
+    private static Color Tint(int paint)
+    {
+        var (r, g, b) = Saltopto.Sim.Looks.Paints.Screen(paint);
+        double light = 0.3 * r + 0.6 * g + 0.1 * b;
+        bool marked = r > 1.6 * b && r > 0.6; // stripes and caps stay the brightest
+        return _ghostMaterial.AlbedoColor * (float)(marked ? 1.0 : 0.12 + 0.90 * light);
+    }
+
+    private static ShaderMaterial Drawn(int paint)
+    {
+        if (_inks.TryGetValue(paint, out ShaderMaterial? m)) return m;
+        _inks[paint] = m = new ShaderMaterial { Shader = DrawnShader };
+        m.SetShaderParameter("tint", Tint(paint));
+        return m;
+    }
+
+    /// <summary>The unit's model posed from the packet: the feet its joints report, wheels and rotors at rest.</summary>
+    private void DrawFill(PlacedFrame f)
+    {
+        if (_fill is null)
+        {
+            _model = Design is { } d ? new Saltopto.Sim.Looks.ChassisModel(d) : new Saltopto.Sim.Looks.ChassisModel(HopperDesign);
+            _ghost.AddChild(_fillRoot = new Node3D());
+            _fill = new ModelNodes(_fillRoot, _model.Parts, _model.Joints, p => Drawn(p.Paint));
+        }
+        _fillRoot!.Visible = Filled;
+        if (!Filled) return;
+        IReadOnlyList<Vec3> feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
+        if (Design is null) feet = new[] { f.Packet.StanceFoot is Vec3 sf ? Mat3.FromQuat(f.Packet.EstimatedAttitude).TransposeMultiply(sf) : new Vec3(0, 0, -HopperDesign.LegExtended) };
+        _model!.Pose(feet, default, _fill.At, _fill.Turn);
+        _fill.Place(lit: true);
+    }
+
     /// <summary>
-    /// The unit as a wireframe at the base station's pose, from the last dToF packet only: a hopper's hub, prop arms
+    /// Lines at the unit where it is not filled in, and what goes with it: its nose, a cross at every standing foot. At the base station's pose, from the last dToF packet only: a hopper's hub, prop arms
     /// and leg (to its believed stance foot, or hanging straight in flight); a walker's body box and legs (hip, knee
     /// from the leg's own inverse kinematics, foot from the joint encoders). Standing feet get a cross.
     /// </summary>
@@ -130,7 +178,7 @@ public partial class BaseMapView : Node3D
         if (Design is { } design)
         {
             Vec3[] feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
-            foreach (Saltopto.Sim.Robots.Locomotion.BodyPart part in design.Parts(feet))
+            foreach (Saltopto.Sim.Robots.Locomotion.BodyPart part in Filled ? design.Fittings : design.Parts(feet))
             {
                 if (part.Shape == Saltopto.Sim.Robots.Locomotion.PartShape.Cylinder)
                 {
@@ -159,7 +207,7 @@ public partial class BaseMapView : Node3D
         else
         {
             var hp = HopperDesign;
-            Ring(Vec3.Zero, new Vec3(1, 0, 0), new Vec3(0, 1, 0), 0.03); // hub
+            if (!Filled) Ring(Vec3.Zero, new Vec3(1, 0, 0), new Vec3(0, 1, 0), 0.03); // hub
             BodyLine(Vec3.Zero, new Vec3(0.05, 0, 0)); // nose
             foreach (var (at, axis) in new[]
             {
@@ -167,6 +215,7 @@ public partial class BaseMapView : Node3D
                 (new Vec3(hp.ArmRadius, 0, hp.ArmHeight), new Vec3(0, 1, 0)), (new Vec3(-hp.ArmRadius, 0, hp.ArmHeight), new Vec3(0, 1, 0)),
             })
             {
+                if (Filled) break;
                 BodyLine(Vec3.Zero, at);
                 Vec3 u = Vec3.Cross(axis, new Vec3(0, 0, 1));
                 Ring(at, u, new Vec3(0, 0, 1), 0.017); // the prop disc faces along its thrust axis
@@ -176,10 +225,10 @@ public partial class BaseMapView : Node3D
                 // the robot's foot offset is in its own (uncorrected) frame: turn it with the correction
                 Mat3 re = Mat3.FromQuat(f.Packet.EstimatedAttitude);
                 Vec3 foot = o + r * re.TransposeMultiply(sf);
-                Line(o, foot);
+                if (!Filled) Line(o, foot);
                 Cross(foot, 0.015);
             }
-            else BodyLine(Vec3.Zero, new Vec3(0, 0, -hp.LegExtended));
+            else if (!Filled) BodyLine(Vec3.Zero, new Vec3(0, 0, -hp.LegExtended));
         }
         _wireMesh.SurfaceEnd();
     }
@@ -242,7 +291,7 @@ public partial class BaseMapView : Node3D
         {
             _ghost.Visible = _wire.Visible = Afoot;
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
-            if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
+            if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); DrawFill(f); }
         }
         if (Shown is Mode.Surface or Mode.Both)
         {

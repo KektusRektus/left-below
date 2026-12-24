@@ -129,6 +129,16 @@ public sealed class WalkerRobot : IRobot
     /// <summary>The fibre it pays out (null: none fitted, or it is gone).</summary>
     public Fibre? Fibre { get; internal set; }
 
+    /// <summary>Everything that was fired, thrown or set down is there again.</summary>
+    internal void Rearm()
+    {
+        Payloads.Loadout l = Params.Loadout;
+        (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (l.Decoys, l.Mines, l.Charges, false);
+        (FlashbangsLeft, GrenadesLeft) = (l.Flashbangs, l.Launcher?.Rounds ?? 0);
+        if (Gun is { } g) g.Shells = g.Params.Shells;
+        if (Turret is { } t) t.Rounds = t.Params.Rounds;
+    }
+
     /// <summary>Takes over what <paramref name="o"/> (the same unit on another floor) still had on it.</summary>
     internal void TakeOver(WalkerRobot o)
     {

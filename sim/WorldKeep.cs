@@ -72,7 +72,11 @@ public sealed partial class World
         IRobot r = p is null ? AddHopper(new Robots.HopperParams(), rng, at, yaw) : AddWalker(p, rng, at, yaw);
         r.Battery.Set(0);
         r.Hurt(2 * (r is WalkerRobot w ? w.Params.Toughness : 1));
-        r.GoLimp(FloorFor(r));
+        Func<double, double, double> floor = FloorFor(r);
+        Robots.Locomotion.LimpBody l = r.GoLimp(floor);
+        // a unit starts on top of whatever is there; this one lies on the floor, also under a duct
+        l.Place(l.Position - new Vec3(0, 0, Terrain.TopAt(at.X, at.Y) - floor(at.X, at.Y)), l.Attitude);
+        r.FollowLimp();
         _derelicts.Add(r);
         return r;
     }

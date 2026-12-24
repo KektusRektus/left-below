@@ -312,6 +312,9 @@ public sealed partial class Thing
     }
 
     /// <summary>Where it walks: under itself, for one that hangs on a wall at the foot of it.</summary>
+    /// <summary>The swarm it belongs to (null: it is alone).</summary>
+    public Pack? With => _pack;
+
     private Vec3 Here => _pack is null ? Position : new Vec3(_feet.X, _feet.Y, _z);
     private double Flat(Vec3 p) => MathUtil.Hypot(p.X - Here.X, p.Y - Here.Y);
     /// <summary>What hides one thing from another without being solid (smoke), if the world has any.</summary>

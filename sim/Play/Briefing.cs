@@ -22,6 +22,7 @@ public static class Briefing
             JobKind.Recover => $"{c.Client}. Recover disabled unit from level {level}. Tow required.",
             JobKind.BlackBox => $"{c.Client}. Recover flight recorder from level {level}, 2 kg.",
             JobKind.Power => $"{c.Client}. Restore mains on level {level}. 2 breakers. Expect attention.",
+            JobKind.Clear => $"{c.Client}. Clear level {level}. Contacts on record: {c.Where.ContactsAt(c.Where.TargetFloor)}. Ammunition supplied at entry.",
             _ => $"{c.Client}. Photographic evidence of one hostile, level {level}.",
         };
     }

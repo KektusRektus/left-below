@@ -75,16 +75,24 @@ public sealed record StepperParams : ChassisParams
     protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
     {
         yield return BodyPart.Box(-CentreOfMass, BodySize);
-        for (int i = 0; i < Legs.Count; i++)
+        foreach (LegLine l in LegLines(feet))
+        {
+            yield return BodyPart.Rod(l.Hip, l.Knee, 0.008);
+            yield return BodyPart.Rod(l.Knee, l.Foot, 0.006);
+            if (Sole.X > 0) yield return BodyPart.Box(l.Foot + new Vec3(0, 0, 0.004), new Vec3(2 * Sole.X, 2 * Sole.Y, 0.008));
+        }
+    }
+
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    {
+        var legs = new LegLine[Legs.Count];
+        for (int i = 0; i < legs.Length; i++)
         {
             StepLeg l = Legs[i];
-            Vec3 hip = l.Hip - CentreOfMass;
-            Vec3 foot = i < feet.Count ? feet[i] : new Vec3(l.Home.X, l.Home.Y, -Stand) - CentreOfMass;
-            Vec3 knee = Knee(hip, foot);
-            yield return BodyPart.Rod(hip, knee, 0.008);
-            yield return BodyPart.Rod(knee, foot, 0.006);
-            if (Sole.X > 0) yield return BodyPart.Box(foot + new Vec3(0, 0, 0.004), new Vec3(2 * Sole.X, 2 * Sole.Y, 0.008));
+            Vec3 hip = l.Hip - CentreOfMass, foot = i < feet.Count ? feet[i] : new Vec3(l.Home.X, l.Home.Y, -Stand) - CentreOfMass;
+            legs[i] = new(hip, Knee(hip, foot), foot);
         }
+        return legs;
     }
 
     /// <summary>Two equal segments between hip and foot.</summary>

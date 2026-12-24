@@ -13,19 +13,12 @@ namespace Saltopto.Sim.Looks;
 /// </summary>
 public sealed class MachineModel
 {
-    /// <param name="Joint">What it is fixed to; 0 is the body.</param>
-    public readonly record struct Part(int Joint, BodyPart Shape, int Paint)
-    {
-        /// <summary>It glows while <see cref="Lit"/>.</summary>
-        public bool Lamp { get; init; }
-    }
-
-    private readonly List<Part> _parts = new();
+    private readonly List<ModelPart> _parts = new();
     private readonly List<Vec3> _pivots = new() { Vec3.Zero };
     private readonly Breed _breed;
 
     /// <summary>x ahead, y left, z up, from the middle of the body; shapes on a joint are counted from its pivot.</summary>
-    public IReadOnlyList<Part> Parts => _parts;
+    public IReadOnlyList<ModelPart> Parts => _parts;
     public int Joints => _pivots.Count;
 
     private static int Of(int rgb) => rgb | 1 << 24;
@@ -259,6 +252,7 @@ internal sealed class MachineLook
 {
     private const double Fresh = 0.02;
     private readonly MachineModel _model;
+    private readonly JointedShapes _shapes;
     private readonly Thing _thing;
     private readonly Vec3[] _at;
     private readonly Mat3[] _turn;
@@ -270,6 +264,7 @@ internal sealed class MachineLook
     {
         _thing = thing;
         _model = new MachineModel(thing.Breed, seed);
+        _shapes = new JointedShapes(_model.Parts);
         _at = new Vec3[_model.Joints];
         _turn = new Mat3[_model.Joints];
         _reach = 0.62 * thing.Tall + thing.Girth + 0.15;
@@ -287,7 +282,7 @@ internal sealed class MachineLook
     /// <summary>Where its first lamp is.</summary>
     public Vec3 Lamp()
     {
-        foreach (MachineModel.Part p in _model.Parts) if (p.Lamp) return _at[p.Joint] + _turn[p.Joint] * p.Shape.B;
+        foreach (ModelPart p in _model.Parts) if (p.Lamp) return _at[p.Joint] + _turn[p.Joint] * p.Shape.B;
         return _middle;
     }
 
@@ -297,22 +292,7 @@ internal sealed class MachineLook
         double along = Vec3.Dot(c, dir);
         if (along < -_reach || along > tMax + _reach || Vec3.Dot(c, c) - along * along > _reach * _reach) return null;
         double best = tMax;
-        int paint = 0, on = -1;
-        Vec3 n = default, o = default, d = default;
-        Mat3 r = default;
-        foreach (MachineModel.Part p in _model.Parts)
-        {
-            if (p.Joint != on)
-            {
-                on = p.Joint;
-                r = _turn[on];
-                o = r.TransposeMultiply(origin - _at[on]);
-                d = r.TransposeMultiply(dir);
-            }
-            BodyPart s = p.Shape;
-            if (s.Shape == PartShape.Box ? !Geometry.RayBox(o, d, s.A, s.Size * 0.5, best, out double t, out Vec3 at) : !Geometry.RayRod(o, d, s.A, s.B, s.Radius, best, out t, out at)) continue;
-            (best, n, paint) = (t, r * at, p.Paint);
-        }
+        int paint = _shapes.Hit(_at, _turn, origin, dir, ref best, out Vec3 n);
         return paint == 0 ? null : new RayHit(best, n, Materials.Unknown, false, paint);
     }
 }

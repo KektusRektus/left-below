@@ -56,6 +56,15 @@ public sealed record HeavyParams : ChassisParams
         foreach (Vec3 f in feet) small.Add(f * (1 / Scale));
         foreach (BodyPart p in (Small with { Fittings = Array.Empty<BodyPart>() }).Parts(small)) yield return Sized(p, Scale);
     }
+
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    {
+        var small = new List<Vec3>();
+        foreach (Vec3 f in feet) small.Add(f * (1 / Scale));
+        var legs = new List<LegLine>();
+        foreach (LegLine l in Small.LegLines(small)) legs.Add(new(l.Hip * Scale, l.Knee * Scale, l.Foot * Scale));
+        return legs;
+    }
 }
 
 /// <summary>Runs the small walker in the terrain seen at its size, on its own slower clock, and gives back its state at

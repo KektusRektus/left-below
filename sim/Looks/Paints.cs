@@ -9,8 +9,8 @@ public static class Paints
 {
     private static int Of(int rgb) => rgb | 1 << 24;
 
-    public static readonly int Shell = Of(0x8C9199), Limb = Of(0x29292E), WalkerLeg = Of(0xE6EBF2), Nose = Of(0xD01010), Tube = Of(0x403D38),
-        HopperHull = Of(0xD9CCB3), HopperProp = Of(0x4D4D59), LidarTower = Of(0x1F1F24), LidarHead = Of(0x525459),
+    public static readonly int Shell = Of(0x8C9199), Limb = Of(0x29292E), WalkerLeg = Of(0xE6EBF2), Tube = Of(0x403D38),
+        LidarTower = Of(0x1F1F24), LidarHead = Of(0x525459),
         TurretBase = Of(0x161616), TurretGun = Of(0x505050), TurretLens = Of(0x1D3A4A),
         Satin = Of(0x808280), Red = Of(0xC01818);
 
