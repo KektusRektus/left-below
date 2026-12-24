@@ -6,6 +6,9 @@ namespace Saltopto.Sim.Play;
 /// <summary>A spot on a floor [m].</summary>
 public readonly record struct Spot(double X, double Y, double Z);
 
+/// <summary>One of the dead that was moved: which one, and its points one after another [m].</summary>
+public sealed record Lying(int Index, IReadOnlyList<double> At);
+
 /// <summary>What was changed on a floor and stays so. The places in the lists are those of the generated level.</summary>
 public sealed record FloorState(int Floor)
 {
@@ -18,6 +21,8 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<int> Vents { get; init; } = Array.Empty<int>();
     /// <summary>Relays that stand there and still work.</summary>
     public IReadOnlyList<Spot> Relays { get; init; } = Array.Empty<Spot>();
+    /// <summary>The dead that do not lie where they lay.</summary>
+    public IReadOnlyList<Lying> Dead { get; init; } = Array.Empty<Lying>();
     /// <summary>Where barricades and doors were blown up.</summary>
     public IReadOnlyList<Spot> Blasts { get; init; } = Array.Empty<Spot>();
     /// <summary>The papers were read.</summary>

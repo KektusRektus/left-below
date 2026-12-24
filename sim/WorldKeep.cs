@@ -37,7 +37,7 @@ public sealed partial class World
         foreach (RadioLink l in _links) foreach (Vec3 r in l.Relays) relays.Add(new Spot(Math.Round(r.X, 3), Math.Round(r.Y, 3), Math.Round(r.Z, 3)));
         var shut = new List<int>();
         if (_site is { } level) for (int i = 0; i < level.Vents.Count; i++) if (level.Vents[i].Sealed) shut.Add(i);
-        return new FloorState(floor) { Vents = shut, Doors = doors, Taken = taken, Spent = spent, Relays = relays, Blasts = _breached.ToArray() };
+        return new FloorState(floor) { Vents = shut, Doors = doors, Taken = taken, Spent = spent, Relays = relays, Blasts = _breached.ToArray(), Dead = RemainsMoved() };
     }
 
     /// <summary>Makes a freshly generated floor the way it was left (before any unit is on it).</summary>
@@ -59,6 +59,7 @@ public sealed partial class World
         }
         if (_hazards is { } h) foreach (int i in s.Spent) if (i >= 0 && i < h.Hazards.Count) h.Disarm(h.Hazards[i]);
         foreach (int i in s.Vents) if (i >= 0 && i < level.Vents.Count) level.Vents[i].Sealed = true;
+        Recall(s.Dead);
         _events.Clear(); // (none of that happens now)
         if (s.Relays.Count == 0) return;
         OldNetwork = new RadioLink(radio, Terrain, rng, level.Base) { SecondAntenna = level.Antenna, Number = 255 };

@@ -70,6 +70,12 @@ public sealed class BunkerDresser
         if (amount <= 0 || uses.Count == 0) return;
         var d = new BunkerDresser(ter, open, n, g, rooms, start, seed, 53) { _free = free };
         d.Survey();
+        d._stands = new bool[d._solid.Length];
+        foreach (Prim p in ter.Prims) if (p.Kind is not ("wall" or "ceiling" or "door"))
+        {
+            d.Stands(p);
+            if (p.Kind is not ("door frame" or "pipe" or "duct" or "cable" or "wire" or "lamp" or "rubble" or "slab" or "rebar" or "clutter" or "paper" or "salvage")) d._pieces.Add(p);
+        }
         for (int i = 0; i < rooms.Count; i++)
         {
             Room rm = rooms[i];
@@ -78,6 +84,92 @@ public sealed class BunkerDresser
             int want = (int)Math.Round((3 + 3 * d._rng.NextDouble()) * amount * Math.Min(2, rm.Width * rm.Depth / 7)), first = (int)(2 * d._rng.NextDouble());
             for (int k = 0; k < want; k++) d.Put(rm, kinds[(first + k) % kinds.Length]);
         }
+    }
+
+    /// <summary>Where anything stands or spans at any height a piece of furniture has: a unit goes under a bunk, a cupboard
+    /// does not (null: only what is in a unit's way counts).</summary>
+    private bool[]? _stands;
+
+    /// <summary>The furniture put in so far.</summary>
+    private readonly List<Prim> _pieces = new();
+
+    /// <summary>Whether what was built from shape <paramref name="first"/> on stands through another piece (a chair pushed under a
+    /// table does not).</summary>
+    private bool Through(int first)
+    {
+        for (int k = first; k < _ter.Prims.Count; k++)
+        {
+            Prim p = _ter.Prims[k];
+            Aabb a = p.Bounds;
+            foreach (Prim q in _pieces)
+            {
+                Aabb b = q.Bounds;
+                if (a.X0 > b.X1 || a.X1 < b.X0 || a.Y0 > b.Y1 || a.Y1 < b.Y0 || a.Z0 > b.Z1 || a.Z1 < b.Z0) continue;
+                if (Pokes(p, q) || Pokes(q, p)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Some of <paramref name="p"/>, its very edges aside, is inside <paramref name="q"/>.</summary>
+    private static bool Pokes(Prim p, Prim q)
+    {
+        Vec3 h = p.HalfExtents;
+        Vec3 x = p.Rotation * Vec3.UnitX, y = p.Rotation * Vec3.UnitY, z = p.Rotation * Vec3.UnitZ;
+        if (p.Type != PrimType.Box)
+        {
+            z = p.Axis;
+            x = (Math.Abs(z.X) < 0.8 ? Vec3.UnitX - z * z.X : Vec3.UnitY - z * z.Y).Normalized();
+            y = Vec3.Cross(z, x);
+            h = new Vec3(0.7 * p.Radius, 0.7 * p.Radius, p.HalfLength);
+        }
+        int nx = Steps(h.X), ny = Steps(h.Y), nz = Steps(h.Z);
+        for (int i = 0; i < nx; i++)
+            for (int j = 0; j < ny; j++)
+                for (int k = 0; k < nz; k++)
+                    if (Terrain.Inside(p.Center + x * At(i, nx, h.X) + y * At(j, ny, h.Y) + z * At(k, nz, h.Z), q)) return true;
+        return false;
+        static int Steps(double half) => half < 0.03 ? 1 : Math.Min(24, 2 + (int)(half / 0.04));
+        static double At(int i, int n, double half) => n == 1 ? 0 : (2.0 * i / (n - 1) - 1) * (half - 0.012);
+    }
+
+    private void Stands(Prim p)
+    {
+        Aabb b = p.Bounds;
+        if (p.Porous || b.Z0 > 1.7 || b.Z1 < 0.10) return;
+        int Clamp(double v) => Math.Clamp((int)Math.Floor((v - _ter.Origin) / Q), 0, _m - 1);
+        for (int j = Clamp(b.Y0); j <= Clamp(b.Y1); j++)
+            for (int i = Clamp(b.X0); i <= Clamp(b.X1); i++)
+                for (int k = 1; k < 6 && !_stands![j * _m + i]; k++)
+                    _stands[j * _m + i] = Terrain.Inside(new Vec3(_ter.Origin + (i + 0.5) * Q, _ter.Origin + (j + 0.5) * Q, b.Z0 + (b.Z1 - b.Z0) * k / 6), p);
+    }
+
+    /// <summary>For something that is put into a finished level afterwards: knows what stands where.</summary>
+    internal static BunkerDresser Look(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<(Vec2 At, double Radius)> free, int seed)
+    {
+        var d = new BunkerDresser(ter, open, n, g, rooms, start, seed, 53) { _free = free };
+        d.Survey();
+        return d;
+    }
+
+    /// <summary>Whether something that lies there (lines with a thickness) leaves every way open; if so, it counts as there.</summary>
+    internal bool Leaves(IEnumerable<(Vec3 A, Vec3 B, double Radius)> lines)
+    {
+        var cells = new SortedSet<int>();
+        foreach (var (a, b, r) in lines)
+        {
+            int steps = Math.Max(1, (int)Math.Ceiling((b - a).Length / Q));
+            for (int s = 0; s <= steps; s++)
+            {
+                Vec3 p = a + (b - a) * (s / (double)steps);
+                if (p.Z - r > 0.40) continue;
+                int i0 = (int)Math.Floor((p.X - r - _ter.Origin) / Q), i1 = (int)Math.Floor((p.X + r - _ter.Origin) / Q), j0 = (int)Math.Floor((p.Y - r - _ter.Origin) / Q), j1 = (int)Math.Floor((p.Y + r - _ter.Origin) / Q);
+                for (int j = Math.Max(0, j0); j <= Math.Min(_m - 1, j1); j++)
+                    for (int i = Math.Max(0, i0); i <= Math.Min(_m - 1, i1); i++)
+                        if (MathUtil.Hypot(_ter.Origin + (i + 0.5) * Q - p.X, _ter.Origin + (j + 0.5) * Q - p.Y) < r + 0.3 * Q && !_solid[j * _m + i]) cells.Add(j * _m + i);
+            }
+        }
+        return Claim(new List<int>(cells), start: 0.45);
     }
 
     private IReadOnlyList<(Vec2 At, double Radius)> _free = Array.Empty<(Vec2, double)>();
@@ -216,12 +308,13 @@ public sealed class BunkerDresser
     }
 
     /// <summary>Takes the cells if every way stays open.</summary>
-    private bool Claim(List<int> cells, bool take = true)
+    /// <param name="start">So much stays free round the middle of the first room [m].</param>
+    private bool Claim(List<int> cells, bool take = true, double start = 1.3)
     {
         foreach (int k in cells)
         {
             double x = _ter.Origin + (k % _m + 0.5) * Q, y = _ter.Origin + (k / _m + 0.5) * Q;
-            if (MathUtil.Hypot(x - _start.Center.X, y - _start.Center.Y) < 1.3) return false;
+            if (MathUtil.Hypot(x - _start.Center.X, y - _start.Center.Y) < start) return false;
             foreach (Room r in _rooms) if (MathUtil.Hypot(x - r.Center.X, y - r.Center.Y) < 0.40) return false; // the middle stays free
             foreach (var (at, radius) in _free) if (MathUtil.Hypot(x - at.X, y - at.Y) < radius) return false;
         }
@@ -388,8 +481,18 @@ public sealed class BunkerDresser
             Vec2 c = back + outward * (kind.Depth / 2);
             var cells = new List<int>();
             if (!Stamp(null, c.X, c.Y, kind.Width / 2, kind.Depth / 2 - (kind.AtWall ? 0.06 : 0), yaw, cells) || !Claim(cells, take: false)) continue;
+            if (_stands is { } there && cells.Exists(k => there[k])) continue;
+            int first = _ter.Prims.Count;
             if (Try(() => kind.Build(new Stand(_ter, _rng, new Vec3(back.X, back.Y, 0.008), Mat3.FromYawPitchRoll(yaw, 0, 0)))) is not { } taken) continue;
             if (kind.Tall) CloseTo(taken);
+            // (a table in a bunk goes again, and nothing else notices: the numbers drawn and the ways stay as they were)
+            if (Through(first))
+            {
+                _ter.TakeBack(first);
+                if (_stands is not null) continue;
+            }
+            for (int k = first; k < _ter.Prims.Count; k++) _pieces.Add(_ter.Prims[k]);
+            if (_stands is not null) for (int k = first; k < _ter.Prims.Count; k++) Stands(_ter.Prims[k]);
             return;
         }
     }

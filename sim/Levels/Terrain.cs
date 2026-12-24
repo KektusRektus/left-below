@@ -192,6 +192,21 @@ public sealed class Terrain : ITerrain
         }
     }
 
+    /// <summary>Everything whose bounds reach into <paramref name="b"/>, each once, in the order it was made.</summary>
+    internal void Near(Aabb b, List<Prim> found)
+    {
+        var those = new SortedSet<int>();
+        var (i0, i1, j0, j1) = GridRange(b);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                foreach (int k in _cells[j * _gridN + i])
+                {
+                    Aabb o = _prims[k].Bounds;
+                    if (o.X0 <= b.X1 && o.X1 >= b.X0 && o.Y0 <= b.Y1 && o.Y1 >= b.Y0 && o.Z0 <= b.Z1 && o.Z1 >= b.Z0) those.Add(k);
+                }
+        foreach (int k in those) found.Add(_prims[k]);
+    }
+
     /// <summary>Whether <paramref name="p"/> is inside prim <paramref name="q"/>.</summary>
     internal static bool Inside(Vec3 p, Prim q) => q.Bounds.Contains(p) && Penetration(p, q) is not null;
 

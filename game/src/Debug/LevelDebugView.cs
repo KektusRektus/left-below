@@ -33,6 +33,8 @@ public partial class LevelDebugView : Node3D
         public readonly List<Node3D> Markers = new();
         /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
         public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
+        /// <summary>The dead.</summary>
+        public readonly List<RemainsView> Dead = new();
         /// <summary>Who was left here, with the label on the map (it goes when somebody takes them along).</summary>
         public readonly List<(Saltopto.Sim.Play.TeamUnit Unit, Label3D Tag)> Left = new();
         /// <summary>Where a call sign says it is that is not one of ours.</summary>
@@ -159,6 +161,8 @@ public partial class LevelDebugView : Node3D
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
+        foreach (Storey f in _storeys)
+            if (f.Root.Visible) foreach (RemainsView r in f.Dead) r.Refresh();
     }
 
     private void ShowStray(Storey f)
@@ -403,6 +407,13 @@ public partial class LevelDebugView : Node3D
             if (p.Kind is "door" or "salvage" or "barricade" or "prop") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
+        }
+        foreach (Remains r in site.World.Remains)
+        {
+            var body = RemainsView.Build(r);
+            f.Root.AddChild(body);
+            f.Truth.Add(body);
+            f.Dead.Add(body);
         }
         foreach (Hazard h in level.Hazards)
         {

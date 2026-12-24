@@ -73,6 +73,7 @@ public sealed partial class World
         foreach (Door d in level.Doors) _doors.Add(new DoorState { Door = d, State = Door.Shut, Target = Door.Shut });
         _salvage = level.Salvage;
         _taken = new bool[_salvage.Count];
+        AddRemains(level);
     }
 
     /// <summary>One more thing to carry out than the level had.</summary>

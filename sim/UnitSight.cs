@@ -9,7 +9,7 @@ using Saltopto.Sim.Robots.Walkers;
 namespace Saltopto.Sim;
 
 /// <summary>
-/// The world as one unit's sensors see it: the terrain (creatures are in it) and the bodies of the other units, so every
+/// The world as one unit's sensors see it: the terrain (creatures are in it) and the bodies of the other units and of the dead, so every
 /// ray of the dToF, lidar, camera, laser line, sounder and the small instruments ends on them too. Alone on a floor it is
 /// the terrain itself, to the last bit. The other units stand in nobody's way: this is for looking only.
 /// </summary>
@@ -50,6 +50,7 @@ public sealed class UnitSight : ITerrain
             }
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
         }
+        if (_world.Remains.Count > 0) foreach (Looks.RemainsSight b in _world.RemainsSeen()) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
         if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
@@ -73,19 +74,19 @@ public sealed class UnitSight : ITerrain
     public IRayBatch? Batch()
     {
         if (_t.Batch() is not { } batch) return null;
-        if (_world.Units.Count < Least && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
+        if (_world.Units.Count < Least && _world.Remains.Count == 0 && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, _world.Dropped(), _world.Machines());
+            return new WithLooks(batch, looks, _world.Dropped(), _world.Machines(), _world.RemainsSeen());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
-        return new WithUnits(batch, others);
+        return new WithUnits(batch, others, _world.RemainsSeen());
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
@@ -96,16 +97,18 @@ public sealed class UnitSight : ITerrain
                 foreach (Looks.MachineLook m in machines) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
             }
             foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
+            foreach (Looks.RemainsSight b in dead) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } lies) hit = lies;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
             return hit;
         }
     }
 
-    private sealed class WithUnits(IRayBatch terrain, List<UnitShape> units) : IRayBatch
+    private sealed class WithUnits(IRayBatch terrain, List<UnitShape> units, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
             RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
+            foreach (Looks.RemainsSight b in dead) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } lies) hit = lies;
             foreach (UnitShape u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
             return hit;
         }
@@ -136,6 +139,13 @@ public sealed class UnitShape
     {
         Look();
         return this;
+    }
+
+    /// <summary>Its shapes in its own frame.</summary>
+    internal IReadOnlyList<BodyPart> Parts()
+    {
+        Look();
+        return _parts;
     }
 
     private void Look()

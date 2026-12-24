@@ -274,6 +274,15 @@ public sealed class WalkerRobot : IRobot
         _kickLeft = KickSteps;
     }
 
+    private double _hinderedTo, _hinderedUntil = double.NegativeInfinity;
+
+    /// <summary>It pushes something along: no faster than this share of its top speed until then.</summary>
+    internal void Hinder(double to, double until)
+    {
+        _hinderedTo = Input is not null && until - 0.3 < _hinderedUntil ? Math.Min(_hinderedTo, to) : to;
+        _hinderedUntil = until;
+    }
+
     /// <summary>How long a blow lasts [s].</summary>
     private const double KickTime = 0.02;
     private const int KickSteps = (int)(KickTime / Dt + 0.5);
@@ -333,6 +342,11 @@ public sealed class WalkerRobot : IRobot
         {
             // it is heavy going
             double most = World.TowPace(this, behind) * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
+            if (v > most) Input.Velocity *= most / v;
+        }
+        if (time < _hinderedUntil)
+        {
+            double most = _hinderedTo * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
             if (v > most) Input.Velocity *= most / v;
         }
         Vec3 v0 = Drive.Velocity;

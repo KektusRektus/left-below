@@ -158,6 +158,7 @@ public sealed partial class World
         Unrest?.Noise(at, 40, Time);
         Shine(new Glow(GlowKind.Blast, at, size, Time));
         Breach(at, size);
+        Scatter(at, size);
         foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "blast");
     }
 
@@ -359,7 +360,9 @@ public sealed partial class World
         foreach (Vec3 db in gun.PelletDirections())
         {
             Vec3 d = r * db;
-            if (Terrain.RayAll(muzzle, d, p.Range, null) is not { } hit || hit.Material != Levels.Materials.Unknown) continue;
+            RayHit? first = Terrain.RayAll(muzzle, d, p.Range, null);
+            Riddle(muzzle, d, first?.T ?? p.Range);
+            if (first is not { } hit || hit.Material != Levels.Materials.Unknown) continue;
             Vec3 at = muzzle + d * hit.T;
             foreach (Creatures.Thing th in _things)
                 if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < th.Girth + 0.1)
@@ -396,6 +399,7 @@ public sealed partial class World
         foreach (Hopper h in _robots) h.Step(Dt, h.Input, clock);
         if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
         if (tick) StepLimp();
+        if (tick) StepRemains();
         Time += Dt;
         Steps++;
         if (Time - _payloadClock >= 0.05)

@@ -75,6 +75,8 @@ public sealed class BunkerLevel
     public IReadOnlyList<Door> Doors { get; init; } = Array.Empty<Door>();
     /// <summary>Grilles of the ventilation.</summary>
     public IReadOnlyList<Vent> Vents { get; init; } = Array.Empty<Vent>();
+    /// <summary>The dead, where they lie.</summary>
+    public IReadOnlyList<Remains> Remains { get; init; } = Array.Empty<Remains>();
     /// <summary>Things worth carrying out.</summary>
     public IReadOnlyList<SalvageItem> Salvage { get; init; } = Array.Empty<SalvageItem>();
     /// <summary>The freight lift further down (null: none).</summary>
@@ -155,6 +157,8 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public int Vents { get; init; }
     /// <summary>Smoke, steam and live water besides the other hazards (<see cref="HazardPlanner.More"/>).</summary>
     public int Air { get; init; }
+    /// <summary>How many of the dead are left (<see cref="RemainsPlanner"/>, put in after everything else; 0 = none, 1 = usual).</summary>
+    public double Dead { get; init; }
     /// <summary>A freight lift to the floor below (<see cref="LiftPlanner"/>).</summary>
     public bool Lift { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
@@ -441,8 +445,18 @@ public static class BunkerGenerator
         }
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
+        IReadOnlyList<Remains> dead = Array.Empty<Remains>();
+        if (options.Dead > 0)
+        {
+            var free = new List<(Vec2, double)> { (spawn, 0.65) };
+            foreach (Door d in doors) free.Add((new Vec2(d.At.X, d.At.Y), 1.0));
+            foreach (SalvageItem s in salvage) free.Add((new Vec2(s.At.X, s.At.Y), 0.2));
+            if (lift is Vec2 pad) free.Add((pad, 1.0));
+            dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, options.Floor, options.Dead, seed);
+        }
         return new BunkerLevel
         {
+            Remains = dead,
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
             Lift = lift, Antenna = antenna, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,
