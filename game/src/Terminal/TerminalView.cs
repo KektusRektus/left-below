@@ -556,7 +556,7 @@ public partial class TerminalView : Control
         bool linked = h.World.Time - h.Link.LastAckTime < 0.5;
         if (linked != _wasLinked) Report(linked ? "Link restored" : "Link lost: frames are queued on the unit");
         _wasLinked = linked;
-        if (r.Fallen && !_wasFallen) Report(h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
+        if (r.Fallen && !_wasFallen) Report(r.Limp is not null ? "Unit on the tow strap: it goes where it is taken" : h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
         if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit caught: down a hole among the rebar" : "Unit caught: the leg is snagged in rebar down a hole");
         _wasTrapped = r.Trapped;
@@ -635,7 +635,7 @@ public partial class TerminalView : Control
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            Set("UNIT", r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
+            Set("UNIT", r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, on the strap" : "on the strap" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On ? $"lidar {ld.Params.SendRate / 1000:F0}k pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
@@ -645,7 +645,7 @@ public partial class TerminalView : Control
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
-            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            Set("UNIT", r.Limp?.By is not null ? "on the strap" : r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
             string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
@@ -686,7 +686,7 @@ public partial class TerminalView : Control
         if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");
         if (l.Launcher is not null) s.Add($"0 grenade {w.GrenadesLeft}");
         if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "pack used" : "J repair");
-        if (l.Arm is { } arm) s.Add(w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
+        if (l.Arm is { } arm) s.Add(w.Towing is not null ? "R TOWING: LET GO" : w.ArmJob is { } j ? $"R ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"R arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "nothing to drop or fire" : string.Join("  ", s);
     }
 

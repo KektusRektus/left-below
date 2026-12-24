@@ -92,6 +92,32 @@ public sealed class WalkerRobot : IRobot
     public bool UtilitySpent { get; internal set; }
     public double? PatchDone { get; internal set; }
     internal Vec3 PatchFrom;
+    /// <summary>The unit it drags behind it (null: none).</summary>
+    public IRobot? Towing { get; internal set; }
+    public Locomotion.LimpBody? Limp { get; private set; }
+
+    Locomotion.LimpBody IRobot.GoLimp(Func<double, double, double> floor)
+    {
+        var hips = new List<(Vec3, double, Vec3)>();
+        for (int i = 0; i < Drive.Hips.Count; i++) hips.Add((Drive.Hips[i].At, Drive.Hips[i].Length, Drive.Feet[i].World));
+        Limp = new Locomotion.LimpBody(Params.Chassis.BodySize, Drive.Position, Drive.Attitude, floor, hips);
+        ArmJob = null;
+        PatchDone = null;
+        _kickLeft = 0;
+        ResetCount++; // from now on its place is what the one that tows it says
+        AppliedCorrection = PendingCorrection = null;
+        return Limp;
+    }
+
+    void IRobot.FollowLimp() => Drive.Trail(Limp!);
+
+    /// <summary>Towed: the other one tells it where it is.</summary>
+    internal void Believe(Vec3 position, Quat attitude)
+    {
+        Estimator.Reset(position, attitude, Estimator.GyroBias);
+        _attPrev = attitude;
+    }
+
     public void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
     /// <summary>What the arm is doing (null: nothing), what it last said (the terminal shows it once and clears it), and
     /// what is in its basket.</summary>
@@ -107,6 +133,7 @@ public sealed class WalkerRobot : IRobot
     internal void TakeOver(WalkerRobot o)
     {
         Integrity = o.Integrity;
+        Armed = o.Armed;
         (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (o.DecoysLeft, o.MinesLeft, o.ChargesLeft, o.FlamerSpent);
         (FlashbangsLeft, GrenadesLeft, UtilitySpent) = (o.FlashbangsLeft, o.GrenadesLeft, o.UtilitySpent);
         o.PatchDone = null;
@@ -179,7 +206,7 @@ public sealed class WalkerRobot : IRobot
     public MapCorrection? AppliedCorrection { get; private set; }
     public MapCorrection? PendingCorrection { get; private set; }
     public int CorrectionsApplied { get; private set; }
-    public void ReceiveCorrection(MapCorrection c) => PendingCorrection = c;
+    public void ReceiveCorrection(MapCorrection c) { if (Limp is null) PendingCorrection = c; }
 
     /// <summary>Where a standing foot is under the body, from the joint encoders (null: none standing) [m].</summary>
     public double? HeightAboveFeet { get; private set; }
@@ -201,6 +228,7 @@ public sealed class WalkerRobot : IRobot
     public void Reset(Vec2 spawn, double yaw)
     {
         Drive.Reset(spawn, yaw);
+        Limp = null;
         Integrity = 1;
         _kickLeft = 0;
         ResetCount++;
@@ -229,6 +257,7 @@ public sealed class WalkerRobot : IRobot
     /// <summary>A push from outside. It takes <see cref="KickTime"/>, and the accelerometer feels it.</summary>
     public void Kick(Vec3 dv, Vec3 dw)
     {
+        if (Limp is { } l) { l.Shove(dv, dw); return; }
         double left = _kickLeft * (1.0 / KickSteps);
         _kickV = _kickV * left + dv;
         _kickW = _kickW * left + dw;
@@ -278,6 +307,13 @@ public sealed class WalkerRobot : IRobot
     public void Step(double time)
     {
         if (!Armed) { Input.Velocity = new Vec2(0, 0); Input.TurnRate = 0; }
+        if (Limp is not null) { Draw(time); return; } // the world moves it
+        if (Towing is { } behind)
+        {
+            // it is heavy going
+            double most = World.TowPace(this, behind) * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
+            if (v > most) Input.Velocity *= most / v;
+        }
         Vec3 v0 = Drive.Velocity;
         if (_kickLeft > 0)
         {
@@ -379,7 +415,7 @@ public sealed class WalkerRobot : IRobot
         {
             double speed = MathUtil.Hypot(Drive.Velocity.X, Drive.Velocity.Y);
             ChassisParams c0 = Params.Chassis;
-            legs = Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold + c0.PowerMove * Math.Min(1, speed / c0.TopSpeed);
+            legs = Limp is not null ? 0 : Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold + c0.PowerMove * Math.Min(1, speed / c0.TopSpeed);
         }
         double el = Armed ? e.PowerEsp : 0;
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;
@@ -389,7 +425,7 @@ public sealed class WalkerRobot : IRobot
             cam += e.PowerCameraActive + (c.Lit(time) ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
-            + (Sounder?.Power ?? 0) + (ArmJob is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
+            + (Sounder?.Power ?? 0) + (ArmJob is null && Towing is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
         double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

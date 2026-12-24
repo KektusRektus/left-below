@@ -170,8 +170,32 @@ public sealed class Hopper : IHopperSensors, IRobot
     int IRobot.Noises => Hops;
 
     /// <summary>Something hit the robot: velocity and angular velocity change at once (same frames as the state).</summary>
+    public Locomotion.LimpBody? Limp { get; private set; }
+
+    Locomotion.LimpBody IRobot.GoLimp(Func<double, double, double> floor)
+    {
+        Limp = new Locomotion.LimpBody(new Vec3(0.075, 0.075, 0.04), Position, Attitude, floor, Array.Empty<(Vec3, double, Vec3)>());
+        ResetCount++;
+        AppliedCorrection = PendingCorrection = null;
+        Leg.Reset();
+        Props.Reset();
+        return Limp;
+    }
+
+    void IRobot.FollowLimp()
+    {
+        Locomotion.LimpBody l = Limp!;
+        (Position, Attitude, Velocity, AngularVelocity) = (l.Position, l.Attitude, l.Velocity, l.AngularVelocity);
+        FootPosition = Position + Mat3.FromQuat(Attitude) * new Vec3(0, 0, -_p.LegExtended); // (its leg is rigid)
+        (Fallen, Trapped, Armed, Contact) = (true, false, false, false);
+    }
+
+    /// <summary>It comes to another floor as broken as it was.</summary>
+    internal void Break() { Fallen = Broken = true; Armed = false; }
+
     public void Kick(Vec3 dv, Vec3 dw)
     {
+        if (Limp is { } l) { l.Shove(dv, dw); return; }
         Velocity += dv;
         AngularVelocity += dw;
     }
@@ -243,6 +267,7 @@ public sealed class Hopper : IHopperSensors, IRobot
         AngularVelocity = Vec3.Zero;
         Leg.Reset();
         Props.Reset();
+        Limp = null;
         _footAnchor = null;
         Array.Clear(_hullAnchor);
         _aPrev = Vec3.Zero;
@@ -282,6 +307,7 @@ public sealed class Hopper : IHopperSensors, IRobot
     /// <summary>Advances the robot by <paramref name="dt"/> [s]. Reference: <c>Robot.step(dt, input, sim)</c>.</summary>
     public void Step(double dt, HopperInput input, StepClock clock)
     {
+        if (Limp is not null) return; // the world moves it
         HopperParams P = _p;
         double V = Battery.UpdateVoltage();
         if (Battery.Soc <= 0.001 && Armed)

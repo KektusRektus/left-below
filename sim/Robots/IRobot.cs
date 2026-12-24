@@ -45,6 +45,12 @@ public interface IRobot
     /// <summary>Set down on the floor and started again: damage and battery stay, its odometry starts from where the
     /// carrier believes this is.</summary>
     internal void PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw);
+    /// <summary>Its body while it is towed or lies there as a wreck that was (null: it moves by itself).</summary>
+    Locomotion.LimpBody? Limp { get; }
+    /// <summary>It goes limp where it is.</summary>
+    internal Locomotion.LimpBody GoLimp(System.Func<double, double, double> floor);
+    /// <summary>Takes its pose from <see cref="Limp"/>.</summary>
+    internal void FollowLimp();
     /// <summary>In the air (a hop, a flying drone).</summary>
     bool Airborne { get; }
     /// <summary>Something got into its rotors: they stop for a moment (nothing on a unit without rotors).</summary>

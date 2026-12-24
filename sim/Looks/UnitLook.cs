@@ -62,8 +62,9 @@ public sealed class UnitLook
         if (w.Gun is { } gun) _parts.Add((BodyPart.Box(gun.Params.Muzzle - new Vec3(0.07, 0, 0), new Vec3(0.14, 0.022, 0.022)), Paints.Tube));
         if (w.Params.Loadout.Arm is not null)
         {
-            var pose = ArmModel.Pose(ArmModel.Mount(c), ArmModel.Stretch(w.ArmJob, _world.Time), ArmModel.Goal(w.ArmJob, c));
+            var pose = ArmModel.Pose(ArmModel.Mount(c), ArmModel.Now(w, _world.Time).Out, ArmModel.Now(w, _world.Time).Goal);
             for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
+            if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb));
         }
         if (w.Lidar is { } lidar)
         {

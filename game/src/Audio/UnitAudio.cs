@@ -268,7 +268,7 @@ public partial class UnitAudio : Node
                     trot = w.Quad?.GaitMix ?? 0;
                     if (alive && !w.Fallen && steps > 0) legs = 0.55 + 0.35 * Math.Min(1, go);
                     pitch = steps > 0 ? MathUtil.Clamp(steps / (pace + trot * (TrotPace - pace)), 0.75, 1.3) : 1;
-                    up = alive && w.Fallen ? 0.8 : 0;
+                    up = alive && w.Fallen && w.Limp is null ? 0.8 : 0;
                     break;
             }
             lidar = alive && w.Lidar is { Params.On: true } ? 0.14 : 0;

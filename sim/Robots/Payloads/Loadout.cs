@@ -95,6 +95,8 @@ public sealed record ArmParams
     public double Cut { get; init; } = 4;
     /// <summary>How long putting a fallen unit upright takes [s].</summary>
     public double Lift { get; init; } = 3;
+    /// <summary>How long hooking a unit on the tow strap takes [s]; one down a pit, twice that.</summary>
+    public double Hook { get; init; } = 1.5;
     /// <summary>A utility pack this near the unit or the one it repairs will do, whoever carries it [m].</summary>
     public double PackWithin { get; init; } = 2;
     public double Power { get; init; } = 5;

@@ -43,6 +43,17 @@ public static class ArmModel
     /// <summary>Where the gripper goes for a job, from the base.</summary>
     public static Vec3 Goal(ArmJob? job, ChassisParams c) => job?.Task is ArmTask.PickUp or ArmTask.Upright or ArmTask.Repair ? new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z) : new Vec3(0.26, 0, 0.05);
 
+    /// <summary>What the arm is at now: how far out, and where the gripper goes.</summary>
+    public static (double Out, Vec3 Goal) Now(WalkerRobot w, double time)
+    {
+        ChassisParams c = w.Params.Chassis;
+        if (w.Towing?.Limp is not { } l) return (Stretch(w.ArmJob, time), Goal(w.ArmJob, c));
+        // it points at what hangs on the strap, over the deck
+        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(l.HookAt - w.Position) - Mount(c);
+        double far = Math.Max(1e-6, MathUtil.Hypot(d.X, d.Y)), k = Math.Min(0.24, far) / far;
+        return (1, new Vec3(d.X * k, d.Y * k, 0.05));
+    }
+
     /// <summary>Position and turn of every body in the unit's frame, in the order of <see cref="Names"/>: from folded (0) to the
     /// gripper at <paramref name="goal"/> (1), the links in an even bend over the straight line there.</summary>
     public static (Vec3 At, Mat3 Turn)[] Pose(Vec3 mount, double stretch, Vec3 goal)

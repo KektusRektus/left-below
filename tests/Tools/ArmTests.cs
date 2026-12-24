@@ -77,6 +77,29 @@ public class ArmTests
         Assert.True(o.Position.X > x + 0.1, "it does not go on");
     }
 
+    [Fact]
+    public void A_tipped_hopper_needs_no_utility_pack()
+    {
+        World w = Flat();
+        WalkerRobot u = Add(w, UnitKind.Tracks, new() { Arm = new() }, 0);
+        Hopper h = w.AddHopper(new HopperParams(), new Rng(7), new Vec2(0.55, 0));
+        w.Run(0.5);
+        // a hand presses it over and holds it there: its propellers would right it
+        for (int i = 0; i < 400 && !h.Fallen; i++)
+        {
+            double tilt = Math.Acos((Mat3.FromQuat(h.Attitude) * Vec3.UnitZ).Z);
+            h.Kick(Vec3.Zero, new Vec3(8 * (1.6 - tilt), 0, 0) - h.AngularVelocity);
+            w.Run(0.005);
+        }
+        Assert.True(h.Fallen, "it would not fall");
+        Assert.True(!h.Armed && !h.Broken);
+        u.Reset(new Vec2(h.Position.X - 0.5, h.Position.Y), 0);
+        w.Run(0.1);
+        w.UseArm(u, w.ArmOptions(u).First(a => a.Task == ArmTask.Upright));
+        w.Run(new ArmParams().Lift + 0.2);
+        Assert.True(h.Armed && !h.Fallen);
+    }
+
     [Theory]
     [InlineData("arm")]
     [InlineData("patient")]
@@ -112,7 +135,8 @@ public class ArmTests
         Add(w, UnitKind.Rover, Kit, -4, 0, 5);
         w.Run(1);
         o.Hurt(5);
-        Assert.Empty(w.ArmOptions(u));
+        Assert.Equal(ArmTask.Tow, Assert.Single(w.ArmOptions(u)).Task); // all it can do is drag it away
+        o.Reset(new Vec2(3, 3), 0);
         Assert.Contains("nothing in reach", w.UseArm(u));
     }
 
@@ -139,7 +163,8 @@ public class ArmTests
         WalkerRobot u = Add(w, UnitKind.Tracks, Arm with { Utility = new() }, 0), a = Add(w, UnitKind.Rover, new Loadout(), 0.6, -0.17, 4), b = Add(w, UnitKind.Rover, new Loadout(), 0.68, 0.2, 5);
         w.Run(1);
         foreach (WalkerRobot r in new[] { u, a, b }) r.Hurt(0.3);
-        var all = w.ArmOptions(u);
+        Assert.Equal(new[] { ArmTask.Repair, ArmTask.Repair, ArmTask.Tow, ArmTask.Tow, ArmTask.Repair }, w.ArmOptions(u).Select(x => x.Task)); // itself last
+        var all = w.ArmOptions(u).Where(x => x.Task == ArmTask.Repair).ToList();
         _out.WriteLine("> " + string.Join(" | ", all.Select(x => $"{x.Task} {x.What} {x.Away:F2} m {x.Bearing:F2}")));
         Assert.Equal(new IRobot[] { a, b, u }, all.Select(x => x.Unit)); // nearest first, itself last
         Assert.True(all[0].Bearing < 0 && all[1].Bearing > 0); // left is positive

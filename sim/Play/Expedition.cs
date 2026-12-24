@@ -173,7 +173,14 @@ public sealed partial class Expedition
         if (from.Radio is { } a && to.Radio is { } b) b.Stock(a.RelaysLeft);
         to.Configure(from.Modules);
         if (from is WalkerRobot f && to is WalkerRobot t) t.TakeOver(f);
-        else if (to.Integrity > from.Integrity) to.Hurt(to.Integrity - from.Integrity);
+        else if (to is Hopper h)
+        {
+            if (h.Integrity > from.Integrity) h.Hurt(h.Integrity - from.Integrity); else h.Mend(from.Integrity - h.Integrity);
+            if (from is Hopper { Broken: true }) h.Break();
+        }
+        // it left as a wreck and was repaired meanwhile
+        if (to.Limp is not null && World.CanRun(from))
+            to.PutDown(new Vec2(to.Position.X, to.Position.Y), to.Attitude.Yaw, to is WalkerRobot b2 ? b2.Estimator.Position : to.Position, to is WalkerRobot b3 ? b3.Estimator.Attitude.Yaw : to.Attitude.Yaw);
     }
 
     /// <summary>What the place a unit stands on offers.</summary>
@@ -186,6 +193,9 @@ public sealed partial class Expedition
         if (Math.Min(To(l.Spawn), To(l.Base)) < 0.9) return u.Site.Floor > 0 ? LiftUse.Up : LiftUse.Out;
         return LiftUse.None;
     }
+
+    /// <summary>The unit <paramref name="u"/> has on its strap.</summary>
+    public TeamUnit? Towed(TeamUnit u) => u.Robot is WalkerRobot { Towing: { } o } ? _team.Find(t => !t.Out && ReferenceEquals(t.Site, u.Site) && ReferenceEquals(t.Robot, o)) : null;
 
     private double _outAsked = -99;
 
@@ -203,12 +213,19 @@ public sealed partial class Expedition
             case LiftUse.Out:
                 if (now - _outAsked < 5)
                 {
+                    TeamUnit? towed = Towed(u);
                     u.Out = true;
                     u.Site.World.Leave(u.Robot);
                     foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
+                    if (towed is not null)
+                    {
+                        Unload(towed);
+                        towed.Site.World.Leave(towed.Robot);
+                        towed.Out = true;
+                    }
                     bool more = _team.Exists(o => !o.Out && !o.Lost);
                     if (!more) End();
-                    return more ? $"{u.Kind.Code} is out" : "The unit is out";
+                    return towed is not null ? $"{u.Kind.Code} is out and has the {towed.Kind.Name.ToLowerInvariant()} with it" : more ? $"{u.Kind.Code} is out" : "The unit is out";
                 }
                 _outAsked = now;
                 int n = Unload(u);
@@ -253,9 +270,17 @@ public sealed partial class Expedition
             if ((u.Robot.Position - from).Length > 0.45) { u.Ride = null; continue; }
             if (u.Site.World.Time < done) continue;
             u.Ride = null;
-            u.Site.World.Leave(u.Robot);
+            TeamUnit? towed = Towed(u);
+            World from0 = u.Site.World;
+            from0.Leave(u.Robot);
+            if (towed is not null) from0.Leave(towed.Robot);
             Enter(u, At(to));
             BringAlong(u);
+            if (towed is not null)
+            {
+                Enter(towed, u.Site);
+                u.Site.World.Hitch((WalkerRobot)u.Robot, towed.Robot, behind: true);
+            }
             Clank(u.Site.World, u.Robot.Position);
             return u;
         }

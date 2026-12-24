@@ -67,6 +67,14 @@ public abstract class ChassisBody : ILocomotion
         Velocity = AngularVelocity = Vec3.Zero;
     }
 
+    public virtual IReadOnlyList<(Vec3 At, double Length)> Hips => Array.Empty<(Vec3, double)>();
+
+    public virtual void Trail(LimpBody l)
+    {
+        (Position, Attitude, Velocity, AngularVelocity) = (l.Position, l.Attitude, l.Velocity, l.AngularVelocity);
+        (Fallen, Trapped, Stalled) = (true, false, false);
+    }
+
     public void Reset(Vec2 spawn, double yaw)
     {
         double z0 = Terrain.TopAt(spawn.X, spawn.Y);

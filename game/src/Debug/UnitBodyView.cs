@@ -46,7 +46,7 @@ public partial class UnitBodyView : Node3D
     public bool Shown
     {
         get => _shown;
-        set { _shown = value; foreach (Node3D n in _nodes) n.Visible = value; }
+        set { _shown = value; foreach (Node3D n in _nodes) n.Visible = value; if (_strap is not null) _strap.Visible &= value; }
     }
 
     /// <summary>Takes the pose from the simulation.</summary>
@@ -156,6 +156,8 @@ public partial class UnitBodyView : Node3D
     private TurretLook? _turret;
     private LidarLook? _lidar;
     private ArmLook? _arm;
+    private MeshInstance3D? _strap;
+    private static readonly StandardMaterial3D StrapMaterial = new() { AlbedoColor = new Color(0.85f, 0.5f, 0.1f), Roughness = 0.9f };
     private double _armOut;
     private Vec3 _armGoal = new(0.2, 0, 0.05);
 
@@ -164,10 +166,18 @@ public partial class UnitBodyView : Node3D
     {
         if (w.Params.Loadout.Arm is null) return;
         if (_arm is null) _body.AddChild(_arm = new ArmLook());
-        if (w.ArmJob is not null) _armGoal = ArmModel.Goal(w.ArmJob, w.Params.Chassis);
+        var (reach, goal) = ArmModel.Now(w, _time);
+        LimpBody? tow = w.Towing?.Limp;
+        if (w.ArmJob is not null) _armGoal = goal;
+        else if (tow is not null) _armGoal += (goal - _armGoal) * 0.15; // (it swings round)
         // given up halfway it folds as calmly
-        _armOut += System.Math.Clamp(ArmModel.Stretch(w.ArmJob, _time) - _armOut, -0.03, 0.03);
-        _arm.Pose(ArmModel.Mount(w.Params.Chassis), _armOut, _armGoal + new Vec3(0, 0.004 * System.Math.Sin(9 * _time), 0));
+        _armOut += System.Math.Clamp(reach - _armOut, -0.03, 0.03);
+        Vec3 mount = ArmModel.Mount(w.Params.Chassis), at = _armGoal + new Vec3(0, tow is null ? 0.004 * System.Math.Sin(9 * _time) : 0, 0);
+        _arm.Pose(mount, _armOut, at);
+        if (tow is null) { if (_strap is not null) _strap.Visible = false; return; }
+        if (_strap is null) AddChild(_strap = new MeshInstance3D { Name = "Strap", Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1, RadialSegments = 6, Rings = 1 }, MaterialOverride = StrapMaterial });
+        Vec3 wrist = w.Position + Mat3.FromQuat(w.Attitude) * ArmModel.Wrist(ArmModel.Pose(mount, _armOut, at));
+        Stretch(_strap, SimConvert.ToGodot(wrist), SimConvert.ToGodot(tow.HookAt));
     }
 
     private void UpdateWalker(WalkerRobot w)

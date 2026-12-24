@@ -11,6 +11,9 @@ over. The rules are in `sim/Play/Career.cs`, the screen in `game/src/Menu/Depot.
 3. The target is the cabinet on the lowest level. The freight lift (U, stand on it) goes down and up.
 4. Bring a unit back to the way in. U hands over the finds and changes the pack; U again pulls the unit out.
 
+A unit on the arm's tow strap comes along in the lift and out of the way in, also a wreck: it is not lost then, only in
+need of a repair (5 % whole).
+
 There is no second try: T does nothing, and whoever is below when the operator walks away is lost.
 
 ## Money

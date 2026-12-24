@@ -135,6 +135,26 @@ public sealed class Stepper : ChassisBody
     }
 
     public override IReadOnlyList<FootState> Feet => _feet;
+    public override IReadOnlyList<(Vec3 At, double Length)> Hips
+    {
+        get
+        {
+            var h = new (Vec3, double)[_legs.Length];
+            for (int i = 0; i < h.Length; i++) h[i] = (_p.Legs[i].Hip - _p.CentreOfMass, 0.95 * _p.Reach);
+            return h;
+        }
+    }
+
+    public override void Trail(LimpBody l)
+    {
+        base.Trail(l);
+        for (int i = 0; i < _legs.Length; i++)
+        {
+            (_legs[i].Foot, _legs[i].Stands) = (l.Feet[i], false);
+            _feet[i] = new FootState(l.Feet[i], false);
+        }
+    }
+
     protected override double RightingTorque => 1.1 * _p.BodyMass * G * Math.Max(_p.BodySize.Y, _p.BodySize.X) * 0.6;
     public override double StepLoudness => _p.Balancing ? 0.7 : 0.35;
     public override string Status => Stalled ? "no way ahead" : _swinging < 0 ? "standing" : $"walking {_vel.Length * 100:F0} cm/s";

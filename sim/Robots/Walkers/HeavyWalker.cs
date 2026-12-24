@@ -122,6 +122,23 @@ public sealed class HeavyWalker : ILocomotion
 
     private void Keep() => (_p0, _v0, _w0, _q0) = (_q.Position, _q.Velocity, _q.AngularVelocity, _q.Attitude);
 
+    public IReadOnlyList<(Vec3 At, double Length)> Hips
+    {
+        get
+        {
+            var h = new (Vec3, double)[4];
+            for (int i = 0; i < 4; i++) h[i] = (_q.Hips[i].At * _s, _q.Hips[i].Length * _s);
+            return h;
+        }
+    }
+
+    public void Trail(LimpBody l)
+    {
+        _q.Trail(l, 1 / _s, 1 / _r);
+        _clock = 0;
+        Keep();
+    }
+
     public void Reset(Vec2 spawn, double yaw)
     {
         _q.Reset(spawn * (1 / _s), yaw);

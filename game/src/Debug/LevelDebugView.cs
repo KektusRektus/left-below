@@ -132,7 +132,7 @@ public partial class LevelDebugView : Node3D
             if (moved is not null)
             {
                 ViewOf(moved);
-                if (moved.Index == _active) Activate(_active);
+                if (moved.Index == _active || _run.Towed(moved)?.Index == _active) Activate(_active);
                 Arrived?.Invoke(moved);
             }
             if (_run.Result != _resultSeen) Paused = true;

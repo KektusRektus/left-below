@@ -27,7 +27,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Robot editor (the workshop, docs/EDITOR.md)
 - [ ] The hopper falls when it stops after chained hops
 - [x] Dressed rooms: furniture, rubble, pipework and litter from a generator; traps that differ from each other
-- [x] Doors (shut, rusted, welded), one arm (doors, wires, finds, fallen units, repairs), breaching charges, salvage
+- [x] Doors (shut, rusted, welded), one arm (doors, wires, finds, fallen units, repairs, towing), breaching charges, salvage
 - [x] Lower floors with a freight lift; a second unit (Tab); the optical fibre that makes a unit a base station
 - [x] Career: contracts, scrap, a depot with a shop, repairs and upgrades (`docs/CAREER.md`)
 - [x] A heavy four-legged unit; sounder (echolocation), flashbangs, grenade launcher, utility pack

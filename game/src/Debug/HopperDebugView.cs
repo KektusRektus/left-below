@@ -1088,7 +1088,7 @@ public partial class HopperDebugView : Node3D
         WalkerEstimator e = w.Estimator;
         return $"t {_world.Time,6:F2} s   {q.Status}" +
                $"  speed {MathUtil.Hypot(q.Velocity.X, q.Velocity.Y) * 100,3:F0} cm/s   battery {w.Battery.Soc * 100,5:F1} %  {w.Power.Total:F2} W" +
-               (w.Fallen ? "   FALLEN (getting up)" : "") + (q.Stalled ? "   NO FOOTHOLD" : "") + (Paused ? "   PAUSED" : "") +
+               (w.Limp is not null ? "   LIMP" : w.Fallen ? "   FALLEN (getting up)" : "") + (q.Stalled ? "   NO FOOTHOLD" : "") + (Paused ? "   PAUSED" : "") +
                (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +
                $"dToF {w.Tof?.Last?.ValidCount ?? 0,2}/64 zones   Kalman: ±{e.PositionSigma * 100:F1} cm ±{Mathf.RadToDeg(e.YawSigma):F1}°  " +
                $"legs {e.LegUpdates}  still {e.StillUpdates}  slam {e.SlamUpdates}   debug: off by {(e.Position - w.Position).Length * 100:F1} cm\n";

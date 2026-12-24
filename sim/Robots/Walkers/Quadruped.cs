@@ -139,6 +139,35 @@ public sealed partial class Quadruped : ILocomotion
     /// <summary>The body pose the firmware aims for (for the debug view).</summary>
     public Vec3 TargetPosition { get; private set; }
 
+    public IReadOnlyList<(Vec3 At, double Length)> Hips
+    {
+        get
+        {
+            var h = new (Vec3, double)[4];
+            for (int i = 0; i < 4; i++) h[i] = (Legs[i].Hip, 0.95 * Params.MaxReach);
+            return h;
+        }
+    }
+
+    public void Trail(LimpBody b) => Trail(b, 1, 1);
+
+    /// <param name="size">This one's size against the limp body's, and <paramref name="speed"/> the same for speeds.</param>
+    internal void Trail(LimpBody b, double size, double speed)
+    {
+        (Position, Attitude, Velocity, AngularVelocity) = (b.Position * size, b.Attitude, b.Velocity * speed, b.AngularVelocity * (1 / speed));
+        (Fallen, Trapped, Stalled) = (true, false, false);
+        Mat3 r = Mat3.FromQuat(Attitude);
+        for (int i = 0; i < 4; i++)
+        {
+            QuadrupedLeg l = Legs[i];
+            Vec3 hip = Position + r * l.Hip;
+            LetGo(l, r.TransposeMultiply(b.Feet[i] * size - hip));
+            l.Foot = hip + r * l.Command; // (as far as its joints go)
+            l.Force = Vec3.Zero;
+            l.Touching = false;
+        }
+    }
+
     public void Reset(Vec2 spawn, double yaw)
     {
         double z0 = _terrain.TopAt(spawn.X, spawn.Y);

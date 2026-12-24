@@ -33,6 +33,10 @@ public interface ILocomotion
     void Reset(Vec2 spawn, double yaw);
     void Step();
     void Shove(Vec3 dv, Vec3 dw);
+    /// <summary>Where the legs begin in the body frame and how long they are (none: wheels, tracks, rotors).</summary>
+    IReadOnlyList<(Vec3 At, double Length)> Hips { get; }
+    /// <summary>It is limp: its body and feet are where they are dragged. <see cref="Reset"/> gives it its will back.</summary>
+    void Trail(LimpBody limp);
 
     // ---- what the unit's odometry and power meter read
     /// <summary>The feet (none: wheels, tracks, rotors).</summary>

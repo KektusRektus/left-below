@@ -29,7 +29,7 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
@@ -85,12 +85,12 @@ public sealed partial class World
     public List<ArmOption> ArmOptions(WalkerRobot w)
     {
         var l = new List<ArmOption>();
-        if (w.Params.Loadout.Arm is not { } arm) return l;
+        if (w.Params.Loadout.Arm is not { } arm || w.Towing is not null) return l;
         Vec3 s = Shoulder(w), fwd = Mat3.FromQuat(w.Attitude) * Vec3.UnitX;
         void Try(Vec3 at, double extra, ArmTask t, string what, int index, Robots.IRobot? unit = null)
         {
             double dx = at.X - s.X, dy = at.Y - s.Y, away = MathUtil.Hypot(dx, dy), ahead = dx * fwd.X + dy * fwd.Y;
-            if (away > arm.Reach + extra || Math.Abs(at.Z - s.Z) > arm.Reach + 0.25 || ahead < -0.05 - 0.3 * away) return;
+            if (away > arm.Reach + extra || Math.Abs(at.Z - s.Z) > arm.Reach + (unit is { Trapped: true } ? 0.6 : 0.25) || ahead < -0.05 - 0.3 * away) return;
             l.Add(new(t, what, index, away, Math.Atan2(fwd.X * dy - fwd.Y * dx, ahead), unit));
         }
         if (_hazards is { } hz)
@@ -116,22 +116,28 @@ public sealed partial class World
         }
         foreach (Robots.IRobot o in _units)
         {
-            if (ReferenceEquals(o, w) || o.Trapped) continue;
+            if (ReferenceEquals(o, w)) continue;
             double half = o is WalkerRobot b ? 0.5 * MathUtil.Hypot(b.Params.Chassis.BodySize.X, b.Params.Chassis.BodySize.Y) : 0.05;
-            if (o.Fallen && o.Armed) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
+            bool deep = o.Trapped;
+            if (o.Limp?.By is null && !Walled(s, o.Position)) Try(o.Position, half + (deep ? PitReach : StrapReach), ArmTask.Tow, NameOf(o), -1, o);
+            if (deep) continue;
+            if (o.Fallen && CanRun(o) && o.Limp is null) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
             if (Worn(o) && PackFor(w, o) is not null) Try(o.Position, half, ArmTask.Repair, NameOf(o), -1, o);
         }
         // (a stable order for what is equally far)
         for (int i = 1; i < l.Count; i++)
-            for (int k = i; k > 0 && l[k].Away < l[k - 1].Away; k--) (l[k], l[k - 1]) = (l[k - 1], l[k]);
+            for (int k = i; k > 0 && Rank(l[k]) < Rank(l[k - 1]); k--) (l[k], l[k - 1]) = (l[k - 1], l[k]);
         if (Worn(w) && PackFor(w, w) is not null) l.Add(new(ArmTask.Repair, "itself", -1, 0, 0, w));
         return l;
     }
 
+    /// <summary>The nearest first; towing a unit comes after what else could be done to it, and one that is quite all right last.</summary>
+    private static double Rank(ArmOption o) => o.Away + (o.Task != ArmTask.Tow ? 0 : o.Unit is { Fallen: false, Trapped: false } u && CanRun(u) ? 10 : 0.01);
+
     private static string The(ArmJob j) => j.What == "itself" ? "the repair" : "the " + j.What;
     private static string NameOf(Robots.IRobot o) => o is WalkerRobot w ? w.Params.Chassis.Name.ToLowerInvariant() : "hopper";
     /// <summary>A utility pack would do it good: damaged, destroyed, or its battery flat.</summary>
-    private static bool Worn(Robots.IRobot o) => o.Integrity < 0.995 || !o.Armed;
+    private static bool Worn(Robots.IRobot o) => o.Integrity < 0.995 || !CanRun(o);
 
     /// <summary>The nearest unused utility pack by the unit with the arm or by the one to be repaired, on any unit, a wreck too.</summary>
     private WalkerRobot? PackFor(WalkerRobot w, Robots.IRobot patient)
@@ -154,6 +160,7 @@ public sealed partial class World
     {
         if (w.Params.Loadout.Arm is not { } arm) return "No arm fitted";
         if (!w.Armed || w.Fallen || w.Airborne) return "Arm: the unit must stand";
+        if (w.Towing is not null) return Unhitch(w);
         if (w.ArmJob is { } busy) { w.ArmJob = null; return $"Arm: gave up on {The(busy)}"; }
         List<ArmOption> all = ArmOptions(w);
         ArmOption? now = choice is null ? all.Count > 0 ? all[0] : null : all.Find(choice.SameAs);
@@ -171,6 +178,7 @@ public sealed partial class World
             case ArmTask.CloseDoor: time = arm.Turn; break;
             case ArmTask.CutWire: time = arm.Cut; break;
             case ArmTask.Upright: time = arm.Lift; break;
+            case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
             case ArmTask.Repair: time = PackFor(w, now.Unit!)!.Params.Loadout.Utility!.Time; break;
             default:
                 if (w.Carried + _salvage[index].Kind.Mass > arm.Basket + 1e-9) return $"Arm: no room for the {what} ({_salvage[index].Kind.Mass:F2} kg, basket {w.Carried:F1}/{arm.Basket:F1} kg)";
@@ -184,6 +192,7 @@ public sealed partial class World
             ArmTask.CloseDoor => $"Arm: closing the door, {time:F0} s. Hold still",
             ArmTask.CutWire => $"Arm: cutting the {what}, {time:F0} s. Hold still",
             ArmTask.Upright => $"Arm: putting the {what} upright, {time:F0} s. Hold still",
+            ArmTask.Tow => $"Arm: hooking up the {what}, {time:F0} s. Hold still",
             ArmTask.Repair => $"Arm: repairing {(now.Unit == w ? what : "the " + what)}, {time:F0} s. Hold still",
             _ => $"Arm: picking up {what}, {time:F0} s. Hold still",
         };
@@ -227,11 +236,16 @@ public sealed partial class World
                 SetUpright(w, j.Unit!);
                 w.ArmReport = $"Arm: the {j.What} is on its feet";
                 break;
+            case ArmTask.Tow:
+                Hitch(w, j.Unit!);
+                Report(new WorldEvent(Time, "pickup", w.Position));
+                w.ArmReport = $"Arm: the {j.What} is on the strap. Drive on; R lets go";
+                break;
             case ArmTask.Repair:
                 Robots.IRobot o = j.Unit!;
                 if (PackFor(w, o) is not { } from) { w.ArmReport = "Arm: the utility pack is gone"; break; }
                 UtilityParams u = from.Params.Loadout.Utility!;
-                bool dead = !o.Armed;
+                bool dead = !CanRun(o);
                 from.UtilitySpent = true;
                 o.Mend(u.Repair);
                 o.Battery.Set(Math.Min(1, o.Battery.Soc + u.Charge));

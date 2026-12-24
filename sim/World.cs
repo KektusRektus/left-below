@@ -254,6 +254,7 @@ public sealed partial class World
     {
         int i = _units.IndexOf(r);
         if (i < 0) return;
+        CutLoose(r);
         _units.RemoveAt(i);
         _heard.RemoveAt(i);
         if (r is Hopper h) _robots.Remove(h);
@@ -342,6 +343,7 @@ public sealed partial class World
         var clock = new StepClock(Time, tick, tick, FirmwareDt, FirmwareDt);
         foreach (Hopper h in _robots) h.Step(Dt, h.Input, clock);
         if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
+        if (tick) StepLimp();
         Time += Dt;
         Steps++;
         if (Time - _payloadClock >= 0.05)
@@ -367,7 +369,7 @@ public sealed partial class World
         }
         foreach (Hopper h in _robots)
         {
-            if (h.Tof is { } tof && Time - h.TofLastTime >= tof.Period)
+            if (h.Limp is null && h.Tof is { } tof && Time - h.TofLastTime >= tof.Period)
             {
                 h.TofLastTime = Time;
                 var est = h.Firmware.Estimator;
@@ -376,13 +378,13 @@ public sealed partial class World
                 TofFrameReady?.Invoke(h, f);
                 h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
-            if (tick && h.Camera is { } cam) ScheduleCamera(h, cam);
+            if (tick && h.Limp is null && h.Camera is { } cam) ScheduleCamera(h, cam);
             while (h.CameraOut.Count > 0 && Time >= h.CameraOut[0].Ready)
             {
                 h.Radio?.Push(h.CameraOut[0].Packet);
                 h.CameraOut.RemoveAt(0);
             }
-            if (tick && h.Radio is { } eyes) LookForMarks(eyes, h.Position, h.Attitude, h.Firmware.Estimator.Position, h.Firmware.Estimator.Attitude, h.AppliedCorrection);
+            if (tick && h.Limp is null && h.Radio is { } eyes) LookForMarks(eyes, h.Position, h.Attitude, h.Firmware.Estimator.Position, h.Firmware.Estimator.Attitude, h.AppliedCorrection);
             if (h.Radio is { } radio)
             {
                 if (Time - h.ChannelLastTime >= 0.05)
@@ -423,7 +425,7 @@ public sealed partial class World
                 est.Position, est.Attitude, est.Gyro.Length);
             w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null, System.Linq.Enumerable.ToArray(w.EncoderFeet), w.StanceMask, est.Wander));
         }
-        if (tick && w.Lidar is { } lidar && w.Armed && lidar.Tick(Time, w.Position, w.Attitude))
+        if (tick && w.Lidar is { } lidar && w.Armed && w.Limp is null && lidar.Tick(Time, w.Position, w.Attitude))
         {
             var (age, head, fast, range) = lidar.TakeWindow(Time);
             w.Radio?.Push(new LidarPacket
@@ -450,7 +452,7 @@ public sealed partial class World
                 radio.UpdateChannel(Time, w.Position);
             }
             if (tick) radio.Process(Time);
-            if (tick) w.Pilot?.Tick(Time, radio.LastAckTime, radio.Rssi);
+            if (tick && w.Limp is null) w.Pilot?.Tick(Time, radio.LastAckTime, radio.Rssi);
         }
         if (w.Radio is { CorrectionSource: { } source } link && Time - w.CorrectionLastTime >= CorrectionPeriod)
         {

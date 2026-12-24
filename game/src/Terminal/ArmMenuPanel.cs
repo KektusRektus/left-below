@@ -55,7 +55,7 @@ public partial class ArmMenuPanel : PanelContainer
 
     private static string What(ArmOption o) => (o.Task switch
     {
-        ArmTask.OpenDoor => "open the door", ArmTask.CloseDoor => "shut the door", ArmTask.CutWire => "cut the wire", ArmTask.Upright => $"{o.What}: set upright",
+        ArmTask.OpenDoor => "open the door", ArmTask.CloseDoor => "shut the door", ArmTask.CutWire => "cut the wire", ArmTask.Tow => $"{o.What}: tow", ArmTask.Upright => $"{o.What}: set upright",
         ArmTask.Repair => o.Away <= 0 ? "this unit: repair" : $"{o.What}: repair", _ => $"take {o.What}",
     }).ToUpperInvariant();
 
