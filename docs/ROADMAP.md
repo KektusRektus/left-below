@@ -22,12 +22,12 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] The walker squeezes through holes hardly bigger than its body (tested from 48 different starts)
 - [x] More undercarriages: wheels, tracks, six legs, two legs, rotors
 - [x] Hazards: tripwire mines, roots and rebar, radiation, oil, gas, radio, magnetic and sound anomalies, a barricade
-- [x] Instruments and payloads: ultrasonic, rangefinder, radar, microphones, Geiger, environment, thermal, magnetometer; decoy, directional mine, siren, autoloader, flamethrower, turret; kits in the menu
+- [x] Instruments and payloads: ultrasonic, rangefinder, radar, microphones, Geiger, environment, thermal, magnetometer; decoy, directional mine, siren, autoloader, flamethrower, turret; every unit takes what it likes up to its load
 - [x] Sounds: generated effects, ambience and drives (docs/AUDIO.md)
 - [x] Robot editor (the workshop, docs/EDITOR.md)
 - [ ] The hopper falls when it stops after chained hops
 - [x] Dressed rooms: furniture, rubble, pipework and litter from a generator; traps that differ from each other
-- [x] Doors (shut, rusted, welded), manipulators (utility and salvage arm), breaching charges, salvage
+- [x] Doors (shut, rusted, welded), one arm (doors, wires, finds, fallen units, repairs), breaching charges, salvage
 - [x] Lower floors with a freight lift; a second unit (Tab); the optical fibre that makes a unit a base station
 - [x] Career: contracts, scrap, a depot with a shop, repairs and upgrades (`docs/CAREER.md`)
 - [x] A heavy four-legged unit; sounder (echolocation), flashbangs, grenade launcher, utility pack

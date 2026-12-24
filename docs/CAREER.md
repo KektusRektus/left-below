@@ -6,7 +6,8 @@ over. The rules are in `sim/Play/Career.cs`, the screen in `game/src/Menu/Depot.
 ## A run
 1. Take one of three contracts: one, two, or three and more levels. They get harder and pay more with every second one done.
    They stay the same until a run was played.
-2. Choose a unit and its kit, and a second unit if there is one.
+2. Choose a unit and what it takes along (anything the depot has, up to what the unit carries), and more units if there are any.
+   The depot remembers what each unit took last time.
 3. The target is the cabinet on the lowest level. The freight lift (U, stand on it) goes down and up.
 4. Bring a unit back to the way in. U hands over the finds and changes the pack; U again pulls the unit out.
 
@@ -22,11 +23,12 @@ There is no second try: T does nothing, and whoever is below when the operator w
 | Everybody home (two levels or more) | a tenth of the pay on top |
 | Repair | 60 % of the unit's price for all of its damage, in proportion |
 
-Kits and improvements are bought once and are there for every unit. Units are bought one by one. The depot never stands
+Equipment (`PackItem`) and improvements are bought once and are there for every unit; the small instruments and decoys are free.
+In a save from the time of the kits, the items of the kits bought stay bought. Units are bought one by one. The depot never stands
 empty: when the last one is lost it lends an old rover.
 
 ## Keys that came with it
-U lift, way in · Tab other unit · R arm · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
+U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
 0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
 
 ## Traps that end a run

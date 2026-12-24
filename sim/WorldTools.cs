@@ -29,10 +29,19 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
-public sealed record ArmJob(ArmTask Task, string What, int Index, double Started, double Done, Vec3 From);
+/// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
+public sealed record ArmJob(ArmTask Task, string What, int Index, double Started, double Done, Vec3 From, Robots.IRobot? Unit = null, Vec3 Was = default);
+
+/// <summary>Something the arm could do from where the unit stands.</summary>
+/// <param name="Index">Which door, find or trap (-1: a unit).</param>
+/// <param name="Away">How far it is from the arm [m], and <paramref name="Bearing"/> to the left of straight ahead [rad].</param>
+public sealed record ArmOption(ArmTask Task, string What, int Index, double Away, double Bearing, Robots.IRobot? Unit = null)
+{
+    public bool SameAs(ArmOption o) => Task == o.Task && Index == o.Index && ReferenceEquals(Unit, o.Unit);
+}
 
 /// <summary>Doors, manipulators, breaching charges and what is carried out.</summary>
 public sealed partial class World
@@ -69,21 +78,22 @@ public sealed partial class World
     /// <summary>Where the arm sits: the middle of the front of the body.</summary>
     private static Vec3 Shoulder(WalkerRobot w) => w.Position + Mat3.FromQuat(w.Attitude) * new Vec3(w.Params.Chassis.BodySize.X / 2, 0, 0);
 
-    /// <summary>What the arm would do from here (null: nothing in reach), nearest first.</summary>
-    public (ArmTask Task, string What, int Index)? ArmReach(WalkerRobot w)
+    /// <summary>What the arm would do from here (null: nothing in reach): the nearest thing.</summary>
+    public ArmOption? ArmReach(WalkerRobot w) => ArmOptions(w) is { Count: > 0 } l ? l[0] : null;
+
+    /// <summary>Everything the arm could do from here, nearest first; what the unit does to itself comes last.</summary>
+    public List<ArmOption> ArmOptions(WalkerRobot w)
     {
-        if (w.Params.Loadout.Arm is not { } arm) return null;
+        var l = new List<ArmOption>();
+        if (w.Params.Loadout.Arm is not { } arm) return l;
         Vec3 s = Shoulder(w), fwd = Mat3.FromQuat(w.Attitude) * Vec3.UnitX;
-        (ArmTask, string, int)? best = null;
-        double bd = double.MaxValue;
-        void Try(Vec3 at, double extra, ArmTask t, string what, int index)
+        void Try(Vec3 at, double extra, ArmTask t, string what, int index, Robots.IRobot? unit = null)
         {
-            double dx = at.X - s.X, dy = at.Y - s.Y, l = MathUtil.Hypot(dx, dy);
-            if (l > arm.Reach + extra || l >= bd || Math.Abs(at.Z - s.Z) > arm.Reach + 0.25 || dx * fwd.X + dy * fwd.Y < -0.05 - 0.3 * l) return;
-            bd = l;
-            best = (t, what, index);
+            double dx = at.X - s.X, dy = at.Y - s.Y, away = MathUtil.Hypot(dx, dy), ahead = dx * fwd.X + dy * fwd.Y;
+            if (away > arm.Reach + extra || Math.Abs(at.Z - s.Z) > arm.Reach + 0.25 || ahead < -0.05 - 0.3 * away) return;
+            l.Add(new(t, what, index, away, Math.Atan2(fwd.X * dy - fwd.Y * dx, ahead), unit));
         }
-        if (arm.Cut is not null && _hazards is { } hz)
+        if (_hazards is { } hz)
             for (int i = 0; i < hz.Hazards.Count; i++)
             {
                 Hazard h = hz.Hazards[i];
@@ -104,17 +114,51 @@ public sealed partial class World
             bool open = _doors[i].State == Door.Open;
             Try(new Vec3(d.At.X, d.At.Y, s.Z) + across * u, open ? 0.35 : 0.05, open ? ArmTask.CloseDoor : ArmTask.OpenDoor, "door", i);
         }
-        return best;
+        foreach (Robots.IRobot o in _units)
+        {
+            if (ReferenceEquals(o, w) || o.Trapped) continue;
+            double half = o is WalkerRobot b ? 0.5 * MathUtil.Hypot(b.Params.Chassis.BodySize.X, b.Params.Chassis.BodySize.Y) : 0.05;
+            if (o.Fallen && o.Armed) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
+            if (Worn(o) && PackFor(w, o) is not null) Try(o.Position, half, ArmTask.Repair, NameOf(o), -1, o);
+        }
+        // (a stable order for what is equally far)
+        for (int i = 1; i < l.Count; i++)
+            for (int k = i; k > 0 && l[k].Away < l[k - 1].Away; k--) (l[k], l[k - 1]) = (l[k - 1], l[k]);
+        if (Worn(w) && PackFor(w, w) is not null) l.Add(new(ArmTask.Repair, "itself", -1, 0, 0, w));
+        return l;
     }
 
-    /// <summary>The arm sets about the nearest thing in reach (the operator's command must already have arrived).</summary>
-    /// <returns>What it said: what it started, or why it did not.</returns>
-    public string UseArm(WalkerRobot w)
+    private static string The(ArmJob j) => j.What == "itself" ? "the repair" : "the " + j.What;
+    private static string NameOf(Robots.IRobot o) => o is WalkerRobot w ? w.Params.Chassis.Name.ToLowerInvariant() : "hopper";
+    /// <summary>A utility pack would do it good: damaged, destroyed, or its battery flat.</summary>
+    private static bool Worn(Robots.IRobot o) => o.Integrity < 0.995 || !o.Armed;
+
+    /// <summary>The nearest unused utility pack by the unit with the arm or by the one to be repaired, on any unit, a wreck too.</summary>
+    private WalkerRobot? PackFor(WalkerRobot w, Robots.IRobot patient)
     {
-        if (w.Params.Loadout.Arm is not { } arm) return "No manipulator fitted";
+        double within = w.Params.Loadout.Arm!.PackWithin, best = double.MaxValue;
+        WalkerRobot? found = null;
+        foreach (WalkerRobot o in _walkers)
+        {
+            if (o.Params.Loadout.Utility is null || o.UtilitySpent || o.PatchDone is not null) continue;
+            double d = Math.Min((o.Position - w.Position).Length, (o.Position - patient.Position).Length);
+            if (d < within && d < best) (best, found) = (d, o);
+        }
+        return found;
+    }
+
+    /// <summary>The arm sets about something in reach (the operator's command must already have arrived): what was chosen,
+    /// or the nearest. While it is busy it gives up instead.</summary>
+    /// <returns>What it said: what it started, or why it did not.</returns>
+    public string UseArm(WalkerRobot w, ArmOption? choice = null)
+    {
+        if (w.Params.Loadout.Arm is not { } arm) return "No arm fitted";
         if (!w.Armed || w.Fallen || w.Airborne) return "Arm: the unit must stand";
-        if (w.ArmJob is { } busy) { w.ArmJob = null; return $"Arm: gave up on the {busy.What}"; }
-        if (ArmReach(w) is not var (task, what, index)) return "Arm: nothing in reach";
+        if (w.ArmJob is { } busy) { w.ArmJob = null; return $"Arm: gave up on {The(busy)}"; }
+        List<ArmOption> all = ArmOptions(w);
+        ArmOption? now = choice is null ? all.Count > 0 ? all[0] : null : all.Find(choice.SameAs);
+        if (now is null) return choice is null ? "Arm: nothing in reach" : $"Arm: the {choice.What} is out of reach";
+        (ArmTask task, string what, int index) = (now.Task, now.What, now.Index);
         double time;
         switch (task)
         {
@@ -125,18 +169,22 @@ public sealed partial class World
                 if (how == DoorLock.Rusted) what = "rusted door";
                 break;
             case ArmTask.CloseDoor: time = arm.Turn; break;
-            case ArmTask.CutWire: time = arm.Cut!.Value; break;
+            case ArmTask.CutWire: time = arm.Cut; break;
+            case ArmTask.Upright: time = arm.Lift; break;
+            case ArmTask.Repair: time = PackFor(w, now.Unit!)!.Params.Loadout.Utility!.Time; break;
             default:
                 if (w.Carried + _salvage[index].Kind.Mass > arm.Basket + 1e-9) return $"Arm: no room for the {what} ({_salvage[index].Kind.Mass:F2} kg, basket {w.Carried:F1}/{arm.Basket:F1} kg)";
                 time = arm.Grab;
                 break;
         }
-        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position);
+        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero);
         return task switch
         {
             ArmTask.OpenDoor => $"Arm: opening the {what}, {time:F0} s. Hold still",
             ArmTask.CloseDoor => $"Arm: closing the door, {time:F0} s. Hold still",
             ArmTask.CutWire => $"Arm: cutting the {what}, {time:F0} s. Hold still",
+            ArmTask.Upright => $"Arm: putting the {what} upright, {time:F0} s. Hold still",
+            ArmTask.Repair => $"Arm: repairing {(now.Unit == w ? what : "the " + what)}, {time:F0} s. Hold still",
             _ => $"Arm: picking up {what}, {time:F0} s. Hold still",
         };
     }
@@ -144,7 +192,13 @@ public sealed partial class World
     private void StepArm(WalkerRobot w)
     {
         if (w.ArmJob is not { } j) return;
-        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = $"Arm: lost hold of the {j.What}"; return; }
+        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = ReferenceEquals(j.Unit, w) ? "Arm: the repair was broken off" : $"Arm: lost hold of the {j.What}"; return; }
+        if (j.Unit is { } held && !ReferenceEquals(held, w))
+        {
+            if (j.Task == ArmTask.Upright && !held.Fallen) { w.ArmJob = null; w.ArmReport = $"Arm: the {j.What} is on its feet"; return; } // it helped along
+            // (one that struggles to get up rolls about a little)
+            if (!_units.Contains(held) || (held.Position - j.Was).Length > (held.Fallen ? 0.5 : 0.25)) { w.ArmJob = null; w.ArmReport = $"Arm: the {j.What} moved away"; return; }
+        }
         if (j.Task == ArmTask.OpenDoor && _doors[j.Index].Door.Lock == DoorLock.Rusted && Time - _creakClock > 3)
         {
             // it can be heard
@@ -169,6 +223,22 @@ public sealed partial class World
                 Report(new WorldEvent(Time, "snip", w.Position));
                 w.ArmReport = "Arm: wire cut. The charge is dead";
                 break;
+            case ArmTask.Upright:
+                SetUpright(w, j.Unit!);
+                w.ArmReport = $"Arm: the {j.What} is on its feet";
+                break;
+            case ArmTask.Repair:
+                Robots.IRobot o = j.Unit!;
+                if (PackFor(w, o) is not { } from) { w.ArmReport = "Arm: the utility pack is gone"; break; }
+                UtilityParams u = from.Params.Loadout.Utility!;
+                bool dead = !o.Armed;
+                from.UtilitySpent = true;
+                o.Mend(u.Repair);
+                o.Battery.Set(Math.Min(1, o.Battery.Soc + u.Charge));
+                if (dead) SetUpright(w, o);
+                Report(new WorldEvent(Time, "patched", o.Position));
+                w.ArmReport = $"Arm: {(ReferenceEquals(o, w) ? "the unit" : "the " + j.What)} {(dead ? "runs again" : "is repaired")}, {o.Integrity * 100:F0} % whole";
+                break;
             default:
                 if (_taken[j.Index]) return;
                 _taken[j.Index] = true;
@@ -179,6 +249,19 @@ public sealed partial class World
                 w.ArmReport = $"Arm: {it.Kind.Name} in the basket ({w.Carried:F1} kg, worth {w.CarriedValue:F0})";
                 break;
         }
+    }
+
+    /// <summary>Stands a unit on its feet where it lies and starts it again.</summary>
+    private void SetUpright(WalkerRobot by, Robots.IRobot o) => SetBeside(by, o, new Vec2(o.Position.X, o.Position.Y), o.Attitude.Yaw);
+
+    /// <summary>A unit is put on the floor by another one. That one knows where it put it; its own drift comes along.</summary>
+    internal void SetBeside(Robots.IRobot by, Robots.IRobot o, Vec2 at, double yaw)
+    {
+        double byYaw = by.Attitude.Yaw;
+        (Vec3 est, double estYaw) = by is WalkerRobot b ? (b.Estimator.Position, b.Estimator.Attitude.Yaw) : (by.Position, byYaw);
+        double turn = estYaw - byYaw, c = Math.Cos(turn), sn = Math.Sin(turn), dx = at.X - by.Position.X, dy = at.Y - by.Position.Y;
+        double height = o is Robots.Hopper h ? h.Params.LegExtended : ((WalkerRobot)o).Params.Chassis.RideHeight;
+        o.PutDown(at, yaw, new Vec3(est.X + c * dx - sn * dy, est.Y + sn * dx + c * dy, est.Z - by.Position.Z + Terrain.TopAt(at.X, at.Y) + height), yaw + turn);
     }
 
     private double _creakClock;

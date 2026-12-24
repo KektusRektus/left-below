@@ -80,13 +80,8 @@ public sealed partial class Expedition
         IRobot big = carrier.Robot, small = s.Robot;
         s.Carrier = null;
         World w = carrier.Site.World;
-        // the carrier knows how it put it beside itself; its own drift comes along
-        double yaw = big.Attitude.Yaw;
-        (Vec3 est, double estYaw) = big is WalkerRobot b ? (b.Estimator.Position, b.Estimator.Attitude.Yaw) : (big.Position, yaw);
-        double turn = estYaw - yaw, c = Math.Cos(turn), sn = Math.Sin(turn), dx = at.X - big.Position.X, dy = at.Y - big.Position.Y;
-        double top = carrier.Site.Level.Terrain.TopAt(at.X, at.Y);
-        double height = small is Hopper h ? h.Params.LegExtended : ((WalkerRobot)small).Params.Chassis.RideHeight;
-        small.PutDown(at, yaw, new Vec3(est.X + c * dx - sn * dy, est.Y + sn * dx + c * dy, est.Z - big.Position.Z + top + height), estYaw);
+        double yaw = big.Attitude.Yaw, top = carrier.Site.Level.Terrain.TopAt(at.X, at.Y);
+        w.SetBeside(big, small, at, yaw);
         w.Return(small);
         w.Report(new WorldEvent(w.Time, "undock", new Vec3(at.X, at.Y, top)));
     }

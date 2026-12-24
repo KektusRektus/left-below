@@ -55,7 +55,7 @@ public partial class LidarLook : Node3D
     }
 }
 
-/// <summary>The utility arm (assets-src/Uarm.obj), posed by <see cref="ArmModel"/>.</summary>
+/// <summary>The arm (assets-src/Uarm.obj), posed by <see cref="ArmModel"/>.</summary>
 public partial class ArmLook : Node3D
 {
     private readonly Node3D?[] _bodies = new Node3D?[ArmModel.Names.Length];

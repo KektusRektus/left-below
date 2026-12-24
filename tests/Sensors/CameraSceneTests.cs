@@ -251,7 +251,7 @@ public class CameraSceneTests
     [Fact]
     public void The_target_and_the_finds_in_a_bunker_get_boxes()
     {
-        var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Kit = Kit.Bare, Fauna = Fauna.Stalkers });
+        var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Saltopto.Sim.Play.Pack.Empty, Fauna = Fauna.Stalkers });
         Site site = x.At(0);
         Aabb c = site.Mission.Cabinet;
         CameraStill target = Look(site, new Vec3((c.X0 + c.X1) / 2, (c.Y0 + c.Y1) / 2, 0.2), 50);

@@ -13,7 +13,7 @@ namespace Saltopto.Game.Intro;
 
 /// <summary>
 /// The chosen units on their way into the bunker: simulated (<see cref="March"/>), so each moves and looks as it does in
-/// the run, with its kit on. The simulation follows the animation's time; when they arrive is set here in the Inspector.
+/// the run, with its pack on. The simulation follows the animation's time; when they arrive is set here in the Inspector.
 /// A hopper uses res://models/hopper.tscn if that file exists.
 /// </summary>
 public partial class IntroTeam : Node3D

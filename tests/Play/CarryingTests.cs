@@ -22,8 +22,8 @@ public class CarryingTests
 
     private static Expedition Go(UnitKind big, params UnitKind[] small)
     {
-        var team = new List<Crew> { new(big, Kit.Bare) };
-        foreach (UnitKind k in small) team.Add(new Crew(k, Kit.Bare));
+        var team = new List<Crew> { new(big, Pack.Empty) };
+        foreach (UnitKind k in small) team.Add(new Crew(k, Pack.Empty));
         return new Expedition((PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new Saltopto.Sim.Creatures.ThingParams()) }).With(team));
     }
 

@@ -236,9 +236,9 @@ public static class DesignBuilder
                 case PartCatalogue.Mine: mines = mounted.Count; break;
                 case PartCatalogue.Fibre: fibre = new(); break;
                 case PartCatalogue.Charge: charges = mounted.Count; break;
-                case PartCatalogue.UtilityArm or PartCatalogue.SalvageArm:
+                case PartCatalogue.Arm:
                     if (arm is not null) problems.Add(new(first.Feature, "two arms: only one fits the controller", true));
-                    arm = c.Id == PartCatalogue.UtilityArm ? ArmParams.Utility : ArmParams.Salvage;
+                    arm = new();
                     break;
                 case PartCatalogue.Relay: relays = mounted.Count; break;
                 case PartCatalogue.Siren: siren = new(); break;

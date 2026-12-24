@@ -94,7 +94,7 @@ public class DoorTests
     public void The_arm_opens_a_door_and_the_unit_goes_through(DoorLock how, double seconds)
     {
         BunkerLevel level = Corridor(how);
-        var (w, u) = Go(level, new Loadout { Arm = ArmParams.Utility }, RoverParams.Wheeled);
+        var (w, u) = Go(level, new Loadout { Arm = new() }, RoverParams.Wheeled);
         w.Run(1);
         Door d = level.Doors[0];
         u.Input.Velocity = new Vec2(0.3, 0);
@@ -120,7 +120,7 @@ public class DoorTests
     public void Opening_and_closing_a_door_are_heard_as_two_different_things()
     {
         BunkerLevel level = Corridor(DoorLock.Shut);
-        var (w, u) = Go(level, new Loadout { Arm = ArmParams.Utility }, RoverParams.Wheeled);
+        var (w, u) = Go(level, new Loadout { Arm = new() }, RoverParams.Wheeled);
         w.Run(1);
         u.Input.Velocity = new Vec2(0.3, 0);
         w.Run(4);
@@ -143,7 +143,7 @@ public class DoorTests
     public void A_welded_door_takes_a_charge()
     {
         BunkerLevel level = Corridor(DoorLock.Welded);
-        var (w, u) = Go(level, new Loadout { Arm = ArmParams.Utility, Charges = 1 }, RoverParams.Wheeled);
+        var (w, u) = Go(level, new Loadout { Arm = new(), Charges = 1 }, RoverParams.Wheeled);
         w.Run(1);
         Assert.Contains("welded", w.UseArm(u));
         Assert.True(w.DropCharge(u));
@@ -163,7 +163,7 @@ public class DoorTests
     {
         SalvageKind kind = SalvageKind.All[0];
         BunkerLevel level = Corridor(DoorLock.Shut, door: false, find: kind);
-        var (w, u) = Go(level, new Loadout { Arm = ArmParams.Salvage });
+        var (w, u) = Go(level, new Loadout { Arm = new() });
         var log = new BaseStation(new BaseStationParams(), new MapBounds(level.Terrain.Origin, level.Terrain.Size));
         w.FitRadio(u, new LinkParams(), new Rng(9), level.Base).Delivered = log.Receive;
         w.Run(1.5);
@@ -183,7 +183,7 @@ public class DoorTests
     public void The_utility_arm_cuts_a_trip_wire_and_moving_off_lets_go()
     {
         var wire = new Hazard(HazardKind.Tripwire, new Vec3(0.45, 0.6, 0.09), new Vec3(0.45, -0.6, 0.09), 1.6, 1, Array.Empty<(Vec3, Vec3)>());
-        var (w, u) = Go(Corridor(DoorLock.Shut, new[] { wire }, false), new Loadout { Arm = ArmParams.Utility });
+        var (w, u) = Go(Corridor(DoorLock.Shut, new[] { wire }, false), new Loadout { Arm = new() });
         w.Run(1);
         Assert.Contains("wire", w.UseArm(u));
         u.Input.Velocity = new Vec2(-0.3, 0);

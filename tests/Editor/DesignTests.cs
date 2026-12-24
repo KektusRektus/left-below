@@ -147,7 +147,7 @@ public class DesignTests
         _out.WriteLine($"> {name}: {b.Mass:F3} kg (frame {b.FrameMass:F3}), load {b.Load * 1000:F0} of {b.Payload * 1000:F0} g, com {b.CentreOfMass.X * 1000:F1} {b.CentreOfMass.Y * 1000:F1} {b.CentreOfMass.Z * 1000:F1} mm, {b.Endurance:F0} min, tips {b.TipSide * 57.3:F0}/{b.TipForward * 57.3:F0}; {string.Join("; ", b.Problems.Select(p => p.Text))}");
         Assert.True(b.Ready, string.Join("; ", b.Problems.Select(p => p.Text)));
         Assert.True(Drives(b.Unit!, name));
-        PlaySetup s = PlaySetup.Default(7) with { Unit = b.Kind!, Kit = Kit.Assault };
+        PlaySetup s = PlaySetup.Default(7) with { Unit = b.Kind!, Pack = Pack.Of("radar", "thermal", "autoloader", "flamer", "turret") };
         Assert.Same(b.Unit, s.Outfit); // no kit on top of it
     }
 

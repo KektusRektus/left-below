@@ -31,13 +31,17 @@ public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
 }
 
 /// <summary>A unit in the depot: which kind, and how whole it is (1 = as new).</summary>
-public sealed record Owned(string Unit, double Condition = 1);
+public sealed record Owned(string Unit, double Condition = 1)
+{
+    /// <summary>What it took along last time.</summary>
+    public Pack? Pack { get; init; }
+}
 
 /// <summary>What a run came to, line by line [scrap].</summary>
 public sealed record Settlement(MissionResult Result, IReadOnlyList<(string What, double Scrap)> Lines, double Total);
 
 /// <summary>
-/// The operator's business between runs: scrap, units, kits, upgrades, contracts. A plain record that is written to a
+/// The operator's business between runs: scrap, units, equipment, upgrades, contracts. A plain record that is written to a
 /// file; every change makes a new one. The offers follow from the seed and the number of runs, so reloading does not
 /// change them.
 /// </summary>
@@ -51,12 +55,13 @@ public sealed record Career
     public int Deepest { get; init; }
     public double Earned { get; init; }
     public IReadOnlyList<Owned> Units { get; init; } = new[] { new Owned(UnitKind.Hopper.Name), new Owned(UnitKind.Rover.Name) };
-    public IReadOnlyList<string> Kits { get; init; } = new[] { Kit.Bare.Name, Kit.Recon.Name };
+    /// <summary>Equipment bought (<see cref="PackItem.Id"/>): once, for every unit and as many as it carries.</summary>
+    public IReadOnlyList<string> Items { get; init; } = Array.Empty<string>();
     /// <summary>Upgrade id and the step reached.</summary>
     public SortedDictionary<string, int> Upgrades { get; init; } = new(StringComparer.Ordinal);
 
     public int StepOf(Upgrade u) => Upgrades.TryGetValue(u.Id, out int k) ? k : 0;
-    public bool Has(Kit k) => Contains(Kits, k.Name);
+    public bool Has(PackItem i) => i.Price == 0 || Contains(Items, i.Id);
     private static bool Contains(IReadOnlyList<string> l, string s) { foreach (string x in l) if (x == s) return true; return false; }
 
     // ---------------------------------------------------------------- prices
@@ -78,7 +83,7 @@ public sealed record Career
 
     public Career? Buy(UnitKind u) => PriceOf(u) > Scrap ? null : this with { Scrap = Scrap - PriceOf(u), Units = Add(Units, new Owned(u.Name)) };
 
-    public Career? Buy(Kit k) => Has(k) || k.Price > Scrap ? null : this with { Scrap = Scrap - k.Price, Kits = Add(Kits, k.Name) };
+    public Career? Buy(PackItem i) => Has(i) || i.Price > Scrap ? null : this with { Scrap = Scrap - i.Price, Items = Add(Items, i.Id) };
 
     public Career? Buy(Upgrade u)
     {
@@ -196,9 +201,28 @@ public sealed record Career
     {
         try
         {
-            return JsonSerializer.Deserialize<Career>(json, Options) is { Units: { Count: > 0 }, Kits: not null, Upgrades: not null } c && c.Scrap >= 0 ? c : null;
+            return JsonSerializer.Deserialize<Career>(json, Options) is { Units: { Count: > 0 }, Items: not null, Upgrades: not null } c && c.Scrap >= 0 ? c with { Items = WithOldKits(c.Items, json) } : null;
         }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
+    }
+
+    /// <summary>Until 2026-12-24 equipment was sold in kits: what was in them stays bought.</summary>
+    private static readonly Dictionary<string, string[]> OldKits = new()
+    {
+        ["Watcher"] = new[] { "thermal", "radar" }, ["Trapper"] = new[] { PartCatalogue.Mine, PartCatalogue.Siren }, ["Assault"] = new[] { "radar", "thermal", PartCatalogue.Autoloader, PartCatalogue.Flamer, PartCatalogue.Turret },
+        ["Breacher"] = new[] { PartCatalogue.Arm, PartCatalogue.Charge }, ["Salvager"] = new[] { PartCatalogue.Arm, PartCatalogue.Charge }, ["Tether"] = new[] { "thermal", PartCatalogue.Fibre },
+        ["Pathfinder"] = new[] { PartCatalogue.Sounder, PartCatalogue.Utility, PartCatalogue.Flashbang }, ["Grenadier"] = new[] { "thermal", PartCatalogue.Launcher, PartCatalogue.Flashbang },
+    };
+
+    private static IReadOnlyList<string> WithOldKits(IReadOnlyList<string> items, string json)
+    {
+        using JsonDocument d = JsonDocument.Parse(json);
+        if (!d.RootElement.TryGetProperty("kits", out JsonElement kits) || kits.ValueKind != JsonValueKind.Array) return items;
+        var l = new List<string>(items);
+        foreach (JsonElement k in kits.EnumerateArray())
+            if (k.ValueKind == JsonValueKind.String && OldKits.TryGetValue(k.GetString()!, out string[]? had))
+                foreach (string id in had) if (!l.Contains(id)) l.Add(id);
+        return l;
     }
 }

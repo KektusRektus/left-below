@@ -92,7 +92,7 @@ public sealed class WalkerRobot : IRobot
     public bool UtilitySpent { get; internal set; }
     public double? PatchDone { get; internal set; }
     internal Vec3 PatchFrom;
-    internal void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
+    public void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
     /// <summary>What the arm is doing (null: nothing), what it last said (the terminal shows it once and clears it), and
     /// what is in its basket.</summary>
     public ArmJob? ArmJob { get; internal set; }

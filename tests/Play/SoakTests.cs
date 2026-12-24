@@ -24,7 +24,7 @@ public class SoakTests
     /// <summary>All of it at once, whatever it weighs.</summary>
     private static readonly Loadout Everything = new()
     {
-        Instruments = InstrumentParams.All.Select(i => i.Kind).ToArray(), Arm = ArmParams.Utility, Charges = 2, Fibre = new(), Flashbangs = 2, Launcher = new(), Sounder = new(), Utility = new(),
+        Instruments = InstrumentParams.All.Select(i => i.Kind).ToArray(), Arm = new(), Charges = 2, Fibre = new(), Flashbangs = 2, Launcher = new(), Sounder = new(), Utility = new(),
         Decoys = 2, Mines = 1, Siren = new(), Flamer = new(), Turret = new(),
     };
 
@@ -57,7 +57,7 @@ public class SoakTests
         var x = new Expedition(PlaySetup.Default(seed) with
         {
             Difficulty = Difficulty.Dread, Hazards = HazardLevel.Cursed, Debris = DebrisLevel.Heavy, Pits = PitLevel.Many, Floors = 2, Return = true,
-            Unit = Kind(first), Kit = Kit.Bare, Improve = p => p with { Loadout = Everything, Shotgun = ShotgunParams.Autoloader }, Mates = new[] { new Crew(Kind(second), Kit.Recon) },
+            Unit = Kind(first), Pack = Pack.Empty, Improve = p => p with { Loadout = Everything, Shotgun = ShotgunParams.Autoloader }, Mates = new[] { new Crew(Kind(second), Pack.Of("microphone", "sonar", "environment", "magnetometer", "geiger", "rangefinder", "decoy")) },
         });
         var rng = new Rng(seed * 17 + 1);
         BaseStation Listen(TeamUnit u)

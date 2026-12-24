@@ -36,8 +36,10 @@ public interface IRobot
     void Kick(Vec3 dv, Vec3 dw);
     /// <summary>1 = whole, 0 = destroyed.</summary>
     double Integrity { get; }
-    /// <summary>Damage: takes <paramref name="share"/> of a whole unit; at 0 it is dead for good.</summary>
+    /// <summary>Damage: takes <paramref name="share"/> of a whole unit; at 0 it is dead until another unit repairs it.</summary>
     void Hurt(double share);
+    /// <summary>Makes <paramref name="share"/> of a whole unit good again.</summary>
+    internal void Mend(double share);
     /// <summary>It is carried: its body is where the carrier takes it.</summary>
     internal void Place(Vec3 position, Quat attitude);
     /// <summary>Set down on the floor and started again: damage and battery stay, its odometry starts from where the

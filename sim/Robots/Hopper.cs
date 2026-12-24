@@ -176,6 +176,7 @@ public sealed class Hopper : IHopperSensors, IRobot
         AngularVelocity += dw;
     }
     public double Integrity { get; private set; } = 1;
+    public void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
     public void Hurt(double share)
     {
         Integrity = Math.Max(0, Integrity - share);

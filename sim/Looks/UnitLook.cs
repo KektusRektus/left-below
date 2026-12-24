@@ -60,20 +60,10 @@ public sealed class UnitLook
         foreach (MountedPart m in _mounted ??= MountedPart.On(w))
             if (m.StillOn(w)) _meshes.Add(new(m.Model.Mesh, m.At, m.Turn));
         if (w.Gun is { } gun) _parts.Add((BodyPart.Box(gun.Params.Muzzle - new Vec3(0.07, 0, 0), new Vec3(0.14, 0.022, 0.022)), Paints.Tube));
-        if (ArmModel.Is(w.Params.Loadout.Arm))
+        if (w.Params.Loadout.Arm is not null)
         {
             var pose = ArmModel.Pose(ArmModel.Mount(c), ArmModel.Stretch(w.ArmJob, _world.Time), ArmModel.Goal(w.ArmJob, c));
             for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
-        }
-        else if (w.Params.Loadout.Arm is { } arm)
-        {
-            var shoulder = new Vec3(s.X / 2 - 0.05, 0.035, s.Z / 2 + 0.02);
-            Vec3 hand = shoulder + (w.ArmJob is null ? new Vec3(-0.6 * arm.Reach, 0, 0.03) : new Vec3(0.75 * arm.Reach, 0.02, 0.05)), d = hand - shoulder;
-            double link = 0.55 * arm.Reach;
-            Vec3 elbow = shoulder + d * 0.5 + new Vec3(0, 0, System.Math.Sqrt(System.Math.Max(0.0004, link * link - d.Length * d.Length / 4)));
-            _parts.Add((BodyPart.Rod(shoulder, elbow, 0.013), Paints.Limb));
-            _parts.Add((BodyPart.Rod(elbow, hand, 0.010), Paints.Limb));
-            if (arm.Basket > 1) _parts.Add((BodyPart.Box(new Vec3(-s.X / 2 + 0.07, 0, s.Z / 2 + 0.03), new Vec3(0.12, 0.8 * s.Y, 0.05)), Paints.Limb));
         }
         if (w.Lidar is { } lidar)
         {

@@ -44,26 +44,42 @@ public class CareerTests
         Career after = c.Buy(UnitKind.Rover)!;
         Assert.Equal(200 - UnitKind.Rover.Price, after.Scrap);
         Assert.Equal(3, after.Units.Count);
-        Assert.Null(c.Buy(Kit.Recon)); // owned
-        Assert.True(c.Buy(Kit.Salvager)!.Has(Kit.Salvager));
+        Assert.Null(c.Buy(PackItem.Find("microphone")!)); // everybody has it
+        PackItem arm = PackItem.Find("arm")!;
+        Assert.False(c.Has(arm));
+        Assert.True(c.Buy(arm)!.Has(arm));
+        Assert.Null(c.Buy(arm)!.Buy(arm));
         Career up = c.Buy(Upgrade.Cells)!;
         Assert.Equal(1, up.StepOf(Upgrade.Cells));
         Assert.Equal(0, c.StepOf(Upgrade.Cells));
         Assert.Equal(1.2 * UnitKind.Rover.Design!.CapacityAh, up.Improve(UnitKind.Rover.Design!).CapacityAh, 9);
         Assert.All(UnitKind.All, u => Assert.True(Career.PriceOf(u) > 0));
-        Assert.All(Kit.All.Where(k => k != Kit.Bare), k => Assert.True(k.Price > 0));
     }
 
     [Fact]
     public void It_survives_the_file()
     {
-        Career c = new Career { Scrap = 999 }.Buy(Upgrade.Hands)!.Buy(Kit.Tether)!.Buy(UnitKind.Biped)!;
+        Career c = new Career { Scrap = 999 }.Buy(Upgrade.Hands)!.Buy(PackItem.Find("fibre")!)!.Buy(UnitKind.Biped)!;
         Career back = Career.Read(c.Write())!;
         Assert.Equal(c.Write(), back.Write());
         Assert.Equal(c.Units, back.Units);
         Assert.Equal(1, back.StepOf(Upgrade.Hands));
+        // what a unit took along is remembered with it
+        Career packed = c with { Units = new[] { new Owned("Rover", 0.5) { Pack = Pack.Of("arm", "charge:2") } } };
+        Assert.Equal(packed.Units, Career.Read(packed.Write())!.Units);
         Assert.Null(Career.Read("{ nonsense"));
         Assert.Null(Career.Read("{}") is { Units.Count: 0 } x ? x : null);
+    }
+
+    [Fact]
+    public void Kits_bought_before_stay_as_their_items()
+    {
+        Career c = Career.Read("""{"scrap": 70, "units": [{"unit": "Rover", "condition": 0.6}], "kits": ["Bare", "Recon", "Salvager", "Tether"], "upgrades": {}}""")!;
+        Assert.Equal(70, c.Scrap);
+        Assert.Equal(new[] { "arm", "charge", "thermal", "fibre" }, c.Items);
+        Assert.Equal(c.Items, Career.Read(c.Write())!.Items);
+        Assert.True(c.Has(PackItem.Find("sonar")!));
+        Assert.False(c.Has(PackItem.Find("turret")!));
     }
 
     private static MissionEvidence Everything(Site s) => new(50, (_, _) => 9999, (_, _) => 9999);
@@ -73,7 +89,7 @@ public class CareerTests
     {
         var c = new Career { Scrap = 0, Upgrades = new() { ["plating"] = 1 } };
         Contract job = c.Offers()[0];
-        PlaySetup go = c.Go(job, new Crew(UnitKind.Rover, Kit.Bare) { Condition = 0.8 }, new Crew(UnitKind.Hopper, Kit.Bare));
+        PlaySetup go = c.Go(job, new Crew(UnitKind.Rover, Pack.Empty) { Condition = 0.8 }, new Crew(UnitKind.Hopper, Pack.Empty));
         var x = new Expedition(go);
         Assert.Equal(0.8, x.Team[0].Robot.Integrity, 6);
         Assert.Equal(1.25, ((WalkerRobot)x.Team[0].Robot).Params.Toughness);
@@ -94,7 +110,7 @@ public class CareerTests
         Assert.Equal(1, next.Lost);
 
         // everything lost: there is still something to go on with
-        var y = new Expedition(next.Go(next.Offers()[0], new Crew(UnitKind.Rover, Kit.Bare) { Condition = 0.8 }));
+        var y = new Expedition(next.Go(next.Offers()[0], new Crew(UnitKind.Rover, Pack.Empty) { Condition = 0.8 }));
         y.Team[0].Robot.Hurt(5);
         y.Check(_ => new MissionEvidence(0, (_, _) => 0));
         var (poor, _) = next.Settle(next.Offers()[0], y, new[] { 0 }, 0);

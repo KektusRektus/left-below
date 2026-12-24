@@ -36,7 +36,7 @@ public class SiteMapTests
 
     private static (Expedition Run, BaseStation[] Stations, SiteMap Map) Go(params UnitKind[] units)
     {
-        PlaySetup s = PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = units[0], Kit = Kit.Bare, Mates = units.Skip(1).Select(u => new Crew(u, Kit.Bare)).ToArray() };
+        PlaySetup s = PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = units[0], Pack = Pack.Empty, Mates = units.Skip(1).Select(u => new Crew(u, Pack.Empty)).ToArray() };
         var x = new Expedition(s);
         var map = new SiteMap();
         var stations = new List<BaseStation>();
@@ -103,7 +103,7 @@ public class SiteMapTests
     {
         double Error(bool joined)
         {
-            var terrain = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Kit = Kit.Bare });
+            var terrain = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Pack.Empty });
             BunkerLevel l = terrain.At(0).Level;
             World w = terrain.At(0).World;
             var r = (WalkerRobot)terrain.Team[0].Robot;

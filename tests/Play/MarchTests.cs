@@ -22,12 +22,12 @@ public class MarchTests
     public void Every_unit_walks_into_the_door_on_time(string name)
     {
         UnitKind unit = UnitKind.All.First(u => u.Name == name);
-        Enters(PlaySetup.Default() with { Unit = unit, Kit = Kit.Assault });
+        Enters(PlaySetup.Default() with { Unit = unit, Pack = Pack.Of("radar", "thermal", "autoloader", "flamer", "turret") });
     }
 
     [Fact]
     public void A_whole_team_goes_in_one_after_another()
-        => Enters(PlaySetup.Default().With(new[] { new Crew(UnitKind.Heavy, Kit.Assault), new Crew(UnitKind.Tracks, Kit.Breacher), new Crew(UnitKind.Hopper, Kit.Bare), new Crew(UnitKind.Scout, Kit.Bare) }));
+        => Enters(PlaySetup.Default().With(new[] { new Crew(UnitKind.Heavy, Pack.Of("radar", "thermal", "autoloader", "flamer", "turret")), new Crew(UnitKind.Tracks, Pack.Of("microphone", "arm", "charge:3")), new Crew(UnitKind.Hopper, Pack.Empty), new Crew(UnitKind.Scout, Pack.Empty) }));
 
     private void Enters(PlaySetup setup)
     {

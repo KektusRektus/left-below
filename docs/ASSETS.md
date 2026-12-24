@@ -69,7 +69,7 @@ the floor may have its origin anywhere. For files drawn in centimetres the numbe
 | Directional_mine | props/mine | general sensor | robots/instrument |
 | props/relay (times 0.3) | props/relay | Uarm | robots/arm |
 
-The utility arm is posed by `ArmModel`: turns about the vertical at 0,0,0; axes of the four links and the gripper at height 8 and y 0, 75, 0, 75, 0 mm.
+The arm is posed by `ArmModel`: turns about the vertical at 0,0,0; axes of the four links and the gripper at height 8 and y 0, 75, 0, 75, 0 mm.
 
 ### Envelope sizes (length x width x height, mm; x points forward)
 Read from the simulation (`ChassisParams.Parts`, `PartCatalogue`); if a number changes there, that one is right.
@@ -91,8 +91,8 @@ Units standing, with legs or wheels, without load, lidar or gun:
 | --- | --- | --- | --- |
 | Sensor head | 22 x 50 x 30 | Siren | 50 x 50 x 36 |
 | Lidar | 65 x 65 x 60 | Breaching charge | 57 x 70 x 70 |
-| Each small instrument | 16 x 30 x 20 | Utility arm, folded (reach 400) | 105 x 21 x 24 |
-| Cell 0.3 Ah | 40 x 12 x 7 | Salvage arm, folded (reach 450) | 120 x 90 x 70 |
+| Each small instrument | 16 x 30 x 20 | Arm, folded (reach 450) | 105 x 21 x 24 |
+| Cell 0.3 Ah | 40 x 12 x 7 | | |
 | Cell 0.6 Ah | 55 x 20 x 8 | Fibre spool | 70 x 50 x 70 |
 | Pack 1.5 Ah | 60 x 34 x 10 | Flashbang | 35 x 35 x 70 |
 | Pack 3 Ah | 65 x 18 x 18 | Sounder | 50 x 50 x 30 |

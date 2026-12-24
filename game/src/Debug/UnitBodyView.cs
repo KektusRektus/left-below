@@ -155,8 +155,6 @@ public partial class UnitBodyView : Node3D
     private readonly List<(Node3D Node, MountedPart Part)> _mounted = new();
     private TurretLook? _turret;
     private LidarLook? _lidar;
-    private readonly MeshInstance3D[] _armRods = new MeshInstance3D[2];
-    private Vec3 _hand;
     private ArmLook? _arm;
     private double _armOut;
     private Vec3 _armGoal = new(0.2, 0, 0.05);
@@ -164,46 +162,12 @@ public partial class UnitBodyView : Node3D
     /// <summary>The manipulator: folded over the deck, or stretched out to its work (the true view only).</summary>
     private void UpdateArm(WalkerRobot w)
     {
-        if (w.Params.Loadout.Arm is not { } arm) return;
-        if (ArmModel.Is(arm))
-        {
-            if (_arm is null) _body.AddChild(_arm = new ArmLook());
-            if (w.ArmJob is not null) _armGoal = ArmModel.Goal(w.ArmJob, w.Params.Chassis);
-            // given up halfway it folds as calmly
-            _armOut += System.Math.Clamp(ArmModel.Stretch(w.ArmJob, _time) - _armOut, -0.03, 0.03);
-            _arm.Pose(ArmModel.Mount(w.Params.Chassis), _armOut, _armGoal + new Vec3(0, 0.004 * System.Math.Sin(9 * _time), 0));
-            return;
-        }
-        Vec3 s = w.Params.Chassis.BodySize;
-        var shoulder = new Vec3(s.X / 2 - 0.05, 0.035, s.Z / 2 + 0.02);
-        Vec3 folded = shoulder + new Vec3(-0.6 * arm.Reach, 0, 0.03), goal = folded;
-        if (w.ArmJob is { } j)
-        {
-            double busy = 0.02 * System.Math.Sin(9 * _time);
-            goal = shoulder + new Vec3(0.75 * arm.Reach + busy, 0.02 + busy, j.Task == Saltopto.Sim.ArmTask.PickUp ? 0.04 - w.Params.Chassis.RideHeight : 0.05);
-        }
-        if (_armRods[0] is null)
-        {
-            _hand = folded;
-            for (int i = 0; i < 2; i++)
-            {
-                _armRods[i] = new MeshInstance3D { Mesh = PartMesh(BodyPart.Rod(Vec3.Zero, Vec3.UnitX, i == 0 ? 0.013 : 0.010)), MaterialOverride = LimbMaterial };
-                _body.AddChild(_armRods[i]);
-            }
-            if (arm.Basket > 1)
-                _body.AddChild(new MeshInstance3D
-                {
-                    Name = "Basket", Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.12, 0.8 * s.Y, 0.05)).Abs() }, MaterialOverride = LimbMaterial,
-                    Position = SimConvert.ToGodot(new Vec3(-s.X / 2 + 0.07, 0, s.Z / 2 + 0.03)),
-                });
-        }
-        _hand += (goal - _hand) * 0.08;
-        // two equal links, the elbow up
-        Vec3 d = _hand - shoulder;
-        double half = d.Length / 2, link = 0.55 * arm.Reach;
-        Vec3 elbow = shoulder + d * 0.5 + new Vec3(0, 0, System.Math.Sqrt(System.Math.Max(0.0004, link * link - half * half)));
-        PlacePart(_armRods[0], BodyPart.Rod(shoulder, elbow, 0.013));
-        PlacePart(_armRods[1], BodyPart.Rod(elbow, _hand, 0.010));
+        if (w.Params.Loadout.Arm is null) return;
+        if (_arm is null) _body.AddChild(_arm = new ArmLook());
+        if (w.ArmJob is not null) _armGoal = ArmModel.Goal(w.ArmJob, w.Params.Chassis);
+        // given up halfway it folds as calmly
+        _armOut += System.Math.Clamp(ArmModel.Stretch(w.ArmJob, _time) - _armOut, -0.03, 0.03);
+        _arm.Pose(ArmModel.Mount(w.Params.Chassis), _armOut, _armGoal + new Vec3(0, 0.004 * System.Math.Sin(9 * _time), 0));
     }
 
     private void UpdateWalker(WalkerRobot w)

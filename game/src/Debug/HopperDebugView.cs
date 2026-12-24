@@ -308,6 +308,12 @@ public partial class HopperDebugView : Node3D
             return;
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (ArmMenu is not null && System.Array.FindIndex(ArmKeys, k => k.Key == key.Keycode) is >= 0 and var slot)
+        {
+            ChooseArm(slot);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         switch (key.Keycode)
         {
             case Key.T: _host.Restart(); break;
@@ -650,12 +656,48 @@ public partial class HopperDebugView : Node3D
         CommandReport = gone ? "Fibre let go: the unit is on the radio" : "The fibre is gone already";
     }
 
-    /// <summary>R: the arm does what is nearest to it (door, find, trip wire); again: it gives up.</summary>
+    /// <summary>What the arm could do, one for each key of <see cref="ArmKeys"/>, while the operator chooses (null: no menu).</summary>
+    public ArmOption?[]? ArmMenu { get; private set; }
+    /// <summary>The six keys over the arrows, as they lie on the keyboard.</summary>
+    public static readonly (Key Key, string Name)[] ArmKeys = { (Key.Insert, "INS"), (Key.Home, "HOME"), (Key.Pageup, "PGUP"), (Key.Delete, "DEL"), (Key.End, "END"), (Key.Pagedown, "PGDN") };
+
+    /// <summary>R: the arm does what there is to do; with more than one thing in reach the operator chooses. Again: the menu
+    /// closes, or the arm gives up.</summary>
     public void UseArm()
     {
-        if (_walker is not { } w) { CommandReport = "No manipulator fitted"; return; }
+        if (ArmMenu is not null) { CloseArmMenu(); return; }
+        if (_walker is not { } w) { CommandReport = "No arm fitted"; return; }
         if (!_link.SendCommand()) { CommandReport = "Arm command lost: no link"; return; }
+        if (w.ArmJob is null && w.Armed && !w.Fallen && !w.Airborne && _world.ArmOptions(w) is { Count: > 1 } l)
+        {
+            ArmMenu = new ArmOption?[ArmKeys.Length];
+            for (int i = 0; i < Mathf.Min(l.Count, ArmKeys.Length); i++) ArmMenu[i] = l[i];
+            CommandReport = $"Arm: {l.Count} things in reach. Choose one";
+            return;
+        }
         CommandReport = _world.UseArm(w);
+    }
+
+    public void CloseArmMenu() => ArmMenu = null;
+
+    /// <summary>One of the menu's keys.</summary>
+    public void ChooseArm(int slot)
+    {
+        if (ArmMenu?[slot] is not { } o || _walker is not { } w) return;
+        ArmMenu = null;
+        CommandReport = _link.SendCommand() ? _world.UseArm(w, o) : "Arm command lost: no link";
+    }
+
+    /// <summary>What is out of reach by now goes from the menu; the others keep their keys.</summary>
+    private void UpdateArmMenu()
+    {
+        if (ArmMenu is not { } menu) return;
+        if (!Controlled || _walker is not { ArmJob: null, Fallen: false, Armed: true } w) { ArmMenu = null; return; }
+        List<ArmOption> now = _world.ArmOptions(w);
+        bool any = false;
+        for (int i = 0; i < menu.Length; i++)
+            if (menu[i] is { } o) any |= (menu[i] = now.Find(o.SameAs)) is not null;
+        if (!any) ArmMenu = null;
     }
 
     /// <summary>The way the signal takes, where the base believes the unit and the relays are.</summary>
@@ -1014,6 +1056,7 @@ public partial class HopperDebugView : Node3D
         SnapRelays();
         UpdateTarget();
         _bodyView.Update(_world.Time);
+        UpdateArmMenu();
         UpdateRadioPath();
         foreach (Node3D m in _relayBodies) m.Visible = SharedShown;
         foreach (var (m, gone) in _leftBodies) m.Visible = SharedShown && gone?.Invoke() != true;

@@ -6,7 +6,6 @@ using Saltopto.Game.Editor;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
 using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots.Walkers;
 
 namespace Saltopto.Game.Menu;
 
@@ -76,7 +75,12 @@ public partial class MainMenu : Control
         Slots(team);
         Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
         Built(team);
-        Choice(team, "Its kit", Kit.All, k => k.Name, () => Chosen.Kit, k => Change(Chosen with { Kit = k }), wrap: true);
+        team.AddChild(TerminalStyle.Text("WHAT IT TAKES ALONG · CLICK ADDS, RIGHT CLICK TAKES OFF", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        var pack = new PackPanel(_ => true);
+        pack.Changed += p => { Change(Chosen with { Pack = p }); _sounds?.Play("ui_move"); Refresh(); };
+        pack.Refused += () => _sounds?.Play("ui_deny");
+        team.AddChild(pack);
+        _refresh.Add(() => pack.Show(Chosen.Unit, Chosen.Pack));
 
         Choice(rows, "Levels, one under another", Depth.All, d => d.Name, () => System.Array.Find(Depth.All, d => d.Floors == _setup.Floors) ?? Depth.All[0],
             d => _setup = _setup with { Floors = d.Floors, Return = _setup.Return || d.Floors > 1 });
@@ -114,7 +118,7 @@ public partial class MainMenu : Control
         actions.AddChild(deploy);
         var editor = new RibbonKey("workshop · build a unit") { TooltipText = "The robot editor: undercarriage, bodies, components" };
         editor.Pressed += () => OpenEditor?.Invoke();
-        var depot = new RibbonKey("depot · career") { TooltipText = "Contracts, scrap, a shop: units and kits have to be earned", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var depot = new RibbonKey("depot · career") { TooltipText = "Contracts, scrap, a shop: units and equipment have to be earned", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         depot.Pressed += () => OpenDepot?.Invoke();
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -138,9 +142,10 @@ public partial class MainMenu : Control
     private int _slot;
     private Crew Chosen => _setup.Team[_slot];
 
-    /// <summary>The chosen place gets this unit and kit.</summary>
+    /// <summary>The chosen place gets this unit and pack, as much of it as the unit carries.</summary>
     private void Change(Crew c)
     {
+        if (c.Unit is { Design: { } d, AsBuilt: false }) c = c with { Pack = c.Pack.For(d) };
         var l = new List<Crew>(_setup.Team) { [_slot] = c };
         _setup = _setup.With(l);
     }
@@ -158,7 +163,7 @@ public partial class MainMenu : Control
             var key = new RibbonKey("") { CustomMinimumSize = new Vector2(128, 0) };
             key.Pressed += () =>
             {
-                if (at >= _setup.Team.Count) _setup = _setup.With(new List<Crew>(_setup.Team) { new(UnitKind.Scout, Kit.Bare) });
+                if (at >= _setup.Team.Count) _setup = _setup.With(new List<Crew>(_setup.Team) { new(UnitKind.Scout, Pack.Empty) });
                 _slot = at;
                 _sounds?.Play("ui_move");
                 Refresh();
@@ -242,35 +247,9 @@ public partial class MainMenu : Control
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
         string team = "";
-        foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note}. {KitText(c.Unit, _setup.OutfitOf(c), c.Kit)}\n";
+        foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note}. Takes: {PackPanel.Line(c.Unit, c.Pack)}\n";
         _summary.Text = $"{team}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
                         $"   |   {_setup.Size.Rooms}×{_setup.Size.Rooms} rooms, {side:0} m site   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
-    }
-
-    /// <summary>What of the kit this unit really takes along, and how much of its load that is.</summary>
-    internal static string KitText(UnitKind unit, WalkerParams? outfit, Kit kit)
-    {
-        if (outfit is not { } o) return "Kit: none, the hopper has no mounting points";
-        if (unit.AsBuilt) return "Kit: as built in the workshop";
-        var l = o.Loadout;
-        var s = new List<string>();
-        foreach (var k in l.Instruments) s.Add(Saltopto.Sim.Robots.Payloads.InstrumentParams.Of(k).Name.ToLowerInvariant());
-        if (l.Arm is { } arm) s.Add(arm.Name.ToLowerInvariant());
-        if (l.Charges > 0) s.Add($"{l.Charges} charge{(l.Charges > 1 ? "s" : "")}");
-        if (l.Fibre is { } f) s.Add($"fibre {f.Length:F0} m");
-        if (l.Decoys > 0) s.Add($"{l.Decoys} decoy{(l.Decoys > 1 ? "s" : "")}");
-        if (l.Mines > 0) s.Add($"{l.Mines} mine{(l.Mines > 1 ? "s" : "")}");
-        if (l.Sounder is not null) s.Add("sounder");
-        if (l.Launcher is not null) s.Add("grenade launcher");
-        if (l.Flashbangs > 0) s.Add($"{l.Flashbangs} flashbang{(l.Flashbangs > 1 ? "s" : "")}");
-        if (l.Utility is not null) s.Add("utility pack");
-        if (l.Siren is not null) s.Add("siren");
-        if (l.Flamer is not null) s.Add("flamethrower");
-        if (l.Turret is not null) s.Add("turret");
-        if (o.Shotgun is { Shells: > 1 }) s.Add("five-shot shotgun");
-        double kg = o.Chassis.BodyMass - unit.Design!.Chassis.BodyMass;
-        string load = o.Chassis.Payload < 0.5 ? $"{kg * 1000:F0} of {o.Chassis.Payload * 1000:F0} g" : $"{kg:0.0#} of {o.Chassis.Payload:0.0#} kg";
-        return $"Kit: {(s.Count == 0 ? kit.Note : string.Join(", ", s))} (payload {load})";
     }
 
     private void OpenSettings()

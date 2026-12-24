@@ -42,7 +42,7 @@ public partial class IntroCutscene : Node3D
         _blink = GetNode<ColorRect>("Overlay/Blink");
         _team = GetNode<IntroTeam>("Team");
         _team.Sounds = Sounds;
-        PlaySetup setup = Setup ?? PlaySetup.Default().With(new[] { new Crew(UnitKind.Quadruped, Kit.Assault), new Crew(UnitKind.Tracks, Kit.Breacher), new Crew(UnitKind.Hopper, Kit.Bare) });
+        PlaySetup setup = Setup ?? PlaySetup.Default().With(new[] { new Crew(UnitKind.Quadruped, Pack.Of("radar", "turret")), new Crew(UnitKind.Tracks, Pack.Of("arm", "charge:3", "siren")), new Crew(UnitKind.Hopper, Pack.Empty) });
         _team.Send(setup);
         GetNode<Label3D>("APC/Screen/ScreenText").Text = ScreenText(setup);
         Sounds?.StartLoop("engine_idle_loop", -14);

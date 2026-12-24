@@ -58,6 +58,7 @@ public partial class TerminalView : Control
     private readonly Dictionary<string, Label> _rowNames = new();
     private double _camFlash;
     private double _telemetryDue;
+    private ArmMenuPanel _armMenu = null!;
     private bool _openDebug;
     private double _laserAt = -1, _demoLift = -1;
     private double _elapsed;
@@ -124,6 +125,8 @@ public partial class TerminalView : Control
         _alerts = new AlertStrip();
         _alerts.SetAnchorsPreset(LayoutPreset.FullRect);
         mapArea.AddChild(_alerts);
+        _armMenu = new ArmMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.ChooseArm(slot); });
+        mapArea.AddChild(_armMenu);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
         _review = new ReviewPanel(Career);
@@ -450,6 +453,9 @@ public partial class TerminalView : Control
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
                 break;
+            case Key.Escape when _level.Hopper?.ArmMenu is not null:
+                _level.Hopper.CloseArmMenu();
+                break;
             case Key.Escape:
                 SetPaused(_pause is null);
                 break;
@@ -479,6 +485,7 @@ public partial class TerminalView : Control
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
+        _armMenu.Show(h);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
         _review.Show(h, _level.Run);
         if (_debug.TakeReport() is { } dr) Report(dr);

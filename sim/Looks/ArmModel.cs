@@ -8,7 +8,7 @@ using Saltopto.Sim.Robots.Walkers;
 
 namespace Saltopto.Sim.Looks;
 
-/// <summary>The utility arm's drawing (assets-src/Uarm.obj), folded in the file: a base that turns about the vertical through
+/// <summary>The arm's drawing (assets-src/Uarm.obj), folded in the file: a base that turns about the vertical through
 /// the origin and four equal links side by side, each with a level axis at the end of the one before it, then the gripper.
 /// Folded, the links lie to and fro behind the base. Only how it looks: what it reaches is in <see cref="ArmParams"/>.</summary>
 public static class ArmModel
@@ -21,12 +21,10 @@ public static class ArmModel
     public static readonly string[] Names = { "Ubase", "U1", "U2", "U3", "U4", "Uefektor" };
     public static readonly Dictionary<string, MeshLook> Bodies = MeshLook.Load("arm", Paints.Cad);
 
-    public static bool Is(ArmParams? arm) => arm?.Name == ArmParams.Utility.Name;
-
     /// <summary>Where its base stands: in the design's place, or on the deck of a standard unit beside the lidar.</summary>
     public static Vec3 Mount(ChassisParams c)
     {
-        foreach (BodyPart b in c.Fittings) if (b.Of == PartCatalogue.UtilityArm) return InBox(b.A);
+        foreach (BodyPart b in c.Fittings) if (b.Of == PartCatalogue.Arm) return InBox(b.A);
         Vec3 s = c.BodySize;
         return new Vec3(s.X / 2 - 0.03, Math.Min(0.045, s.Y / 2 - 0.013), s.Z / 2);
     }
@@ -43,7 +41,7 @@ public static class ArmModel
     }
 
     /// <summary>Where the gripper goes for a job, from the base.</summary>
-    public static Vec3 Goal(ArmJob? job, ChassisParams c) => job?.Task == ArmTask.PickUp ? new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z) : new Vec3(0.26, 0, 0.05);
+    public static Vec3 Goal(ArmJob? job, ChassisParams c) => job?.Task is ArmTask.PickUp or ArmTask.Upright or ArmTask.Repair ? new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z) : new Vec3(0.26, 0, 0.05);
 
     /// <summary>Position and turn of every body in the unit's frame, in the order of <see cref="Names"/>: from folded (0) to the
     /// gripper at <paramref name="goal"/> (1), the links in an even bend over the straight line there.</summary>

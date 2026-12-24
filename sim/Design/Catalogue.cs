@@ -19,7 +19,7 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", UtilityArm = "arm_utility", SalvageArm = "arm_salvage", Fibre = "fibre", Flashbang = "flashbang", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
+        Charge = "charge", Arm = "arm", Fibre = "fibre", Flashbang = "flashbang", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
 
@@ -42,8 +42,7 @@ public static class PartCatalogue
         l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.038, 0.09, 0.073), "set down facing forward, live after 4 s", 4));
         l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.05, 0.036), "keeps creatures away while it sounds; everything hears where the unit is"));
         l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.057, 0.07, 0.07), "explodes 8 s after it is set down; destroys doors and barricades", 4));
-        l.Add(new(UtilityArm, "Payload", "Utility arm", ArmParams.Utility.Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries small finds; mount it at the front"));
-        l.Add(new(SalvageArm, "Payload", "Salvage arm", ArmParams.Salvage.Mass, 0.4, new Vec3(0.12, 0.09, 0.07), "long reach and a basket for 2.5 kg of finds; mount it at the front"));
+        l.Add(new(Arm, "Payload", "Arm", new ArmParams().Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries finds in a basket for 2.5 kg, puts fallen units upright and repairs them with a utility pack; mount it at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "unrolls behind the unit: a perfect link that also relays for the other units"));
         l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, goes off after 1.6 s; blinds creatures that see it", 6));
         l.Add(new(Sounder, "Payload", "Sounder", new SounderParams().Mass, 0.4, new Vec3(0.05, 0.05, 0.03), "one loud chirp maps the room around the unit; everything hears it"));
@@ -58,6 +57,7 @@ public static class PartCatalogue
 
     public static CataloguePart? Find(string id)
     {
+        if (id is "arm_utility" or "arm_salvage") id = Arm; // two kinds until 2026-12-24
         foreach (CataloguePart p in All) if (p.Id == id) return p;
         return null;
     }

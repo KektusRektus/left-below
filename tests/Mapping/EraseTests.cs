@@ -31,7 +31,7 @@ public class EraseTests
 
         public Run()
         {
-            var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Kit = Kit.Bare });
+            var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Pack.Empty });
             BunkerLevel l = x.At(0).Level;
             Terrain = l.Terrain;
             World = x.At(0).World;

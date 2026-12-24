@@ -78,26 +78,27 @@ public sealed record SirenParams
     public double Mass { get; init; } = 0.12;
 }
 
-/// <summary>A manipulator: reaches out in front of the unit, turns door wheels, picks things up into its basket. A
-/// little camera on its wrist recognises what is worth having.</summary>
+/// <summary>The manipulator: reaches out in front of the unit, works door wheels, cuts trip wires, picks things up into its
+/// basket, puts fallen units back on their feet and repairs them with a utility pack. A little camera on its wrist
+/// recognises what is worth having.</summary>
 public sealed record ArmParams
 {
-    public string Name { get; init; } = "Salvage arm";
     /// <summary>From the front of the body [m].</summary>
     public double Reach { get; init; } = 0.45;
     /// <summary>What the basket holds [kg].</summary>
     public double Basket { get; init; } = 2.5;
     /// <summary>How long a door wheel takes [s]; one that is rusted in, four times that.</summary>
-    public double Turn { get; init; } = 5;
+    public double Turn { get; init; } = 3;
     /// <summary>How long a pick-up takes [s].</summary>
-    public double Grab { get; init; } = 3;
-    /// <summary>Has side cutters and a feel for it: cuts trip wires (null: cannot) [s].</summary>
-    public double? Cut { get; init; }
-    public double Power { get; init; } = 8;
-    public double Mass { get; init; } = 0.45;
-
-    public static readonly ArmParams Salvage = new();
-    public static readonly ArmParams Utility = new() { Name = "Utility arm", Reach = 0.40, Basket = 0.6, Turn = 3, Grab = 2.5, Cut = 4, Power = 5, Mass = 0.28 };
+    public double Grab { get; init; } = 2.5;
+    /// <summary>How long a trip wire takes [s].</summary>
+    public double Cut { get; init; } = 4;
+    /// <summary>How long putting a fallen unit upright takes [s].</summary>
+    public double Lift { get; init; } = 3;
+    /// <summary>A utility pack this near the unit or the one it repairs will do, whoever carries it [m].</summary>
+    public double PackWithin { get; init; } = 2;
+    public double Power { get; init; } = 5;
+    public double Mass { get; init; } = 0.28;
 }
 
 /// <summary>A spool of optical fibre paid out behind the unit: while it holds, the link is perfect, and other units can

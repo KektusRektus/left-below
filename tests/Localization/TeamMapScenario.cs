@@ -45,7 +45,7 @@ public static class TeamMapScenario
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var x = new Expedition(PlaySetup.Default(seed) with { Marks = marks, Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Kit = Kit.Bare, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Kit.Bare)).ToArray() });
+        var x = new Expedition(PlaySetup.Default(seed) with { Marks = marks, Hazards = HazardLevel.None, Pits = rough ? PitLevel.Few : PitLevel.None, Unit = kinds[0], Pack = Pack.Empty, Mates = kinds.Skip(1).Take(units - 1).Select(k => new Crew(k, Pack.Empty)).ToArray() });
         World w = x.Team[0].Site.World;
         Terrain ter = x.Team[0].Site.Level.Terrain;
         var stations = new List<BaseStation>();

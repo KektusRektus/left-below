@@ -62,7 +62,7 @@ public sealed record HazardLevel(string Name, int Count)
 /// <param name="Note">One line for the menu: what it is good and bad at.</param>
 public sealed record UnitKind(string Name, string Code, WalkerParams? Design, int Relays, bool Lidar, string Note)
 {
-    /// <summary>Built in the editor: goes in with what is on it, no kit.</summary>
+    /// <summary>Built in the editor: goes in with what is on it.</summary>
     public bool AsBuilt { get; init; }
     /// <summary>In the depot [scrap].</summary>
     public int Price { get; init; }
@@ -98,83 +98,8 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     }
 }
 
-/// <summary>What a unit takes along. Items are listed by importance: a unit too weak for all of them takes the first ones
-/// it can carry (<see cref="Fit"/>).</summary>
-public sealed record Kit(string Name, IReadOnlyList<InstrumentKind> Instruments, string Note)
-{
-    /// <summary>In the depot, once and for all units [scrap].</summary>
-    public int Price { get; init; }
-    public int Decoys { get; init; }
-    public int Mines { get; init; }
-    public bool Flamer { get; init; }
-    public bool Turret { get; init; }
-    public bool Siren { get; init; }
-    public bool Autoloader { get; init; }
-    /// <summary>A manipulator; it goes on before anything else.</summary>
-    public ArmParams? Arm { get; init; }
-    public int Charges { get; init; }
-    public FibreParams? Fibre { get; init; }
-    public int Flashbangs { get; init; }
-    public bool Launcher { get; init; }
-    public bool Sounder { get; init; }
-    public bool Utility { get; init; }
-
-    public static readonly Kit Bare = new("Bare", Array.Empty<InstrumentKind>(), "nothing extra");
-    public static readonly Kit Recon = new("Recon", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar, InstrumentKind.Environment, InstrumentKind.Magnetometer, InstrumentKind.Geiger, InstrumentKind.Rangefinder }, "microphones, ultrasonic, rangefinder; gas, radiation and magnetic field sensors; a decoy") { Price = 50, Decoys = 1 };
-    public static readonly Kit Watcher = new("Watcher", new[] { InstrumentKind.Thermal, InstrumentKind.Microphone, InstrumentKind.Radar, InstrumentKind.Sonar }, "thermal camera, microphones, radar, ultrasonic: finds creatures before they find you") { Price = 140, Decoys = 2 };
-    public static readonly Kit Trapper = new("Trapper", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "decoys, directional mines and a siren: for holding a position") { Price = 210, Decoys = 3, Mines = 2, Siren = true };
-    public static readonly Kit Assault = new("Assault", new[] { InstrumentKind.Radar, InstrumentKind.Thermal }, "five-shot shotgun, flamethrower and turret; heavy") { Price = 390, Autoloader = true, Flamer = true, Turret = true };
-    public static readonly Kit Breacher = new("Breacher", new[] { InstrumentKind.Microphone }, "utility arm for doors and trip wires, and three breaching charges") { Price = 150, Arm = ArmParams.Utility, Charges = 3 };
-    public static readonly Kit Salvager = new("Salvager", new[] { InstrumentKind.Microphone, InstrumentKind.Environment }, "long arm and a large basket for finds, and one breaching charge") { Price = 90, Arm = ArmParams.Salvage, Charges = 1 };
-    public static readonly Kit Tether = new("Tether", new[] { InstrumentKind.Microphone, InstrumentKind.Thermal }, "optical fibre back to the entrance: a perfect link that also relays for the other units") { Price = 130, Fibre = new FibreParams(), Decoys = 1 };
-    public static readonly Kit Pathfinder = new("Pathfinder", new[] { InstrumentKind.Microphone, InstrumentKind.Sonar }, "sounder that maps a whole room with one loud chirp, a repair pack and a flashbang") { Price = 160, Sounder = true, Utility = true, Flashbangs = 1 };
-    public static readonly Kit Grenadier = new("Grenadier", new[] { InstrumentKind.Thermal }, "grenade launcher and three flashbangs; use them from a distance") { Price = 320, Launcher = true, Flashbangs = 3 };
-    public static readonly Kit[] All = { Bare, Recon, Watcher, Trapper, Assault, Breacher, Salvager, Tether, Pathfinder, Grenadier };
-
-    /// <summary>The unit with as much of this as it carries: instruments first, then the heavier things.</summary>
-    public WalkerParams Fit(WalkerParams unit)
-    {
-        double left = unit.Chassis.Payload + 1e-9;
-        bool Take(double kg)
-        {
-            if (kg > left) return false;
-            left -= kg;
-            return true;
-        }
-        ArmParams? arm = Arm is null ? null : Take(Arm.Mass) ? Arm : Take(ArmParams.Utility.Mass) ? ArmParams.Utility : null;
-        FibreParams? fibre = Fibre is { } line && Take(line.Mass) ? line : null;
-        SounderParams sounder = new();
-        UtilityParams utility = new();
-        LauncherParams launcher = new();
-        SounderParams? ears = Sounder && Take(sounder.Mass) ? sounder : null;
-        LauncherParams? tube = Launcher && Take(launcher.Mass) ? launcher : null;
-        int flash = 0;
-        for (int i = 0; i < Flashbangs; i++) if (Take(Loadout.FlashbangMass)) flash++;
-        UtilityParams? pack = Utility && Take(utility.Mass) ? utility : null;
-        var fitted = new List<InstrumentKind>();
-        foreach (InstrumentKind k in Instruments) if (Take(InstrumentParams.Of(k).Mass)) fitted.Add(k);
-        int decoys = 0, mines = 0, charges = 0;
-        for (int i = 0; i < Charges; i++) if (Take(Loadout.ChargeMass)) charges++;
-        for (int i = 0; i < Decoys; i++) if (Take(Loadout.DecoyMass)) decoys++;
-        for (int i = 0; i < Mines; i++) if (Take(Loadout.MineMass)) mines++;
-        SirenParams siren = new();
-        FlamerParams flamer = new();
-        TurretParams turret = new();
-        ShotgunParams auto = ShotgunParams.Autoloader;
-        var load = new Loadout
-        {
-            Instruments = fitted, Decoys = decoys, Mines = mines, Charges = charges, Arm = arm, Fibre = fibre, Sounder = ears, Launcher = tube, Flashbangs = flash, Utility = pack,
-            Siren = Siren && Take(siren.Mass) ? siren : null,
-            Flamer = Flamer && Take(flamer.Mass) ? flamer : null,
-            Turret = Turret && Take(turret.Mass) ? turret : null,
-        };
-        ShotgunParams? gun = Autoloader && unit.Shotgun is { } own && Take(auto.Mass - own.Mass) ? auto : null;
-        return unit.Carrying(load, gun);
-    }
-}
-
 /// <summary>One of the team: which unit, what it takes along, how whole it is.</summary>
-public sealed record Crew(UnitKind Unit, Kit Kit)
+public sealed record Crew(UnitKind Unit, Pack Pack)
 {
     public double Condition { get; init; } = 1;
 }
@@ -219,9 +144,9 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
     /// <summary>What it takes along (the hopper has no mounts for it).</summary>
-    public Kit Kit { get; init; } = Kit.Recon;
-    /// <summary>The unit with its kit on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? Outfit => OutfitOf(new Crew(Unit, Kit));
+    public Pack Pack { get; init; } = Pack.Empty;
+    /// <summary>The unit with its pack on, as it is sent in (null: the hopper).</summary>
+    public WalkerParams? Outfit => OutfitOf(new Crew(Unit, Pack));
     /// <summary>What the depot does to every unit (null: nothing).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }
     private WalkerParams Better(WalkerParams p) => Improve?.Invoke(p) ?? p;
@@ -246,7 +171,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         get
         {
-            var l = new List<Crew> { new(Unit, Kit) { Condition = Condition } };
+            var l = new List<Crew> { new(Unit, Pack) { Condition = Condition } };
             foreach (Crew c in Mates) if (l.Count < MaxTeam) l.Add(c);
             return l;
         }
@@ -256,10 +181,10 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         var rest = new List<Crew>();
         for (int i = 1; i < team.Count; i++) rest.Add(team[i]);
-        return this with { Unit = team[0].Unit, Kit = team[0].Kit, Condition = team[0].Condition, Mates = rest };
+        return this with { Unit = team[0].Unit, Pack = team[0].Pack, Condition = team[0].Condition, Mates = rest };
     }
-    /// <summary>A unit with its kit on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? OutfitOf(Crew c) => c.Unit.Design is { } d ? Better(c.Unit.AsBuilt ? d : c.Kit.Fit(d)) : null;
+    /// <summary>A unit with its pack on, as it is sent in (null: the hopper).</summary>
+    public WalkerParams? OutfitOf(Crew c) => c.Unit.Design is { } d ? Better(c.Unit.AsBuilt ? d : c.Pack.On(d)) : null;
     /// <summary>Whether anybody's outfit is like that.</summary>
     public bool Anybody(Func<WalkerParams, bool> what)
     {

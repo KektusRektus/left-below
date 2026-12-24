@@ -46,7 +46,7 @@ public sealed class PartModel
     public static PartModel? Of(string part) => All.GetValueOrDefault(part);
 
     /// <summary>Whether a mounted part is shown by a drawing, so that its box is not.</summary>
-    public static bool Draws(string part) => part is PartCatalogue.Lidar or PartCatalogue.UtilityArm || All.ContainsKey(part);
+    public static bool Draws(string part) => part is PartCatalogue.Lidar or PartCatalogue.Arm || All.ContainsKey(part);
 
     /// <summary>The file's axes to those of what it stands on, facing <paramref name="yaw"/>.</summary>
     public static Mat3 Turn(double yaw = 0) => Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, yaw + Math.PI / 2));

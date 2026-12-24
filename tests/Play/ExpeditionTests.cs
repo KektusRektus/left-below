@@ -18,7 +18,7 @@ public class ExpeditionTests
     private readonly ITestOutputHelper _out;
     public ExpeditionTests(ITestOutputHelper output) => _out = output;
 
-    private static PlaySetup Setup(int seed, int floors = 3) => PlaySetup.Default(seed) with { Floors = floors, Return = true, Unit = UnitKind.Rover, Kit = Kit.Salvager };
+    private static PlaySetup Setup(int seed, int floors = 3) => PlaySetup.Default(seed) with { Floors = floors, Return = true, Unit = UnitKind.Rover, Pack = Pack.Of("microphone", "environment", "arm", "charge") };
     private static MissionEvidence Nothing(Site s) => new(0, (_, _) => 0);
     private static MissionEvidence Everything(Site s) => new(99, (_, _) => 9999, (_, _) => 9999);
 
@@ -126,7 +126,7 @@ public class ExpeditionTests
     [Fact]
     public void A_unit_on_a_fibre_is_a_base_station_for_the_other()
     {
-        PlaySetup s = Setup(7, 1) with { Difficulty = Difficulty.Calm, Mates = new[] { new Crew(UnitKind.Quadruped, Kit.Tether) } };
+        PlaySetup s = Setup(7, 1) with { Difficulty = Difficulty.Calm, Mates = new[] { new Crew(UnitKind.Quadruped, Pack.Of("microphone", "thermal", "fibre", "decoy")) } };
         var x = new Expedition(s);
         Assert.Equal(2, x.Team.Count);
         TeamUnit a = x.Team[0], b = x.Team[1];
@@ -185,7 +185,7 @@ public class ExpeditionTests
     [Fact]
     public void One_unit_lost_does_not_end_the_run_and_both_do()
     {
-        var x = new Expedition(Setup(5, 1) with { Mates = new[] { new Crew(UnitKind.Tracks, Kit.Bare) } });
+        var x = new Expedition(Setup(5, 1) with { Mates = new[] { new Crew(UnitKind.Tracks, Pack.Empty) } });
         x.Team[0].Robot.Hurt(2);
         x.Check(Nothing);
         Assert.Equal(MissionResult.Running, x.Result);
