@@ -299,7 +299,9 @@ public partial class UnitAudio : Node
         HazardField? hz = h.World.Hazards;
         double wet = 0;
         foreach (Puddle q in h.Level.Puddles) wet = Math.Max(wet, 1 - MathUtil.Hypot(q.Center.X - p.X, q.Center.Y - p.Y) / 3.5);
-        Set("bunker_loop", 0.9 * on);
+        // (the worse it is, the more there is in the air; nothing says so)
+        double stir = (h.World.Unrest?.Level ?? 40) / 100;
+        Set("bunker_loop", (0.7 + 0.6 * stir) * on);
         Set("vent_loop", 0.35 * on * (0.6 + 0.4 * Math.Sin(p.X * 0.7 + p.Y * 0.5)));
         Set("water_loop", 0.5 * wet * on);
         Set("gas_loop", 0.7 * Math.Min(1, hz?.Gas(p) ?? 0) * on);
@@ -449,7 +451,13 @@ public partial class UnitAudio : Node
             case "dock": At(h, "dock_lock", e.At, -2); break;
             case "undock": At(h, "dock_release", e.At, -2); break;
             case "snip": Own("snip", -4); break;
+            case "papers": Own("pickup", -8); break;
             case "pickup": Own("pickup", -5); break;
+            case "knock": At(h, "pipe_knock", e.At, 7); break;
+            case "groan": At(h, "groan", e.At, 6); break;
+            case "thud": At(h, "thud_far", e.At, 8); break;
+            case "switch": At(h, "switch", e.At, 4); break;
+            case "power": At(h, "lift", e.At, 6); At(h, "groan", e.At, 10); break;
             case "collapse": At(h, "collapse", e.At, 4); break;
             case "voice": At(h, "whisper", e.At, -2); break;
             case "upset": _bank!.Play("glitch", -4); break;

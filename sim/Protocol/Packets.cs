@@ -142,6 +142,15 @@ public sealed class CameraPacket : Packet
     public Detection[] Detections { get; init; } = System.Array.Empty<Detection>();
 }
 
+/// <summary>Something else that calls on the network: its number, where it says it is, how strong it comes in [dBm].</summary>
+public sealed class StrayPacket : Packet
+{
+    public required int Number { get; init; }
+    public required Vec3 At { get; init; }
+    public required double Rssi { get; init; }
+    public override int Bytes => 24;
+}
+
 /// <summary>
 /// One laser line frame: for every camera row the column of the line's peak (sub-pixel, NaN = no line in that row),
 /// with the geometry as calibrated and the robot's own pose estimate. The base station triangulates the points.

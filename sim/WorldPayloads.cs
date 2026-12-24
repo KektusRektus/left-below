@@ -144,6 +144,7 @@ public sealed partial class World
                 {
                     _sirenClock = Time;
                     Report(new WorldEvent(Time, "siren", w.Position));
+                    Unrest?.Noise(w.Position, s.HeardRange, Time, 0.05);
                 }
                 foreach (Thing th in _things)
                 {
@@ -186,7 +187,7 @@ public sealed partial class World
         Report(new WorldEvent(Time, "turret", top));
         Mat3 att = Mat3.FromQuat(w.Attitude);
         Shine(new Glow(GlowKind.Muzzle, w.Position + att * (Looks.TurretModel.Muzzle(w.Params.Chassis.BodySize, t.Bearing, t.Elevation) + Looks.TurretModel.Aim(t.Bearing, t.Elevation) * 0.04), 0.045, Time));
-        foreach (Thing th in _things) th.Hear(top, Time, 15);
+        Noise(top, 15, 0.5);
         _hazards?.Ignite(top, this);
     }
 }

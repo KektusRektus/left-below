@@ -59,7 +59,7 @@ public sealed partial class World
         w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "launch", from));
         Shine(new Glow(GlowKind.Muzzle, from + dir * 0.06, 0.04, Time));
-        foreach (Thing th in _things) th.Hear(from, Time, 12);
+        Noise(from, 12);
         _hazards?.Ignite(from, this);
         return true;
     }
@@ -101,6 +101,7 @@ public sealed partial class World
         t.Spent = true;
         Vec3 at = t.At + new Vec3(0, 0, 0.05);
         if (t.Of is { } l) { Splinter(at, l); Blast(at, l.Size); return; }
+        Unrest?.Noise(at, 20, Time);
         Report(new WorldEvent(Time, "flashbang", at));
         foreach (Thing th in _things)
             if (!th.Flash(at, FlashRange, Time)) { th.Hear(at, Time, 20); th.Light(at, 15, Time); }
@@ -185,7 +186,7 @@ public sealed partial class World
             }
         }
         Report(new WorldEvent(Time, "chirp", o));
-        foreach (Thing th in _things) th.Hear(o, Time, s.HeardRange);
+        Noise(o, s.HeardRange);
         w.Chirps++;
         if (range.Count > 0)
             w.Radio?.Push(new LidarPacket

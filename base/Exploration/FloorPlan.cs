@@ -44,6 +44,23 @@ public sealed class FloorPlan
         from._floor.CopyTo(_floor, 0);
     }
 
+    /// <summary>For a file.</summary>
+    public void Write(System.IO.BinaryWriter to)
+    {
+        to.Write(_n);
+        foreach (sbyte s in _score) to.Write(s);
+        foreach (bool f in _floor) to.Write(f);
+    }
+
+    /// <summary>False: it was made for another size of floor.</summary>
+    public bool Read(System.IO.BinaryReader from)
+    {
+        if (from.ReadInt32() != _n) return false;
+        for (int i = 0; i < _score.Length; i++) _score[i] = from.ReadSByte();
+        for (int i = 0; i < _floor.Length; i++) _floor[i] = from.ReadBoolean();
+        return true;
+    }
+
     public void Clear()
     {
         Array.Clear(_score);

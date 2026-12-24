@@ -181,8 +181,8 @@ public class TowTests
         Assert.Equal(0, o.Robot.Integrity);
         // the depot has it back, in need of a repair
         var c = new Career { Units = new[] { new Owned("Tracks"), new Owned("Hopper"), new Owned("Walker") } };
-        var (next, _) = c.Settle(c.Offers()[0], x, new[] { 0, 1, 2 }, 0);
-        Assert.Equal(new[] { new Owned("Tracks"), new Owned("Walker", 0.05) }, next.Units);
+        var (next, _) = c.Settle(c.Offers()[0], x, new[] { 0, 1, 2 }, _ => 0);
+        Assert.Equal(new[] { ("Tracks", 1.0), ("Walker", 0.05) }, next.Units.Select(o => (o.Unit, o.Condition)));
     }
 
     [Fact]

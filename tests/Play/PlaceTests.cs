@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Saltopto.Sim;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Missions;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
+using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Walkers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Saltopto.Tests.Play;
+
+/// <summary>The bunkers on the map: always the same ones, and what is done in them stays done.</summary>
+public class PlaceTests
+{
+    private readonly ITestOutputHelper _out;
+    public PlaceTests(ITestOutputHelper output) => _out = output;
+
+    private static MissionEvidence Seen(Site _) => new(50, (_, _) => 9999, (_, _) => 9999);
+    private static void Put(TeamUnit u, Vec2 at) => ((WalkerRobot)u.Robot).Drive.Reset(at, 0);
+    private static readonly Career Start = new Career { Seed = 9, Units = new[] { new Owned("Tracks"), new Owned("Rover") }, Items = new[] { "arm" } }.Christened();
+    private static readonly Crew Tracks = new(UnitKind.Tracks, Pack.Of("arm")), Rover = new(UnitKind.Rover, Pack.Empty);
+
+    [Fact]
+    public void The_country_is_the_same_every_time_and_gets_worse_far_off()
+    {
+        foreach (int seed in new[] { 1, 9, 77 })
+        {
+            IReadOnlyList<Place> a = Region.Of(seed), b = Region.Of(seed);
+            Assert.Equal(a.Select(p => (p.Name, p.At, p.Where.Seed)), b.Select(p => (p.Name, p.At, p.Where.Seed)));
+            Assert.Equal(Region.Count, a.Select(p => p.Name).Distinct().Count());
+            foreach (Place p in a) _out.WriteLine($"> {p.Id} {p.Name} ({p.At.X:F1}, {p.At.Y:F1}) {p.Planned}+1 {p.Where.Size.Name} {p.Where.Difficulty.Name} {p.Where.Hazards.Name}");
+            Assert.True(a[^1].Planned > a[0].Planned);
+            for (int i = 0; i < a.Count; i++) for (int k = 0; k < i; k++) Assert.True((a[i].At - a[k].At).Length > 1.2);
+            // from paper to paper every one is found
+            var known = new List<int> { 0, 1, 2 };
+            while (Region.Next(a, a[known[^1]], known) is { } next) known.Add(next.Id);
+            Assert.Equal(Region.Count, known.Count);
+        }
+    }
+
+    [Fact]
+    public void Every_bunker_has_papers_one_can_get_to()
+    {
+        IReadOnlyList<Place> all = Region.Of(9);
+        var bad = new List<string>();
+        Parallel.For(0, all.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
+        {
+            PlaySetup s = all[i].Where with { Before = new PlaceState(i), Unit = UnitKind.Rover };
+            foreach (int floor in new[] { s.TargetFloor, s.Floors - 1 })
+            {
+                var x = new Site(s, floor, true, "lidar");
+                if (x.Papers is not { } p || !x.Level.Open[Cell(x.Level, p)]) lock (bad) bad.Add($"{all[i].Name} level {floor + 1}: {(x.Papers is null ? "none, uses " + string.Join(" ", x.Level.Uses.Select((u, k) => u + (x.Level.IsSealed(x.Level.Rooms[k]) ? "!" : ""))) : "not open")}");
+                Assert.Equal(floor > s.TargetFloor, x.Mission.Beyond);
+                Assert.Equal(floor < s.Floors - 1, x.Level.Lift is not null);
+            }
+        });
+        foreach (string b in bad) _out.WriteLine("> " + b);
+        Assert.Empty(bad);
+        static int Cell(BunkerLevel l, Vec3 p) => (int)((p.Y - l.Terrain.Origin) / l.OpenCell) * l.OpenN + (int)((p.X - l.Terrain.Origin) / l.OpenCell);
+    }
+
+    [Fact]
+    public void What_was_done_in_a_bunker_stays_done()
+    {
+        Contract job = Start.Offers()[0];
+        var x = new Expedition(Start.Go(job, Tracks, Rover));
+        TeamUnit u = x.Team[0], left = x.Team[1];
+        World w = u.Site.World;
+        w.Run(0.5);
+        Vec3 papers = u.Site.Papers!.Value;
+        // a relay, a door, a find, a wire; the rover stays there
+        Assert.True(u.Link.DropRelay(u.Robot.Position));
+        FloorState f = w.Keep(0);
+        int doors = f.Doors.Count;
+        Assert.All(f.Doors, d => Assert.Equal(Door.Shut, d));
+        if (doors > 0) { DoorState d = w.Doors[0]; w.Blast(d.Door.At + new Vec3(0, 0, 0.1), World.ChargeSize, kind: "breach"); Assert.Equal(Door.Blown, d.State); }
+        Assert.False(x.CanRead(u));
+        Put(u, new Vec2(papers.X + 0.6, papers.Y));
+        Assert.True(x.CanRead(u));
+        Assert.Contains("another bunker", x.ReadPapers(u));
+        Assert.False(x.CanRead(u));
+        Vec2 home = u.Site.Level.Spawn;
+        Put(u, home);
+        w.Run(0.3);
+        x.Check(Seen);
+        x.Use(u);
+        x.Use(u);
+        Assert.True(u.Out);
+        var (next, bill) = Start.Settle(job, x, new[] { 0, 1 }, _ => 80);
+        _out.WriteLine("> " + string.Join(" · ", bill.Lines.Select(l => $"{l.What} {l.Scrap:F0}")));
+        Assert.Equal(4, next.Known.Count);
+        Owned tracks = Assert.Single(next.Units);
+        Assert.Equal(1, tracks.Runs);
+        Wreck wreck = Assert.Single(next.StateOf(job.Place.Id).Wrecks);
+        Assert.Equal(Start.Units[1].Name, wreck.Unit.Name);
+
+        // through the file and back in
+        next = Career.Read(next.Write())!;
+        Contract again = next.Offers().First(o => o.Place.Id == job.Place.Id);
+        Assert.Equal(job.Where.Seed, again.Where.Seed);
+        var y = new Expedition(next.Go(again, Tracks));
+        World v = y.Team[0].Site.World;
+        if (doors > 0) Assert.Equal(Door.Blown, v.Doors[0].State);
+        Assert.Single(v.OldNetwork!.Relays);
+        Assert.True(y.Team[0].Site.PapersRead);
+        TeamUnit lying = Assert.Single(y.Wrecks);
+        Assert.True((lying.Robot.Position - left.Robot.Position).Length < 0.5);
+        v.Run(1);
+        Assert.Single(y.Team[0].Link.SharedRelays);
+        Assert.True(lying.Robot.Fallen);
+
+        // the wreck comes out on the strap
+        var t = (WalkerRobot)y.Team[0].Robot;
+        Put(y.Team[0], new Vec2(lying.Robot.Position.X - 0.45, lying.Robot.Position.Y));
+        v.Run(0.5);
+        ArmOption hook = v.ArmOptions(t).Find(o => o.Task == ArmTask.Tow)!;
+        Assert.DoesNotContain(v.ArmOptions(t), o => o.Task is ArmTask.Repair or ArmTask.Upright); // nothing on board answers
+        v.UseArm(t, hook);
+        v.Run(8);
+        Assert.Same(lying, y.Towed(y.Team[0]));
+        Put(y.Team[0], home);
+        v.Run(20);
+        Assert.Same(lying, y.Towed(y.Team[0]));
+        Assert.Contains(wreck.Unit.Name!, y.Use(y.Team[0])); // it is taken off the strap at the way in
+        Assert.True(lying.Out);
+        y.Use(y.Team[0]);
+        var (last, bill2) = next.Settle(again, y, new[] { 0 }, _ => 80);
+        _out.WriteLine("> " + string.Join(" · ", bill2.Lines.Select(l => $"{l.What} {l.Scrap:F0}")));
+        Assert.DoesNotContain(bill2.Lines, l => l.What.Contains("mapped")); // paid for already
+        Assert.Contains(last.Units, o => o.Name == wreck.Unit.Name && o.Scars.Count == 1);
+        Assert.Empty(last.StateOf(job.Place.Id).Wrecks);
+        Assert.Single(last.StateOf(job.Place.Id).Floors[0].Relays);
+    }
+
+    [Fact]
+    public void The_lift_goes_deeper_than_the_plan_only_after_the_job()
+    {
+        Contract job = Start.Offers()[0];
+        var x = new Expedition(Start.Go(job, Rover));
+        TeamUnit u = x.Team[0];
+        Vec2 lift = u.Site.Level.Lift!.Value;
+        Put(u, lift);
+        u.Site.World.Run(0.2);
+        Assert.Equal(LiftUse.None, x.Offers(u));
+        Assert.Contains("First the job", x.Use(u));
+        x.Check(Seen);
+        Assert.Equal(LiftUse.Down, x.Offers(u));
+        x.Use(u);
+        for (int i = 0; i < 80 && u.Site.Floor == 0; i++) { u.Site.World.Run(0.1); x.Step(); }
+        Assert.Equal(1, u.Site.Floor);
+        Assert.True(u.Site.Mission.Beyond);
+        x.Check(Seen);
+        Assert.Equal(MissionResult.Running, x.Result);
+        // somebody has been there: from now on it goes there at once
+        PlaceState s = x.Keep(new PlaceState(0), _ => new Owned("Rover"));
+        Assert.Equal(2, s.Reached);
+        Assert.True(new Expedition(job.Where with { Before = s, Unit = UnitKind.Rover }).GoesBelow(0));
+    }
+}

@@ -157,7 +157,7 @@ public sealed partial class World
         if (l.Dragged < 0.5) return;
         l.Dragged = 0;
         Report(new WorldEvent(Time, "drag", o.Position));
-        foreach (Creatures.Thing th in _things) th.Hear(o.Position, Time, 5);
+        Noise(o.Position, 5, 2);
     }
 
     /// <summary>The strap comes off without a word: one of the two leaves the floor.</summary>

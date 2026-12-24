@@ -22,6 +22,9 @@ public sealed class UnitSight : ITerrain
     /// <summary>For a camera: the others in every detail and colour (<see cref="Looks.UnitLook"/>).</summary>
     public bool Detailed { get; init; }
 
+    /// <summary>With fewer units than this there is none to see (the owner does not see itself).</summary>
+    private int Least => Owner is null ? 1 : 2;
+
     public UnitSight(World world)
     {
         _world = world;
@@ -39,7 +42,7 @@ public sealed class UnitSight : ITerrain
     {
         RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
         if (Detailed) foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
-        if (_world.Units.Count < 2) return hit;
+        if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
         return hit;
@@ -48,7 +51,7 @@ public sealed class UnitSight : ITerrain
     public IRayBatch? Batch()
     {
         if (_t.Batch() is not { } batch) return null;
-        if (_world.Units.Count < 2 && (!Detailed || _world.Dropped().Count == 0)) return batch;
+        if (_world.Units.Count < Least && (!Detailed || _world.Dropped().Count == 0)) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();

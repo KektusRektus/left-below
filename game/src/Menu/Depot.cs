@@ -5,6 +5,7 @@ using Saltopto.Game.Audio;
 using Saltopto.Game.Editor;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
+using Saltopto.Sim.Missions;
 using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Menu;
@@ -14,6 +15,9 @@ public static class CareerFile
 {
     /// <summary>Changed with <c>--career=file</c> on the command line.</summary>
     public static string Path { get; set; } = "user://career.json";
+
+    /// <summary>Where the map of a floor is kept.</summary>
+    public static string Survey(int seed, int place, int floor) => $"{Path.GetBaseName()}_maps/{seed}-{place}-{floor}.map";
 
     public static Career? Load() => FileAccess.FileExists(Path) ? Career.Read(FileAccess.GetFileAsString(Path)) : null;
 
@@ -59,7 +63,7 @@ public partial class Depot : Control
         _team.Add((IndexOfWalker(), PackOf(IndexOfWalker())));
     }
 
-    public Depot() : this(new Career(), null) { }
+    public Depot() : this(new Career().Christened(), null) { }
 
     /// <summary>What this unit took along last time.</summary>
     private Pack PackOf(int unit) => KindOf(_career.Units[unit])?.Design is { } d ? (_career.Units[unit].Pack ?? Pack.Empty).For(d) : Pack.Empty;
@@ -170,9 +174,9 @@ public partial class Depot : Control
         var three = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         three.AddThemeConstantOverride("separation", 12);
         column.AddChild(three);
-        Work(Column(three, "Work"));
+        Work(Column(three, "Map", 1.5f));
         Team(Column(three, "Who goes in", 1.1f));
-        Shop(Column(three, "Shop", 1.2f));
+        Shop(Column(three, "Shop", 1.1f));
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
@@ -181,31 +185,56 @@ public partial class Depot : Control
         actions.AddChild(go);
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> Enter deploy · 1-3 contract · Esc main menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> Enter deploy · click or arrows choose the bunker · Esc main menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
     }
 
+    /// <summary>The map, and what is known of the bunker chosen on it.</summary>
     private void Work(VBoxContainer v)
     {
         IReadOnlyList<Contract> offers = _career.Offers();
-        for (int i = 0; i < offers.Count; i++)
+        _contract = Math.Clamp(_contract, 0, offers.Count - 1);
+        var map = new RegionMap(_career, offers, _contract) { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 250) };
+        map.Chosen += i => Pick(() => _contract = i);
+        var frame = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        frame.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.View, TerminalStyle.Line2));
+        frame.AddChild(map);
+        v.AddChild(frame);
+
+        Contract c = offers[_contract];
+        PlaySetup w = c.Where;
+        PlaceState was = _career.StateOf(c.Place.Id);
+        void Say(string text, Color colour)
         {
-            int n = i;
-            Contract c = offers[i];
-            PlaySetup w = c.Where;
-            Key(v, $"{i + 1} · {c.Site} · pays {c.Pay}", _contract == i, () => Pick(() => _contract = n)).SizeFlagsHorizontal = SizeFlags.Fill;
-            var about = TerminalStyle.Text($"{c.Client}. {w.Floors} level{(w.Floors > 1 ? "s" : "")}, {w.Bunker.Size:0} m across, {w.Hazards.Name.ToLowerInvariant()} traps, {w.Debris.Name.ToLowerInvariant()} debris. " +
-                                           $"What lives there: {w.Difficulty.Name.ToLowerInvariant()}.", TerminalStyle.Type.Control, _contract == i ? TerminalStyle.Ink : TerminalStyle.MutedStrong);
-            about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            v.AddChild(about);
-            v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
+            Label l = TerminalStyle.Text(text, TerminalStyle.Type.Control, colour);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            v.AddChild(l);
         }
-        Label rules = TerminalStyle.Text("The target is a cabinet on the lowest level: sweep it and map 40 m² there. Then bring a unit back to the way in and pull it out (U). Finds are paid when they are handed over there. " +
-                                         $"Every square metre mapped pays {Contract.PerSquareMetre:0.#}. A unit left below is gone.", TerminalStyle.Type.Control, TerminalStyle.Muted);
-        rules.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        v.AddChild(rules);
+        v.AddChild(TerminalStyle.Text($"{c.Site.ToUpperInvariant()} · {(c.Kind == JobKind.Own ? "NO CLIENT" : $"PAYS {c.Pay}")}", TerminalStyle.Type.Title, TerminalStyle.Acc));
+        Say($"{c.Place.Planned} level{(c.Place.Planned > 1 ? "s" : "")} on the old plans, {w.Bunker.Size:0} m across, {(c.Place.At - Region.Depot).Length:F0} km from here.", TerminalStyle.MutedStrong);
+        Say(Briefing.Task(c), TerminalStyle.Ink);
+        if (c.Needs is { } needs && !c.Equipped(Crew())) Say($"That takes {needs}, and nobody in the team has one.", TerminalStyle.Bad);
+        Say($"Those who were there spoke of {string.Join(", ", Briefing.Hearsay(c))}.", TerminalStyle.MutedStrong);
+        if (was.Runs > 0)
+        {
+            double plan = 0;
+            int relays = 0;
+            foreach (FloorState f in was.Floors) { plan += f.Mapped; relays += f.Relays.Count; }
+            Say($"You have been there {(was.Runs == 1 ? "once" : was.Runs + " times")}: {plan:F0} m² on the plan, {relays} relay{(relays == 1 ? "" : "s")} still standing.", TerminalStyle.MutedStrong);
+        }
+        foreach (Wreck k in was.Wrecks)
+            if (!k.Foreign) Say($"{k.Unit.Called}, a {k.Unit.Unit.ToLowerInvariant()}, lies on level {k.Floor + 1}. An arm and a strap could bring it home.", TerminalStyle.Bad);
+        Say($"Every new square metre pays {Contract.PerSquareMetre:0.#}, on levels that are on no plan {Contract.PerUnknownMetre:0.#}. What stays below stays there.", TerminalStyle.Muted);
+    }
+
+    /// <summary>The team as it would go.</summary>
+    private List<Crew> Crew()
+    {
+        var l = new List<Crew>();
+        foreach (var (at, pack) in _team) if (KindOf(_career.Units[at]) is { } k) l.Add(new Crew(k, pack));
+        return l;
     }
 
     private void Team(VBoxContainer v)
@@ -215,7 +244,7 @@ public partial class Depot : Control
         for (int i = 0; i < _team.Count; i++)
         {
             int n = i;
-            Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Unit}", i == _slot, () => Pick(() => _slot = n));
+            Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Called}", i == _slot, () => Pick(() => _slot = n));
         }
         int free = Spare();
         if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add a unit to the team");
@@ -229,9 +258,13 @@ public partial class Depot : Control
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } k) continue;
             int taken = _team.FindIndex(t => t.Unit == n);
-            RibbonKey key = Key(units, o.Condition < 1 ? $"{o.Unit} {o.Condition * 100:F0} %" : o.Unit, taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, PackOf(n))); }, k.Note);
+            RibbonKey key = Key(units, (o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}") + (o.Condition < 1 ? $" {o.Condition * 100:F0} %" : ""), taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, PackOf(n))); }, k.Note);
             if (taken >= 0 && taken != _slot) key.Modulate = new Color(1, 1, 1, 0.45f); // goes in as somebody else
         }
+        Owned mine = _career.Units[_team[_slot].Unit];
+        Label past = TerminalStyle.Text($"{mine.Called}: {(mine.Runs == 0 ? "has not been below yet" : mine.Runs == 1 ? "one run" : mine.Runs + " runs")}{(mine.Scars.Count > 0 ? ". " + string.Join(", ", System.Linq.Enumerable.TakeLast(mine.Scars, 3)) : "")}", TerminalStyle.Type.Control, TerminalStyle.MutedStrong);
+        past.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        v.AddChild(past);
         v.AddChild(Small("WHAT IT TAKES ALONG · RIGHT CLICK TAKES OFF"));
         UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
         var panel = new PackPanel(_career.Has);
@@ -245,7 +278,7 @@ public partial class Depot : Control
             int n = i;
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } kind || Career.RepairOf(o, kind) is not (> 0 and var cost)) continue;
-            Key(v, $"repair {o.Unit} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Unit} as new"));
+            Key(v, $"repair {o.Called} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Called} as new"));
         }
     }
 
@@ -291,14 +324,14 @@ public partial class Depot : Control
         foreach (var (at, pack) in _team)
         {
             if (KindOf(_career.Units[at]) is not { } k) { _said = "That unit's design is gone from the workshop"; Draw_(); return; }
-            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition });
+            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name });
             used.Add(at);
         }
         // they remember it for the next time
         var units = new List<Owned>(_career.Units);
         foreach (var (at, pack) in _team) units[at] = units[at] with { Pack = pack };
         CareerFile.Save(_career = _career with { Units = units });
-        PlaySetup s = _career.Go(c, crew.ToArray());
+        PlaySetup s = _career.Go(c, crew.ToArray()) with { Kinds = _kinds };
         _sounds?.Play("ui_confirm");
         Deploy?.Invoke(new Job(c, s, used.ToArray()));
     }
@@ -309,7 +342,8 @@ public partial class Depot : Control
         switch (key.Keycode)
         {
             case Godot.Key.Enter or Godot.Key.KpEnter: Go(); break;
-            case Godot.Key.Key1 or Godot.Key.Key2 or Godot.Key.Key3: Pick(() => _contract = (int)(key.Keycode - Godot.Key.Key1)); break;
+            case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % _career.Known.Count); break;
+            case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + _career.Known.Count - 1) % _career.Known.Count); break;
             case Godot.Key.Escape: Leave?.Invoke(); break;
             default: return;
         }

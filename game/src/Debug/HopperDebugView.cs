@@ -721,6 +721,8 @@ public partial class HopperDebugView : Node3D
             else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w).Take(MenuKeys.Length - 2))
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
+        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close the switch", "it will be loud", () => _host.Run.Throw(Member));
+        if (_host.Run.CanRead(Member)) Add("papers", "read the papers", "box on the floor", () => _host.Run.ReadPapers(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
         if (here != LiftUse.None && Member.Ride is null)
             Add("lift", here switch { LiftUse.Down => "ride the lift down", LiftUse.Up => "ride the lift up", _ => "the way in" }, here == LiftUse.Out ? "hand finds over, twice: out" : "the freight lift", () => _host.Run.Use(Member));

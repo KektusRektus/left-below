@@ -62,6 +62,7 @@ public partial class SiteMapView : MeshInstance3D
         },
     };
 
+    private int _oldFrom;
     private float _dot = 3;
     private bool _fineNear = true;
     private double _raster;
@@ -101,7 +102,16 @@ public partial class SiteMapView : MeshInstance3D
         bool moved = _budget > 0 && _snapped.Length / 3 > _budget && (Centre - _drawnAt).Length > 1;
         if (!_fresh && !_stale && !moved) return;
         float floor = (float)(_map.FloorZ ?? 0);
-        if (_fresh || _stale) _snapped = _raster > 0 ? CloudRaster.Snap(_map.Points, _raster, floor) : _map.Points;
+        if (_fresh || _stale)
+        {
+            (float[] all, int old) = (_map.Points, 3 * _map.OldFrom);
+            if (_raster > 0)
+            {
+                float[] now = CloudRaster.Snap(all[..old], _raster, floor), then = CloudRaster.Snap(all[old..], _raster, floor);
+                (all, old) = ([.. now, .. then], now.Length);
+            }
+            (_snapped, _oldFrom) = (all, old / 3);
+        }
         _fresh = _stale = false;
         _drawnAt = Centre;
         float[] p = _snapped;
@@ -112,7 +122,8 @@ public partial class SiteMapView : MeshInstance3D
         {
             // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
             verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));
-            colors.Add(BaseMapView.ColourOf(_palette, p[i * 3 + 2], floor));
+            Color c = BaseMapView.ColourOf(_palette, p[i * 3 + 2], floor);
+            colors.Add(i < _oldFrom ? c : c.Darkened(0.55f)); // (from an earlier run)
         }
         _colours = colors.ToArray();
         _verts = verts.ToArray();

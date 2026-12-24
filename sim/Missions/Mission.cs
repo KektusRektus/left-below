@@ -7,6 +7,25 @@ using Saltopto.Sim.Robots;
 
 namespace Saltopto.Sim.Missions;
 
+/// <summary>What a client wants.</summary>
+public enum JobKind
+{
+    /// <summary>Nobody asked for anything: the operator goes on their own account.</summary>
+    Own,
+    /// <summary>Find the cabinet and sweep it.</summary>
+    Cabinet,
+    /// <summary>Put most of a floor on the plan.</summary>
+    Survey,
+    /// <summary>Somebody else's unit lies there: tow it out.</summary>
+    Recover,
+    /// <summary>Carry a heavy recorder out.</summary>
+    BlackBox,
+    /// <summary>Close two switches in two rooms. Then the current is on, and everything knows.</summary>
+    Power,
+    /// <summary>A still with something alive in it.</summary>
+    Evidence,
+}
+
 public enum MissionResult { Running, Complete, Failed }
 
 /// <summary>One objective: text, done, progress 0..1 and a short progress note.</summary>
@@ -17,7 +36,11 @@ public sealed record Objective(string Text, bool Done, double Progress, string N
 /// <param name="MappedFloorArea">Floor area the base station's map covers [m²].</param>
 /// <param name="LaserPointsIn">Laser cells inside a box (min, max corners) of the base station's map.</param>
 /// <param name="MapCellsIn">dToF map cells inside a box (a walker has no laser: it maps the cabinet with its dToF).</param>
-public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, int> LaserPointsIn, Func<Vec3, Vec3, int>? MapCellsIn = null);
+public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, int> LaserPointsIn, Func<Vec3, Vec3, int>? MapCellsIn = null)
+{
+    /// <summary>Stills on which the recogniser sees something hostile, and is sure enough.</summary>
+    public int Creatures { get; init; }
+}
 
 /// <summary>
 /// The VS1 mission: find the cabinet somewhere deep in the bunker and sweep it with the laser (a unit without a laser:
@@ -44,13 +67,17 @@ public sealed class Mission
     /// <param name="rng">Placement only (a robot reset keeps the same cabinet: reuses its prim).</param>
     /// <param name="laser">The unit carries a laser or a lidar (false: the cabinet is mapped with the dToF instead).</param>
     /// <param name="scanner">What the briefing calls it ("laser", "lidar").</param>
-    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser", bool final = true, bool back = false)
+    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser", bool final = true, bool back = false, bool beyond = false, JobKind kind = JobKind.Cabinet)
     {
         Final = final;
+        Beyond = beyond;
+        Kind = kind;
         _back = back;
         Laser = laser;
         _scanner = scanner;
         _terrain = level.Terrain;
+        _entry = level.Base;
+        if (beyond || kind == JobKind.Own) { Hint = ""; return; }
         var far = new List<Room>();
         foreach (Room rm in level.Rooms)
             if (rm.Big && !level.IsSealed(rm) && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 10) far.Add(rm);
@@ -64,6 +91,11 @@ public sealed class Mission
             return;
         }
         Room room = far[(int)Math.Floor(rng.NextDouble() * far.Count)];
+        if (kind != JobKind.Cabinet)
+        {
+            Hint = Place(level, rng, room, far);
+            return;
+        }
         Vec2 at = FreeSpot(level, room.Center);
         double yaw = rng.NextDouble() * Math.PI;
         var c = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y) + CabinetSize.Z / 2);
@@ -79,6 +111,9 @@ public sealed class Mission
     private readonly bool _back;
     /// <summary>The target is on this floor (false: this floor only leads further down).</summary>
     public bool Final { get; }
+    public JobKind Kind { get; }
+    /// <summary>Under the target: on no plan, and nobody asked for anything here.</summary>
+    public bool Beyond { get; }
     /// <summary>The target is done.</summary>
     public bool GoalMet { get; private set; }
 
@@ -91,7 +126,125 @@ public sealed class Mission
     public MissionResult Result { get; private set; }
     public string? FailReason { get; private set; }
     public double? EndTime { get; private set; }
-    public IReadOnlyList<Objective> Objectives { get; private set; } = Array.Empty<Objective>();
+    public IReadOnlyList<Objective> Objectives { get => Side is null ? _objectives : new List<Objective>(_objectives) { Side }; private set => _objectives = value; }
+    private IReadOnlyList<Objective> _objectives = Array.Empty<Objective>();
+    /// <summary>Something nobody asked for, listed last (null: nothing).</summary>
+    public Objective? Side { get; set; }
+
+    /// <summary>What the other jobs need on the target's floor.</summary>
+    /// <returns>Where to look, for the briefing.</returns>
+    private string Place(BunkerLevel level, Rng rng, Room room, List<Room> far)
+    {
+        switch (Kind)
+        {
+            case JobKind.Survey:
+                Floor = Reachable(level);
+                return "";
+            case JobKind.Recover or JobKind.BlackBox:
+                Vec2 at = FreeSpot(level, room.Center);
+                Goal = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y));
+                return Way(Goal.Value);
+            case JobKind.Power:
+                // the second as far from the first as there is
+                Room other = room;
+                foreach (Room r in far) if ((r.Center - room.Center).Length > (other.Center - room.Center).Length) other = r;
+                if (ReferenceEquals(other, room))
+                    foreach (Room r in level.Rooms) if (!level.IsSealed(r) && (r.Center - room.Center).Length > (other.Center - room.Center).Length) other = r;
+                foreach (Room r in new[] { room, other })
+                {
+                    Vec2 p = level.NearestOpen(FreeSpot(level, r.Center));
+                    double z = _terrain.Height(p.X, p.Y), yaw = rng.NextDouble() * Math.PI;
+                    _terrain.AddBox(new Vec3(p.X, p.Y, z + SwitchSize.Z / 2), SwitchSize, Materials.PaintedSteel, "switchgear", yaw);
+                    Switches.Add(new Switch(new Vec3(p.X, p.Y, z), Way(new Vec3(p.X, p.Y, 0))));
+                }
+                return Switches[0].Way;
+            default: return "";
+        }
+    }
+
+    /// <summary>Floor one can stand on without opening anything [m²].</summary>
+    private static double Reachable(BunkerLevel level)
+    {
+        int n = level.OpenN, start = (int)((level.Spawn.Y - level.Terrain.Origin) / level.OpenCell) * n + (int)((level.Spawn.X - level.Terrain.Origin) / level.OpenCell);
+        var seen = new bool[level.Open.Length];
+        var next = new Queue<int>();
+        next.Enqueue(start);
+        seen[start] = true;
+        int count = 0;
+        while (next.Count > 0)
+        {
+            int k = next.Dequeue();
+            count++;
+            foreach (int m in new[] { k - 1, k + 1, k - n, k + n })
+                if (m >= 0 && m < seen.Length && !seen[m] && level.Open[m] && !level.Furnished(m)) { seen[m] = true; next.Enqueue(m); }
+        }
+        return count * level.OpenCell * level.OpenCell;
+    }
+
+    /// <summary>A box with a big switch, as tall as a man's chest.</summary>
+    public static readonly Vec3 SwitchSize = new(0.45, 0.28, 0.95);
+    /// <summary>A unit this near throws it [m].</summary>
+    public const double SwitchReach = 0.85;
+    public sealed class Switch(Vec3 at, string way)
+    {
+        public Vec3 At { get; } = at;
+        public string Way { get; } = way;
+        public bool On { get; internal set; }
+    }
+    public List<Switch> Switches { get; } = new();
+    /// <summary>Where the recorder or the foreign unit is (truth).</summary>
+    public Vec3? Goal { get; private set; }
+    /// <summary>A survey's whole floor [m²], and how much of it is asked for.</summary>
+    public double Floor { get; private set; }
+    /// <summary>A still counts as proof when the recogniser is this sure.</summary>
+    public const double Certain = 0.65;
+    public const double SurveyShare = 0.8;
+    /// <summary>What was to be brought out has been handed over at the way in.</summary>
+    public bool Handed { get; internal set; }
+
+    /// <summary>The objectives of the jobs that are not a cabinet, and whether they are done.</summary>
+    private (List<Objective> List, bool Met) Judge(MissionEvidence seen)
+    {
+        var l = new List<Objective>();
+        bool met;
+        switch (Kind)
+        {
+            case JobKind.Survey:
+                double share = seen.MappedFloorArea / Math.Max(1, SurveyShare * Floor);
+                met = share >= 1;
+                l.Add(new Objective($"Put {SurveyShare * 100:F0} % of this level on the plan", met, Math.Min(1, share), $"{100 * SurveyShare * share:F0} % of {Floor:F0} m²"));
+                break;
+            case JobKind.Recover:
+                met = Handed;
+                l.Add(new Objective($"A unit that is not ours lies {Hint}. Tow it to the way in", met, met ? 1 : 0, met ? "handed over" : "needs an arm"));
+                break;
+            case JobKind.BlackBox:
+                met = Handed;
+                l.Add(new Objective($"Bring the recorder to the way in. It should be {Hint}", met, met ? 1 : 0, met ? "handed over" : "needs an arm, 2 kg"));
+                break;
+            case JobKind.Power:
+                met = true;
+                foreach (Switch s in Switches)
+                {
+                    met &= s.On;
+                    l.Add(new Objective($"Close the switch {s.Way} (R)", s.On, s.On ? 1 : 0, s.On ? "closed" : "open"));
+                }
+                break;
+            default:
+                met = seen.Creatures > 0;
+                l.Add(new Objective("Bring back a still of what lives there. It has to be recognised for certain", met, met ? 1 : 0, met ? "on record" : "needs a camera"));
+                break;
+        }
+        return (l, met);
+    }
+
+    /// <summary>Roughly how far and which way from the entry, as a briefing puts it.</summary>
+    internal string Way(Vec3 to)
+    {
+        Vec2 d = new(to.X - _entry.X, to.Y - _entry.Y);
+        return $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of the entry";
+    }
+    private readonly Vec2 _entry;
 
     private static string Compass(double a)
     {
@@ -101,8 +254,9 @@ public sealed class Mission
     }
 
     /// <summary>An open spot near <paramref name="c"/> where the cabinet stands clear of walls and furniture.</summary>
-    private Vec2 FreeSpot(BunkerLevel level, Vec2 c)
+    internal static Vec2 FreeSpot(BunkerLevel level, Vec2 c)
     {
+        Terrain _terrain = level.Terrain;
         for (double r = 0; r < 2.5; r += 0.25)
             for (int k = 0; k < Math.Max(1, (int)(r * 12)); k++)
             {
@@ -121,6 +275,8 @@ public sealed class Mission
         return c;
     }
 
+    private static readonly Objective Home = new("Bring the unit back to the way in and pull it out (U)", false, 0, "finds count only there");
+
     /// <summary>Checks the objectives and the failure states (call a few times a second).</summary>
     public void Update(double time, IRobot unit, IReadOnlyList<Thing> things, MissionEvidence seen) => Update(time, new[] { unit }, things, seen);
 
@@ -129,10 +285,32 @@ public sealed class Mission
     public void Update(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things, MissionEvidence seen, bool deeper = false)
     {
         if (Result != MissionResult.Running) return;
+        if (Beyond)
+        {
+            Objectives = new[] { new Objective("This level is on no plan. What is found and mapped here pays more; it is lost if nobody comes back", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
+            Judge(time, units, things);
+            return;
+        }
+        if (Kind == JobKind.Own)
+        {
+            Objectives = new[] { new Objective("Nobody asked for anything here. Bring back what is worth it and pull out at the way in (U)", false, 0, $"{seen.MappedFloorArea:F0} m² on the map") };
+            Judge(time, units, things);
+            return;
+        }
         if (!Final)
         {
             Objectives = new[] { new Objective($"Find the freight lift ({Hint}) and ride it down (U)", deeper, deeper ? 1 : 0, deeper ? "been below" : "") };
             Judge(time, units, things);
+            return;
+        }
+        if (Kind != JobKind.Cabinet)
+        {
+            var (list, met) = Judge(seen);
+            GoalMet |= met;
+            if (_back) list.Add(Home);
+            Objectives = list;
+            if (GoalMet && !_back) End(MissionResult.Complete, null, time);
+            else Judge(time, units, things);
             return;
         }
         Aabb b = Cabinet;
@@ -151,7 +329,7 @@ public sealed class Mission
             new Objective($"Map {AreaGoal:F0} m² of floor", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
         };
         GoalMet |= scanned && mapped;
-        if (_back) Objectives = new[] { Objectives[0], Objectives[1], new Objective("Bring the unit back to the way in and pull it out (U)", false, 0, "finds count only there") };
+        if (_back) Objectives = new[] { Objectives[0], Objectives[1], Home };
         if (GoalMet && !_back) End(MissionResult.Complete, null, time);
         else Judge(time, units, things);
     }

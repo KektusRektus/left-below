@@ -1,0 +1,47 @@
+using System;
+using System.Collections.Generic;
+
+namespace Saltopto.Sim.Play;
+
+/// <summary>A spot on a floor [m].</summary>
+public readonly record struct Spot(double X, double Y, double Z);
+
+/// <summary>What was changed on a floor and stays so. The places in the lists are those of the generated level.</summary>
+public sealed record FloorState(int Floor)
+{
+    /// <summary>How each door stands (<see cref="Levels.Door"/>).</summary>
+    public IReadOnlyList<int> Doors { get; init; } = Array.Empty<int>();
+    /// <summary>Finds that are gone, traps that went off or were cut.</summary>
+    public IReadOnlyList<int> Taken { get; init; } = Array.Empty<int>();
+    public IReadOnlyList<int> Spent { get; init; } = Array.Empty<int>();
+    /// <summary>Relays that stand there and still work.</summary>
+    public IReadOnlyList<Spot> Relays { get; init; } = Array.Empty<Spot>();
+    /// <summary>Where barricades and doors were blown up.</summary>
+    public IReadOnlyList<Spot> Blasts { get; init; } = Array.Empty<Spot>();
+    /// <summary>The papers were read.</summary>
+    public bool Read { get; init; }
+    /// <summary>Floor on the plan so far, paid for [m²].</summary>
+    public double Mapped { get; init; }
+}
+
+/// <summary>A unit that was left behind.</summary>
+/// <param name="Foreign">It is somebody else's.</param>
+public sealed record Wreck(Owned Unit, int Floor, double X, double Y, double Yaw, bool Foreign = false);
+
+/// <summary>Everything that is different in a bunker since somebody first went in.</summary>
+public sealed record PlaceState(int Id)
+{
+    public int Runs { get; init; }
+    /// <summary>Floors somebody has stood on.</summary>
+    public int Reached { get; init; }
+    /// <summary>Contracts done there.</summary>
+    public int Done { get; init; }
+    public IReadOnlyList<FloorState> Floors { get; init; } = Array.Empty<FloorState>();
+    public IReadOnlyList<Wreck> Wrecks { get; init; } = Array.Empty<Wreck>();
+
+    public FloorState? On(int floor)
+    {
+        foreach (FloorState f in Floors) if (f.Floor == floor) return f;
+        return null;
+    }
+}

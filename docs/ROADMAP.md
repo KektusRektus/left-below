@@ -35,6 +35,10 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Return along the own track (N, and by itself when the link is lost); the scout explores on its own (I); big units carry small ones (O)
 - [x] Settings for every instrument, turret, siren and sounder; generic part names
 - [x] Husk (body horror), swarm and spider besides the stalker; reverb from the room's shape
+- [x] Bunkers laid out like built ones; a map of the country, bunkers that last, papers that lead to others
+- [x] Jobs of six kinds, hearsay before a run, one level deeper after the job, unrest, strange data (docs/CAREER.md)
+- [ ] A bunker of the week with a shared seed; the first half hour (jobs that teach)
+- [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
 - [ ] Level editor
 - [ ] Models for the placeholders (docs/TWEAKING.md)

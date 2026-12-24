@@ -114,7 +114,7 @@ public sealed class HazardField
         for (int u = 0; u < world.Units.Count; u++)
         {
             IRobot r = world.Units[u];
-            if (r.Radio is { } radio) radio.ExtraLoss = RadioLoss(r.Position);
+            if (r.Radio is { } radio) radio.ExtraLoss = RadioLoss(r.Position) + world.Murmur;
             r.GyroDisturbance = Twist(r.Position);
             double dose = Radiation(r.Position);
             if (r.Camera is { } cam) cam.Radiation = dose;

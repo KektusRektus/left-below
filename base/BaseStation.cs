@@ -541,12 +541,16 @@ public sealed class BaseStation
         else if (packet is LaserPacket l) ReceiveLaser(l);
         else if (packet is LidarPacket d) ReceiveLidar(d);
         else if (packet is MarkPacket marks) ReceiveMarks(marks);
+        else if (packet is StrayPacket stray) Stray = (stray, time);
         else if (packet is InstrumentPacket i)
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(i) : (i.EstimatedPosition, i.EstimatedAttitude);
             Instruments.Add(i, p, q, time, x => Ours(x, 0.4, flat: true));
         }
     }
+
+    /// <summary>The last word of a call sign that is not one of ours, and when it came in.</summary>
+    public (StrayPacket Call, double At)? Stray { get; private set; }
 
     /// <summary>When the last packet came in [s].</summary>
     internal double Now { get; private set; }

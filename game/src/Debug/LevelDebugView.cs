@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Saltopto.Sim.Levels;
 using SimMaterials = Saltopto.Sim.Levels.Materials;
@@ -32,6 +33,10 @@ public partial class LevelDebugView : Node3D
         public readonly List<Node3D> Markers = new();
         /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
         public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
+        /// <summary>Who was left here, with the label on the map (it goes when somebody takes them along).</summary>
+        public readonly List<(Saltopto.Sim.Play.TeamUnit Unit, Label3D Tag)> Left = new();
+        /// <summary>Where a call sign says it is that is not one of ours.</summary>
+        public Label3D? Stray;
         public double Accumulator;
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new Saltopto.Base.SiteMap());
@@ -98,7 +103,7 @@ public partial class LevelDebugView : Node3D
         {
             foreach (Storey f in _storeys)
             {
-                if (f.Site.World.Units.Count == 0) continue; // nobody there: it stands still
+                if (!f.Site.Peopled) continue; // nobody there: it stands still
                 f.Accumulator += delta;
                 int steps = 0;
                 while (f.Accumulator >= Saltopto.Sim.World.Dt && steps < MaxStepsPerFrame)
@@ -148,9 +153,27 @@ public partial class LevelDebugView : Node3D
             v.Station.Away = !v.Afoot;
             if (v.Present || v.IsVisibleInTree()) using (Perf.Of("units")) v.UpdateVisuals();
         }
+        foreach (Storey f in _storeys)
+            foreach (var (unit, tag) in f.Left) tag.Visible &= !unit.Out && unit.Robot.Limp?.By is null;
+        foreach (Storey f in _storeys) ShowStray(f);
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
+    }
+
+    private void ShowStray(Storey f)
+    {
+        (Saltopto.Sim.Protocol.StrayPacket Call, double At)? last = null;
+        foreach (HopperDebugView v in On(f.Site)) if (v.Station.Stray is { } s && (last is null || s.At > last.Value.At)) last = s;
+        double age = last is { } l ? f.Site.World.Time - l.At : 99;
+        if (age > 12) { if (f.Stray is not null) f.Stray.Visible = false; return; }
+        if (f.Stray is null)
+            f.Root.AddChild(f.Stray = new Label3D { FontSize = 38, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, OutlineSize = 8 });
+        var call = last!.Value.Call;
+        f.Stray.Visible = true;
+        f.Stray.Text = $"U{call.Number}\n{call.Rssi:F0} DBM";
+        f.Stray.Position = SimConvert.ToGodot(call.At);
+        f.Stray.Modulate = HopperDebugView.UnitColour with { A = (float)(age < 3 ? 1 : 1 - (age - 3) / 9) };
     }
 
     /// <summary>The views of the units that are or were on a floor.</summary>
@@ -168,7 +191,8 @@ public partial class LevelDebugView : Node3D
         double area = 0;
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) area = f.Cloud.Map.FloorArea();
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
-            (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; });
+            (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
+        { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == Saltopto.Sim.Protocol.Sighting.Hostile && d.Confidence >= Saltopto.Sim.Missions.Mission.Certain))) };
     }
 
     /// <summary>The same bunker from the start (T).</summary>
@@ -181,14 +205,50 @@ public partial class LevelDebugView : Node3D
     /// <summary>A run of the career: it cannot be started again.</summary>
     public bool Once { get; set; }
 
-    /// <summary>Floor on the base station's maps, all levels together [m²].</summary>
-    public double Mapped
+    /// <summary>Floor on the base station's map of a level, what was there before included [m²].</summary>
+    public double Mapped(Saltopto.Sim.Play.Site site) => Evidence(site).MappedFloorArea;
+
+    /// <summary>The file with the map of a floor from earlier runs (null: there are none).</summary>
+    public System.Func<int, string>? Survey { get; set; }
+
+    /// <summary>Writes the maps of the floors that were visited, for the next time.</summary>
+    public void KeepSurveys(System.Func<int, string> file)
     {
-        get
+        Runner.Settle();
+        foreach (Storey f in _storeys)
         {
-            double a = 0;
-            foreach (Storey f in _storeys) a += Evidence(f.Site).MappedFloorArea;
-            return a;
+            byte[] all = f.Cloud.Map.Save();
+            if (all.Length == 0) continue;
+            string path = file(f.Site.Floor);
+            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(path.GetBaseDir()));
+            using FileAccess? to = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+            if (to is null) GD.PushWarning($"map not saved: {FileAccess.GetOpenError()}");
+            else to.StoreBuffer(all);
+        }
+    }
+
+    /// <summary>What the operator remembers of a floor: its map, the relays, who was left there.</summary>
+    private void Remember(Storey f)
+    {
+        if (Setup.Before is not { } was) return;
+        if (Survey?.Invoke(f.Site.Floor) is { } path && FileAccess.FileExists(path) && !f.Cloud.Map.Recall(FileAccess.GetFileAsBytes(path))) GD.PushWarning($"no map in {path}");
+        if (was.On(f.Site.Floor) is { } left)
+            foreach (var r in left.Relays)
+            {
+                Node3D mark = PartLook.OnMap(Saltopto.Sim.Design.PartCatalogue.Relay, new Color("#5f86a0"), 0);
+                mark.Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(r.X, r.Y), r.Z - 0.06);
+                f.Root.AddChild(mark);
+            }
+        foreach (var u in _run.Wrecks)
+        {
+            if (u.Was is not { } w || !ReferenceEquals(u.Site, f.Site)) continue;
+            var tag = new Label3D
+            {
+                Text = w.Foreign ? "UNKNOWN UNIT" : $"{w.Unit.Called.ToUpperInvariant()} STAYED HERE", FontSize = 34, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FixedSize = false,
+                Modulate = new Color("#ff5823"), OutlineSize = 8, Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(w.X, w.Y), 0.35),
+            };
+            f.Root.AddChild(tag);
+            f.Left.Add((u, tag));
         }
     }
 
@@ -322,6 +382,7 @@ public partial class LevelDebugView : Node3D
         _levelRoot!.AddChild(f.Root);
         f.Root.AddChild(f.Cloud);
         f.Cloud.Runner = Runner;
+        Remember(f);
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
         f.Root.AddChild(field);

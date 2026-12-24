@@ -13,7 +13,7 @@ namespace Saltopto.Base;
 /// the others are fitted to it (<see cref="Matcher.Mates"/> batch by batch, <see cref="MapFit"/> when they are far off).
 /// Not in the reference.
 /// </summary>
-public sealed class SiteMap
+public sealed partial class SiteMap
 {
     /// <summary>One point per cube of this size [m].</summary>
     public const double Cell = 0.05;
@@ -48,7 +48,7 @@ public sealed class SiteMap
         }
         _stations.Add(s);
         Bind();
-        Plan ??= new FloorPlan(s.Bounds);
+        Plan ??= Blank(s.Bounds);
         s.Looked += Look;
         s.Erased += Replan;
         s.Committed += () => { _now = Math.Max(_now, s.Now); SavePlan(); Check(s); };
@@ -291,7 +291,7 @@ public sealed class SiteMap
             foreach (BaseStation s in _stations) s.EveryLook(looks, _plans.Count > 0 ? _plans[^1].Seen.GetValueOrDefault(s) : default);
         FloorPlan Make()
         {
-            FloorPlan plan = save?.Copy() ?? new FloorPlan(_stations[0].Bounds);
+            FloorPlan plan = save?.Copy() ?? Blank(_stations[0].Bounds);
             foreach (var look in looks) { var (from, ends) = look(); plan.See(from, ends, floor!.Value); }
             return plan;
         }
@@ -365,14 +365,14 @@ public sealed class SiteMap
         get
         {
             foreach (BaseStation s in _stations) if (s.Map.FloorZ is double z) return z;
-            return null;
+            return _oldFloor;
         }
     }
 
     /// <summary>Floor on the map [m²], every square once however many units saw it.</summary>
     public double FloorArea(double cell = 0.25)
     {
-        var squares = new HashSet<long>();
+        var squares = cell == OldCell ? new HashSet<long>(_oldSquares) : new HashSet<long>();
         foreach (BaseStation s in _stations) s.Map.FloorSquares(squares, cell);
         return squares.Count * cell * cell;
     }
@@ -473,6 +473,14 @@ public sealed class SiteMap
         }
         // the laser line is there for its detail: all of it, as it is
         foreach (BaseStation s in stations) if (s.LaserFramesReceived > 0) for (int i = 0; i < s.Laser.Count; i++) pts.Add(s.Laser[i]);
+        OldFrom = pts.Count;
+        for (int i = 0; i < _old.Length; i++)
+        {
+            if (++done % piece == 0) yield return false;
+            Vec3 p = _old[i];
+            // what was there the last time stays until somebody sees better
+            if (!taken.ContainsKey(CellOf(p)) && !Beside(taken, CellOf(p), p, Doubled) && !LookedThrough(p, _stations.Count)) pts.Add(p);
+        }
         var floats = new float[pts.Count * 3];
         for (int i = 0; i < pts.Count; i++) (floats[i * 3], floats[i * 3 + 1], floats[i * 3 + 2]) = ((float)pts[i].X, (float)pts[i].Y, (float)pts[i].Z);
         Points = floats;

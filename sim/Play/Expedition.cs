@@ -24,13 +24,75 @@ public sealed class Site
         World = new World(Level.Terrain);
         World.AddFixtures(Level);
         World.AddHazards(Level, new Rng(Level.Seed * 37 + 11));
-        var rng = new Rng(ThingRngSeed + 17 * floor);
+        int again = 977 * (setup.Before?.Runs ?? 0); // (they have moved since the last time)
+        var rng = new Rng(ThingRngSeed + 17 * floor + again);
         for (int i = 0; i < setup.ThingsAt(floor); i++) World.AddThing(Level, rng, p: setup.Difficulty.Thing);
-        var otherRng = new Rng(unchecked(Level.Seed * 41 + 19));
+        var otherRng = new Rng(unchecked(Level.Seed * 41 + 19 + again));
         foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
-        Mission = new Mission(Level, new Rng(Level.Seed * 31 + 5), laser, scanner, final: floor == setup.Floors - 1, back: setup.Return);
+        Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind);
         World.Marked = Mission.Cabinet;
+        if (Mission is { Kind: JobKind.BlackBox, Goal: { } spot })
+        {
+            var at = spot + new Vec3(0, 0, Recorder.Size.Z / 2);
+            World.AddSalvage(new SalvageItem(Recorder, at, Level.Terrain.AddBox(at, Recorder.Size, Recorder.Material, "salvage", Level.Seed % 3), false));
+        }
+        if (setup.Unrest) World.AddUnrest(12 * Math.Max(0, Array.IndexOf(Difficulty.All, setup.Difficulty)) + 8 * floor, new Rng(unchecked(Level.Seed * 59 + 3 + again)));
+        if (setup.Haunted) World.AddHaunt(new Rng(unchecked(Level.Seed * 67 + 9 + again)), setup.Team.Count + 1);
+        if (setup.Before is not { } was) return;
+        if (floor >= setup.TargetFloor) LayPapers();
+        if (was.On(floor) is not { } left) return;
+        World.Recall(left, setup.RadioOf(setup.Unit), new Rng(unchecked(Level.Seed * 43 + 7)), Level);
+        PapersRead = left.Read;
+        // it is not quite as they left it
+        var odd = new Rng(unchecked(Level.Seed * 71 + 13 + again));
+        if (!setup.Haunted || odd.NextDouble() > 0.4) return;
+        var keep = new List<Vec3> { new(Level.Spawn.X, Level.Spawn.Y, 0), new(Level.Base.X, Level.Base.Y, 0) };
+        if (Level.Lift is { } lift) keep.Add(new Vec3(lift.X, lift.Y, 0));
+        if (Papers is { } p) keep.Add(p);
+        if (Mission.Goal is { } goal) keep.Add(goal);
+        foreach (Mission.Switch s in Mission.Switches) keep.Add(s.At);
+        foreach (Spot r in left.Relays) keep.Add(new Vec3(r.X, r.Y, 0));
+        foreach (Wreck k in was.Wrecks) if (k.Floor == floor) keep.Add(new Vec3(k.X, k.Y, 0));
+        NewWall = World.WallUp(Level, odd, keep);
     }
+
+    /// <summary>A wall that was not there the last time, and will not be the next (truth).</summary>
+    public Vec3? NewWall { get; }
+
+    /// <summary>What a client wants out of a bunker where it went wrong. It is worth nothing to anybody else.</summary>
+    public static readonly SalvageKind Recorder = new("recorder", 0, 2.0, new Vec3(0.30, 0.20, 0.16), Materials.PaintedSteel, 0);
+
+    /// <summary>Papers with other bunkers in them lie where people worked with maps.</summary>
+    private void LayPapers()
+    {
+        var rng = new Rng(unchecked(Level.Seed * 53 + 23));
+        RoomUse[] likely = { RoomUse.Signals, RoomUse.Briefing, RoomUse.Archive, RoomUse.Control, RoomUse.Office, RoomUse.Observation, RoomUse.Laboratory, RoomUse.Guard, RoomUse.Mess, RoomUse.Barracks };
+        Room? room = null;
+        foreach (RoomUse use in likely)
+        {
+            var those = new List<Room>();
+            for (int i = 0; i < Level.Rooms.Count && i < Level.Uses.Count; i++)
+                if (Level.Uses[i] == use && !Level.IsSealed(Level.Rooms[i]) && i != Level.StartRoom) those.Add(Level.Rooms[i]);
+            if (those.Count == 0) continue;
+            room = those[(int)(rng.NextDouble() * those.Count)];
+            PapersIn = use.ToString().ToLowerInvariant();
+            break;
+        }
+        if (room is null) return;
+        Vec2 at = Mission.FreeSpot(Level, new Vec2(room.Center.X + 0.8 * (rng.NextDouble() - 0.5), room.Center.Y + 0.8 * (rng.NextDouble() - 0.5)));
+        at = Level.NearestOpen(at);
+        double z = Level.Terrain.Height(at.X, at.Y);
+        Papers = new Vec3(at.X, at.Y, z + 0.06);
+        Level.Terrain.AddBox(Papers.Value, new Vec3(0.34, 0.26, 0.12), Materials.Wood, "papers", rng.NextDouble() * Math.PI);
+    }
+
+    /// <summary>A box of papers that tell of another bunker (null: none on this floor), and in what kind of room it is.</summary>
+    public Vec3? Papers { get; private set; }
+    public string PapersIn { get; private set; } = "";
+    public bool PapersRead { get; internal set; }
+
+    /// <summary>Somebody is there who can do something: its clock runs.</summary>
+    public bool Peopled => World.Peopled;
 
     public PlaySetup Setup { get; }
     /// <summary>0 = the top one.</summary>
@@ -49,6 +111,8 @@ public sealed class TeamUnit
     public required UnitKind Kind { get; init; }
     public WalkerParams? Outfit { get; init; }
     public required int Index { get; init; }
+    /// <summary>What the operators call it (null: just what it is).</summary>
+    public string? Name { get; init; }
     /// <summary>How whole it went in.</summary>
     public double Condition { get; init; } = 1;
     public required Site Site { get; set; }
@@ -59,6 +123,8 @@ public sealed class TeamUnit
     /// <summary>The unit it rides on (null: it goes by itself).</summary>
     public TeamUnit? Carrier { get; internal set; }
     internal double ChargedAt { get; set; }
+    /// <summary>It was left behind by an earlier run (null: one of the team).</summary>
+    public Wreck? Was { get; init; }
     /// <summary>Out of the bunker.</summary>
     public bool Out { get; internal set; }
     public bool Lost => !Out && ((!Robot.Armed && Robot.Limp is not { Folds: true }) || Robot.Integrity <= 0 || Robot.Trapped);
@@ -79,13 +145,14 @@ public sealed partial class Expedition
 
     private readonly Site?[] _sites;
     private readonly List<TeamUnit> _team = new();
+    private readonly List<TeamUnit> _wrecks = new();
     private readonly List<SalvageKind> _hauled = new();
 
     public Expedition(PlaySetup setup)
     {
         Setup = setup;
         _sites = new Site?[Math.Max(1, setup.Floors)];
-        foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Condition = c.Condition, Index = _team.Count, Site = At(0) });
+        foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = At(0) });
         foreach (TeamUnit u in _team) Enter(u, At(0));
     }
 
@@ -106,7 +173,68 @@ public sealed partial class Expedition
     /// <summary>Somebody can sweep the cabinet with a laser or a lidar.</summary>
     private bool Laser { get { foreach (Crew c in Setup.Team) if (c.Unit.Design is null || c.Unit.Lidar) return true; return false; } }
 
-    public Site At(int floor) => _sites[floor] ??= new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
+    public Site At(int floor)
+    {
+        if (_sites[floor] is { } there) return there;
+        Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
+        if (Setup.Before is { } was)
+            foreach (Wreck w in was.Wrecks)
+            {
+                if (w.Floor != floor) continue;
+                UnitKind? kind = null;
+                foreach (UnitKind k in Setup.Kinds) if (k.Name == w.Unit.Unit) kind = k;
+                if (kind is null) continue; // (its design is gone from the workshop: it stays where it is)
+                var u = new TeamUnit { Kind = kind, Outfit = Setup.OutfitOf(new Crew(kind, w.Unit.Pack ?? Pack.Empty)), Index = -1 - _wrecks.Count, Site = site, Was = w, Name = w.Unit.Name };
+                _wrecks.Add(u);
+                Lay(u, site, new Vec2(w.X, w.Y), w.Yaw);
+            }
+        if (site.Mission is { Kind: JobKind.Recover, Goal: { } spot } m)
+        {
+            var rng = new Rng(unchecked(site.Level.Seed * 61 + Setup.Job));
+            UnitKind[] kinds = { UnitKind.Quadruped, UnitKind.Rover, UnitKind.Hexapod, UnitKind.Biped };
+            UnitKind kind = kinds[(int)(rng.NextDouble() * kinds.Length)];
+            double yaw = rng.NextDouble() * Math.Tau;
+            var owned = new Owned(kind.Name, 0.1) { Name = $"unit {(char)('A' + (int)(rng.NextDouble() * 26))}{100 + (int)(rng.NextDouble() * 900)}" };
+            var u = new TeamUnit { Kind = kind, Outfit = kind.Design, Index = -1 - _wrecks.Count, Site = site, Name = owned.Name, Was = new Wreck(owned, floor, spot.X, spot.Y, yaw, Foreign: true) };
+            _wrecks.Add(u);
+            Lay(u, site, new Vec2(spot.X, spot.Y), yaw);
+        }
+        return site;
+    }
+
+    /// <summary>A switch the unit stands at that is still open.</summary>
+    public Mission.Switch? SwitchBy(TeamUnit u)
+    {
+        if (u.Lost || u.Robot.Fallen) return null;
+        foreach (Mission.Switch s in u.Site.Mission.Switches)
+            if (!s.On && MathUtil.Hypot(u.Robot.Position.X - s.At.X, u.Robot.Position.Y - s.At.Y) < Mission.SwitchReach) return s;
+        return null;
+    }
+
+    /// <summary>The unit leans on the lever. With the last one the current is on and nothing sleeps any more.</summary>
+    public string Throw(TeamUnit u)
+    {
+        if (SwitchBy(u) is not { } s) return "No switch here";
+        s.On = true;
+        World w = u.Site.World;
+        w.Report(new WorldEvent(w.Time, "switch", s.At));
+        w.Noise(s.At, 14);
+        if (!u.Site.Mission.Switches.TrueForAll(o => o.On)) return "The switch is closed. One more";
+        w.Report(new WorldEvent(w.Time, "power", s.At));
+        w.Unrest?.Wake(80);
+        return "The current is on. You can hear it all over the level";
+    }
+
+    /// <summary>A wreck's body on a floor.</summary>
+    private static void Lay(TeamUnit u, Site site, Vec2 at, double yaw)
+    {
+        u.Site = site;
+        if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
+        else u.Bodies[site.Floor] = site.World.LayDown(u.Outfit, new Rng(RngSeed - 31 * u.Index + 101 * site.Floor), at, yaw);
+    }
+
+    /// <summary>What lies about from earlier runs on the floors seen so far.</summary>
+    public IReadOnlyList<TeamUnit> Wrecks => _wrecks;
 
     /// <summary>Puts the unit on a floor: where it stood when it left it, or at the way in.</summary>
     private void Enter(TeamUnit u, Site site)
@@ -190,13 +318,66 @@ public sealed partial class Expedition
         BunkerLevel l = u.Site.Level;
         Vec3 p = u.Robot.Position;
         double To(Vec2 c) => MathUtil.Hypot(p.X - c.X, p.Y - c.Y);
-        if (l.Lift is { } lift && To(lift) < LiftPlanner.Reach) return LiftUse.Down;
+        if (l.Lift is { } lift && To(lift) < LiftPlanner.Reach && GoesBelow(u.Site.Floor)) return LiftUse.Down;
         if (Math.Min(To(l.Spawn), To(l.Base)) < 0.9) return u.Site.Floor > 0 ? LiftUse.Up : LiftUse.Out;
         return LiftUse.None;
     }
 
-    /// <summary>The unit <paramref name="u"/> has on its strap.</summary>
-    public TeamUnit? Towed(TeamUnit u) => u.Robot is WalkerRobot { Towing: { } o } ? _team.Find(t => !t.Out && ReferenceEquals(t.Site, u.Site) && ReferenceEquals(t.Robot, o)) : null;
+    /// <summary>Whether the lift goes on down from this floor: to the target it does, further only once that is done, or where
+    /// somebody has been before.</summary>
+    public bool GoesBelow(int floor) => floor < Setup.TargetFloor || GoalMet || floor + 1 < (Setup.Before?.Reached ?? 0);
+
+    /// <summary>The unit <paramref name="u"/> has on its strap: one of the team or a wreck.</summary>
+    public TeamUnit? Towed(TeamUnit u)
+    {
+        if (u.Robot is not WalkerRobot { Towing: { } o }) return null;
+        bool It(TeamUnit t) => !t.Out && ReferenceEquals(t.Site, u.Site) && ReferenceEquals(t.Robot, o);
+        return _team.Find(It) ?? _wrecks.Find(It);
+    }
+
+    /// <summary>A unit this near can go through a box of papers [m].</summary>
+    public const double PapersReach = 0.9;
+    private readonly List<int> _read = new();
+    /// <summary>Floors whose papers were read in this run.</summary>
+    public IReadOnlyList<int> Read => _read;
+
+    public bool CanRead(TeamUnit u) => u.Site.Papers is { } p && !u.Site.PapersRead && !u.Lost && !u.Robot.Fallen && MathUtil.Hypot(u.Robot.Position.X - p.X, u.Robot.Position.Y - p.Y) < PapersReach;
+
+    /// <summary>The unit's camera and dToF go through the papers it stands at.</summary>
+    public string ReadPapers(TeamUnit u)
+    {
+        if (!CanRead(u)) return "No papers here";
+        u.Site.PapersRead = true;
+        _read.Add(u.Site.Floor);
+        u.Site.World.Report(new WorldEvent(u.Site.World.Time, "papers", u.Site.Papers!.Value));
+        return "Papers sent up: there is another bunker in them";
+    }
+
+    /// <summary>The place as this run leaves it. <paramref name="owned"/>: what the depot knows of each of the team.</summary>
+    public PlaceState Keep(PlaceState was, Func<TeamUnit, Owned> owned, Func<Site, double>? mapped = null)
+    {
+        var floors = new List<FloorState>();
+        for (int i = 0; i < _sites.Length; i++)
+        {
+            FloorState? before = was.On(i);
+            if (_sites[i] is { } s) floors.Add(s.World.Keep(i) with { Read = s.PapersRead, Mapped = Math.Round(Math.Max(before?.Mapped ?? 0, mapped?.Invoke(s) ?? 0), 1) });
+            else if (before is not null) floors.Add(before);
+        }
+        var wrecks = new List<Wreck>();
+        void Leave(TeamUnit u, Owned o, bool foreign)
+        {
+            Vec3 p = (u.Carrier ?? u).Robot.Position;
+            wrecks.Add(new Wreck(o, u.Site.Floor, Math.Round(p.X, 2), Math.Round(p.Y, 2), Math.Round(u.Robot.Attitude.Yaw, 2), foreign));
+        }
+        foreach (Wreck w in was.Wrecks)
+        {
+            TeamUnit? body = _wrecks.Find(u => ReferenceEquals(u.Was, w));
+            if (body is null) wrecks.Add(w);
+            else if (!body.Out) Leave(body, w.Unit, false);
+        }
+        foreach (TeamUnit u in _team) if (!u.Out) Leave(u, owned(u), false);
+        return was with { Runs = was.Runs + 1, Reached = Math.Max(was.Reached, Deepest + 1), Done = was.Done + (GoalMet ? 1 : 0), Floors = floors, Wrecks = wrecks };
+    }
 
     private double _outAsked = -99;
 
@@ -210,6 +391,8 @@ public sealed partial class Expedition
         if (u.Lost || u.Robot.Fallen) return "The unit cannot do that";
         switch (Offers(u))
         {
+            case LiftUse.None when u.Site.Level.Lift is { } l && !GoesBelow(u.Site.Floor) && MathUtil.Hypot(u.Robot.Position.X - l.X, u.Robot.Position.Y - l.Y) < LiftPlanner.Reach:
+                return "The lift goes on down, but the key is only given for what the client wants. First the job";
             case LiftUse.None: return u.Site.Level.Lift is null ? "Not at the way in" : "Not on the lift, not at the way in";
             case LiftUse.Out:
                 if (now - _outAsked < 5)
@@ -220,18 +403,23 @@ public sealed partial class Expedition
                     foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
                     if (towed is not null)
                     {
-                        Unload(towed);
-                        towed.Site.World.Leave(towed.Robot);
-                        towed.Out = true;
+                        HandOver(towed);
                     }
                     bool more = _team.Exists(o => !o.Out && !o.Lost);
                     if (!more) End();
-                    return towed is not null ? $"{u.Kind.Code} is out and has the {towed.Kind.Name.ToLowerInvariant()} with it" : more ? $"{u.Kind.Code} is out" : "The unit is out";
+                    return towed is not null ? $"{u.Kind.Code} is out and has {(towed.Was is { } wreck ? wreck.Unit.Name ?? "a wreck" : "the " + towed.Kind.Name.ToLowerInvariant())} with it" : more ? $"{u.Kind.Code} is out" : "The unit is out";
                 }
                 _outAsked = now;
                 int n = Unload(u);
                 u.Robot.Battery.Set(1);
-                return (n > 0 ? $"{n} find{(n == 1 ? "" : "s")} handed over, {HauledValue:F0} in all. " : "") + "Fresh pack. U again pulls the unit out";
+                string got = "";
+                if (Towed(u) is { Was: not null } wreck2)
+                {
+                    // somebody takes it off the strap there
+                    HandOver(wreck2);
+                    got = $"{wreck2.Name ?? "The wreck"} is out. ";
+                }
+                return got + (n > 0 ? $"{n} find{(n == 1 ? "" : "s")} handed over, {HauledValue:F0} in all. " : "") + "Fresh pack. U again pulls the unit out";
             default:
                 int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
                 u.Ride = (to, now + RideTime, u.Robot.Position);
@@ -240,11 +428,25 @@ public sealed partial class Expedition
         }
     }
 
+    private void HandOver(TeamUnit u)
+    {
+        Unload(u);
+        u.Site.World.Leave(u.Robot);
+        u.Out = true;
+        if (u.Was is { Foreign: true }) Deliver(JobKind.Recover);
+    }
+
+    private void Deliver(JobKind what)
+    {
+        if (_sites[Setup.TargetFloor] is { } s && s.Mission.Kind == what) s.Mission.Handed = true;
+    }
+
     private int Unload(TeamUnit u)
     {
         if (u.Robot is not WalkerRobot w) return 0;
         int n = w.Basket.Count;
         _hauled.AddRange(w.Basket);
+        if (w.Basket.Contains(Site.Recorder)) Deliver(JobKind.BlackBox);
         w.Basket.Clear();
         return n;
     }
@@ -253,7 +455,7 @@ public sealed partial class Expedition
     private static void Clank(World w, Vec3 at)
     {
         w.Report(new WorldEvent(w.Time, "lift", at));
-        foreach (Creatures.Thing th in w.Things) th.Hear(at, w.Time, 9);
+        w.Noise(at, 9);
     }
 
     /// <summary>Moves the lifts (call often).</summary>
@@ -279,7 +481,8 @@ public sealed partial class Expedition
             BringAlong(u);
             if (towed is not null)
             {
-                Enter(towed, u.Site);
+                if (towed.Was is null) Enter(towed, u.Site);
+                else Lay(towed, u.Site, new Vec2(u.Robot.Position.X, u.Robot.Position.Y), u.Robot.Attitude.Yaw);
                 u.Site.World.Hitch((WalkerRobot)u.Robot, towed.Robot, behind: true);
             }
             Clank(u.Site.World, u.Robot.Position);
@@ -298,9 +501,14 @@ public sealed partial class Expedition
             if (s is null) continue;
             var here = new List<IRobot>();
             foreach (TeamUnit u in _team) if (!u.Out && u.Carrier is null && ReferenceEquals(u.Site, s)) here.Add(u.Robot);
-            if (here.Count == 0) continue;
+            if (here.Count == 0 && !s.Mission.Handed) continue;
+            if (here.Count == 0) { GoalMet = true; continue; }
+            if (s.Papers is not null)
+                s.Mission.Side = new Objective($"Papers in the {s.PapersIn} room ({s.Mission.Way(s.Papers.Value)}) tell of other bunkers: read them (R)", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "read" : "nobody asked for it");
+            bool before = GoalMet;
             s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
             GoalMet |= s.Mission.GoalMet;
+            if (GoalMet && !before) foreach (Site? o in _sites) o?.World.Unrest?.Wake(Creatures.Unrest.AfterGoal);
         }
         Site last = _team[0].Site;
         bool any = false;
@@ -317,7 +525,8 @@ public sealed partial class Expedition
 
     private void End()
     {
-        Result = GoalMet ? MissionResult.Complete : MissionResult.Failed;
-        FailReason = GoalMet ? null : "Pulled out before the work was done";
+        bool well = GoalMet || Setup.Kind == JobKind.Own;
+        Result = well ? MissionResult.Complete : MissionResult.Failed;
+        FailReason = well ? null : "Pulled out before the work was done";
     }
 }

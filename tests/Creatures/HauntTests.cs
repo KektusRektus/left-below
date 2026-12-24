@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Saltopto.Base;
+using Saltopto.Sim;
+using Saltopto.Sim.Creatures;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
+using Saltopto.Sim.Protocol;
+using Saltopto.Sim.Robots.Walkers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Saltopto.Tests.Creatures;
+
+/// <summary>Data that should not be there: rare, once each, and by its rules.</summary>
+public class HauntTests
+{
+    private readonly ITestOutputHelper _out;
+    public HauntTests(ITestOutputHelper output) => _out = output;
+
+    [Fact]
+    public void A_call_sign_that_is_not_ours_and_a_still_nobody_took()
+    {
+        int strays = 0, stills = 0, runs = 0;
+        var said = new List<string>();
+        Parallel.For(1, 9, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
+        {
+            var x = new Expedition(PlaySetup.Default(seed) with { Unit = UnitKind.Rover, Hazards = HazardLevel.None, Pits = PitLevel.None });
+            World w = x.Team[0].Site.World;
+            var r = (WalkerRobot)x.Team[0].Robot;
+            var got = new List<Packet>();
+            r.Radio!.Delivered = (p, _) => { if (p is StrayPacket or CameraPacket) got.Add(p); };
+            w.Run(60);
+            Assert.Empty(got); // it has no camera, and all is quiet
+            double off = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                w.Unrest!.Wake(70);
+                w.Run(4);
+                if (got.LastOrDefault() is StrayPacket s && w.Time - s.Time < 0.5) off = Math.Max(off, w.Things.Min(t => MathUtil.Hypot(t.Position.X - s.At.X, t.Position.Y - s.At.Y)));
+            }
+            var calls = got.OfType<StrayPacket>().ToList();
+            var pics = got.OfType<CameraPacket>().ToList();
+            lock (said)
+            {
+                runs++;
+                if (calls.Count > 0) strays++;
+                if (pics.Count > 0) stills++;
+                said.Add($"> seed {seed}: {calls.Count} calls{(calls.Count > 0 ? $" of U{calls[0].Number} from {calls[0].Time:F0} s, at most {off:F1} m from a creature" : "")}; {pics.Count} stills{(pics.Count > 0 ? $" at {pics[0].Time:F0} s, on it: {string.Join(", ", pics[0].Detections.Select(d => $"{d.What} {d.Confidence:F2}"))}" : "")}");
+                Assert.True(calls.Count == 0 || (calls.All(c => c.Number == 2) && calls[^1].Time - calls[0].Time < World.StrayTime + 1));
+                Assert.InRange(pics.Count, 0, 1);
+                Assert.True(off < 1.5);
+            }
+        });
+        foreach (string s in said.Order()) _out.WriteLine(s);
+        Assert.InRange(strays, 2, 7);
+        Assert.InRange(stills, 1, 7);
+    }
+
+    [Fact]
+    public void A_new_wall_shuts_nobody_in_or_out()
+    {
+        int built = 0, floors = 0;
+        var bad = new List<string>();
+        Parallel.ForEach(Region.Of(4).Take(9), new ParallelOptions { MaxDegreeOfParallelism = 4 }, p =>
+        {
+            for (int f = 0; f <= p.Where.TargetFloor; f++)
+            {
+                BunkerLevel l = BunkerGenerator.Generate(p.Where.SeedOf(f), p.Where.BunkerAt(f));
+                var w = new World(l.Terrain);
+                bool[] was = (bool[])l.Open.Clone();
+                int before = Reached(l).Count(b => b);
+                Vec3? at = w.WallUp(l, new Rng(p.Id * 10 + f), new[] { new Vec3(l.Spawn.X, l.Spawn.Y, 0) });
+                int shut = Enumerable.Range(0, was.Length).Count(k => was[k] && !l.Open[k]);
+                bool ok = at is null ? shut == 0 : shut is >= 3 and <= 8 && Reached(l).Count(b => b) == before - shut && l.Terrain.SolidAt(at.Value);
+                lock (bad)
+                {
+                    floors++;
+                    if (at is not null) built++;
+                    if (!ok) bad.Add($"{p.Name} {f}");
+                }
+            }
+        });
+        _out.WriteLine($"> {built} walls on {floors} floors");
+        Assert.Empty(bad);
+        Assert.True(built > floors / 3);
+    }
+
+    private static bool[] Reached(BunkerLevel l)
+    {
+        int n = l.OpenN, s = (int)((l.Spawn.Y - l.Terrain.Origin) / l.OpenCell) * n + (int)((l.Spawn.X - l.Terrain.Origin) / l.OpenCell);
+        var seen = new bool[n * n];
+        var q = new Queue<int>(new[] { s });
+        seen[s] = true;
+        while (q.Count > 0) { int k = q.Dequeue(); foreach (int m in new[] { k - 1, k + 1, k - n, k + n }) if (m >= 0 && m < seen.Length && !seen[m] && l.Open[m]) { seen[m] = true; q.Enqueue(m); } }
+        return seen;
+    }
+}

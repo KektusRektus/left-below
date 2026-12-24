@@ -153,6 +153,7 @@ public sealed partial class World
             if (!th.Dead && l < 1.5 * size && !Shielded(at, new Vec3(d.X, d.Y, 0.3), l)) th.Hurt(320 * size * (1.25 - l / (1.5 * size)), Time);
             else { th.Hear(at, Time, 40); th.Light(at, 15, Time); }
         }
+        Unrest?.Noise(at, 40, Time);
         Shine(new Glow(GlowKind.Blast, at, size, Time));
         Breach(at, size);
         foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "the blast");
@@ -319,7 +320,7 @@ public sealed partial class World
         }
         foreach (Creatures.Thing th in _things)
         {
-            th.Hear(muzzle, Time, p.HeardRange);
+            th.Hear(muzzle, Time, p.HeardRange); // (and the unrest below)
             th.Light(muzzle, 15, Time);
         }
         double m = w.Params.Chassis.BodyMass;
@@ -328,6 +329,7 @@ public sealed partial class World
         // the tube sits above the centre of mass: the kick also pitches the nose up
         w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
         w.Camera?.Rush();
+        Unrest?.Noise(muzzle, p.HeardRange, Time);
         Report(new Hazards.WorldEvent(Time, "shot", muzzle));
         Shine(new Glow(GlowKind.Muzzle, muzzle + axis * 0.22, 0.07, Time));
         _hazards?.Ignite(muzzle, this);
@@ -363,8 +365,10 @@ public sealed partial class World
             {
                 if (_units[i].Noises == _heard[i]) continue;
                 _heard[i] = _units[i].Noises;
-                foreach (Creatures.Thing th in _things) th.Hear(_units[i].Position, Time);
+                Noise(_units[i].Position, Creatures.Thing.HearRange, 0.12);
             }
+            StepUnrest();
+            StepHaunt();
             foreach (Creatures.Thing th in _things) th.Update(0.05, Time, PreyOf(th));
         }
         foreach (Hopper h in _robots)

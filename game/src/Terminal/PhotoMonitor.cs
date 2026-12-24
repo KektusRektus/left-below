@@ -141,7 +141,7 @@ public partial class PhotoMonitor : VBoxContainer
         _big.Texture = tex;
         _boxes.Show(photo.Packet);
         var pk = photo.Packet;
-        _caption.Text = $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
+        _caption.Text = pk.Sequence == 0 ? $"> IMG ---- · T+{pk.Time:F1} · NO UNIT TOOK THIS" : $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
                         (pk.Led ? " · LED" : "") + $" · BLUR {pk.BlurPx:F1} PX · " + (_held is null ? "LIVE" : "HOLD");
     }
 }

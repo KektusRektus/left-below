@@ -102,6 +102,7 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
 public sealed record Crew(UnitKind Unit, Pack Pack)
 {
     public double Condition { get; init; } = 1;
+    public string? Name { get; init; }
 }
 
 /// <summary>Rooms per side of the bunker grid.</summary>
@@ -126,6 +127,10 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Doors across corridors and things to carry out.</summary>
     public int Doors { get; init; } = 5;
     public int Salvage { get; init; } = 8;
+    /// <summary>What lives there sleeps until there is too much noise (false: it roams from the start).</summary>
+    public bool Unrest { get; init; } = true;
+    /// <summary>Now and then the data shows what cannot be there (<see cref="World.AddHaunt"/>).</summary>
+    public bool Haunted { get; init; } = true;
     /// <summary>Which creatures.</summary>
     public Fauna Fauna { get; init; } = Fauna.Mix;
     /// <summary>The other breeds on a floor: a spider first, then a swarm, then a husk; more of them the harder and the
@@ -170,6 +175,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         if (m.Lidar is { } l) m = m with { Lidar = l with { SendRate = 1000, PacketPeriod = 0.1 }, Tof = m.Tof is { } t ? t with { Rate = 5 } : null, Camera = m.Camera is { } c ? c with { Period = 2 } : null };
         return m;
     }
+    public string? Name { get; init; }
     /// <summary>How whole each unit is when it goes in.</summary>
     public double Condition { get; init; } = 1;
 
@@ -177,6 +183,17 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     /// <summary>Floors one under another; the target is on the last one.</summary>
     public int Floors { get; init; } = 1;
+    /// <summary>The floor with the target (null: the last one). Floors under it are on no plan, and the lift goes there only when
+    /// the target is done.</summary>
+    public int? Target { get; init; }
+    public int TargetFloor => Math.Min(Target ?? Floors - 1, Floors - 1);
+    /// <summary>What earlier runs left behind there (null: a bunker for one run only).</summary>
+    public PlaceState? Before { get; init; }
+    /// <summary>Every kind of unit there is, with those of the workshop: what a wreck once was is looked up here.</summary>
+    public IReadOnlyList<UnitKind> Kinds { get; init; } = UnitKind.All;
+    public Missions.JobKind Kind { get; init; } = Missions.JobKind.Cabinet;
+    /// <summary>Changes from job to job in the same bunker: where the target is.</summary>
+    public int Job { get; init; }
     /// <summary>The unit has to come back out with what it found (false: the target ends the run).</summary>
     public bool Return { get; init; }
     /// <summary>Units in one run, at most.</summary>
@@ -188,7 +205,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         get
         {
-            var l = new List<Crew> { new(Unit, Pack) { Condition = Condition } };
+            var l = new List<Crew> { new(Unit, Pack) { Condition = Condition, Name = Name } };
             foreach (Crew c in Mates) if (l.Count < MaxTeam) l.Add(c);
             return l;
         }
@@ -198,7 +215,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         var rest = new List<Crew>();
         for (int i = 1; i < team.Count; i++) rest.Add(team[i]);
-        return this with { Unit = team[0].Unit, Pack = team[0].Pack, Condition = team[0].Condition, Mates = rest };
+        return this with { Unit = team[0].Unit, Pack = team[0].Pack, Condition = team[0].Condition, Name = team[0].Name, Mates = rest };
     }
     /// <summary>A unit with its pack on, as it is sent in (null: the hopper).</summary>
     public WalkerParams? OutfitOf(Crew c) => c.Unit.Design is { } d ? Better(c.Unit.AsBuilt ? d : c.Pack.On(d)) : null;
@@ -225,6 +242,6 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor : 0), Floor = floor, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor),
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor),
     };
 }

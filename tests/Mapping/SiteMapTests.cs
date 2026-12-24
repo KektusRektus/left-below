@@ -53,6 +53,42 @@ public class SiteMapTests
     }
 
     [Fact]
+    public void A_map_from_the_last_run_is_there_until_somebody_sees_better()
+    {
+        var (x, _, map) = Go(UnitKind.Rover);
+        ((WalkerRobot)x.Team[0].Robot).Input.TurnRate = 0.6;
+        x.Team[0].Site.World.Run(8);
+        byte[] file = map.Save();
+        int had = map.Count;
+        double area = map.FloorArea(), open = map.Plan!.OpenArea;
+        _out.WriteLine($"> {had} points, {area:F1} m² of floor, {open:F1} m² open, {file.Length} bytes");
+        Assert.InRange(file.Length, 1000, 200_000);
+
+        // the next run: all of it is there before anything is measured
+        var (y, _, next) = Go(UnitKind.Rover);
+        var again = new SiteMap();
+        Assert.True(again.Recall(file));
+        Assert.True(again.Refresh());
+        Assert.Equal(had, again.Count);
+        Assert.Equal(0, again.OldFrom);
+        Assert.Equal(area, again.FloorArea(), 6);
+        BaseStation b = Station(y.Team[0].Site.Level);
+        again.Join(b);
+        Assert.Equal(open, again.Plan!.OpenArea, 6);
+        y.Team[0].Link.Delivered = b.Receive;
+        y.Team[0].Link.CorrectionSource = () => b.Correction;
+        ((WalkerRobot)y.Team[0].Robot).Input.TurnRate = 0.6;
+        y.Team[0].Site.World.Run(8);
+        again.Refresh();
+        _out.WriteLine($"> after the same again: {again.OldFrom} new, {again.Count - again.OldFrom} old");
+        Assert.True(again.OldFrom > 0.8 * had);
+        Assert.True(again.Count < 1.35 * had, "the same walls twice");
+        Assert.InRange(again.FloorArea(), area, 1.2 * area);
+        Assert.False(next.Recall(new byte[] { 1, 2, 3 }));
+        Assert.False(next.Recall(Array.Empty<byte>()));
+    }
+
+    [Fact]
     public void Two_units_and_their_lidars_make_one_cloud_without_doubles()
     {
         var (x, stations, map) = Go(UnitKind.Rover, UnitKind.Quadruped);

@@ -25,7 +25,10 @@ public partial class TerminalView : Control
     public bool Career { get; set; }
     public Saltopto.Sim.Play.Expedition Run => _level.Run;
     /// <summary>Floor on the maps, all levels together [m²].</summary>
-    public double Mapped => _level.Mapped;
+    public double Mapped(Saltopto.Sim.Play.Site site) => _level.Mapped(site);
+    /// <summary>The file with the map of a floor from earlier runs (null: there are none).</summary>
+    public System.Func<int, string>? Survey { get; set; }
+    public void KeepSurveys(System.Func<int, string> file) => _level.KeepSurveys(file);
     public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
     /// <summary>The operator abandoned the run from the pause menu.</summary>
     public event System.Action? QuitToMenu;
@@ -114,7 +117,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(container);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
         container.AddChild(viewport);
-        _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed };
+        _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed, Survey = Survey };
         _level.Rebuilt += AttachSession;
         _level.Arrived += OnArrived;
         viewport.AddChild(_level);
@@ -386,13 +389,22 @@ public partial class TerminalView : Control
         h.Acted -= _audio.Did;
         h.Acted += _audio.Did;
         var team = _level.Run.Team;
-        _unitName.Text = $"UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
+        _unitName.Text = $"UNIT {h.Member.Kind.Code} · {h.Member.Kind.Name.ToUpperInvariant()}{(h.Member.Name is { } called ? " " + called.ToUpperInvariant() : "")}" + (team.Count > 1 ? $" · {h.Member.Index + 1}/{team.Count}, TAB SWITCHES" : "")
                          + (_level.Run.Floors > 1 ? $" · LEVEL {h.Site.Floor + 1}" : "");
         if (_instrumentPanel is not null) _instrumentPanel.Visible = h.Walker is { Params.Loadout.Instruments.Count: > 0 };
         _keys?.QueueFree();
         _keys = Keys(h.Member);
         _keyRow.AddChild(_keys);
-        Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} on the line" : h.Mission.Final ? "Unit up. Find the cabinet, " + h.Mission.Hint : "Unit up. Find the lift down, " + h.Mission.Hint);
+        Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} on the line" : h.Mission.Final ? "Unit up. " + h.Mission.Kind switch
+            {
+                Saltopto.Sim.Missions.JobKind.Cabinet => "Find the cabinet, " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Recover => "The unit to tow out lies " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.BlackBox => "The recorder should be " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Power => "The first switch is " + h.Mission.Hint,
+                Saltopto.Sim.Missions.JobKind.Survey => "Put this level on the plan",
+                Saltopto.Sim.Missions.JobKind.Evidence => "Get a clear still of what lives here",
+                _ => "Nobody waits for anything here",
+            } : "Unit up. Find the lift down, " + h.Mission.Hint);
     }
 
     private Label _unitName = null!;
@@ -403,6 +415,20 @@ public partial class TerminalView : Control
     private void OnArrived(Saltopto.Sim.Play.TeamUnit u)
     {
         Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. The antenna came down the shaft with it");
+    }
+
+    private int _callsFrom;
+
+    /// <summary>Says once that there is one call sign too many on the network, and once that there is not.</summary>
+    private void CallsIn(HopperDebugView h)
+    {
+        int now = h.Station.Stray is { } s && h.World.Time - s.At < 6 ? s.Call.Number : 0;
+        if (now == _callsFrom) return;
+        int was = _callsFrom;
+        _callsFrom = now;
+        int ours = _level.Run.Team.Count(u => !u.Out && !u.Lost);
+        if (now != 0) { Report($"U{now} on the network. {(ours == 1 ? "There is only one unit in there" : $"There are only {ours} units in there")}"); _audio.Did("still_in"); }
+        else if (was != 0) Report($"U{was} does not answer");
     }
 
     /// <summary>Tells the operator once when the unit stands on the lift or at the way in.</summary>
@@ -496,6 +522,7 @@ public partial class TerminalView : Control
         _truthWarning.Text = "DEBUG · " + active;
         UpdateReports(h);
         OfferLift(h);
+        CallsIn(h);
         _camFlash -= delta;
         _telemetryDue -= delta;
         if (_telemetryDue <= 0)

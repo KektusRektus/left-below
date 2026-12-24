@@ -17,7 +17,7 @@ public partial class MissionPanel : VBoxContainer
         AddThemeConstantOverride("separation", 4);
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 5; i++)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -44,7 +44,8 @@ public partial class MissionPanel : VBoxContainer
 
     public void Show(Mission m, Saltopto.Sim.Play.Expedition run, int floor)
     {
-        string where = run.Floors > 1 ? $"LEVEL {floor + 1}/{run.Floors} · " : "";
+        int planned = run.Setup.TargetFloor + 1;
+        string where = floor >= planned ? $"LEVEL {floor + 1}, ON NO PLAN · " : run.Floors > 1 ? $"LEVEL {floor + 1}/{planned} · " : "";
         _state.Text = where + m.Result switch
         {
             MissionResult.Complete => "COMPLETE",

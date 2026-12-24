@@ -21,19 +21,24 @@ public class CareerTests
     {
         var c = new Career { Seed = 9 };
         Assert.Equal(c.Offers().Select(o => (o.Site, o.Pay, o.Where.Seed)), c.Offers().Select(o => (o.Site, o.Pay, o.Where.Seed)));
-        Assert.NotEqual(c.Offers()[0].Where.Seed, (c with { Runs = 1 }).Offers()[0].Where.Seed);
-        double[] pay = new double[3], late = new double[3];
+        // the bunker stays, the job in it is another one
+        Assert.Equal(c.Offers()[0].Where.Seed, (c with { Runs = 1 }).Offers()[0].Where.Seed);
+        Assert.NotEqual(c.Offers()[0].Where.Job, (c with { Runs = 1 }).Offers()[0].Where.Job);
+        Assert.Equal(3, c.Offers().Count);
+        Assert.All(c.Offers(), o => Assert.True(o.Pay > 0));
+        // with more of them known some have no client
+        Career all = c with { Known = Enumerable.Range(0, Region.Count).ToArray() };
+        IReadOnlyList<Contract> many = all.Offers();
+        Assert.Equal(Region.Count, many.Count);
+        Assert.Equal(Career.Clientele, many.Count(o => o.Kind != JobKind.Own));
+        double[] sum = new double[3];
+        int[] n = new int[3];
         for (int r = 0; r < 40; r++)
-            for (int t = 0; t < 3; t++)
-            {
-                pay[t] += (c with { Runs = r }).Offers()[t].Pay / 40.0;
-                late[t] += (c with { Runs = r, Completed = 8 }).Offers()[t].Pay / 40.0;
-            }
-        _out.WriteLine($"> pay at first {string.Join(" / ", pay.Select(p => $"{p:F0}"))}, later {string.Join(" / ", late.Select(p => $"{p:F0}"))}");
-        Assert.True(pay[0] < pay[1] && pay[1] < pay[2]);
-        for (int t = 0; t < 3; t++) Assert.True(late[t] > pay[t]);
-        Assert.Equal(1, c.Offers()[0].Where.Floors);
-        Assert.Equal(3, c.Offers()[2].Where.Floors);
+            foreach (Contract o in (all with { Runs = r }).Offers())
+                if (o.Kind != JobKind.Own) { int k = o.Place.Id < 2 ? 0 : o.Place.Id < 8 ? 1 : 2; sum[k] += o.Pay; n[k]++; }
+        for (int k = 0; k < 3; k++) sum[k] /= n[k];
+        _out.WriteLine($"> pay near by {sum[0]:F0}, further {sum[1]:F0}, far off {sum[2]:F0}");
+        Assert.True(sum[0] < sum[1] && sum[1] < sum[2]);
     }
 
     [Fact]
@@ -64,8 +69,10 @@ public class CareerTests
         Assert.Equal(c.Write(), back.Write());
         Assert.Equal(c.Units, back.Units);
         Assert.Equal(1, back.StepOf(Upgrade.Hands));
+        // a unit of an old file gets a name
+        Assert.All(Career.Read("""{"scrap": 1, "units": [{"unit": "Rover"}, {"unit": "Hopper"}], "upgrades": {}}""")!.Units, u => Assert.NotNull(u.Name));
         // what a unit took along is remembered with it
-        Career packed = c with { Units = new[] { new Owned("Rover", 0.5) { Pack = Pack.Of("arm", "charge:2") } } };
+        Career packed = c with { Units = new[] { new Owned("Rover", 0.5) { Name = "Tin", Scars = new[] { "a dent" }, Pack = Pack.Of("arm", "charge:2") } } };
         Assert.Equal(packed.Units, Career.Read(packed.Write())!.Units);
         Assert.Null(Career.Read("{ nonsense"));
         Assert.Null(Career.Read("{}") is { Units.Count: 0 } x ? x : null);
@@ -100,12 +107,12 @@ public class CareerTests
         Assert.Contains("is out", x.Use(x.Team[0]));
         Assert.Equal(MissionResult.Running, x.Result);
         // the hopper stays below
-        var (next, bill) = c.Settle(job, x, new[] { 1, 0 }, 50);
+        var (next, bill) = c.Settle(job, x, new[] { 1, 0 }, _ => 50);
         _out.WriteLine("> " + string.Join(", ", bill.Lines.Select(l => $"{l.What} {l.Scrap:F0}")));
         Assert.Equal(MissionResult.Complete, bill.Result);
         Assert.Equal(job.Pay + 25, next.Scrap);
         Owned left = Assert.Single(next.Units);
-        Assert.Equal(new Owned("Rover", 0.8), left);
+        Assert.Equal(("Rover", 0.8, 1), (left.Unit, left.Condition, left.Runs));
         Assert.True(Career.RepairOf(left, UnitKind.Rover) > 0);
         Assert.Equal(1, next.Lost);
 
@@ -113,7 +120,7 @@ public class CareerTests
         var y = new Expedition(next.Go(next.Offers()[0], new Crew(UnitKind.Rover, Pack.Empty) { Condition = 0.8 }));
         y.Team[0].Robot.Hurt(5);
         y.Check(_ => new MissionEvidence(0, (_, _) => 0));
-        var (poor, _) = next.Settle(next.Offers()[0], y, new[] { 0 }, 0);
+        var (poor, _) = next.Settle(next.Offers()[0], y, new[] { 0 }, _ => 0);
         Assert.Single(poor.Units);
         Assert.Equal(next.Scrap, poor.Scrap);
     }

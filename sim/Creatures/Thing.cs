@@ -158,6 +158,7 @@ public sealed partial class Thing
     {
         if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
         double d = Flat(at);
+        if (Asleep) range *= 0.5;
         if (d > range || (d > range / 2 && !LineOfSight(at))) return;
         if (Params.Breed.Mind == Mind.Ambush) { if (State == ThingState.Lurk && d > 1.5) { State = ThingState.Hunt; _goal = NewLair(new Vec2(at.X, at.Y)); _phaseUntil = time + 30; } return; }
         if (_pack is { } k) { k.Goal = new Vec2(at.X, at.Y); k.Until = time + 25; k.Hunting = true; return; }
@@ -233,6 +234,19 @@ public sealed partial class Thing
         StartHunt(at, time);
     }
 
+    /// <summary>Its floor is quiet: it stays where it is until something is near or loud.</summary>
+    public bool Asleep { get; internal set; }
+    /// <summary>So near a unit wakes it, if it is in sight [m].</summary>
+    public const double WakeRange = 2.4;
+
+    /// <summary>It sets off to look at a place, unless it has something better to do.</summary>
+    internal void Send(Vec3 to, double time)
+    {
+        if (Calm(time) || State is ThingState.Stalk or ThingState.Attack || Params.Breed.Mind == Mind.Ambush) return;
+        if (_pack is { } k) { k.Goal = new Vec2(to.X, to.Y); k.Until = time + 25; k.Hunting = true; return; }
+        StartHunt(to, time);
+    }
+
     private void StartHunt(Vec3 at, double time)
     {
         State = ThingState.Hunt;
@@ -241,6 +255,9 @@ public sealed partial class Thing
     }
 
     private double Flat(Vec3 p) => MathUtil.Hypot(p.X - Position.X, p.Y - Position.Y);
+
+    /// <summary>Nothing stands between it and a place.</summary>
+    public bool Sees(Vec3 p) => LineOfSight(p);
 
     /// <summary>Clear line between the Thing's head (or <paramref name="from"/>) and <paramref name="p"/>.</summary>
     private bool LineOfSight(Vec3 p, Vec2? from = null)
@@ -298,6 +315,8 @@ public sealed partial class Thing
             _lastSeenRobot = new Vec2(r.Position.X, r.Position.Y);
         }
         bool calm = time < _cooldownUntil;
+        // asleep it only stirs when somebody comes close
+        if (Asleep && State == ThingState.Roam && Params.Breed.Mind != Mind.Ambush && !(sees && d < WakeRange)) return;
         switch (Params.Breed.Mind)
         {
             case Mind.Press: Press(dt, time, r, sees, d); return;
@@ -540,6 +559,11 @@ public sealed partial class Thing
             {
                 double l = MathUtil.Hypot(ba, bb);
                 dir = new Vec2(ba / l, bb / l);
+                if (time < _squeezeUntil)
+                {
+                    double cx = o + (i + ba + 0.5) * g - p.X, cy = o + (j + bb + 0.5) * g - p.Y, c = Math.Max(1e-6, MathUtil.Hypot(cx, cy));
+                    dir = new Vec2(cx / c, cy / c);
+                }
             }
             else if (away) dir = new Vec2(0, 0); // cornered: a dead end, stays put
             else if (here < 0)
@@ -555,9 +579,23 @@ public sealed partial class Thing
         }
         double step = Math.Min(speed * dt, away ? speed * dt : d);
         if (step <= 0) return;
-        MoveTo(new Vec2(p.X + dir.X * step, p.Y + dir.Y * step));
+        MoveTo(new Vec2(p.X + dir.X * step, p.Y + dir.Y * step), time < _squeezeUntil ? dir : null);
+        // the corners of a gap narrower than itself push it back by as much as it walks: for a moment it makes for the
+        // middle of the gap, and they only push it sideways
+        _held = Flat(p) < 0.25 * step ? _held + dt : 0;
+        if (_held > 0.4) { _held = 0; _squeezeUntil = time + 1.5; }
         Moving = true;
     }
+
+    /// <summary>It could walk there, as the doors are now.</summary>
+    public bool HasWay(Vec3 to)
+    {
+        if (Flow(new Vec2(to.X, to.Y)) is not { } f) return false;
+        int k = NearestFree(new Vec2(Position.X, Position.Y));
+        return k >= 0 && f[k] >= 0;
+    }
+
+    private double _held, _squeezeUntil = -1;
 
     /// <summary>No way there: whoever only wanders picks another place.</summary>
     private void NoWay(double time)
@@ -570,7 +608,8 @@ public sealed partial class Thing
 
     /// <summary>Goes there as far as walls and furniture let it: never into a cell that is not free, and its body keeps off
     /// the walls (in a gap narrower than itself it squeezes through the middle).</summary>
-    private void MoveTo(Vec2 at)
+    /// <param name="through">It squeezes through a gap that way: nothing pushes it back.</param>
+    private void MoveTo(Vec2 at, Vec2? through = null)
     {
         Vec3 p = Position;
         int from = CellOf(p.X, p.Y);
@@ -595,6 +634,7 @@ public sealed partial class Thing
                 }
             px = right + left;
             py = up + down;
+            if (through is Vec2 t && px * t.X + py * t.Y is < 0 and var back) (px, py) = (px - back * t.X, py - back * t.Y);
             if (Ok(x + px, y + py)) (x, y) = (x + px, y + py);
             at = new Vec2(x, y);
         }

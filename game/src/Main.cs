@@ -76,6 +76,7 @@ public partial class Main : Node
                 _setup = _setup with { Mates = mates };
             }
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
+            else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<Saltopto.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
             else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -136,7 +137,7 @@ public partial class Main : Node
     private void OpenDepot()
     {
         _music.Play(MusicDirector.Menu);
-        Career career = CareerFile.Load() ?? new Career { Seed = (int)(GD.Randi() % 100000) };
+        Career career = CareerFile.Load() ?? new Career { Seed = (int)(GD.Randi() % 100000) }.Christened();
         CareerFile.Save(career);
         var depot = new Depot(career, _sounds, _bill);
         _bill = null;
@@ -153,6 +154,7 @@ public partial class Main : Node
     private void Settle(TerminalView terminal)
     {
         if (_job is not { } job || CareerFile.Load() is not { } career) return;
+        terminal.KeepSurveys(f => CareerFile.Survey(career.Seed, job.Contract.Place.Id, f));
         (Career next, _bill) = career.Settle(job.Contract, terminal.Run, job.Used, terminal.Mapped);
         CareerFile.Save(next);
         _job = null;
@@ -207,7 +209,8 @@ public partial class Main : Node
         // the ambience starts as the terminal fills the window (the intro track fades out under it)
         _music.StartAmbience();
         bool career = _job is not null;
-        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
+        System.Func<int, string>? survey = _job is { } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
+        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
         terminal.QuitToMenu += () =>
         {
             if (career) { Settle(terminal); return; }

@@ -15,6 +15,8 @@ public sealed class DoorState
     /// <summary><see cref="Door.Shut"/>, <see cref="Door.Ajar"/>, <see cref="Door.Open"/> or <see cref="Door.Blown"/>.</summary>
     public int State { get; internal set; }
     internal double MovedAt;
+    /// <summary>What has struck it from inside.</summary>
+    internal int Blows;
     internal int Target;
 }
 
@@ -73,6 +75,13 @@ public sealed partial class World
         _taken = new bool[_salvage.Count];
     }
 
+    /// <summary>One more thing to carry out than the level had.</summary>
+    internal void AddSalvage(SalvageItem item)
+    {
+        _salvage = new List<SalvageItem>(_salvage) { item };
+        Array.Resize(ref _taken, _salvage.Count);
+    }
+
     // ---------------------------------------------------------------- the arm
 
     /// <summary>Where the arm sits: the middle of the front of the body.</summary>
@@ -120,7 +129,7 @@ public sealed partial class World
             double half = o is WalkerRobot b ? 0.5 * MathUtil.Hypot(b.Params.Chassis.BodySize.X, b.Params.Chassis.BodySize.Y) : 0.05;
             bool deep = o.Trapped;
             if (o.Limp?.By is null && !Walled(s, o.Position)) Try(o.Position, half + (deep ? PitReach : StrapReach), ArmTask.Tow, NameOf(o), -1, o);
-            if (deep) continue;
+            if (deep || _derelicts.Contains(o)) continue;
             if (o.Fallen && CanRun(o) && o.Limp is null) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
             if (Worn(o) && PackFor(w, o) is not null) Try(o.Position, half, ArmTask.Repair, NameOf(o), -1, o);
         }
@@ -213,7 +222,7 @@ public sealed partial class World
             // it can be heard
             _creakClock = Time;
             Report(new WorldEvent(Time, "creak", w.Position));
-            foreach (Creatures.Thing th in _things) th.Hear(w.Position, Time, 7);
+            Noise(w.Position, 7);
         }
         if (Time < j.Done) return;
         w.ArmJob = null;
@@ -343,6 +352,7 @@ public sealed partial class World
         _hazards?.SetOff(at, size, Time);
         if (size < BreachSize || _ground is null) return;
         double reach = BreachReach * size;
+        _breached.Add(new Play.Spot(at.X, at.Y, at.Z));
         foreach (DoorState d in _doors)
         {
             Vec3 across = d.Door.AlongX ? Vec3.UnitY : Vec3.UnitX, to = at - d.Door.At;
