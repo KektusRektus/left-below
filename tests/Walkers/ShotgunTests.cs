@@ -47,6 +47,7 @@ public class ShotgunTests
         Assert.Equal(ThingState.Dead, th.State);
         Assert.True(th.Position.Z + Thing.Height / 2 < 0.4, "a heap on the floor");
         Vec3 fwd = Mat3.FromQuat(w.Attitude) * Vec3.UnitX;
+        world.Run(0.02); // (the recoil takes that long)
         Assert.True(Vec3.Dot(w.Velocity - v0, fwd) < -1, "the recoil shoves it back");
         Vec3 p = th.Position;
         world.Run(10);

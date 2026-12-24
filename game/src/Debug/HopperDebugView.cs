@@ -266,6 +266,7 @@ public partial class HopperDebugView : Node3D
             bool legs = body.Params.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams { Balancing: false };
             _station.Reach = 0.5 * MathUtil.Hypot(size.X, size.Y) + (legs ? 0.12 : 0.05);
             _station.Stands = body.Params.Chassis.RideHeight;
+            _station.Rolls = body.Params.Chassis is Saltopto.Sim.Robots.Locomotion.RoverParams;
         }
         else (_station.Reach, _station.Stands) = (0.1, 0.1);
         _host.CloudOf(Site).Map.Join(_station);

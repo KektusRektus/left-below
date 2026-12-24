@@ -79,7 +79,8 @@ public sealed class WalkerEstimator
 
     /// <summary>One IMU sample: <paramref name="gyro"/> [rad/s] and <paramref name="acc"/> (specific force) [m/s²],
     /// both in the body frame.</summary>
-    public void Predict(double dt, Vec3 gyro, Vec3 acc)
+    /// <param name="clipped">The accelerometer was at the end of its range: the blow was harder than it says.</param>
+    public void Predict(double dt, Vec3 gyro, Vec3 acc, bool clipped = false)
     {
         Vec3 w = gyro - GyroBias, a = acc - AccBias;
         Gyro = w;
@@ -106,7 +107,7 @@ public sealed class WalkerEstimator
         // P = F P F^T + Q
         Mul(_f, _p, _tmp);
         MulTransposed(_tmp, _f, _p);
-        double qv = Sq(_accNoise * dt), qth = Sq(_gyroNoise * dt);
+        double qv = Sq(_accNoise * dt) + (clipped ? Sq(ClippedSpeed) : 0), qth = Sq(_gyroNoise * dt);
         double walked = MathUtil.Hypot(Velocity.X, Velocity.Y) * dt;
         _p[Ith + 2, Ith + 2] += Sq(_yawDrift) * walked;
         for (int i = 0; i < 3; i++)
@@ -193,6 +194,8 @@ public sealed class WalkerEstimator
         return new MapCorrection(Position - rotated, theta);
     }
 
+    /// <summary>What a clipped reading may have missed in one step [m/s].</summary>
+    private const double ClippedSpeed = 0.3;
     private const double JumpDistance = 0.3, JumpYaw = 8 * MathUtil.Deg;
 
     /// <summary>Undoes correction <paramref name="c"/> (same arithmetic as the base's matcher).</summary>

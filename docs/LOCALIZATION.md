@@ -220,3 +220,21 @@ Rover, walker, biped and drone for four minutes, a relay from each every minute,
 10 cm off 15 / 27 / 15 -> 4 / 12 / 8 %, the worst unit at the end 19 / 729 / 212 -> 3 / 14 / 70 cm. What it took: an error of more than
 35 cm or 8 degrees is put right at once (wheels that spin slide on faster than a solve every few seconds follows), and in height too
 (the drone was 1.9 m off).
+
+## The whole chain, looked over (2026-12-24)
+
+IMU and legs, wheels or flow in the unit's Kalman filter -> packets -> the base matches them against the map (dToF planes, lidar,
+relays, loops) -> a correction goes back to the unit.
+
+Works well:
+- The lidar hold: 1-2 % of the points are more than 10 cm off.
+- Relays as marks: a knocked drone's error goes from a median of 227 cm to 4.5 cm.
+- Standing feet as a speed measurement, and corrections over 30 cm taken at once instead of blended in.
+- Since today height after blows: 1.3 and 2.4 m/s leave a few centimetres. A height lost by a metre is found again on the map's floor.
+
+Weak, the most useful to mend first:
+1. The unit does not tell the base how sure it is. After a blow or a slide the base looks no farther around than after a calm step.
+2. A drone with dToF alone: 5-33 % of the points are more than 10 cm off.
+3. Loops rarely close without a relay: one look one way does not tell two places apart.
+4. Long smooth corridors leave the way along them to odometry, and wheels that slip count as travel.
+5. Blasts beyond 16 g. Of 24 runs with blows of 4 and 7 m/s one walker stayed 2.5 m off in height after it fell.

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Saltopto.Base;
+using Saltopto.Base.Mapping;
 using Saltopto.Sim.Numerics;
 
 namespace Saltopto.Game.Debug;
@@ -19,6 +20,7 @@ public partial class SiteMapView : MeshInstance3D
     private double _wait;
     private bool _wanted, _fresh;
     private Vector3[]? _verts;
+    private float[] _snapped = System.Array.Empty<float>();
     private Color[] _colours = System.Array.Empty<Color>();
     private bool _stale = true;
     private Vec3 _drawnAt;
@@ -30,8 +32,45 @@ public partial class SiteMapView : MeshInstance3D
         _map = map;
         Name = "SiteMap";
         CastShadow = ShadowCastingSetting.Off;
-        MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, UsePointSize = true, PointSize = 3 };
+        MaterialOverride = Dots;
+        Dots.SetShaderParameter("dot", _dot);
+        Dots.SetShaderParameter("fine_near", _fineNear);
     }
+
+    /// <summary>The dots of the map. A dot is as wide as set; with <c>fine_near</c> it shrinks the nearer it is than <c>REF</c> metres, so what is close
+    /// does not hide what is behind.</summary>
+    internal ShaderMaterial Dots { get; } = new()
+    {
+        Shader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode unshaded, shadows_disabled;
+                uniform float dot = 3.0;
+                uniform bool fine_near = true;
+                const float REF = 8.0;
+                varying vec3 colour;
+                void vertex() {
+                    colour = COLOR.rgb;
+                    float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+                    POINT_SIZE = max(1.0, dot * (fine_near ? clamp(away / REF, 0.25, 1.0) : 1.0));
+                }
+                void fragment() {
+                    ALBEDO = OUTPUT_IS_SRGB ? colour : mix(pow((colour + 0.055) / 1.055, vec3(2.4)), colour / 12.92, lessThan(colour, vec3(0.04045)));
+                }
+                """,
+        },
+    };
+
+    private float _dot = 3;
+    private bool _fineNear = true;
+    private double _raster;
+    /// <summary>Width of a dot [pixels].</summary>
+    public float Dot { get => _dot; set { if (value != _dot) Dots.SetShaderParameter("dot", _dot = value); } }
+    /// <summary>Near dots are drawn smaller than far ones.</summary>
+    public bool FineNear { get => _fineNear; set { if (value != _fineNear) Dots.SetShaderParameter("fine_near", _fineNear = value); } }
+    /// <summary>The dots lie on a fixed raster of this size [m]; 0: where they were measured.</summary>
+    public double Raster { get => _raster; set { if (value != _raster) { _raster = value; _stale = true; } } }
 
     public SiteMapView() : this(new SiteMap()) { }
 
@@ -59,15 +98,17 @@ public partial class SiteMapView : MeshInstance3D
             if (_work.Current) { _fresh = true; _work = null; break; }
             if (System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds > ms) return;
         }
-        bool moved = _budget > 0 && _map.Count > _budget && (Centre - _drawnAt).Length > 1;
+        bool moved = _budget > 0 && _snapped.Length / 3 > _budget && (Centre - _drawnAt).Length > 1;
         if (!_fresh && !_stale && !moved) return;
+        float floor = (float)(_map.FloorZ ?? 0);
+        if (_fresh || _stale) _snapped = _raster > 0 ? CloudRaster.Snap(_map.Points, _raster, floor) : _map.Points;
         _fresh = _stale = false;
         _drawnAt = Centre;
-        float[] p = _map.Points;
-        float floor = (float)(_map.FloorZ ?? 0);
-        var verts = new List<Vector3>(_map.Count);
-        var colors = new List<Color>(_map.Count);
-        foreach (int i in CloudThinning.Select(_map.Count, k => new Vec3(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]), Centre, _budget))
+        float[] p = _snapped;
+        int count = p.Length / 3;
+        var verts = new List<Vector3>(count);
+        var colors = new List<Color>(count);
+        foreach (int i in CloudThinning.Select(count, k => new Vec3(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]), Centre, _budget))
         {
             // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
             verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));

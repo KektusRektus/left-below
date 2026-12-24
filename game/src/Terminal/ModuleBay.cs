@@ -238,6 +238,13 @@ public partial class ModuleBay : PanelContainer
             () => (int)(_session?.MapView?.Shown ?? BaseMapView.Mode.Points), i => _session?.MapView?.SetMode((BaseMapView.Mode)i));
         LocalRow(disp, "Pts max", new[] { "25k", "50k", "100k", "All" },
             () => System.Array.IndexOf(Budgets, _budget), i => _budget = Budgets[i]);
+        LocalRow(disp, "Raster", new[] { "Off", "5", "10", "20", "40" },
+            () => System.Array.IndexOf(Rasters, _raster), i => _raster = Rasters[i],
+            new[] { "Dots where they were measured", "One dot per 5 cm", "One dot per 10 cm", "One dot per 20 cm", "One dot per 40 cm" });
+        LocalRow(disp, "Dots", new[] { "1", "2", "3", "4", "6" },
+            () => System.Array.IndexOf(DotSizes, _dot), i => _dot = DotSizes[i]);
+        LocalRow(disp, "Near", new[] { "Fine", "Same" }, () => _fineNear ? 0 : 1, i => _fineNear = i == 0,
+            new[] { "The nearer a dot, the smaller: what is close does not hide what is behind", "Every dot as big as set" });
 
         VBoxContainer up = Group("Uplink", out _state, last: true);
         var upPanel = (Control)up.GetParent();
@@ -345,9 +352,9 @@ public partial class ModuleBay : PanelContainer
         _rows.Add((module, get, keys));
     }
 
-    private void LocalRow(VBoxContainer group, string label, string[] options, Func<int> get, Action<int> set)
+    private void LocalRow(VBoxContainer group, string label, string[] options, Func<int> get, Action<int> set, string[]? tips = null)
     {
-        RibbonKey[] keys = AddRow(group, label, options, null);
+        RibbonKey[] keys = AddRow(group, label, options, tips);
         for (int i = 0; i < keys.Length; i++)
         {
             int k = i;
@@ -378,6 +385,26 @@ public partial class ModuleBay : PanelContainer
     /// resets and levels.</summary>
     private static readonly int[] Budgets = { 25_000, 50_000, 100_000, 0 };
     private int _budget = 50_000;
+    /// <summary>The map's dots: raster [m] (0 = none), width [pixels], near ones smaller. Kept as the budget is.</summary>
+    private static readonly double[] Rasters = { 0, 0.05, 0.1, 0.2, 0.4 };
+    private static readonly float[] DotSizes = { 1, 2, 3, 4, 6 };
+    private double _raster = 0.1;
+    private float _dot = 3;
+    private bool _fineNear = true;
+
+    /// <summary>The next raster of the map's dots; says which.</summary>
+    public string NextRaster()
+    {
+        _raster = Rasters[(System.Array.IndexOf(Rasters, _raster) + 1) % Rasters.Length];
+        return _raster > 0 ? $"Map raster {_raster * 100:F0} cm" : "Map raster off";
+    }
+
+    /// <summary>The next size of the map's dots; says which.</summary>
+    public string NextDotSize()
+    {
+        _dot = DotSizes[(System.Array.IndexOf(DotSizes, _dot) + 1) % DotSizes.Length];
+        return $"Map dots {_dot:F0} px";
+    }
 
     /// <summary>Which modules a settings record has (the ribbon is rebuilt when it changes).</summary>
     private static string Shape(ModuleSettings m, bool hopper) =>
@@ -389,7 +416,7 @@ public partial class ModuleBay : PanelContainer
     public void Attach(HopperDebugView session)
     {
         _session = session;
-        if (session.MapView is { } mv) mv.Cloud.Budget = _budget;
+        if (session.MapView is { } mv) (mv.Cloud.Budget, mv.Cloud.Raster, mv.Cloud.Dot, mv.Cloud.FineNear) = (_budget, _raster, _dot, _fineNear);
         IRobot unit = session.Unit;
         if (ReferenceEquals(unit, _robot)) return;
         bool first = _robot is null;

@@ -16,7 +16,7 @@ namespace Saltopto.Game.Terminal;
 /// readouts, the base station's map (the point cloud in the neutral workspace palette, rendered at half resolution),
 /// the camera's stills, telemetry, the module ribbon with the robot's settings, and a status bar. The robot is driven
 /// as in the debug view (WASD, Space, Q/E, right click on the map). F1 shows the true level (debug), F2 cycles the
-/// map view, F3 switches the scanlines. Everything on the panels comes from radio packets only.
+/// map view, F3 switches the scanlines, F4 and F5 the raster and the size of the map's dots. Everything on the panels comes from radio packets only.
 /// </summary>
 public partial class TerminalView : Control
 {
@@ -358,8 +358,8 @@ public partial class TerminalView : Control
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F12", "debug") });
-        if (!Career) keys.Insert(keys.Count - 3, ("T", "restart"));
+        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "silence"), ("F1", "truth"), ("F2", "map"), ("F4", "raster"), ("F5", "dots"), ("F12", "debug") });
+        if (!Career) keys.Insert(keys.Count - 5, ("T", "restart"));
         foreach (var (key, what) in keys)
         {
             var pair = new HBoxContainer(); // (a key and its word stay together when the row wraps)
@@ -440,6 +440,12 @@ public partial class TerminalView : Control
                 break;
             case Key.F2:
                 _level.Hopper?.MapView?.NextMode();
+                break;
+            case Key.F4:
+                Report(_bay.NextRaster());
+                break;
+            case Key.F5:
+                Report(_bay.NextDotSize());
                 break;
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;

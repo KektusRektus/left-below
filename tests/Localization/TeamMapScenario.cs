@@ -36,11 +36,12 @@ public static class TeamMapScenario
         ChassisParams c = ((WalkerRobot)u.Robot).Params.Chassis;
         b.Reach = 0.5 * MathUtil.Hypot(c.BodySize.X, c.BodySize.Y) + 0.12;
         b.Stands = c.RideHeight;
+        b.Rolls = c is Saltopto.Sim.Robots.Locomotion.RoverParams;
         return b;
     }
 
     /// <param name="turns">One unit drives at a time, 10 s each (a lone operator); else all at once.</param>
-    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true)
+    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null)
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -161,6 +162,7 @@ public static class TeamMapScenario
                 for (int i = 0; i < units; i++) truth[i].Add((w.Time, x.Team[i].Robot.Position, x.Team[i].Robot.Attitude.Yaw));
             }
             during?.Invoke(t, map);
+            each?.Invoke(t, x);
             for (int i = 0; i < units; i++)
             {
                 if (stations[i].LastFrame is not { } f) continue;

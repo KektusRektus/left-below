@@ -124,6 +124,7 @@ public sealed class BaseStation
         _wait.Clear(); _loose.Clear(); _lost = 0; LostSince = null; Surfaces = new PlaneMap(); Held = false;
         _erased.Clear(); _since.Clear(); _relocate = 0;
         _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
+        _sole = null;
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); _shown = false; DisplaySerial++;
@@ -430,6 +431,7 @@ public sealed class BaseStation
     private void Move(int node, MapMove move)
     {
         Matcher.MoveFrom(node, move);
+        _sole += move.Shift.Z;
         Changed(Matcher.NodeFrames(node).First);
         _loose.Clear(); _lost = 0; LostSince = null; _markErr.Clear();
         _spin.Clear(); _spinFix.Clear();
@@ -803,20 +805,98 @@ public sealed class BaseStation
     private List<PlacedFrame> StanceFloorFix(List<PlacedFrame> fix)
     {
         var gaps = new List<double>();
+        var feet = new List<Vec3>();
         foreach (PlacedFrame x in fix)
         {
-            if (x.Packet.StanceFoot is not Vec3 o) continue;
-            // the foot offset is in the robot's own estimate frame: turn it by the yaw the base added
-            double dy = x.Attitude.Yaw - x.Packet.EstimatedAttitude.Yaw, c = Math.Cos(dy), s = Math.Sin(dy);
-            var foot = new Vec3(x.Position.X + c * o.X - s * o.Y, x.Position.Y + s * o.X + c * o.Y, x.Position.Z + o.Z - _p.FootSole);
-            if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach, prior: _p.StanceFloorPrior, spread: _p.StanceFloorSpread) is double fz) gaps.Add(fz - foot.Z);
+            var under = new List<double>();
+            foreach (Vec3 foot in Soles(x))
+            {
+                if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach, prior: _p.StanceFloorPrior, spread: _p.StanceFloorSpread) is double fz) under.Add(fz - foot.Z);
+                feet.Add(foot);
+            }
+            if (under.Count == 0) continue;
+            under.Sort();
+            gaps.Add(under[under.Count / 2]);
+        }
+        if (feet.Count < 2) return fix;
+        // from one step to the next the ground is not that much higher or lower: it was thrown, and may have drawn a floor in the air
+        if (_sole is double before && Math.Abs(feet[^1].Z - before) > _p.StanceFloorReach)
+        {
+            List<double> found = FloorFromBefore(feet.FindAll(f => Math.Abs(f.Z - before) > _p.StanceFloorReach));
+            if (found.Count >= 2)
+            {
+                found.Sort();
+                double back = found[found.Count / 2], last = fix[^1].Position.Z;
+                HeightsRegained++;
+                _sole = feet[^1].Z + back;
+                LastStanceDz = back;
+                Matcher.ShiftZ(back);
+                // (the frames from before it was thrown are where they belong)
+                return fix.ConvertAll(x => Math.Abs(x.Position.Z - last) < Math.Abs(x.Position.Z - last - back)
+                    ? x with { Position = new Vec3(x.Position.X, x.Position.Y, x.Position.Z + back) } : x);
+            }
+            // thrown in the middle of these frames: the next ones tell, against the height from before
+            if (Math.Abs(feet[0].Z - before) <= _p.StanceFloorReach) return fix;
         }
         if (gaps.Count < 2) return fix;
         gaps.Sort();
         double dz = gaps[gaps.Count / 2];
+        // (feet on rubble and wheels on edges say little about centimetres: the matching knows better)
+        if (fix[^1].Packet.StanceFoot is null && Math.Abs(dz) < Uneven) { _sole = feet[^1].Z; return fix; }
+        _sole = feet[^1].Z + dz;
         LastStanceDz = dz;
         Matcher.ShiftZ(dz);
         return fix.ConvertAll(x => x with { Position = new Vec3(x.Position.X, x.Position.Y, x.Position.Z + dz) });
+    }
+
+    /// <summary>The floor under a walker's feet or a rover's wheels has a say only from here on [m].</summary>
+    private const double Uneven = 0.15;
+    /// <summary>It rolls: what is under it is <see cref="Stands"/> below its middle, unless it is thrown about.</summary>
+    public bool Rolls { get; set; }
+
+    /// <summary>What it stands on in a frame, as it lies on the map: the hopper's foot, the feet a walker says are standing, the
+    /// ground under wheels. None: it is in the air, or fell.</summary>
+    private List<Vec3> Soles(PlacedFrame x)
+    {
+        var soles = new List<Vec3>();
+        if (x.Packet.StanceFoot is Vec3 o)
+        {
+            // the foot offset is in the robot's own estimate frame: turn it by the yaw the base added
+            double dy = x.Attitude.Yaw - x.Packet.EstimatedAttitude.Yaw, c = Math.Cos(dy), s = Math.Sin(dy);
+            soles.Add(new Vec3(x.Position.X + c * o.X - s * o.Y, x.Position.Y + s * o.X + c * o.Y, x.Position.Z + o.Z - _p.FootSole));
+            return soles;
+        }
+        Mat3 r = Mat3.FromQuat(x.Attitude);
+        if (r.M22 < 0.95) return soles;
+        if (x.Packet.Feet is { Length: > 0 } feet)
+        {
+            for (int i = 0; i < feet.Length; i++) if ((x.Packet.FeetStance & (1 << i)) != 0) soles.Add(x.Position + r * feet[i]);
+        }
+        else if (Rolls && x.Packet.GyroRate < 0.5) soles.Add(x.Position - r * new Vec3(0, 0, Stands));
+        return soles;
+    }
+
+    /// <summary>Where it last stood on a floor the map knew: that height.</summary>
+    private double? _sole;
+    /// <summary>How often a unit stood more than <see cref="BaseStationParams.StanceFloorReach"/> above or below where it last did, and
+    /// was put back on the floor the map has there.</summary>
+    public int HeightsRegained { get; private set; }
+
+    /// <summary>It stands far above or below where it last did: did a blow throw its height off? Is there a floor right at its feet where it
+    /// stood last, on its own map or on another unit's? (In a pit there is none: the map has a hole there.)</summary>
+    private List<double> FloorFromBefore(List<Vec3> feet)
+    {
+        var gaps = new List<double>();
+        if (_sole is not double sole) return gaps;
+        foreach (Vec3 foot in feet)
+        {
+            var at = new Vec3(foot.X, foot.Y, sole);
+            double? floor = Nav.FloorAround(at, 0.12, _p.StanceFloorReach, prior: _p.StanceFloorPrior, spread: _p.StanceFloorSpread);
+            for (int i = 0; floor is null && i < Others.Count; i++)
+                floor = Others[i].Nav.FloorAround(at, 0.12, _p.StanceFloorReach, prior: _p.StanceFloorPrior, spread: _p.StanceFloorSpread);
+            if (floor is double z) gaps.Add(z - foot.Z);
+        }
+        return gaps;
     }
 
     /// <summary>One look of a ranging sensor as it came in: from where, and where its rays ended.</summary>

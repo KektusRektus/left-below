@@ -23,10 +23,6 @@ public partial class BaseMapView : Node3D
     private readonly Node3D _surfaceRoot;
     private readonly Node3D _ghost;
     private readonly Dictionary<int, MeshInstance3D> _chunks = new();
-    private readonly StandardMaterial3D _pointMaterial = new()
-    {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, UsePointSize = true, PointSize = 3,
-    };
     private readonly StandardMaterial3D _surfaceMaterial = new()
     {
         VertexColorUseAsAlbedo = true, Roughness = 0.9f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
@@ -82,7 +78,7 @@ public partial class BaseMapView : Node3D
         _station = station;
         Name = "BaseMap";
         _surfaceRoot = new Node3D { Name = "Surface" };
-        _pending = new MeshInstance3D { Name = "PendingSpin", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _pending = new MeshInstance3D { Name = "PendingSpin", MaterialOverride = cloud.Dots, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _ghost = BuildGhost();
     }
 

@@ -202,6 +202,7 @@ public sealed class WalkerRobot : IRobot
     {
         Drive.Reset(spawn, yaw);
         Integrity = 1;
+        _kickLeft = 0;
         ResetCount++;
         AppliedCorrection = PendingCorrection = null;
         Armed = true;
@@ -225,7 +226,20 @@ public sealed class WalkerRobot : IRobot
         Pilot?.StartOver();
     }
 
-    public void Kick(Vec3 dv, Vec3 dw) => Drive.Shove(dv, dw);
+    /// <summary>A push from outside. It takes <see cref="KickTime"/>, and the accelerometer feels it.</summary>
+    public void Kick(Vec3 dv, Vec3 dw)
+    {
+        double left = _kickLeft * (1.0 / KickSteps);
+        _kickV = _kickV * left + dv;
+        _kickW = _kickW * left + dw;
+        _kickLeft = KickSteps;
+    }
+
+    /// <summary>How long a blow lasts [s].</summary>
+    private const double KickTime = 0.02;
+    private const int KickSteps = (int)(KickTime / Dt + 0.5);
+    private Vec3 _kickV, _kickW;
+    private int _kickLeft;
 
     public ModuleSettings Modules => new()
     {
@@ -265,9 +279,14 @@ public sealed class WalkerRobot : IRobot
     {
         if (!Armed) { Input.Velocity = new Vec2(0, 0); Input.TurnRate = 0; }
         Vec3 v0 = Drive.Velocity;
+        if (_kickLeft > 0)
+        {
+            Drive.Shove(_kickV * (1.0 / KickSteps), _kickW * (1.0 / KickSteps));
+            _kickLeft--;
+        }
         Drive.Step();
         Imu.Sample(Drive.AngularVelocity, Drive.Attitude, (Drive.Velocity - v0) * (1 / Dt));
-        Estimator.Predict(Dt, Imu.Gyro, Imu.Acc);
+        Estimator.Predict(Dt, Imu.Gyro, Imu.Acc, Imu.Clipped);
         _legClock += Dt;
         if (_legClock >= Params.LegOdometryPeriod - 1e-9) LegOdometry();
         if (PendingCorrection is { } pc && !Drive.Fallen)
