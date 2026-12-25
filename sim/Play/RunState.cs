@@ -82,7 +82,7 @@ public sealed record SetupState
     public static SetupState Of(PlaySetup s)
     {
         var team = new List<CrewState>();
-        foreach (Crew c in s.Team) team.Add(new CrewState(c.Unit.Name, c.Pack, c.Condition, c.Name, c.Tune));
+        foreach (Crew c in s.Team) team.Add(new CrewState(c.Unit.Name, c.Pack, c.Condition, c.Name, c.Tune, c.On));
         return new SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
@@ -102,7 +102,7 @@ public sealed record SetupState
             UnitKind? kind = null;
             foreach (UnitKind k in kinds) if (k.Name == c.Unit) kind = k;
             if (kind is null) { missing = c.Unit; return null; }
-            team.Add(new Crew(kind, c.Pack ?? Pack.Empty) { Condition = c.Condition, Name = c.Name, Tune = c.Tune ?? Tune.None });
+            team.Add(new Crew(kind, c.Pack ?? Pack.Empty) { Condition = c.Condition, Name = c.Name, Tune = c.Tune ?? Tune.None, On = c.On });
         }
         static T Named<T>(T[] all, string name, Func<T, string> of, T other)
         {
@@ -119,7 +119,7 @@ public sealed record SetupState
     }
 }
 
-public sealed record CrewState(string Unit, Pack? Pack, double Condition, string? Name, Tune? Tune = null);
+public sealed record CrewState(string Unit, Pack? Pack, double Condition, string? Name, Tune? Tune = null, int? On = null);
 
 /// <summary>A floor of the run: what lasts anyway (<see cref="FloorState"/>, its relays are with the units that dropped them), its
 /// clock, and what lives there.</summary>

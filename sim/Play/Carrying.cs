@@ -49,12 +49,13 @@ public sealed partial class Expedition
         return $"{u.Kind.Name} docked on {best.Kind.Name}";
     }
 
-    private void TakeOn(TeamUnit carrier, TeamUnit small)
+    /// <param name="quietly">Done before they went in.</param>
+    private void TakeOn(TeamUnit carrier, TeamUnit small, bool quietly = false)
     {
         small.Site.World.Leave(small.Robot);
         small.Carrier = carrier;
         small.ChargedAt = carrier.Site.World.Time;
-        carrier.Site.World.Report(new WorldEvent(carrier.Site.World.Time, "dock", carrier.Robot.Position));
+        if (!quietly) carrier.Site.World.Report(new WorldEvent(carrier.Site.World.Time, "dock", carrier.Robot.Position));
         Ride(carrier);
     }
 

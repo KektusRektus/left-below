@@ -190,6 +190,7 @@ public sealed partial class Expedition
         _sites = new Site?[Math.Max(1, setup.Floors)];
         foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Hopper = setup.HopperOf(c), Radio = setup.RadioOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = At(0) });
         foreach (TeamUnit u in _team) Enter(u, At(0));
+        for (int i = 0; i < _team.Count; i++) if (setup.Team[i].On is int on) TakeOn(_team[on], _team[i], quietly: true);
     }
 
     public PlaySetup Setup { get; }

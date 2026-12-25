@@ -25,6 +25,10 @@ T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.c
 **Machine tuning** (`sim/Play/Tuning.cs`) is then paid for machine by machine, under the unit chosen in the depot: of two tracked
 units one can be the quick one. It stays with that machine and is lost with it.
 
+**Berths.** The heavy walker has two, the tracked and the six-legged unit one each: hoppers and scouts of the depot can be put there before the
+run (BERTHS under the unit, `Boarding`). They take no place in the team, only the most of four units in one run holds for all. O sets them down below and
+takes them up again; on the back they are charged.
+
 **Plans.** Eight boxes nobody sells (`TechTree.Hidden`: flamethrower, autoloader, sounder, cells 3, grenade launcher, turret,
 plating 3, heavy walker). Their drawings are in archive cabinets, one in each of the eight bunkers after the first three (`TechTree.ArchiveAt`), the better the
 further away. Whoever scans the cabinet (laser, lidar or dToF) and brings a unit back has the plans; the box is then paid for like any other. On a cabinet job it is the target's own

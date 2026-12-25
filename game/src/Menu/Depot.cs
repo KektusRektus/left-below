@@ -86,7 +86,9 @@ public partial class Depot : Control
     private readonly List<UnitKind> _kinds = new();
     private int _contract;
     /// <summary>Who goes in: places in <see cref="Career.Units"/> and what each takes along.</summary>
-    private readonly List<(int Unit, Pack Pack)> _team = new();
+    private readonly List<Member> _team = new();
+    /// <param name="On">It goes in on the back of this one (its place in <see cref="Career.Units"/>), which stands before it in the team.</param>
+    private readonly record struct Member(int Unit, Pack Pack, int? On = null);
     private int _slot;
     private Control? _content;
     private string _said = "";
@@ -103,7 +105,7 @@ public partial class Depot : Control
         _sounds = sounds;
         _bill = bill;
         _kinds.AddRange(DesignStore.Kinds());
-        _team.Add((IndexOfWalker(), PackOf(IndexOfWalker())));
+        _team.Add(new(IndexOfWalker(), PackOf(IndexOfWalker())));
         // whoever has never been below begins with the course
         if (career is { Runs: 0, Trained: false }) _contract = Work().Count - 1;
     }
@@ -304,22 +306,23 @@ public partial class Depot : Control
     private List<Crew> Crew()
     {
         var l = new List<Crew>();
-        foreach (var (at, pack) in _team) if (KindOf(_career.Units[at]) is { } k) l.Add(new Crew(k, pack) { Tune = _career.Units[at].Tune ?? Tune.None });
+        foreach (var (at, pack, _) in _team) if (KindOf(_career.Units[at]) is { } k) l.Add(new Crew(k, pack) { Tune = _career.Units[at].Tune ?? Tune.None });
         return l;
     }
 
     private void Team(VBoxContainer v)
     {
-        v.AddChild(Small(_career.Slots > 1 ? $"TEAM · {_team.Count} OF {_career.Slots}" : "TEAM · 1 UNIT, MORE IN TECH TREE"));
+        int riding = _team.Count - Walking;
+        v.AddChild(Small((_career.Slots > 1 ? $"TEAM · {Walking} OF {_career.Slots}" : "TEAM · 1 UNIT, MORE IN TECH TREE") + (riding > 0 ? $" · {riding} on board".ToUpperInvariant() : "")));
         HFlowContainer slots = Flow(v);
         for (int i = 0; i < _team.Count; i++)
         {
             int n = i;
-            Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Called}", i == _slot, () => Pick(() => _slot = n));
+            Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Called}{(_team[i].On is int on ? $" · on {_team.FindIndex(t => t.Unit == on) + 1}" : "")}", i == _slot, () => Pick(() => _slot = n));
         }
         int free = Spare();
-        if (_team.Count < _career.Slots && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add unit");
-        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove unit");
+        if (Walking < _career.Slots && _team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add(new(free, PackOf(free))); _slot = _team.Count - 1; }), "Add unit");
+        if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); Settle(); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove unit");
 
         v.AddChild(Small("UNIT"));
         HFlowContainer units = Flow(v);
@@ -329,7 +332,7 @@ public partial class Depot : Control
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } k) continue;
             int taken = _team.FindIndex(t => t.Unit == n);
-            RibbonKey key = Key(units, (o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}") + (o.Condition < 1 ? $" {o.Condition * 100:F0} %" : ""), taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, PackOf(n))); }, About(k));
+            RibbonKey key = Key(units, (o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}") + (o.Condition < 1 ? $" {o.Condition * 100:F0} %" : ""), taken == _slot, () => { if (taken < 0) Swap(n, k); }, About(k));
             if (taken >= 0 && taken != _slot) key.Modulate = new Color(1, 1, 1, 0.45f); // goes in as somebody else
         }
         Owned mine = _career.Units[_team[_slot].Unit];
@@ -337,13 +340,81 @@ public partial class Depot : Control
         past.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         v.AddChild(past);
         UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
+        if (_team[_slot].On is int under) Wrap(v, $"Rides on {_career.Units[under].Called}. Release below: O", TerminalStyle.WsEdit);
+        if (unit is { Berths: > 0 }) Berths(v, _team[_slot].Unit, unit);
         if (unit is not null) Tunings(v, _team[_slot].Unit, unit);
         v.AddChild(Small("LOADOUT · RMB REMOVES · HOVER EXPLAINS"));
         var panel = new PackPanel(_career.Has, bare: true);
-        panel.Changed += p => { _team[_slot] = (_team[_slot].Unit, p); _sounds?.Play("ui_move"); };
+        panel.Changed += p => { _team[_slot] = _team[_slot] with { Pack = p }; _sounds?.Play("ui_move"); };
         panel.Refused += () => _sounds?.Play("ui_deny");
         panel.Show(unit, _team[_slot].Pack);
         v.AddChild(panel);
+    }
+
+    /// <summary>Those who take a place of the team; whoever rides does not.</summary>
+    private int Walking => _team.Count(m => m.On is null);
+
+    /// <summary>Another unit in the chosen place. What rode on the old one rides on the new one, if it has room.</summary>
+    private void Swap(int unit, UnitKind kind)
+    {
+        Member old = _team[_slot];
+        if (old.On is not null && !kind.Rides && Walking >= _career.Slots) { Deny("No free place in team"); return; }
+        Pick(() =>
+        {
+            _team[_slot] = new(unit, PackOf(unit), kind.Rides ? old.On : null);
+            for (int i = 0; i < _team.Count; i++) if (_team[i].On == old.Unit) _team[i] = _team[i] with { On = unit };
+            Settle();
+        });
+    }
+
+    private void Deny(string why)
+    {
+        _said = why;
+        _sounds?.Play("ui_deny");
+        Draw_();
+    }
+
+    /// <summary>Whoever has no carrier any more goes by itself, or stays in the depot when the team has no place for it.</summary>
+    private void Settle()
+    {
+        var room = new Dictionary<int, int>();
+        foreach (Member m in _team) room[m.Unit] = m.On is null ? KindOf(_career.Units[m.Unit])?.Berths ?? 0 : 0;
+        for (int i = 0; i < _team.Count; i++)
+        {
+            if (_team[i].On is not int on) continue;
+            if (room.TryGetValue(on, out int left) && left > 0) { room[on] = left - 1; continue; }
+            if (Walking < _career.Slots) _team[i] = _team[i] with { On = null };
+            else _team.RemoveAt(i--);
+        }
+    }
+
+    /// <summary>The small units of the depot: which of them this one takes in on its back.</summary>
+    private void Berths(VBoxContainer v, int carrier, UnitKind kind)
+    {
+        int aboard = _team.Count(m => m.On == carrier);
+        v.AddChild(Small($"BERTHS · {aboard} OF {kind.Berths}"));
+        HFlowContainer? row = null;
+        for (int i = 0; i < _career.Units.Count; i++)
+        {
+            if (KindOf(_career.Units[i]) is not { Rides: true }) continue;
+            int n = i, at = _team.FindIndex(m => m.Unit == n);
+            Owned o = _career.Units[i];
+            bool on = at >= 0 && _team[at].On == carrier;
+            RibbonKey key = Key(row ??= Flow(v), o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}", on, () =>
+            {
+                if (!on && aboard >= kind.Berths) { Deny("Berths full"); return; }
+                if (at < 0 && _team.Count >= PlaySetup.MaxTeam) { Deny($"Team full. Max {PlaySetup.MaxTeam} units"); return; }
+                Pick(() =>
+                {
+                    Member m = at < 0 ? new(n, PackOf(n)) : _team[at];
+                    if (at >= 0) _team.RemoveAt(at);
+                    if (!on) _team.Add(m with { On = carrier }); // (behind its carrier)
+                    _slot = _team.FindIndex(t => t.Unit == carrier);
+                });
+            }, "Goes in on this unit's back. Needs no place in the team");
+            if (!on && aboard >= kind.Berths) key.Modulate = new Color(1, 1, 1, 0.45f);
+        }
+        if (row is null) Wrap(v, "No small unit in depot. Fits: hopper, scout", TerminalStyle.Muted);
     }
 
     /// <summary>Work on this one machine: what is done, and what the next step costs.</summary>
@@ -487,15 +558,15 @@ public partial class Depot : Control
         Contract c = Work()[_contract];
         var crew = new List<Crew>();
         var used = new List<int>();
-        foreach (var (at, pack) in _team)
+        foreach (var (at, pack, on) in _team)
         {
             if (KindOf(_career.Units[at]) is not { } k) { _said = "Design file missing"; Draw_(); return; }
-            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name, Tune = _career.Units[at].Tune ?? Tune.None });
+            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name, Tune = _career.Units[at].Tune ?? Tune.None, On = on is int o ? _team.FindIndex(t => t.Unit == o) : null });
             used.Add(at);
         }
         // they remember it for the next time
         var units = new List<Owned>(_career.Units);
-        foreach (var (at, pack) in _team) units[at] = units[at] with { Pack = pack };
+        foreach (var (at, pack, _) in _team) units[at] = units[at] with { Pack = pack };
         CareerFile.Save(_career = _career with { Units = units });
         PlaySetup s = _career.Go(c, crew.ToArray()) with { Kinds = _kinds };
         _sounds?.Play("ui_confirm");

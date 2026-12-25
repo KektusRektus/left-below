@@ -76,6 +76,7 @@ public partial class MainMenu : Control
         Slots(team);
         Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true, tip: u => TechTree.Of(u) is { } t ? Tip.Of(u.Name, Primer.Of(t)) : u.Note);
         Built(team);
+        Berths(team);
         team.AddChild(TerminalStyle.Text("LOADOUT · LMB ADD, RMB REMOVE · HOVER EXPLAINS", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         var pack = new PackPanel(_ => true);
         pack.Changed += p => { Change(Chosen with { Pack = p }); _sounds?.Play("ui_move"); Refresh(); };
@@ -153,6 +154,8 @@ public partial class MainMenu : Control
     {
         if (!c.Unit.AsBuilt) c = c with { Pack = c.Pack.For(c.Unit.RackOf(false)) };
         var l = new List<Crew>(_setup.Team) { [_slot] = c };
+        // what a smaller one has no room for stays behind
+        for (int i = l.Count - 1; i > _slot; i--) if (l[i].On == _slot && Boarding.Aboard(l, _slot) > c.Unit.Berths) l = new List<Crew>(Boarding.Without(l, i));
         _setup = _setup.With(l);
     }
 
@@ -179,7 +182,7 @@ public partial class MainMenu : Control
             {
                 int count = _setup.Team.Count;
                 key.Visible = at <= count;
-                key.Text = at < count ? $"{at + 1} {_setup.Team[at].Unit.Name}".ToUpperInvariant() : "+ ADD UNIT";
+                key.Text = at < count ? $"{at + 1} {_setup.Team[at].Unit.Name}{(_setup.Team[at].On is int on ? $" · on {on + 1}" : "")}".ToUpperInvariant() : "+ ADD UNIT";
                 key.Shown = at == _slot ? RibbonKey.State.On : RibbonKey.State.Off;
             });
         }
@@ -187,15 +190,57 @@ public partial class MainMenu : Control
         remove.Pressed += () =>
         {
             if (_setup.Team.Count < 2) return;
-            var l = new List<Crew>(_setup.Team);
-            l.RemoveAt(_slot);
-            _setup = _setup.With(l);
-            _slot = Math.Min(_slot, l.Count - 1);
+            // (the first of a team goes by itself, so what rode on it can follow in its place)
+            _setup = _setup.With(Boarding.Without(_setup.Team, _slot));
+            _slot = Math.Min(_slot, _setup.Team.Count - 1);
             _sounds?.Play("ui_move");
             Refresh();
         };
         row.AddChild(remove);
         _refresh.Add(() => remove.Visible = _setup.Team.Count > 1);
+    }
+
+    /// <summary>For a big unit: which small ones it takes in on its back.</summary>
+    private void Berths(VBoxContainer rows)
+    {
+        Label title = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.Muted);
+        rows.AddChild(title);
+        var row = new HFlowContainer();
+        foreach (string s in new[] { "h_separation", "v_separation" }) row.AddThemeConstantOverride(s, 4);
+        rows.AddChild(row);
+        foreach (UnitKind u in UnitKind.All)
+        {
+            if (!u.Rides) continue;
+            // a key more or less for every one of the kind: 0, 1, 2 of them
+            var key = new RibbonKey(u.Name) { CustomMinimumSize = new Vector2(96, 0), TooltipText = "Goes in on this unit's back. Needs no place in the team" };
+            int On() { int n = 0; foreach (Crew c in _setup.Team) if (c.On == _slot && c.Unit == u) n++; return n; }
+            key.Pressed += () =>
+            {
+                IReadOnlyList<Crew> team = _setup.Team, more = Boarding.Load(team, _slot, new Crew(u, Pack.Empty));
+                if (more.Count == team.Count)
+                {
+                    // no more room: all of this kind get off
+                    if (On() == 0) { _sounds?.Play("ui_deny"); return; }
+                    for (int i = team.Count - 1; i > _slot; i--) if (team[i].On == _slot && team[i].Unit == u) more = Boarding.Without(more, i);
+                }
+                _setup = _setup.With(more);
+                _sounds?.Play("ui_move");
+                Refresh();
+            };
+            row.AddChild(key);
+            _refresh.Add(() =>
+            {
+                int n = On();
+                key.Text = (n > 1 ? $"{n}× {u.Name}" : u.Name).ToUpperInvariant();
+                key.Shown = n > 0 ? RibbonKey.State.On : RibbonKey.State.Off;
+            });
+        }
+        _refresh.Add(() =>
+        {
+            int room = Chosen.Unit.Berths;
+            title.Visible = row.Visible = room > 0;
+            title.Text = $"BERTHS · {Boarding.Aboard(_setup.Team, _slot)} OF {room}";
+        });
     }
 
     private sealed record Depth(string Name, int Floors) { public static readonly Depth[] All = { new("One", 1), new("Two", 2), new("Three", 3), new("Five", 5) }; }

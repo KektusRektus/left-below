@@ -146,6 +146,58 @@ public class CarryingTests
     }
 
     [Fact]
+    public void Loaded_before_the_run_they_go_in_on_its_back()
+    {
+        var team = new List<Crew> { new(UnitKind.Heavy, Pack.Empty), new(UnitKind.Scout, Pack.Empty) { On = 0 }, new(UnitKind.Hopper, Pack.Empty) { On = 0 } };
+        PlaySetup s = (PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new Saltopto.Sim.Creatures.ThingParams()) }).With(team);
+        // a saved run knows it too
+        s = SetupState.Of(s).Build(UnitKind.All, out _)!;
+        Assert.Equal(new int?[] { null, 0, 0 }, s.Team.Select(c => c.On));
+        var x = new Expedition(s);
+        TeamUnit big = x.Team[0];
+        Assert.Equal(2, x.Aboard(big).Count);
+        Assert.Single(big.Site.World.Units);
+        Assert.DoesNotContain(big.Site.World.Events, e => e.Kind == "dock");
+        Run(x, 2);
+        Assert.Contains("2 units undocked", x.Dock(big));
+        Run(x, 3);
+        Assert.Equal(3, big.Site.World.Units.Count);
+        foreach (TeamUnit u in x.Team)
+        {
+            Assert.False(u.Lost);
+            Assert.False(u.Robot.Fallen);
+            Assert.True(u.Site.World.Time - u.Link.LastAckTime < 0.5, u.Kind.Name);
+        }
+        // and out again with it
+        ((WalkerRobot)big.Robot).Drive.Reset(new Vec2(x.Team[1].Robot.Position.X - 0.8, x.Team[1].Robot.Position.Y), 0);
+        Assert.Contains("docked", x.Dock(big));
+    }
+
+    [Fact]
+    public void Only_small_ones_ride_and_only_where_there_is_room()
+    {
+        Crew C(UnitKind k, int? on = null) => new(k, Pack.Empty) { On = on };
+        IReadOnlyList<Crew> team = new[] { C(UnitKind.Tracks) };
+        Assert.Same(team, Boarding.Load(team, 0, C(UnitKind.Rover)));
+        team = Boarding.Load(team, 0, C(UnitKind.Scout));
+        Assert.Equal(1, Boarding.Aboard(team, 0));
+        Assert.Same(team, Boarding.Load(team, 0, C(UnitKind.Hopper)));  // one berth
+        Assert.Same(team, Boarding.Load(team, 1, C(UnitKind.Hopper)));  // not on one that rides itself
+        // a list that says what cannot be is put right: too many, not small, on a later one, on nobody
+        foreach (var bad in new[] { new[] { C(UnitKind.Tracks), C(UnitKind.Scout, 0), C(UnitKind.Hopper, 0) }, new[] { C(UnitKind.Heavy), C(UnitKind.Rover, 0) }, new[] { C(UnitKind.Heavy), C(UnitKind.Scout, 2), C(UnitKind.Heavy) }, new[] { C(UnitKind.Rover), C(UnitKind.Scout, 0) } })
+        {
+            var x = new Expedition(PlaySetup.Default(7).With(bad));
+            foreach (TeamUnit u in x.Team) Assert.True(x.Aboard(u).Count <= u.Kind.Berths);
+            Assert.Null(x.Team[^1].Carrier);
+        }
+        // whoever is taken out leaves the others where they were
+        team = new[] { C(UnitKind.Rover), C(UnitKind.Heavy), C(UnitKind.Scout, 1), C(UnitKind.Hopper, 1) };
+        Assert.Equal(new int?[] { null, 0, 0 }, Boarding.Without(team, 0).Select(c => c.On));
+        Assert.Equal(new int?[] { null, null, null }, Boarding.Without(team, 1).Select(c => c.On));
+        Assert.Equal(new int?[] { null, null, 1 }, Boarding.Without(team, 2).Select(c => c.On));
+    }
+
+    [Fact]
     public void A_wreck_lets_go_of_what_it_carried()
     {
         Expedition x = Go(UnitKind.Tracks, UnitKind.Scout);

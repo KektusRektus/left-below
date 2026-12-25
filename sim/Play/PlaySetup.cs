@@ -113,6 +113,45 @@ public sealed record Crew(UnitKind Unit, Pack Pack)
     public string? Name { get; init; }
     /// <summary>What was done to this very machine.</summary>
     public Tune Tune { get; init; } = Tune.None;
+    /// <summary>It goes in on the back of this one: its place in the team, before its own (null: it goes by itself).</summary>
+    public int? On { get; init; }
+}
+
+/// <summary>Who rides on whom before a run. A big unit's berths are places on top of those of the team, for small units only.
+/// Whoever rides stands behind its carrier in the list, so the first of the team always goes by itself.</summary>
+public static class Boarding
+{
+    public static int Aboard(IReadOnlyList<Crew> team, int carrier)
+    {
+        int n = 0;
+        foreach (Crew c in team) if (c.On == carrier) n++;
+        return n;
+    }
+
+    /// <summary>Another small unit on the back of the one at <paramref name="carrier"/> (the same team: no room).</summary>
+    public static IReadOnlyList<Crew> Load(IReadOnlyList<Crew> team, int carrier, Crew small)
+    {
+        if (!small.Unit.Rides || team[carrier].On is not null || Aboard(team, carrier) >= team[carrier].Unit.Berths || team.Count >= PlaySetup.MaxTeam) return team;
+        return new List<Crew>(team) { small with { On = carrier } };
+    }
+
+    /// <summary>The team without one. What rode on it goes by itself.</summary>
+    public static IReadOnlyList<Crew> Without(IReadOnlyList<Crew> team, int at)
+    {
+        var l = new List<Crew>();
+        for (int i = 0; i < team.Count; i++)
+            if (i != at) l.Add(team[i] with { On = team[i].On == at ? null : team[i].On > at ? team[i].On - 1 : team[i].On });
+        return l;
+    }
+
+    /// <summary>Whoever cannot ride where it is said to goes by itself.</summary>
+    public static IReadOnlyList<Crew> Checked(IReadOnlyList<Crew> team)
+    {
+        var l = new List<Crew>();
+        foreach (Crew c in team)
+            l.Add(c.On is int on && !(on >= 0 && on < l.Count && c.Unit.Rides && l[on].On is null && Aboard(l, on) < l[on].Unit.Berths) ? c with { On = null } : c);
+        return l;
+    }
 }
 
 /// <summary>Rooms per side of the bunker grid.</summary>
@@ -245,7 +284,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         {
             var l = new List<Crew> { new(Unit, Pack) { Condition = Condition, Name = Name, Tune = Tune } };
             foreach (Crew c in Mates) if (l.Count < MaxTeam) l.Add(c);
-            return l;
+            return Boarding.Checked(l);
         }
     }
     /// <summary>The same run with these units.</summary>
