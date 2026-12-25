@@ -118,6 +118,41 @@ public class PhraseBookTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Czech_reads_as_a_sentence(string from, string to) => Assert.Equal(to, Czech.Of(from));
 
     /// <summary>The numbers on the screen change all the time, and every new one is looked up: that has to cost nothing to speak of.</summary>
+    /// <summary>What stands on buttons is in capitals, so there one word can only mean one thing ("LOAD" was cargo on the key that loads a save).</summary>
+    [Theory]
+    [InlineData("LOAD SAVE", "NAČÍST")]
+    [InlineData("FLAMER 120 G", "PLAMENOMET 120 G")]
+    [InlineData("CUT", "VYŘÍZNOUT")]
+    [InlineData("OPEN…", "OTEVŘÍT…")]
+    public void A_button_says_what_it_does(string from, string to) => Assert.Equal(to, Czech.Of(from));
+
+    /// <summary>Words the table has twice, in small letters and in capitals, with two meanings. Each was looked at where it is shown. A new one
+    /// fails here: give it a text of its own ("load save"), or look at it in capitals too and add it.</summary>
+    private static readonly string[] Twofold =
+    {
+        "cut", "docked", "empty", "fire", "flamer", "folding", "landing", "left", "load", "master", "no contract", "none", "open", "scan the cabinet", "sonar",
+        "stand", "taking off", "unit", "utility used",
+    };
+
+    [Fact]
+    public void No_word_has_two_meanings_unnoticed()
+    {
+        var by = new Dictionary<string, HashSet<string>>();
+        foreach (string line in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Lang", "cs.txt")))
+        {
+            int cut = line.IndexOf(" => ", StringComparison.Ordinal);
+            if (line.StartsWith('#') || cut < 0) continue;
+            // (capitals, the full stop and the numbers' signs aside)
+            string Plain(string s) => s.Trim().TrimEnd('.').ToLowerInvariant();
+            string from = Plain(line[..cut]);
+            if (!by.TryGetValue(from, out HashSet<string>? to)) by[from] = to = new();
+            to.Add(Plain(line[(cut + 4)..]));
+        }
+        List<string> two = by.Where(b => b.Value.Count > 1 && !b.Key.Contains('{')).Select(b => b.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        foreach (string k in two) output.WriteLine($"> {k}: {string.Join(" / ", by[k])}");
+        Assert.Equal(Twofold, two);
+    }
+
     [Fact]
     public void Looking_up_is_quick()
     {
