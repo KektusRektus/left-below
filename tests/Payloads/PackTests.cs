@@ -4,6 +4,7 @@ using Saltopto.Sim;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Play;
+using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Robots.Walkers;
 using Xunit;
@@ -131,14 +132,88 @@ public class PackTests
     }
 
     [Fact]
-    public void The_hopper_has_no_mounts_and_the_scout_takes_ears_only()
+    public void The_scout_takes_ears_only()
     {
-        Assert.Null(PlaySetup.Default().Outfit);
         WalkerParams scout = UnitKind.Scout.Design!;
         Loadout l = Pack.Of("microphone", "decoy", "arm", "turret").On(scout).Loadout;
         Assert.True(l.Has(InstrumentKind.Microphone));
         Assert.Equal(0, l.Decoys);
         Assert.Null(l.Arm);
         Assert.Null(l.Turret);
+    }
+
+    /// <summary>Patrik: the hopper starts with nothing on it and carries up to 30 g.</summary>
+    [Fact]
+    public void A_bare_hopper_has_its_dtof_and_carries_thirty_grams()
+    {
+        Rack bare = HopperParams.Bare;
+        Assert.Equal(0.030, bare.Payload);
+        Pack all = Pack.Of("camera", "laser", "strobe");
+        Assert.Equal(all, all.For(bare)); // the three together
+        Assert.Equal(Pack.Of("camera", "relay"), Pack.Of("camera", "relay").For(bare));
+        Assert.Equal(Pack.Of("relay:2"), Pack.Of("relay:5").For(bare)); // two and nothing else
+        Assert.True(Pack.Of("laser").For(bare).IsEmpty); // the camera reads it
+        foreach (string no in new[] { "arm", "shotgun", "fibre", "turret", "decoy" }) Assert.True(Pack.Of(no).For(bare).IsEmpty, no);
+        foreach (bool with in new[] { false, true })
+        {
+            PlaySetup s = PlaySetup.Default(7) with { Bare = true, Unit = UnitKind.Hopper, Pack = with ? Pack.Of("camera", "relay") : Pack.Empty };
+            var x = new Expedition(s);
+            var h = (Hopper)x.Team[0].Robot;
+            Assert.Equal((with, false), (h.Camera is not null, h.Laser is not null));
+            Assert.Equal(with ? 1 : 0, h.Radio!.RelaysLeft);
+            Assert.False(x.Team[0].Site.World.FireStrobe(h));
+            Assert.NotNull(h.Tof);
+        }
+        // a quick run has it as it is drawn
+        var quick = (Hopper)new Expedition(PlaySetup.Default(7)).Team[0].Robot;
+        Assert.True(quick.Camera is not null && quick.Laser is not null && quick.Radio!.RelaysLeft == 4);
+    }
+
+    [Fact]
+    public void What_a_hopper_drops_it_does_not_lift_any_more()
+    {
+        var x = new Expedition(PlaySetup.Default(7) with { Bare = true, Return = true, Unit = UnitKind.Hopper, Pack = Pack.Of("relay:2") });
+        TeamUnit u = x.Team[0];
+        var h = (Hopper)u.Robot;
+        double Mass() { u.Site.World.Run(0.2); return h.Params.BodyMass; }
+        double full = Mass(), bare = new HopperParams().BodyMass;
+        Assert.Equal(bare + 0.030, full, 9);
+        Assert.True(u.Link.DropRelay(h.Position));
+        Assert.Equal(bare + 0.015, Mass(), 9);
+        Assert.True(u.Link.DropRelay(h.Position));
+        Assert.Equal(bare, Mass(), 9);
+        Assert.False(u.Link.DropRelay(h.Position));
+        // new ones at the entry, and those it dropped still stand
+        Assert.Contains("2 relays restocked", x.Use(u));
+        Assert.Equal((2, 2), (u.Link.RelaysLeft, u.Link.Relays.Count));
+        Assert.Equal(full, Mass(), 9);
+        Expedition y = Expedition.Resume(RunState.Parse(x.Save().Write())!, UnitKind.All, out _)!;
+        Assert.Equal((2, 2), (y.Team[0].Link.RelaysLeft, y.Team[0].Link.Relays.Count));
+    }
+
+    [Fact]
+    public void A_loaded_hopper_still_hops_and_its_instruments_are_heard()
+    {
+        double Way(Pack pack, out int seen, out int hops)
+        {
+            var t = new Terrain(24, 0.05);
+            t.BuildGrid();
+            var w = new World(t);
+            Hopper h = w.AddHopper(pack.On(HopperParams.Bare) with { AssistFacesTarget = true }, new Rng(3), new Vec2(0, 0), tofRng: new Rng(4), instrumentRng: new Rng(5));
+            Saltopto.Sim.Radio.RadioLink link = w.FitRadio(h, new Saltopto.Sim.Radio.LinkParams(), new Rng(6), new Vec2(0, 0));
+            int n = 0;
+            link.Delivered = (p, _) => { if (p is Saltopto.Sim.Protocol.InstrumentPacket { Magnetic: not null } or Saltopto.Sim.Protocol.InstrumentPacket { Gas: not null }) n++; };
+            w.Run(1);
+            h.Input.StickWorld = new Vec2(0.8, 0);
+            w.Run(12);
+            (seen, hops) = (n, h.Hops);
+            Assert.False(h.Fallen);
+            return MathUtil.Hypot(h.Position.X, h.Position.Y);
+        }
+        double bare = Way(Pack.Empty, out int none, out int a), full = Way(Pack.Of("environment", "magnetometer", "microphone", "strobe"), out int some, out int b);
+        _out.WriteLine($"> bare {bare:F2} m in {a} hops, with 30 g {full:F2} m in {b} hops, {some} readings");
+        Assert.Equal(0, none);
+        Assert.True(some > 20);
+        Assert.InRange(full / bare, 0.5, 1.02);
     }
 }

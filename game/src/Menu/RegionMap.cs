@@ -101,7 +101,8 @@ public partial class RegionMap : Control
             PlaceState was = _career.StateOf(o.Place.Id);
             Vector2 p = On(o.Place.At);
             bool on = i == _chosen, own = o.Kind == JobKind.Own;
-            Color c = on ? TerminalStyle.WsEdit : own ? TerminalStyle.WsMuted : TerminalStyle.Ink;
+            bool course = o.Kind == JobKind.Training;
+            Color c = on ? TerminalStyle.WsEdit : own || course && _career.Trained ? TerminalStyle.WsMuted : TerminalStyle.Ink;
             if (on) DrawDashedLine(d, p, TerminalStyle.WsEdit with { A = 0.5f }, 1, 5);
             // a bunker: a square on its corner; filled once somebody has been in, a ring round it where there is work
             float r = 5 + o.Place.Planned;
@@ -109,11 +110,11 @@ public partial class RegionMap : Control
             if (was.Runs > 0) DrawColoredPolygon(corner, c);
             else DrawColoredPolygon(corner, TerminalStyle.View);
             DrawPolyline(new[] { corner[0], corner[1], corner[2], corner[3], corner[0] }, c, 1.5f);
-            if (!own) DrawArc(p, r + 5, 0, Mathf.Tau, 24, c with { A = 0.8f }, 1);
+            if (!own && o.Pay > 0) DrawArc(p, r + 5, 0, Mathf.Tau, 24, c with { A = 0.8f }, 1);
             if (i == _hover) DrawArc(p, r + 9, 0, Mathf.Tau, 24, TerminalStyle.WsHover, 1);
             Vector2 t = p + new Vector2(r + 8, 1);
             Say(t, o.Site.ToUpperInvariant(), c, 13);
-            string note = own ? "" : $"pays {o.Pay}";
+            string note = own || o.Pay == 0 ? "" : $"pays {o.Pay}";
             int left = 0;
             foreach (Wreck w in was.Wrecks) if (!w.Foreign) left++;
             if (left > 0) note += $"{(note.Length > 0 ? ", " : "")}{left} left below";

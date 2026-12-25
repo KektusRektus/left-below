@@ -21,6 +21,12 @@ public sealed class Site
         Setup = setup;
         Floor = floor;
         Level = BunkerGenerator.Generate(setup.SeedOf(floor), setup.BunkerAt(floor));
+        // (what the client wants measured is there to be measured)
+        if (setup.Kind == JobKind.Signal && floor == setup.TargetFloor)
+        {
+            var more = new Rng(unchecked(Level.Seed * 97 + 41 + 7001 * setup.Job));
+            foreach (HazardKind h in setup.Wanted) { bool has = false; foreach (Hazard o in Level.Hazards) has |= o.Kind == h; if (!has) Level.Plant(h, more); }
+        }
         World = new World(Level.Terrain);
         World.AddFixtures(Level);
         World.AddHazards(Level, new Rng(Level.Seed * 37 + 11));
@@ -29,7 +35,8 @@ public sealed class Site
         for (int i = 0; i < setup.ThingsAt(floor); i++) World.AddThing(Level, rng, p: setup.Difficulty.Thing);
         var otherRng = new Rng(unchecked(Level.Seed * 41 + 19 + again));
         foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
-        Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind);
+        Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind, wanted: setup.Wanted);
+        if (Mission is { Kind: JobKind.Signal, Goal: { } sends }) World.AddBeacon(sends, new Rng(unchecked(Level.Seed * 101 + 3)));
         World.Marked = Marks;
         Mains = Mission is { Kind: JobKind.Power, Final: true } ? false : setup.Before?.On(floor)?.Mains ?? new Rng(unchecked(Level.Seed * 83 + 29)).NextDouble() < 0.5;
         if (Mission is { Kind: JobKind.BlackBox, Goal: { } spot })
@@ -37,12 +44,13 @@ public sealed class Site
             var at = spot + new Vec3(0, 0, Recorder.Size.Z / 2);
             World.AddSalvage(new SalvageItem(Recorder, at, Level.Terrain.AddBox(at, Recorder.Size, Recorder.Material, "salvage", Level.Seed % 3), false));
         }
+        if (setup.Archive is not null && floor == setup.TargetFloor) Mission.LayArchive(Level, new Rng(unchecked(Level.Seed * 103 + 57)));
         if (setup.Unrest) World.AddUnrest(12 * Math.Max(0, Array.IndexOf(Difficulty.All, setup.Difficulty)) + 8 * floor, new Rng(unchecked(Level.Seed * 59 + 3 + again)));
         if (setup.Haunted) World.AddHaunt(new Rng(unchecked(Level.Seed * 67 + 9 + again)), setup.Team.Count + 1);
         if (setup.Before is not { } was) return;
         if (floor >= setup.TargetFloor) LayPapers();
         if (was.On(floor) is not { } left) return;
-        World.Recall(left, setup.RadioOf(setup.Unit), new Rng(unchecked(Level.Seed * 43 + 7)), Level);
+        World.Recall(left, setup.RadioOf(setup.Team[0]), new Rng(unchecked(Level.Seed * 43 + 7)), Level);
         PapersRead = left.Read;
         // it is not quite as they left it
         var odd = new Rng(unchecked(Level.Seed * 71 + 13 + again));
@@ -133,6 +141,9 @@ public sealed class TeamUnit
 
     public required UnitKind Kind { get; init; }
     public WalkerParams? Outfit { get; init; }
+    /// <summary>The hopper as it goes in (null: another unit).</summary>
+    public HopperParams? Hopper { get; init; }
+    public LinkParams Radio { get; init; } = new();
     public required int Index { get; init; }
     /// <summary>What the operators call it (null: just what it is).</summary>
     public string? Name { get; init; }
@@ -177,7 +188,7 @@ public sealed partial class Expedition
     {
         Setup = setup;
         _sites = new Site?[Math.Max(1, setup.Floors)];
-        foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = At(0) });
+        foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Hopper = setup.HopperOf(c), Radio = setup.RadioOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = At(0) });
         foreach (TeamUnit u in _team) Enter(u, At(0));
     }
 
@@ -196,7 +207,7 @@ public sealed partial class Expedition
     public string? FailReason { get; private set; }
 
     /// <summary>Somebody can sweep the cabinet with a laser or a lidar.</summary>
-    private bool Laser { get { foreach (Crew c in Setup.Team) if (c.Unit.Design is null || c.Unit.Lidar) return true; return false; } }
+    private bool Laser { get { foreach (Crew c in Setup.Team) if (Setup.Sweeps(c)) return true; return false; } }
 
     public Site At(int floor)
     {
@@ -209,7 +220,8 @@ public sealed partial class Expedition
                 UnitKind? kind = null;
                 foreach (UnitKind k in Setup.Kinds) if (k.Name == w.Unit.Unit) kind = k;
                 if (kind is null) continue; // (its design is gone from the workshop: it stays where it is)
-                var u = new TeamUnit { Kind = kind, Outfit = Setup.OutfitOf(new Crew(kind, w.Unit.Pack ?? Pack.Empty)), Index = -1 - _wrecks.Count, Site = site, Was = w, Name = w.Unit.Name };
+                var crew = new Crew(kind, w.Unit.Pack ?? Pack.Empty) { Tune = w.Unit.Tune ?? Tune.None };
+                var u = new TeamUnit { Kind = kind, Outfit = Setup.OutfitOf(crew), Hopper = Setup.HopperOf(crew), Radio = Setup.RadioOf(crew), Index = -1 - _wrecks.Count, Site = site, Was = w, Name = w.Unit.Name };
                 _wrecks.Add(u);
                 Lay(u, site, new Vec2(w.X, w.Y), w.Yaw);
             }
@@ -220,7 +232,7 @@ public sealed partial class Expedition
             UnitKind kind = kinds[(int)(rng.NextDouble() * kinds.Length)];
             double yaw = rng.NextDouble() * Math.Tau;
             var owned = new Owned(kind.Name, 0.1) { Name = $"unit {(char)('A' + (int)(rng.NextDouble() * 26))}{100 + (int)(rng.NextDouble() * 900)}" };
-            var u = new TeamUnit { Kind = kind, Outfit = kind.Design, Index = -1 - _wrecks.Count, Site = site, Name = owned.Name, Was = new Wreck(owned, floor, spot.X, spot.Y, yaw, Foreign: true) };
+            var u = new TeamUnit { Kind = kind, Outfit = kind.Design, Radio = Setup.RadioOf(kind), Index = -1 - _wrecks.Count, Site = site, Name = owned.Name, Was = new Wreck(owned, floor, spot.X, spot.Y, yaw, Foreign: true) };
             _wrecks.Add(u);
             Lay(u, site, new Vec2(spot.X, spot.Y), yaw);
         }
@@ -235,6 +247,22 @@ public sealed partial class Expedition
             if (!s.On && MathUtil.Hypot(u.Robot.Position.X - s.At.X, u.Robot.Position.Y - s.At.Y) < Mission.SwitchReach) return s;
         return null;
     }
+
+    /// <summary>The unit stands at the transmitter the job is about.</summary>
+    public bool AtSource(TeamUnit u) => u.Site.Mission is { Kind: JobKind.Signal, Final: true, Traced: false, Goal: { } g } && !u.Lost && !u.Robot.Fallen && MathUtil.Hypot(u.Robot.Position.X - g.X, u.Robot.Position.Y - g.Y) < Mission.SourceReach;
+
+    /// <summary>It has a look at what sends.</summary>
+    public string Trace(TeamUnit u)
+    {
+        if (!AtSource(u)) return "No signal source in reach";
+        Site site = u.Site;
+        site.Mission.Traced = true;
+        site.World.Report(new WorldEvent(site.World.Time, "papers", site.Mission.Goal!.Value));
+        return $"Source identified. {site.Mission.Source}";
+    }
+
+    /// <summary>The box of the tech tree whose drawings were found in this run (null: none).</summary>
+    public string? Archived => _sites[Setup.TargetFloor] is { Mission.ArchiveRead: true } ? Setup.Archive : null;
 
     /// <summary>The unit sets about the lever: with its arm if it has one, or it leans on it. With the last one the current is on
     /// and nothing sleeps any more.</summary>
@@ -253,6 +281,7 @@ public sealed partial class Expedition
         w.Report(new WorldEvent(w.Time, "switch", s.At));
         w.Noise(s.At, 14);
         if (!site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
+        if (site.Mission.Kind == JobKind.Training) return "Breaker closed";
         site.Mains = true;
         w.Report(new WorldEvent(w.Time, "power", s.At));
         w.Unrest?.Wake(80);
@@ -287,7 +316,7 @@ public sealed partial class Expedition
     {
         u.Site = site;
         if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
-        else u.Bodies[site.Floor] = site.World.LayDown(u.Outfit, new Rng(RngSeed - 31 * u.Index + 101 * site.Floor), at, yaw);
+        else u.Bodies[site.Floor] = site.World.LayDown(u.Outfit, u.Hopper, new Rng(RngSeed - 31 * u.Index + 101 * site.Floor), at, yaw);
     }
 
     /// <summary>What lies about from earlier runs on the floors seen so far.</summary>
@@ -307,7 +336,7 @@ public sealed partial class Expedition
             if (before is null)
             {
                 double whole = u.Condition;
-                if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : 1));
+                if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : u.Hopper?.Toughness ?? 1));
             }
             body.Configure(Setup.Thrifty(body.Modules));
         }
@@ -325,15 +354,16 @@ public sealed partial class Expedition
         {
             WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
                 lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-            site.World.FitRadio(w, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, level.Antenna);
             if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
             body = w;
         }
         else
         {
-            Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
-                cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
-            site.World.FitRadio(h, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            HopperParams p = u.Hopper! with { AssistFacesTarget = true, RetraceOnLinkLoss = true };
+            Hopper h = site.World.AddHopper(p, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
+                cameraRng: p.HasCamera ? new Rng(CameraRngSeed + k) : null, laserRng: p.HasLaser ? new Rng(LaserRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
+            site.World.FitRadio(h, u.Radio, new Rng(LinkRngSeed + k), level.Base, level.Antenna);
             body = h;
         }
         return u.Bodies[site.Floor] = body;
@@ -493,6 +523,7 @@ public sealed partial class Expedition
                 _outAsked = now;
                 int n = Unload(u);
                 u.Robot.Battery.Set(1);
+                int relays = Setup.Bare ? u.Link.Restock() : 0;
                 bool armed = Setup.Kind == JobKind.Clear && u.Robot is WalkerRobot;
                 if (armed) ((WalkerRobot)u.Robot).Rearm();
                 string got = "";
@@ -502,7 +533,7 @@ public sealed partial class Expedition
                     HandOver(wreck2);
                     got = $"{wreck2.Name ?? "Wreck"} recovered. ";
                 }
-                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (armed ? "Battery swapped, ammunition restocked. U again to extract" : "Battery swapped. U again to extract");
+                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (relays > 0 ? $"{relays} relay{(relays == 1 ? "" : "s")} restocked. " : "") + (armed ? "Battery swapped, ammunition restocked. U again to extract" : "Battery swapped. U again to extract");
             default:
                 int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
                 u.Ride = (to, now + RideTime, u.Robot.Position);

@@ -142,6 +142,32 @@ public sealed record HopperParams
     /// <summary>Draw while the capacitor charges [W] (≈ 5 J per flash).</summary>
     public double PowerStrobe { get; init; } = 0.8;
 
+    // ---- what is on it (the reference has a camera, a laser and a strobe, and nothing else)
+    public bool HasCamera { get; init; } = true;
+    public bool HasLaser { get; init; } = true;
+    /// <summary>Small instruments; it has no mounts for anything heavier.</summary>
+    public Payloads.Loadout Loadout { get; init; } = new();
+    /// <summary>What it lifts on top of itself and still hops properly [kg].</summary>
+    public double Payload { get; init; } = 0.030;
+    /// <summary>So many relays are among it: they are put down on the way.</summary>
+    public int RelaysPacked { get; init; }
+    /// <summary>What it lifts now [kg] (part of <see cref="BodyMass"/>).</summary>
+    public double Loaded { get; init; }
+    /// <summary>How much it takes, and how much of its noise is heard, against one as built.</summary>
+    public double Toughness { get; init; } = 1;
+    public double Hush { get; init; } = 1;
+    /// <summary>How far it leans for a hop against the usual.</summary>
+    public double Stride { get; init; } = 1;
+
+    /// <summary>Leg, props, dToF and radio, and nothing else.</summary>
+    public static HopperParams Bare { get; } = new() { HasCamera = false, HasLaser = false, StrobeRange = 0, FpvOn = false, PowerCameraIdle = 0 };
+
+    /// <summary>The same, lifting so much in all [kg].</summary>
+    public HopperParams Lifting(double load) => this with { Loaded = load, BodyMass = BodyMass - Loaded + load, Inertia = Inertia * ((BodyMass - Loaded + load) / BodyMass) };
+
+    /// <summary>The same with <paramref name="load"/> strapped to its body: heavier, so it hops lower and shorter.</summary>
+    public HopperParams Carrying(Payloads.Loadout load) => this with { Loadout = load, Loaded = load.Mass, BodyMass = BodyMass + load.Mass, Inertia = Inertia * ((BodyMass + load.Mass) / BodyMass) };
+
     // ---- battery (1S LiHV)
     public double CapacityAh { get; init; } = 0.30;
     public double InternalResistance { get; init; } = 0.15;

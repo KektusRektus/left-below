@@ -155,7 +155,7 @@ public partial class Main : Node
         depot.Deploy += job =>
         {
             _job = job;
-            CallDeferred(career.Runs == 0 ? MethodName.ShowIntro : MethodName.ShowTerminal);
+            CallDeferred(career.Runs == 0 && job.Contract.Kind != Sim.Missions.JobKind.Training ? MethodName.ShowIntro : MethodName.ShowTerminal);
         };
         Show(depot);
     }
@@ -164,7 +164,7 @@ public partial class Main : Node
     private void Settle(TerminalView terminal)
     {
         if (_job is not { } job || CareerFile.Load() is not { } career) return;
-        terminal.KeepSurveys(f => CareerFile.Survey(career.Seed, job.Contract.Place.Id, f));
+        if (job.Contract.Place.Id >= 0) terminal.KeepSurveys(f => CareerFile.Survey(career.Seed, job.Contract.Place.Id, f));
         (Career next, _bill) = career.Settle(job.Contract, terminal.Run, job.Used, terminal.Mapped);
         CareerFile.Save(next);
         _job = null;
@@ -237,7 +237,7 @@ public partial class Main : Node
                 JobNote? note = null;
                 try { note = System.Text.Json.JsonSerializer.Deserialize<JobNote>(text); } catch (System.Text.Json.JsonException) { }
                 if (note is not null && career is not null)
-                    foreach (Contract c in career.Offers()) if (c.Place.Id == note.Place) job = new Job(c, run.Run.Setup, note.Used);
+                    foreach (Contract c in new System.Collections.Generic.List<Contract>(career.Offers()) { career.Course() }) if (c.Place.Id == note.Place) job = new Job(c, run.Run.Setup, note.Used);
                 if (job is null) return "Run not restored: contract not found";
             }
         }
@@ -298,7 +298,7 @@ public partial class Main : Node
         // the ambience starts as the terminal fills the window (the intro track fades out under it)
         _music.StartAmbience();
         bool career = _job is not null;
-        System.Func<int, string>? survey = _job is { } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
+        System.Func<int, string>? survey = _job is { Contract.Place.Id: >= 0 } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
         var terminal = new TerminalView { Resumed = _resumed, Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
         _resumed = null;
         terminal.OpenSaves += OpenSaves;

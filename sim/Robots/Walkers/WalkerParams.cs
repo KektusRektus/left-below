@@ -52,6 +52,8 @@ public sealed record WalkerParams
 
     /// <summary>How much it takes, against an ordinary unit.</summary>
     public double Toughness { get; init; } = 1;
+    /// <summary>How much of its noise is heard.</summary>
+    public double Hush { get; init; } = 1;
 
     /// <summary>Stills while it walks (it never flies): the blur limit decides.</summary>
     public CameraParams Camera { get; init; } = new() { When = CameraWhen.Stance, SpinPause = false };

@@ -185,7 +185,7 @@ public sealed class HopperFirmware
                 Mat3 r = Mat3.FromQuat(e.Attitude);
                 double err = MathUtil.Hypot(r.M02 - _leanRefX, r.M12 - _leanRefY);
                 double smag = Math.Min(1, MathUtil.Hypot(stick.X, stick.Y));
-                double leanTarget = Math.Sin(input.LeanAuto ?? input.Lean) * smag;
+                double leanTarget = Math.Sin(Math.Min(_p.Stride * (input.LeanAuto ?? input.Lean), Math.Max(_p.LeanMax, input.LeanAuto ?? input.Lean))) * smag;
                 bool refDone = Math.Abs(MathUtil.Hypot(_leanRefX, _leanRefY) - leanTarget) < 0.01;
                 double tol = Chaining ? 2.5 * _p.ReleaseTolerance : _p.ReleaseTolerance;
                 if (refDone && err < Math.Sin(tol)
@@ -230,7 +230,7 @@ public sealed class HopperFirmware
             double tx = 0, ty = 0;
             if (settled && smag > 0)
             {
-                double sl = Math.Sin(input.LeanAuto ?? input.Lean) * smag, fx = stick.X / smag, fy = stick.Y / smag;
+                double sl = Math.Sin(Math.Min(_p.Stride * (input.LeanAuto ?? input.Lean), Math.Max(_p.LeanMax, input.LeanAuto ?? input.Lean))) * smag, fx = stick.X / smag, fy = stick.Y / smag;
                 tx = (fx * Math.Cos(yaw) - fy * Math.Sin(yaw)) * sl;
                 ty = (fx * Math.Sin(yaw) + fy * Math.Cos(yaw)) * sl;
             }

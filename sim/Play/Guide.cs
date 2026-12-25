@@ -1,0 +1,92 @@
+using System.Collections.Generic;
+using Saltopto.Sim.Design;
+using Saltopto.Sim.Missions;
+
+namespace Saltopto.Sim.Play;
+
+/// <summary>What a box of the tree is good for and how to work it, in the operator's words: shown when it is unlocked, and in
+/// the tree at any time.</summary>
+/// <param name="What">What it does.</param>
+/// <param name="How">How to use it, with the keys.</param>
+public sealed record Guide(string What, string How)
+{
+    public static Guide Of(Tech t) => All.TryGetValue(Key(t), out Guide? g) ? g : new Guide(t.Note, "");
+
+    /// <summary>All steps of a thing share one text.</summary>
+    public static string Key(Tech t) => t.Kind switch { TechKind.Upgrade or TechKind.Tuning => t.Of, TechKind.Slot => "team", _ => t.Id };
+
+    /// <summary>The jobs clients offer only to somebody who has this.</summary>
+    public static IReadOnlyList<string> Opens(Tech t) => t.Id switch
+    {
+        PartCatalogue.Camera => new[] { "photographic evidence" },
+        PartCatalogue.Laser or "rover" => new[] { "survey" },
+        PartCatalogue.Arm => new[] { "recovery of a disabled unit", "flight recorder" },
+        PartCatalogue.Shotgun or PartCatalogue.Autoloader or PartCatalogue.Flamer or PartCatalogue.Launcher or PartCatalogue.Turret or PartCatalogue.Mine => new[] { "clearing a level" },
+        "geiger" or "environment" or "magnetometer" => new[] { "hazard logging on signal jobs" },
+        _ => System.Array.Empty<string>(),
+    };
+
+    public static readonly IReadOnlyDictionary<string, Guide> All = new Dictionary<string, Guide>
+    {
+        ["hopper"] = new("A one-legged jumper. Clears steps and rubble that stop wheels. Carries 30 g.", "W A S D hops that way on the screen, a right click on the map sends it there. C turns it once around to fill in the map. Every landing is heard."),
+        ["rover"] = new("Four wheels, a lidar and room for equipment. Quick and quiet, maps 10 m all round.", "W A S D drives, Q and E turn, SHIFT creeps. Steps over 3 cm stop it. N sends it back along its own track."),
+        ["scout"] = new("A drone. Sees a whole level in minutes and lasts ten.", "H lands and takes off. I lets it explore by itself and come back. It can be heard everywhere. O docks it on a large unit, where it recharges."),
+        ["tracks"] = new("Crosses rubble and wide gaps and does not mind recoil. Slow and loud.", "Drives like the rover. One small unit can ride on it: O docks and releases."),
+        ["walker"] = new("Four legs. Climbs steps, fits through narrow gaps, gets up by itself.", "G changes the gait, H raises it, SPACE lifts the front, CTRL forces a step it refuses."),
+        ["biped"] = new("Two legs and a high viewpoint. Sees over furniture, fits through any door. Falls when pushed.", "W and S walk, A and D turn. It cannot step sideways. Keep it away from anything that shoves."),
+        ["heavy"] = new("A large quadruped. Survives a mine and carries more than anything else.", "Drives like the walker. Two small units can ride on it: O docks and releases. It does not fit through every gap."),
+        ["hexapod"] = new("Six legs, always three on the floor. Very stable and strong, but wide and slow.", "W A S D walks, Q and E turn, H raises it. One small unit can ride on it."),
+
+        [PartCatalogue.Camera] = new("Sends a still every few seconds and puts boxes round what it recognises.", "Runs by itself. PGUP and PGDN tilt it, F10 enlarges the picture, F6 sets how often. Its light can be seen, and pictures cost data."),
+        [PartCatalogue.Laser] = new("Sweeps a line of light over whatever stands ahead. Hundreds of points in a few seconds.", "Stand still, face the target, press Z. Z again stops it. Needs the camera to read the line."),
+        ["thermal"] = new("A coarse picture of heat. Machines that run are warm, those that wait are not.", "Runs by itself, needs no light. The picture is in the INSTRUMENTS panel. F6 doubles its resolution."),
+        ["sonar"] = new("Distance to the nearest thing ahead by sound. Also finds wires, roots and glass.", "Runs by itself. When it reads less than the dToF, something thin is in the way: stop and look."),
+        ["rangefinder"] = new("One laser beam straight ahead, up to 40 m.", "Runs by itself. Turn slowly and read off how long a corridor is before going in."),
+        ["microphone"] = new("Hears footsteps and where they come from.", "Stand still and wait: its own drive drowns everything. Blue lines on the map point to the sound."),
+        ["radar"] = new("Shows what moves, through thin walls too.", "Stand still. Each target is drawn on the map with its speed. A single short echo may be nothing."),
+        [PartCatalogue.Sounder] = new("One loud chirp and the whole room is on the map, through smoke and dust.", "8 sends the chirp, then it charges. Everything on the level hears it."),
+        ["magnetometer"] = new("Strength of the magnetic field. High values turn the gyro and bend the map.", "Runs by itself, marks bad places in purple. Drive around them, or take relays as fixed points."),
+        ["environment"] = new("Temperature, humidity, pressure and explosive gas.", "Runs by itself but reacts slowly, so approach slowly. Above 80 % no flash, no shot, no flame."),
+        ["geiger"] = new("Radiation dose rate. Radiation puts grain in pictures and upsets electronics.", "Runs by itself, marks the dose in green. Counts rise well before it gets dangerous: turn back there."),
+
+        [PartCatalogue.Relay] = new("Passes the radio on behind walls. Without signal a unit is on its own.", "X drops one where the unit stands. Best at a corner, before the signal is gone. A hopper lifts two, others have a rack. U at the entry restocks them, and those dropped stay in the bunker for next time."),
+        ["relays"] = new("More relays in the rack of every larger unit.", "Two more per step. A hopper has no rack."),
+        [PartCatalogue.Fibre] = new("A thread behind the unit: perfect link, no limit on data, and other units use it too.", "Unrolls by itself. Do not go round in circles, doors and machines cut it. 7 releases it."),
+        ["spool"] = new("A longer thread on every fibre spool.", "30 m more per step."),
+        [PartCatalogue.Arm] = new("Opens doors, picks up salvage, cuts trip wires, tows and rights other units.", "R lists everything in reach, the keys INS to PGDN choose. Stand facing the thing, half a metre away. What is in the basket is paid at the entry."),
+        ["basket"] = new("A bigger basket for every arm.", "0.8 kg more per step. Weight still slows the unit down."),
+        ["hands"] = new("Every arm works faster.", "Doors, wires and salvage take a third less time per step."),
+        [PartCatalogue.Utility] = new("Patches and a spare cell: one repair and recharge below.", "J repairs the unit itself, standing still. With an arm, R repairs others as well."),
+        [PartCatalogue.Charge] = new("Blows doors and barricades open.", "6 sets it down where the unit stands and there are 8 s to get behind a wall. Everything wakes up."),
+
+        [PartCatalogue.Strobe] = new("A flash that stops what hunts by eye. For a few seconds.", "L fires it, within 4 m, facing the thing. Then 6 s to charge. Never in gas."),
+        [PartCatalogue.Decoy] = new("Chirps for a minute and draws them away.", "1 drops it. It starts after 3 s. Leave in the other direction."),
+        [PartCatalogue.Siren] = new("Keeps them at a distance as long as it sounds.", "4 switches it on and off. The whole level then knows where the unit is, and it drains the battery."),
+        [PartCatalogue.Flashbang] = new("A strobe that is thrown.", "9 throws it ahead, it goes off after 1.6 s. Blinds everything that sees it."),
+        [PartCatalogue.Launcher] = new("Three grenades, dangerous to everything.", "0 arms it, 0 again fires, straight ahead. They need 1.2 m of flight to arm. Splinters hit your own units too."),
+        [PartCatalogue.Shotgun] = new("One shell. At close range it is enough for most of them.", "K arms it, K again fires. Aim by turning the unit. The recoil can topple light ones. Clearing jobs refill it at the entry."),
+        [PartCatalogue.Autoloader] = new("Five shells in place of one.", "K arms it, K again fires, 1.6 s between shots. Heavier than the single one."),
+        [PartCatalogue.Turret] = new("Aims and fires by itself at what comes within 6 m.", "5 switches it on. 24 rounds, about ten for a stalker. It draws power all the time it watches."),
+        [PartCatalogue.Flamer] = new("One burst of fire, 2.6 m far. Little survives it.", "3 arms it, 3 again fires for 2.5 s. Never in gas."),
+        [PartCatalogue.Mine] = new("Covers a corridor while the unit works elsewhere.", "2 sets it down facing where the unit faces, live after 4 s. It does not know its own side."),
+
+        ["cells"] = new("More charge for one machine.", "Research opens the step, then fit it to a machine in the depot under TEAM. It stays with that machine, also when it is lost and recovered."),
+        ["plating"] = new("A stronger hull for one machine.", "Research opens the step, then fit it to a machine in the depot under TEAM. Hits, falls and blasts take less off it."),
+        ["drive"] = new("A faster drive for one machine.", "Research opens the step, then fit it to a machine in the depot under TEAM. Faster also means more power and longer stopping."),
+        ["economy"] = new("A drive that takes less power, for one machine.", "Research opens the step, then fit it to a machine in the depot under TEAM. Worth most on heavy and slow ones."),
+        ["quiet"] = new("Less noise from one machine.", "Research opens the step, then fit it to a machine in the depot under TEAM. Noise wakes the level: a quiet one gets further."),
+        ["team"] = new("One more machine in every run.", "Add it in the depot under TEAM. Units pass the radio on for each other. TAB switches between them."),
+    };
+}
+
+/// <summary>The depot's training ground.</summary>
+public static class Drill
+{
+    public const int Id = -1, Pay = 60;
+    /// <summary>A small and nearly empty bunker, always the same one.</summary>
+    public const int Seed = 11;
+    public static readonly Place Ground = new(Id, "Training site", Region.Depot + new Numerics.Vec2(-1.1, -1.4), new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
+    {
+        Floors = 1, Target = 0, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Dressing = 0.5, Doors = 0, Salvage = 3, Kind = JobKind.Training,
+    });
+}

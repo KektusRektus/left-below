@@ -148,7 +148,7 @@ public partial class MainMenu : Control
     /// <summary>The chosen place gets this unit and pack, as much of it as the unit carries.</summary>
     private void Change(Crew c)
     {
-        if (c.Unit is { Design: { } d, AsBuilt: false }) c = c with { Pack = c.Pack.For(d) };
+        if (!c.Unit.AsBuilt) c = c with { Pack = c.Pack.For(c.Unit.RackOf(false)) };
         var l = new List<Crew>(_setup.Team) { [_slot] = c };
         _setup = _setup.With(l);
     }

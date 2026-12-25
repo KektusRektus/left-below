@@ -16,7 +16,6 @@ public partial class PackPanel : VBoxContainer
     private readonly HBoxContainer _head;
     private readonly List<(PackItem Item, HBoxContainer Cell, RibbonKey Key, RibbonKey Less)> _items = new();
     private readonly List<Control> _grids = new();
-    private readonly Func<PackItem, bool> _has;
     private UnitKind? _unit;
     private Pack _pack = Pack.Empty;
 
@@ -25,10 +24,13 @@ public partial class PackPanel : VBoxContainer
     /// <summary>One more did not fit.</summary>
     public event Action? Refused;
 
+    private readonly bool _bare;
+
     /// <param name="has">Which items there are to choose from.</param>
-    public PackPanel(Func<PackItem, bool> has)
+    /// <param name="bare">Units are as the depot has them, with nothing on (false: as in a quick run).</param>
+    public PackPanel(Func<PackItem, bool> has, bool bare = false)
     {
-        _has = has;
+        _bare = bare;
         AddThemeConstantOverride("separation", 5);
         _head = new HBoxContainer();
         _head.AddThemeConstantOverride("separation", 10);
@@ -83,16 +85,16 @@ public partial class PackPanel : VBoxContainer
     public void Show(UnitKind? unit, Pack pack)
     {
         (_unit, _pack) = (unit, pack);
-        bool mounts = unit is { AsBuilt: false, Design: not null };
+        bool mounts = unit is { AsBuilt: false };
         _head.Visible = mounts;
         foreach (Control g in _grids) g.Visible = mounts;
         _none.Visible = !mounts;
         _none.Text = unit is null ? "-" : unit.AsBuilt ? "Fixed loadout" : "No mounts";
         if (!mounts) return;
-        var d = unit!.Design!;
-        double kg = pack.MassOn(d), most = d.Chassis.Payload;
+        Rack d = unit!.RackOf(_bare);
+        double kg = pack.MassOn(d), most = d.Payload;
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
-        if (kg > 0) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
+        if (kg > 0 && !d.Small) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {
@@ -109,7 +111,7 @@ public partial class PackPanel : VBoxContainer
 
     private void More(PackItem i)
     {
-        if (_unit?.Design is not { } d) return;
+        if (_unit?.RackOf(_bare) is not { } d) return;
         if (i.Most == 1 && _pack.Count(i) > 0) Set(_pack.With(i, 0));
         else if (_pack.CanAdd(d, i)) Set(_pack.With(i, _pack.Count(i) + 1));
         else Refused?.Invoke();
@@ -131,7 +133,7 @@ public partial class PackPanel : VBoxContainer
     public static string Line(UnitKind unit, Pack pack)
     {
         if (unit.AsBuilt) return "as built";
-        if (unit.Design is not { } d) return "no mounts";
+        Rack d = unit.RackOf(false);
         var s = new List<string>();
         foreach (PackItem i in PackItem.All)
             if (pack.Count(i) is > 0 and var n && i.Fits(d)) s.Add((n > 1 ? $"{n} × " : "") + i.Name.ToLowerInvariant());

@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots;
+
+namespace Saltopto.Sim.Missions;
+
+/// <summary>What is not the plain cabinet job: a second cabinet with drawings in it, the search for a transmitter, and the
+/// training ground.</summary>
+public sealed partial class Mission
+{
+    // ---------------------------------------------------------------- the archive
+
+    /// <summary>A cabinet with drawings in it that nobody sells (null: none here). It is swept like the job's own.</summary>
+    public Aabb? Archive { get; private set; }
+    private double _archiveYaw;
+    /// <summary>The base station has it well enough to read what is in it.</summary>
+    public bool ArchiveRead { get; private set; }
+    private string _archiveWay = "";
+
+    /// <summary>Puts it on this floor: into the job's own cabinet, or into one of its own in another room.</summary>
+    internal void LayArchive(BunkerLevel level, Rng rng)
+    {
+        if (Kind == JobKind.Cabinet && Final) { Archive = Cabinet; return; }
+        List<Room> far = Far(level);
+        if (Goal is { } goal && far.Count > 1)
+        {
+            Room near = far[0];
+            foreach (Room r in far) if (MathUtil.Hypot(r.Center.X - goal.X, r.Center.Y - goal.Y) < MathUtil.Hypot(near.Center.X - goal.X, near.Center.Y - goal.Y)) near = r;
+            far.Remove(near);
+        }
+        Room room = far[(int)(rng.NextDouble() * far.Count)];
+        Vec2 at = SpotIn(level, ref room, far);
+        _archiveYaw = rng.NextDouble() * Math.PI;
+        int prim = _terrain.AddBox(new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y) + CabinetSize.Z / 2), CabinetSize, Materials.PaintedSteel, "archive", _archiveYaw);
+        Archive = _terrain.Prims[prim].Bounds;
+        _archiveWay = Way(new Vec3(at.X, at.Y, 0));
+    }
+
+    /// <summary>How much of a cabinet the base station has, and how much it takes.</summary>
+    private (int Has, int Goal) Swept(MissionEvidence seen, Aabb b)
+    {
+        var max = new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin);
+        // laser points may sit a little below the cabinet's foot; dToF cells there would be the floor
+        return Laser
+            ? (seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin), max), LaserGoal)
+            : (seen.MapCellsIn?.Invoke(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 + 0.06), max) ?? 0, MapCellGoal);
+    }
+
+    private Objective? LookAtArchive(MissionEvidence seen)
+    {
+        if (Archive is not { } b) return null;
+        var (has, goal) = Swept(seen, b);
+        ArchiveRead |= has >= goal;
+        if (Kind == JobKind.Cabinet) return new Objective("Cabinet holds technical drawings", ArchiveRead, ArchiveRead ? 1 : 0, ArchiveRead ? "plans recovered" : "optional");
+        return new Objective($"Scan drawings archive, {_archiveWay}", ArchiveRead, Math.Min(1, (double)has / goal), ArchiveRead ? "plans recovered" : $"optional, {has}/{goal}");
+    }
+
+    // ---------------------------------------------------------------- the signal
+
+    /// <summary>Floor asked for round a transmitter [m²].</summary>
+    public const double SignalArea = 60;
+    /// <summary>A unit this near can tell what it is [m].</summary>
+    public const double SourceReach = 0.9;
+    /// <summary>So strong it can only be close by: the direction finder has it [dBm].</summary>
+    public const double LockLevel = -44;
+    /// <summary>Places where a hazard has to be measured before it counts as logged.</summary>
+    public const int HazardMarks = 3;
+    public IReadOnlyList<HazardKind> Wanted { get; private init; } = Array.Empty<HazardKind>();
+    /// <summary>Somebody has been to the transmitter and knows what it is.</summary>
+    public bool Traced { get; internal set; }
+    private bool _locked;
+
+    private static readonly string[] Sources =
+    {
+        "Emergency beacon, set off by hand. Battery changed recently", "Telephone relay. Line still open", "Number station on a tape loop. No operator", "Handset. Key taped down",
+        "Seismic logger. Last event: today", "Unit beacon. Serial number struck off", "Door intercom. Somebody pressed it from inside", "Weather probe. Reports 21 °C, clear sky",
+    };
+    /// <summary>What sends down here.</summary>
+    public string Source { get; private set; } = "";
+
+    /// <summary>What an instrument has to say about a kind of hazard, for a list.</summary>
+    public static string NameOf(HazardKind h) => h switch { HazardKind.Radiation => "radiation", HazardKind.Gas => "gas", _ => "magnetic field" };
+    private static string ProbeFor(HazardKind h) => h switch { HazardKind.Radiation => "Geiger counter", HazardKind.Gas => "environment sensor", _ => "magnetometer" };
+
+    private (List<Objective>, bool) JudgeSignal(MissionEvidence seen)
+    {
+        _locked |= seen.Signal > LockLevel;
+        bool mapped = seen.MappedFloorArea >= SignalArea, met = Traced && mapped;
+        var l = new List<Objective>
+        {
+            new("Find signal source and identify it (R)", Traced, Traced ? 1 : 0, Traced ? "identified" : seen.Signal is { } dbm ? $"strongest {dbm:F0} dBm" : "no signal"),
+            new($"Map {SignalArea:F0} m² of this level", mapped, Math.Min(1, seen.MappedFloorArea / SignalArea), $"{seen.MappedFloorArea:F0}/{SignalArea:F0} m²"),
+        };
+        foreach (HazardKind h in Wanted)
+        {
+            int n = seen.Readings?.Invoke(h) ?? 0;
+            met &= n >= HazardMarks;
+            l.Add(new Objective($"Log {NameOf(h)} hazard with {ProbeFor(h)}", n >= HazardMarks, Math.Min(1, (double)n / HazardMarks), $"{Math.Min(n, HazardMarks)}/{HazardMarks} readings"));
+        }
+        return (l, met);
+    }
+
+    // ---------------------------------------------------------------- the training ground
+
+    /// <summary>One thing to try there.</summary>
+    /// <param name="Text">For the list.</param>
+    /// <param name="How">What to do and why, in two or three sentences.</param>
+    public sealed record Lesson(string Id, string Text, string How);
+
+    private static readonly Lesson[] Course =
+    {
+        new("move", "Go 3 m into the bunker (WASD)", "Hold W A S D: a hopper jumps that way on the screen, others drive. A right click on the map sends a hopper there by itself. The unit sees a few metres ahead with its dToF and nothing else."),
+        new("map", "Get 12 m² on the map", "What the unit measures comes back by radio and is drawn on the map. There is no other view. C turns the unit once around: do it in every new room."),
+        new("relay", "Drop a relay (X)", "Radio dies behind walls, a relay passes it on. Drop it at a corner before the signal is gone, not after. U at the entry gives new ones. Whatever is dropped stays there for the next visit."),
+        new("strobe", "Fire the strobe (L)", "It stops what hunts by eye, within 4 m, for a few seconds. Then it charges again. Nothing lives here: try it."),
+        new("cabinet", "Scan the cabinet", "The map shows a box around the target. Drive up to it and face it from less than a metre, then from another side. The bar shows how much is in. With a laser: Z."),
+        new("breaker", "Close the breaker (R, then the key shown)", "Stand next to it and press R. The menu lists everything that can be done here, and the keys that do it. Documents, doors and signal sources work the same way."),
+        new("home", "Return to entry and extract (U twice)", "Nothing is paid until a unit is out. The first U at the entry swaps the battery and takes over what was found, the second one takes the unit out."),
+    };
+
+    private int _step;
+    private List<Lesson>? _course;
+    /// <summary>What is to be tried now (null: not a training ground, or all done).</summary>
+    public Lesson? Now => _course is { } c && _step < c.Count ? c[_step] : null;
+    /// <summary>Which one of how many.</summary>
+    public (int At, int Of) Step => (_step + 1, _course?.Count ?? 0);
+
+    private (List<Objective>, bool) JudgeCourse(MissionEvidence seen, IReadOnlyList<IRobot> units)
+    {
+        if (_course is null)
+        {
+            bool strobe = false;
+            foreach (IRobot u in units) strobe |= u is Hopper h ? h.Params.StrobeRange > 0 : u is Robots.Walkers.WalkerRobot w && w.Params.Electronics.StrobeRange > 0;
+            _course = new List<Lesson>();
+            foreach (Lesson s in Course) if (s.Id != "strobe" || strobe) _course.Add(s);
+        }
+        (int has, int goal) = Swept(seen, Cabinet);
+        // one after the other; what was done before its turn counts at once
+        while (Now is { } now && Did(now.Id)) _step++;
+        var l = new List<Objective>();
+        for (int i = 0; i < _course.Count && i <= _step; i++)
+        {
+            bool done = i < _step;
+            string note = done ? "done" : _course[i].Id switch { "map" => $"{seen.MappedFloorArea:F0}/12 m²", "cabinet" => $"{has}/{goal}", _ => "" };
+            double share = done ? 1 : _course[i].Id switch { "map" => Math.Min(1, seen.MappedFloorArea / 12), "cabinet" => Math.Min(1, (double)has / goal), _ => 0 };
+            l.Add(new Objective(_course[i].Text, done, share, note));
+        }
+        return (l, _step >= _course.Count - 1);
+
+        bool Did(string id)
+        {
+            switch (id)
+            {
+                case "move":
+                    foreach (IRobot u in units) if (MathUtil.Hypot(u.Position.X - _spawn.X, u.Position.Y - _spawn.Y) > 3) return true;
+                    return false;
+                case "map": return seen.MappedFloorArea >= 12;
+                case "relay":
+                    foreach (IRobot u in units) if (u.Radio is { Relays.Count: > 0 }) return true;
+                    return false;
+                case "cabinet": return has >= goal;
+                case "breaker": return Switches.TrueForAll(s => s.On);
+                case "strobe":
+                    foreach (IRobot u in units) if (u.StrobeFlashes > 0) return true;
+                    return false;
+                default: return false; // (out is out)
+            }
+        }
+    }
+}

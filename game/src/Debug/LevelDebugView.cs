@@ -204,7 +204,13 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) area = f.Cloud.Map.FloorArea();
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
-        { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == Saltopto.Sim.Protocol.Sighting.Hostile && d.Confidence >= Saltopto.Sim.Missions.Mission.Certain))) };
+        { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == Saltopto.Sim.Protocol.Sighting.Hostile && d.Confidence >= Saltopto.Sim.Missions.Mission.Certain))),
+            Signal = on.Max(v => v.Station.Instruments.Strongest),
+            Readings = k => on.Sum(v => v.Station.Instruments.CountOf(k switch
+            {
+                Saltopto.Sim.Levels.HazardKind.Radiation => Saltopto.Base.MarkKind.Dose, Saltopto.Sim.Levels.HazardKind.Gas => Saltopto.Base.MarkKind.Gas, _ => Saltopto.Base.MarkKind.Magnetic,
+            })),
+        };
     }
 
     /// <summary>The same bunker from the start (T).</summary>

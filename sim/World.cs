@@ -51,13 +51,14 @@ public sealed partial class World
     /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
     /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
     public Hopper AddHopper(HopperParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
-        Rng? cameraRng = null, Rng? laserRng = null)
+        Rng? cameraRng = null, Rng? laserRng = null, Rng? instrumentRng = null)
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         var sight = new UnitSight(this) { Owner = h };
         if (tofRng != null) h.Tof = new TofSensor(p.Tof, new UnitSight(this) { Owner = h, PastRemains = true }, tofRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (cameraRng != null) h.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = h, Detailed = true }, cameraRng), h);
         if (laserRng != null) h.Laser = new LaserLine(p.Laser, sight, laserRng);
+        if (p.Loadout.Instruments.Count > 0) h.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _robots.Add(h);
         AddUnit(h);
         return h;
@@ -128,7 +129,37 @@ public sealed partial class World
     /// <summary>Puts the level's hazards to work. <paramref name="rng"/> is their own random stream.</summary>
     public void AddHazards(Levels.BunkerLevel level, Rng rng)
     {
-        if (level.Hazards.Count > 0) _hazards = new Hazards.HazardField(level.Hazards, Terrain, rng);
+        if (level.Hazards.Count + level.Planted.Count == 0) return;
+        var all = new List<Levels.Hazard>(level.Hazards);
+        all.AddRange(level.Planted);
+        _hazards = new Hazards.HazardField(all, Terrain, rng);
+    }
+
+    /// <summary>Something that sends (null: nothing does): every unit's radio hears how strong it is.</summary>
+    public Vec3? Beacon { get; private set; }
+    /// <summary>It is this much weaker than a unit's own radio [dB], walls take only this share away from it (it is a long
+    /// wave), and nobody hears less than this [dBm].</summary>
+    public const double BeaconLoss = 14, BeaconWalls = 0.4, BeaconFloor = -104;
+    private Rng? _beaconRng;
+    private double _beaconClock;
+    private int _beaconCount;
+    internal void AddBeacon(Vec3 at, Rng rng) => (Beacon, _beaconRng) = (at, rng);
+
+    /// <summary>How strong it is at a place, without noise [dBm].</summary>
+    public double BeaconAt(RadioLink link, Vec3 antenna) => link.Hop(antenna, Beacon!.Value + new Vec3(0, 0, 0.5), false) is var h ? h.Rssi + (1 - BeaconWalls) * h.Obstruction - BeaconLoss - link.ExtraLoss : 0;
+
+    private void ListenForBeacon()
+    {
+        if (Beacon is null || Time - _beaconClock < 0.5) return;
+        _beaconClock = Time;
+        foreach (IRobot u in _units)
+        {
+            if (u.Radio is not { } link || u.Limp is not null || !u.Armed) continue;
+            double level = BeaconAt(link, u.Position + new Vec3(0, 0, 0.08)) + 1.5 * _beaconRng!.NextGaussian();
+            if (level < BeaconFloor) continue;
+            (Vec3 at, Quat turned) = Saltopto.Sim.Robots.Payloads.Instruments.Believed(u);
+            link.Push(new Protocol.InstrumentPacket { Time = Time, Sequence = ++_beaconCount, EstimatedPosition = at, EstimatedAttitude = turned, AppliedCorrection = u.AppliedCorrection, Beacon = level });
+        }
     }
 
     /// <summary>Something explodes at <paramref name="at"/> (<paramref name="size"/> 1 = a hand-sized mine): shoves and
@@ -336,7 +367,7 @@ public sealed partial class World
     /// A flash dazzles the Thing in range and line of sight, and the camera takes a still at once.</summary>
     public bool FireStrobe(IRobot h)
     {
-        if (Time < h.StrobeReadyAt || h.Fallen) return false;
+        if (Time < h.StrobeReadyAt || h.Fallen || h.StrobeRange <= 0) return false;
         h.StrobeReadyAt = Time + h.StrobeRecharge;
         h.StrobeFlashes++;
         Vec3 from = h.Position + new Vec3(0, 0, 0.05);
@@ -428,6 +459,7 @@ public sealed partial class World
             StepHaunt();
             foreach (Creatures.Thing th in _things) { th.Update(0.05, Time, PreyOf(th)); th.Track(0.05); }
         }
+        if (tick) ListenForBeacon();
         foreach (Hopper h in _robots)
         {
             if (h.Limp is null && h.Tof is { } tof && Time - h.TofLastTime >= tof.Period)
@@ -439,6 +471,7 @@ public sealed partial class World
                 TofFrameReady?.Invoke(h, f);
                 h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
+            if (tick && h.Limp is null && h.Instruments?.Tick(Time, h, this) is { } readings) h.Radio?.Push(readings);
             if (tick && h.Limp is null && h.Camera is { } cam) ScheduleCamera(h, cam);
             while (h.CameraOut.Count > 0 && Time >= h.CameraOut[0].Ready)
             {

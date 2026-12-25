@@ -413,6 +413,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>L: the strobe goes off (a command over the radio, then the capacitor recharges).</summary>
     public void FireStrobe()
     {
+        if (_unit.StrobeRange <= 0) { CommandReport = "STROBE not fitted"; return; }
         if (_world.Time < _unit.StrobeReadyAt) { CommandReport = $"STROBE charging, {_unit.StrobeReadyAt - _world.Time:F0} s"; return; }
         if (!_link.SendCommand()) { CommandReport = "STROBE command lost, no link"; return; }
         CommandReport = _world.FireStrobe(_unit) ? "STROBE fired" : "STROBE misfire";
@@ -698,6 +699,7 @@ public partial class HopperDebugView : Node3D
             else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w).Take(MenuKeys.Length - 2))
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
+        if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
         if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", "loud", () => _host.Run.Throw(Member));
         if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);

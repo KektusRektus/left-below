@@ -20,35 +20,51 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
     public string Site => Place.Name;
     public JobKind Kind => Where.Kind;
     /// <summary>What at least one of the team has to have (null: anything will do).</summary>
-    public string? Needs => Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Cabinet or JobKind.Survey => "LIDAR or LASER", JobKind.Clear => "WEAPON", _ => null };
+    public string? Needs
+    {
+        get
+        {
+            if (Kind != JobKind.Signal) return Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Survey => "LIDAR or LASER", JobKind.Clear => "WEAPON", _ => null };
+            if (Where.Wanted.Count == 0) return null;
+            var l = new List<string>();
+            foreach (HazardKind h in Where.Wanted) l.Add(InstrumentParams.Of(ProbeOf(h)).Name.ToUpperInvariant());
+            return string.Join(" and ", l);
+        }
+    }
+
+    /// <summary>The instrument that measures a kind of hazard.</summary>
+    public static InstrumentKind ProbeOf(HazardKind h) => h switch { HazardKind.Radiation => InstrumentKind.Geiger, HazardKind.Gas => InstrumentKind.Environment, _ => InstrumentKind.Magnetometer };
+
     public bool Equipped(IReadOnlyList<Crew> team)
     {
-        foreach (Crew c in team)
+        bool Anybody(Func<Crew, bool> what) { foreach (Crew c in team) if (what(c)) return true; return false; }
+        if (Kind == JobKind.Signal)
         {
-            WalkerParams? p = Where.OutfitOf(c);
-            if (Kind switch
-            {
-                JobKind.Recover or JobKind.BlackBox => p?.Loadout.Arm is not null,
-                JobKind.Evidence => p is null || p.HasCamera,
-                JobKind.Cabinet or JobKind.Survey => p is null || c.Unit.Lidar,
-                JobKind.Clear => p is { Shotgun: not null } || p?.Loadout is { Turret: not null } or { Launcher: not null } or { Flamer: not null } or { Mines: > 0 } or { Charges: > 0 },
-                _ => true,
-            }) return true;
+            foreach (HazardKind h in Where.Wanted) if (!Anybody(c => Has(Where.InstrumentsOf(c), ProbeOf(h)))) return false;
+            return true;
         }
-        return false;
+        return Kind switch
+        {
+            JobKind.Recover or JobKind.BlackBox => Anybody(c => Where.OutfitOf(c)?.Loadout.Arm is not null),
+            JobKind.Evidence => Anybody(Where.CameraOn),
+            JobKind.Survey => Anybody(Where.Sweeps),
+            JobKind.Clear => Anybody(c => Where.OutfitOf(c) is { } p && (p.Shotgun is not null || p.Loadout is { Turret: not null } or { Launcher: not null } or { Flamer: not null } or { Mines: > 0 } or { Charges: > 0 })),
+            _ => true,
+        };
     }
+
+    private static bool Has(IReadOnlyList<InstrumentKind> l, InstrumentKind k) { foreach (InstrumentKind i in l) if (i == k) return true; return false; }
 }
 
-/// <summary>Something bought once that makes every unit better, in steps.</summary>
+/// <summary>Better equipment, in steps: every unit that carries it has it. What is done to an undercarriage is a
+/// <see cref="Tuning"/> and stays with one machine.</summary>
 public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
 {
-    public static readonly Upgrade Cells = new("cells", "Better cells", new[] { 90, 180, 340 }, "+20 % charge");
-    public static readonly Upgrade Plating = new("plating", "Plating", new[] { 120, 240, 420 }, "+25 % hull");
     public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "+0.8 kg salvage");
     public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "-33 % arm time");
     public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m");
     public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 per unit");
-    public static readonly Upgrade[] All = { Cells, Plating, Basket, Hands, Spool, Relays };
+    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays };
 }
 
 /// <summary>A unit in the depot: which kind, and how whole it is (1 = as new).</summary>
@@ -61,10 +77,12 @@ public sealed record Owned(string Unit, double Condition = 1)
     public int Runs { get; init; }
     /// <summary>What happened to it, oldest first.</summary>
     public IReadOnlyList<string> Scars { get; init; } = Array.Empty<string>();
+    /// <summary>What was done to this very machine.</summary>
+    public Tune? Tune { get; init; }
     /// <summary>Its name, or what it is.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Called => Name ?? Unit;
 
-    public bool Equals(Owned? o) => o is not null && Unit == o.Unit && Condition == o.Condition && Equals(Pack, o.Pack) && Name == o.Name && Runs == o.Runs && string.Join("|", Scars) == string.Join("|", o.Scars);
+    public bool Equals(Owned? o) => o is not null && Unit == o.Unit && Condition == o.Condition && Equals(Pack, o.Pack) && Name == o.Name && Runs == o.Runs && (Tune ?? Tune.None).Equals(o.Tune ?? Tune.None) && string.Join("|", Scars) == string.Join("|", o.Scars);
     public override int GetHashCode() => HashCode.Combine(Unit, Condition, Name, Runs);
 }
 
@@ -79,23 +97,29 @@ public sealed record Settlement(MissionResult Result, IReadOnlyList<(string What
 public sealed record Career
 {
     public int Seed { get; init; } = 1;
-    public double Scrap { get; init; } = 120;
+    public double Scrap { get; init; } = 40;
     public int Runs { get; init; }
     public int Completed { get; init; }
     public int Lost { get; init; }
     public int Deepest { get; init; }
     public double Earned { get; init; }
-    public IReadOnlyList<Owned> Units { get; init; } = new[] { new Owned(UnitKind.Hopper.Name), new Owned(UnitKind.Rover.Name) };
-    /// <summary>Equipment bought (<see cref="PackItem.Id"/>): once, for every unit and as many as it carries.</summary>
-    public IReadOnlyList<string> Items { get; init; } = Array.Empty<string>();
-    /// <summary>Upgrade id and the step reached.</summary>
-    public SortedDictionary<string, int> Upgrades { get; init; } = new(StringComparer.Ordinal);
+    public IReadOnlyList<Owned> Units { get; init; } = new[] { Loan };
+    /// <summary>What the depot gives to somebody who has nothing: a bare hopper, and two relays to take along.</summary>
+    private static Owned Loan => new(UnitKind.Hopper.Name) { Pack = Pack.Of("relay:2") };
+    /// <summary>What was unlocked (<see cref="Tech.Id"/>): equipment is there for every unit and as many as it carries.</summary>
+    public IReadOnlyList<string> Techs { get; init; } = TechTree.Start;
+    /// <summary>Drawings that were found: these boxes of the tree can be paid for.</summary>
+    public IReadOnlyList<string> Plans { get; init; } = Array.Empty<string>();
 
+    /// <summary>So many bunkers are on the map from the start.</summary>
+    public const int FirstPlaces = 3;
     /// <summary>Bunkers on the map (<see cref="Place.Id"/>).</summary>
     public IReadOnlyList<int> Known { get; init; } = FirstKnown;
     private static readonly int[] FirstKnown = { 0, 1, 2 };
     /// <summary>What changed in those somebody has been to.</summary>
     public IReadOnlyList<PlaceState> Places { get; init; } = Array.Empty<PlaceState>();
+    /// <summary>The course on the training ground was finished once.</summary>
+    public bool Trained { get; init; }
     /// <summary>So many units have been given a name.</summary>
     public int Named { get; init; }
 
@@ -126,9 +150,26 @@ public sealed record Career
         return n == Named ? this : this with { Units = l, Named = n };
     }
 
-    public int StepOf(Upgrade u) => Upgrades.TryGetValue(u.Id, out int k) ? k : 0;
-    public bool Has(PackItem i) => i.Price == 0 || Contains(Items, i.Id);
+    public bool Has(string tech) => Contains(Techs, tech);
+    public bool Has(PackItem i) => Has(i.Id);
+    /// <summary>The step an upgrade or a tuning is unlocked to.</summary>
+    public int StepOf(Upgrade u) => Reached(u.Id);
+    public int StepOf(Tuning t) => Reached(t.Id);
+    private int Reached(string id) { int n = 0; while (Has($"{id}-{n + 1}")) n++; return n; }
+    /// <summary>How many units can go in at once.</summary>
+    public int Slots => Math.Min(PlaySetup.MaxTeam, 1 + (Has("team-2") ? 1 : 0) + (Has("team-3") ? 1 : 0) + (Has("team-4") ? 1 : 0));
     private static bool Contains(IReadOnlyList<string> l, string s) { foreach (string x in l) if (x == s) return true; return false; }
+
+    /// <summary>What a run has to know of the depot's equipment.</summary>
+    private SortedDictionary<string, int> Equipment
+    {
+        get
+        {
+            var d = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (Upgrade u in Upgrade.All) if (StepOf(u) is > 0 and var n) d[u.Id] = n;
+            return d;
+        }
+    }
 
     // ---------------------------------------------------------------- prices
 
@@ -145,17 +186,44 @@ public sealed record Career
     /// <summary>What making it whole again costs.</summary>
     public static int RepairOf(Owned o, UnitKind u) => (int)Math.Ceiling((1 - o.Condition) * 0.6 * PriceOf(u));
 
+    // ---------------------------------------------------------------- the tree (null: cannot be done)
+
+    /// <summary>Everything a box needs is there (its drawings too).</summary>
+    public bool Open(Tech t) => !Has(t.Id) && Found(t) && Missing(t).Count == 0;
+    public bool Found(Tech t) => !t.Plans || Contains(Plans, t.Id);
+    /// <summary>The boxes that have to come first.</summary>
+    public IReadOnlyList<Tech> Missing(Tech t)
+    {
+        var l = new List<Tech>();
+        foreach (string id in t.Needs) if (!Has(id) && TechTree.Find(id) is { } o) l.Add(o);
+        return l;
+    }
+
+    /// <summary>Pays for a box. The first unit of a new kind comes with it.</summary>
+    public Career? Unlock(Tech t)
+    {
+        if (!Open(t) || t.Price > Scrap) return null;
+        Career c = this with { Scrap = Scrap - t.Price, Techs = Add(Techs, t.Id) };
+        return t.Kind == TechKind.Unit ? (c with { Units = Add(Units, new Owned(t.Of)) }).Christened() : c;
+    }
+
     // ---------------------------------------------------------------- the shop (null: cannot be done)
 
-    public Career? Buy(UnitKind u) => PriceOf(u) > Scrap ? null : (this with { Scrap = Scrap - PriceOf(u), Units = Add(Units, new Owned(u.Name)) }).Christened();
+    public Career? Buy(UnitKind u) => TechTree.Lacks(u, Has).Count > 0 || PriceOf(u) > Scrap ? null : (this with { Scrap = Scrap - PriceOf(u), Units = Add(Units, new Owned(u.Name)) }).Christened();
 
-    public Career? Buy(PackItem i) => Has(i) || i.Price > Scrap ? null : this with { Scrap = Scrap - i.Price, Items = Add(Items, i.Id) };
-
-    public Career? Buy(Upgrade u)
+    /// <summary>What the next step of a tuning costs on one machine (null: nothing more to be done there, or not unlocked).</summary>
+    public int? CostOf(int index, UnitKind kind, Tuning t)
     {
-        int step = StepOf(u);
-        if (step >= u.Prices.Length || u.Prices[step] > Scrap) return null;
-        return this with { Scrap = Scrap - u.Prices[step], Upgrades = new SortedDictionary<string, int>(Upgrades, StringComparer.Ordinal) { [u.Id] = step + 1 } };
+        int step = (Units[index].Tune ?? Tune.None).StepOf(t);
+        return step >= Math.Min(Tuning.Steps, StepOf(t)) ? null : Tuning.CostOf(PriceOf(kind), step);
+    }
+
+    /// <summary>Works on one machine; no other of its kind changes.</summary>
+    public Career? Fit(int index, UnitKind kind, Tuning t)
+    {
+        if (CostOf(index, kind, t) is not { } cost || cost > Scrap) return null;
+        Tune was = Units[index].Tune ?? Tune.None;
+        return this with { Scrap = Scrap - cost, Units = new List<Owned>(Units) { [index] = Units[index] with { Tune = was.With(t, was.StepOf(t) + 1) } } };
     }
 
     public Career? Repair(int index, UnitKind kind)
@@ -196,41 +264,72 @@ public sealed record Career
             Place p = all[id];
             PlaceState was = StateOf(id);
             var rng = new Rng(unchecked(Seed * 3571 + Runs * 1009 + 31 * id));
-            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs };
+            Tech? archive = TechTree.ArchiveAt(Seed, id) is { } a && !Has(a.Id) && !Found(a) ? a : null;
+            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Archive = archive?.Id };
             if (!asked.Contains(id)) { l.Add(new Contract(p, "Nobody", 0, where with { Kind = JobKind.Own })); continue; }
             int hard = Array.IndexOf(Difficulty.All, where.Difficulty), traps = Array.IndexOf(HazardLevel.All, where.Hazards);
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());
             string client = Clients[(int)(rng.NextDouble() * Clients.Length)];
-            // the first job is the plain one; without an arm nobody asks for what takes one
-            var kinds = new List<JobKind> { JobKind.Cabinet, JobKind.Survey, JobKind.Power, JobKind.Evidence, JobKind.Clear };
-            if (Contains(Items, PartCatalogue.Arm)) { kinds.Add(JobKind.Recover); kinds.Add(JobKind.BlackBox); }
+            // the first job is the plain one, and nobody asks for what the depot has nothing for
+            List<JobKind> kinds = Jobs();
             JobKind kind = Runs == 0 && id == 0 ? JobKind.Cabinet : kinds[(int)(rng.NextDouble() * kinds.Count)];
             // (what is nearly all on the plan needs no survey)
             if (kind == JobKind.Survey && was.On(p.Where.TargetFloor) is { Mapped: > 90 }) kind = JobKind.Power;
-            pay *= kind switch { JobKind.Survey => 1.1, JobKind.Power => 1.2, JobKind.Evidence => 1.1, JobKind.Recover => 1.35, JobKind.BlackBox => 1.3, JobKind.Clear => 1.15 + 0.08 * where.ContactsAt(where.TargetFloor), _ => 1 };
+            pay *= kind switch { JobKind.Survey => 1.1, JobKind.Power => 1.2, JobKind.Evidence => 1.1, JobKind.Recover => 1.35, JobKind.BlackBox => 1.3, JobKind.Clear => 1.15 + 0.08 * where.ContactsAt(where.TargetFloor), JobKind.Signal => 1.1, _ => 1 };
+            if (kind == JobKind.Signal)
+            {
+                where = where with { Wanted = Hazards(rng) };
+                pay *= 1 + 0.15 * where.Wanted.Count;
+            }
             l.Add(new Contract(p, client, (int)(5 * Math.Round(pay / 5)), where with { Kind = kind }));
         }
         return l;
     }
 
-    /// <summary>The run a contract makes with these units, with everything the depot has improved.</summary>
-    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(team) with { Improve = Improve, ExtraRelays = 2 * StepOf(Upgrade.Relays) };
+    /// <summary>The training ground: always there, paid for once.</summary>
+    public Contract Course() => new(Drill.Ground, "Depot", Trained ? 0 : Drill.Pay, Drill.Ground.Where with { Bare = true, Depot = Equipment });
 
-    /// <summary>A unit with the depot's upgrades on it.</summary>
-    public WalkerParams Improve(WalkerParams p)
+    private static readonly string[] Weapons = { PartCatalogue.Shotgun, PartCatalogue.Autoloader, PartCatalogue.Flamer, PartCatalogue.Launcher, PartCatalogue.Turret, PartCatalogue.Mine };
+
+    /// <summary>The jobs the depot has the means for: what is unlocked, on a unit that can carry it.</summary>
+    public List<JobKind> Jobs()
     {
-        Loadout l = p.Loadout;
-        if (l.Arm is { } arm)
-            l = l with { Arm = arm with { Basket = arm.Basket + 0.8 * StepOf(Upgrade.Basket), Turn = arm.Turn * Math.Pow(0.67, StepOf(Upgrade.Hands)), Grab = arm.Grab * Math.Pow(0.67, StepOf(Upgrade.Hands)) } };
-        if (l.Fibre is { } f) l = l with { Fibre = f with { Length = f.Length + 30 * StepOf(Upgrade.Spool) } };
-        return p with { Loadout = l, CapacityAh = p.CapacityAh * (1 + 0.2 * StepOf(Upgrade.Cells)), Toughness = p.Toughness * (1 + 0.25 * StepOf(Upgrade.Plating)) };
+        var l = new List<JobKind> { JobKind.Cabinet, JobKind.Power, JobKind.Signal };
+        if (Someone(u => u.Lidar) || Can(PartCatalogue.Laser)) l.Add(JobKind.Survey);
+        if (Can(PartCatalogue.Camera) || Someone(u => u.RackOf(true).Camera)) l.Add(JobKind.Evidence);
+        if (Array.Exists(Weapons, Can)) l.Add(JobKind.Clear);
+        if (Can(PartCatalogue.Arm)) { l.Add(JobKind.Recover); l.Add(JobKind.BlackBox); }
+        return l;
     }
+
+    private bool Someone(Func<UnitKind, bool> what)
+    {
+        foreach (Owned o in Units)
+            if (Array.Find(UnitKind.All, k => k.Name == o.Unit) is { } u ? what(u) : what(UnitKind.Rover)) return true; // (one of the workshop: like a rover)
+        return false;
+    }
+
+    /// <summary>It is unlocked, and a unit there can carry it.</summary>
+    private bool Can(string item) => Has(item) && Someone(u => u.RackOf(true) is var r && PackItem.Find(item) is { } i && (!i.Fits(r) ? !r.Small : i.MassOn(r) <= r.Payload + 1e-9));
+
+    /// <summary>What a client who looks for a signal wants measured on the way: up to two kinds the depot has an instrument for.</summary>
+    private List<HazardKind> Hazards(Rng rng)
+    {
+        var l = new List<HazardKind>();
+        foreach (HazardKind h in new[] { HazardKind.Magnetic, HazardKind.Gas, HazardKind.Radiation }) if (Can(Contract.ProbeOf(h).ToString().ToLowerInvariant())) l.Add(h);
+        while (l.Count > 2) l.RemoveAt((int)(rng.NextDouble() * l.Count));
+        return l;
+    }
+
+    /// <summary>The run a contract makes with these units, with everything the depot has improved.</summary>
+    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(team);
 
     /// <summary>After a run: pay, finds, losses, what became known. <paramref name="used"/>: where each of the team's units
     /// stood in <see cref="Units"/>.</summary>
     /// <param name="mapped">Floor area on the base station's map of a floor, what was known before included [m²].</param>
     public (Career Next, Settlement Bill) Settle(Contract c, Expedition run, IReadOnlyList<int> used, Func<Site, double> mapped)
     {
+        if (c.Kind == JobKind.Training) return Train(c, run);
         var lines = new List<(string, double)>();
         PlaceState was = StateOf(c.Place.Id);
         // whoever is still below when the operator walks away stays there
@@ -281,6 +380,13 @@ public sealed record Career
             known.Add(next.Id);
             lines.Add(($"Site located: {next.Name}", 0));
         }
+        // (what was swept is on the base station's map, whoever swept it)
+        var plans = new List<string>(Plans);
+        if (run.Archived is { } drawings && TechTree.Find(drawings) is { } tech && !plans.Contains(drawings))
+        {
+            plans.Add(drawings);
+            lines.Add(($"Plans recovered: {tech.Name}", 0));
+        }
         double sum = 0;
         foreach (var (_, s) in lines) sum += s;
         var places = new List<PlaceState>();
@@ -290,14 +396,14 @@ public sealed record Career
         // the depot never stands empty
         if (units.Count == 0)
         {
-            units.Add(new Owned(UnitKind.Rover.Name, 0.7));
-            lines.Add(("Loan unit issued: rover. Condition: technically", 0));
+            units.Add(Loan);
+            lines.Add(("Loan unit issued: hopper. Condition: technically", 0));
         }
         bool well = done || (c.Kind == JobKind.Own && back);
         Career after = (this with
         {
             Scrap = Scrap + sum, Earned = Earned + sum, Runs = Runs + 1, Completed = Completed + (done ? 1 : 0), Lost = Lost + lost,
-            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places,
+            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans,
         }).Christened();
         return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum));
     }
@@ -308,12 +414,25 @@ public sealed record Career
 
     public string Write() => JsonSerializer.Serialize(this, Options);
 
+    /// <summary>Nothing is lost on the training ground, and whoever finishes the course is paid once.</summary>
+    private (Career, Settlement) Train(Contract c, Expedition run)
+    {
+        bool done = run.GoalMet && run.Team[0].Out;
+        var lines = new List<(string, double)> { (done ? "Training completed" : "Training aborted. Units returned", done ? c.Pay : 0) };
+        Career next = this;
+        if (done) next = this with { Scrap = Scrap + c.Pay, Earned = Earned + c.Pay, Trained = true };
+        return (next, new Settlement(run.Result, lines, done ? c.Pay : 0));
+    }
+
     /// <summary>Null when the text is not a career.</summary>
     public static Career? Read(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<Career>(json, Options) is { Units: { Count: > 0 }, Items: not null, Upgrades: not null } c && c.Scrap >= 0 ? (c with { Items = WithOldKits(c.Items, json), Known = c.Known is { Count: > 0 } k ? k : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>() }).Christened() : null;
+            if (JsonSerializer.Deserialize<Career>(json, Options) is not { Units: { Count: > 0 }, Techs: not null, Plans: not null } c || !(c.Scrap >= 0)) return null;
+            using JsonDocument d = JsonDocument.Parse(json);
+            c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>() };
+            return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Christened();
         }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
@@ -326,15 +445,44 @@ public sealed record Career
         ["Breacher"] = new[] { PartCatalogue.Arm, PartCatalogue.Charge }, ["Salvager"] = new[] { PartCatalogue.Arm, PartCatalogue.Charge }, ["Tether"] = new[] { "thermal", PartCatalogue.Fibre },
         ["Pathfinder"] = new[] { PartCatalogue.Sounder, PartCatalogue.Utility, PartCatalogue.Flashbang }, ["Grenadier"] = new[] { "thermal", PartCatalogue.Launcher, PartCatalogue.Flashbang },
     };
-
-    private static IReadOnlyList<string> WithOldKits(IReadOnlyList<string> items, string json)
+    /// <summary>What was free, or on every unit, until the tree came (2026-12-25).</summary>
+    private static readonly string[] OnceFree =
     {
-        using JsonDocument d = JsonDocument.Parse(json);
-        if (!d.RootElement.TryGetProperty("kits", out JsonElement kits) || kits.ValueKind != JsonValueKind.Array) return items;
-        var l = new List<string>(items);
-        foreach (JsonElement k in kits.EnumerateArray())
-            if (k.ValueKind == JsonValueKind.String && OldKits.TryGetValue(k.GetString()!, out string[]? had))
-                foreach (string id in had) if (!l.Contains(id)) l.Add(id);
-        return l;
+        PartCatalogue.Camera, PartCatalogue.Laser, PartCatalogue.Strobe, PartCatalogue.Relay, PartCatalogue.Decoy, PartCatalogue.Shotgun, "microphone", "sonar", "environment", "magnetometer", "geiger", "rangefinder", "rover", "team-2", "team-3", "team-4",
+    };
+
+    /// <summary>A career from before the tree keeps all it had: its equipment, its kinds of units, a full team. Better cells and
+    /// plating were on every unit, so each machine it owns has them.</summary>
+    private static Career BeforeTheTree(Career c, JsonElement old)
+    {
+        var l = new List<string>(TechTree.Start);
+        void Have(string id) { if (!l.Contains(id) && TechTree.Find(id) is not null) l.Add(id); }
+        foreach (string id in OnceFree) Have(id);
+        if (old.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement i in items.EnumerateArray()) if (i.ValueKind == JsonValueKind.String) Have(i.GetString()!);
+        if (old.TryGetProperty("kits", out JsonElement kits) && kits.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement k in kits.EnumerateArray())
+                if (k.ValueKind == JsonValueKind.String && OldKits.TryGetValue(k.GetString()!, out string[]? had)) foreach (string id in had) Have(id);
+        Tune tune = Tune.None;
+        if (old.TryGetProperty("upgrades", out JsonElement ups) && ups.ValueKind == JsonValueKind.Object)
+            foreach (JsonProperty p in ups.EnumerateObject())
+            {
+                if (p.Value.ValueKind != JsonValueKind.Number || !p.Value.TryGetInt32(out int n)) continue;
+                for (int i = 1; i <= n; i++) Have($"{p.Name}-{i}");
+                if (Tuning.Find(p.Name) is { } t) tune = tune.With(t, Math.Clamp(n, 0, Tuning.Steps));
+            }
+        var units = new List<Owned>();
+        foreach (Owned o in c.Units)
+        {
+            UnitKind? kind = Array.Find(UnitKind.All, k => k.Name == o.Unit);
+            if (kind is not null && TechTree.Of(kind) is { } own) Have(own.Id);
+            // what it had on it by itself is in its pack now
+            Pack pack = o.Pack ?? Pack.Empty;
+            if (kind is not null)
+                foreach (string id in new[] { PartCatalogue.Strobe, PartCatalogue.Camera, PartCatalogue.Laser, PartCatalogue.Shotgun })
+                    if (PackItem.Find(id) is { } i && pack.CanAdd(kind.RackOf(true), i) && (id != PartCatalogue.Shotgun || pack.Count(PartCatalogue.Autoloader) == 0 && kind.Design?.Shotgun is not null)) pack = pack.With(i, 1);
+            units.Add(o with { Pack = pack, Tune = tune });
+        }
+        return c with { Techs = l, Units = units };
     }
 }

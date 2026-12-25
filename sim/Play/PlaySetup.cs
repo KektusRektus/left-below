@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Saltopto.Sim.Creatures;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Locomotion;
 using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Robots.Walkers;
@@ -17,6 +18,8 @@ public sealed record Difficulty(string Name, int Things, ThingParams Thing)
     public static readonly Difficulty Normal = new("Normal", 1, new ThingParams());
     public static readonly Difficulty Hard = new("Hard", 2, new ThingParams(Speed: 1.15, Cooldown: 0.7));
     public static readonly Difficulty Dread = new("Dread", 3, new ThingParams(Speed: 1.3, Cooldown: 0.5));
+    /// <summary>Nothing lives there: the training ground.</summary>
+    public static readonly Difficulty Empty = new("Empty", 0, new ThingParams());
     public static readonly Difficulty[] All = { Calm, Normal, Hard, Dread };
 }
 
@@ -70,10 +73,15 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public int Berths => Design?.Chassis switch { HeavyParams => 2, StepperParams { Balancing: false } or RoverParams { Tracked: true } => 1, _ => 0 };
     /// <summary>Small enough to be carried.</summary>
     public bool Rides => Design is null || Design.Chassis is ScoutParams;
+    /// <summary>Its undercarriage and its eyes (dToF, lidar, a camera if it is built around one): a gun, a strobe and all else
+    /// has to be put on it.</summary>
+    public WalkerParams? BareDesign => Design is not { } d ? null : AsBuilt ? d : d with { Shotgun = null, Electronics = d.Electronics with { StrobeRange = 0 } };
+    /// <summary>What it has on it before anything is packed.</summary>
+    public Rack RackOf(bool bare) => Design is null ? bare ? HopperParams.Bare : new HopperParams() : bare ? BareDesign! : Design;
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
-    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "Jumps obstacles. Line laser, camera. Fast, loud. Dockable.") { Price = 110 };
+    public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "Jumps obstacles. Line laser, camera. Fast, loud. Dockable.") { Price = 60 };
     public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "Quadruped. Climbs steps, fits narrow gaps. Lidar, camera, shotgun.") { Price = 340 };
     public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "4 wheels. Quick, quiet, long range. Max step 3 cm. No camera.") { Price = 150 };
     public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "Tracked. Crosses rubble, stable weapon platform. Slow, loud. 1 berth. No camera.") { Price = 420 };
@@ -103,6 +111,8 @@ public sealed record Crew(UnitKind Unit, Pack Pack)
 {
     public double Condition { get; init; } = 1;
     public string? Name { get; init; }
+    /// <summary>What was done to this very machine.</summary>
+    public Tune Tune { get; init; } = Tune.None;
 }
 
 /// <summary>Rooms per side of the bunker grid.</summary>
@@ -152,17 +162,40 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public Pack Pack { get; init; } = Pack.Empty;
     /// <summary>The unit with its pack on, as it is sent in (null: the hopper).</summary>
     public WalkerParams? Outfit => OutfitOf(new Crew(Unit, Pack));
-    /// <summary>What the depot does to every unit (null: nothing).</summary>
+    /// <summary>Units have nothing on them but what is packed (false, a quick run: they come as they are drawn).</summary>
+    public bool Bare { get; init; }
+    /// <summary>What the depot has done to its equipment (<see cref="Upgrade.Id"/> and the step): better on every unit.</summary>
+    public SortedDictionary<string, int> Depot { get; init; } = new(StringComparer.Ordinal);
+    private int StepOf(Upgrade u) => Depot.TryGetValue(u.Id, out int n) ? n : 0;
+    /// <summary>Another change to every unit, for tests and tools (a save does not keep it).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }
-    private WalkerParams Better(WalkerParams p) => Improve?.Invoke(p) ?? p;
-    public int ExtraRelays { get; init; }
+
+    private WalkerParams Better(WalkerParams p)
+    {
+        Loadout l = p.Loadout;
+        double hands = Math.Pow(0.67, StepOf(Upgrade.Hands));
+        if (l.Arm is { } arm && Depot.Count > 0) l = l with { Arm = arm with { Basket = arm.Basket + 0.8 * StepOf(Upgrade.Basket), Turn = arm.Turn * hands, Grab = arm.Grab * hands } };
+        if (l.Fibre is { } f && Depot.Count > 0) l = l with { Fibre = f with { Length = f.Length + 30 * StepOf(Upgrade.Spool) } };
+        if (!ReferenceEquals(l, p.Loadout)) p = p with { Loadout = l };
+        return Improve?.Invoke(p) ?? p;
+    }
     /// <summary>Relays are fixed points for the map.</summary>
     public bool Marks { get; init; } = true;
     /// <summary>A unit's radio here. A fort's walls are two shells of concrete, long dry: one of them takes away as much as the
     /// thin walls of the maze.</summary>
+    public Radio.LinkParams RadioOf(Crew c)
+    {
+        // (a hopper of the depot has no rack: it takes the relays it was given)
+        bool rack = !Bare || c.Unit.Design is not null;
+        int packed = c.Unit.Design is null ? c.Pack.For(c.Unit.RackOf(Bare)).Count(Saltopto.Sim.Design.PartCatalogue.Relay) : 0;
+        // (the course is about them as well: whoever forgot them gets one)
+        if (Kind == Missions.JobKind.Training && !rack) packed = Math.Max(1, packed);
+        return RadioOf(c.Unit) with { MaxRelays = (rack ? c.Unit.Relays + 2 * StepOf(Upgrade.Relays) : 0) + packed };
+    }
+
     public Radio.LinkParams RadioOf(UnitKind u)
     {
-        var p = new Radio.LinkParams { MaxRelays = u.Relays + ExtraRelays, Marks = Marks };
+        var p = new Radio.LinkParams { MaxRelays = u.Relays, Marks = Marks };
         if (DearData) p = p with { DataCost = 7, OverloadFor = 6 };
         return Fort ? p with { WallLossPerMetre = 55 } : p;
     }
@@ -176,6 +209,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         return m;
     }
     public string? Name { get; init; }
+    public Tune Tune { get; init; } = Tune.None;
     /// <summary>How whole each unit is when it goes in.</summary>
     public double Condition { get; init; } = 1;
 
@@ -192,6 +226,10 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Every kind of unit there is, with those of the workshop: what a wreck once was is looked up here.</summary>
     public IReadOnlyList<UnitKind> Kinds { get; init; } = UnitKind.All;
     public Missions.JobKind Kind { get; init; } = Missions.JobKind.Cabinet;
+    /// <summary>The box of the tech tree whose drawings lie on the target floor (null: none).</summary>
+    public string? Archive { get; init; }
+    /// <summary>What a client who looks for a signal wants measured.</summary>
+    public IReadOnlyList<HazardKind> Wanted { get; init; } = Array.Empty<HazardKind>();
     /// <summary>Changes from job to job in the same bunker: where the target is.</summary>
     public int Job { get; init; }
     /// <summary>The unit has to come back out with what it found (false: the target ends the run).</summary>
@@ -205,7 +243,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         get
         {
-            var l = new List<Crew> { new(Unit, Pack) { Condition = Condition, Name = Name } };
+            var l = new List<Crew> { new(Unit, Pack) { Condition = Condition, Name = Name, Tune = Tune } };
             foreach (Crew c in Mates) if (l.Count < MaxTeam) l.Add(c);
             return l;
         }
@@ -215,10 +253,17 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         var rest = new List<Crew>();
         for (int i = 1; i < team.Count; i++) rest.Add(team[i]);
-        return this with { Unit = team[0].Unit, Pack = team[0].Pack, Condition = team[0].Condition, Name = team[0].Name, Mates = rest };
+        return this with { Unit = team[0].Unit, Pack = team[0].Pack, Condition = team[0].Condition, Name = team[0].Name, Tune = team[0].Tune, Mates = rest };
     }
     /// <summary>A unit with its pack on, as it is sent in (null: the hopper).</summary>
-    public WalkerParams? OutfitOf(Crew c) => c.Unit.Design is { } d ? Better(c.Unit.AsBuilt ? d : c.Pack.On(d)) : null;
+    public WalkerParams? OutfitOf(Crew c) => (Bare ? c.Unit.BareDesign : c.Unit.Design) is { } d ? c.Tune.On(Better(c.Unit.AsBuilt ? d : c.Pack.On(d))) : null;
+    /// <summary>The hopper as it is sent in (null: another unit).</summary>
+    public HopperParams? HopperOf(Crew c) => c.Unit.Design is null ? c.Tune.On(c.Pack.On(Bare ? HopperParams.Bare : new HopperParams())) : null;
+    /// <summary>The small instruments on it.</summary>
+    public IReadOnlyList<InstrumentKind> InstrumentsOf(Crew c) => (OutfitOf(c)?.Loadout ?? HopperOf(c)!.Loadout).Instruments;
+    public bool CameraOn(Crew c) => OutfitOf(c)?.HasCamera ?? HopperOf(c)!.HasCamera;
+    /// <summary>It can sweep something with a laser or a lidar (false: it has its dToF only).</summary>
+    public bool Sweeps(Crew c) => c.Unit.Design is null ? HopperOf(c)!.HasLaser : c.Unit.Lidar;
     /// <summary>Whether anybody's outfit is like that.</summary>
     public bool Anybody(Func<WalkerParams, bool> what)
     {

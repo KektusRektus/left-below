@@ -44,49 +44,54 @@ public class CareerTests
     [Fact]
     public void The_shop_takes_what_things_cost_and_no_more_than_there_is()
     {
-        var c = new Career { Scrap = 200 };
-        Assert.Null(c.Buy(UnitKind.Tracks));
+        var c = new Career { Scrap = 200, Techs = new[] { "hopper", "rover", "tracks", "cells-1" } };
+        Assert.Null(c.Buy(UnitKind.Tracks)); // too dear
+        Assert.Null(c.Buy(UnitKind.Biped)); // not unlocked
         Career after = c.Buy(UnitKind.Rover)!;
         Assert.Equal(200 - UnitKind.Rover.Price, after.Scrap);
-        Assert.Equal(3, after.Units.Count);
-        Assert.Null(c.Buy(PackItem.Find("microphone")!)); // everybody has it
-        PackItem arm = PackItem.Find("arm")!;
-        Assert.False(c.Has(arm));
-        Assert.True(c.Buy(arm)!.Has(arm));
-        Assert.Null(c.Buy(arm)!.Buy(arm));
-        Career up = c.Buy(Upgrade.Cells)!;
-        Assert.Equal(1, up.StepOf(Upgrade.Cells));
-        Assert.Equal(0, c.StepOf(Upgrade.Cells));
-        Assert.Equal(1.2 * UnitKind.Rover.Design!.CapacityAh, up.Improve(UnitKind.Rover.Design!).CapacityAh, 9);
+        Assert.Equal(2, after.Units.Count);
+        // the workshop builds nothing out of parts the depot does not have
+        UnitKind own = UnitKind.Rover with { Name = "Mine", AsBuilt = true, Design = Pack.Of("arm").On(UnitKind.Rover.Design!) };
+        Assert.Contains(TechTree.Lacks(own, c.Has), t => t.Id == "arm");
+        Assert.Null((c with { Scrap = 9999 }).Buy(own));
         Assert.All(UnitKind.All, u => Assert.True(Career.PriceOf(u) > 0));
     }
 
     [Fact]
     public void It_survives_the_file()
     {
-        Career c = new Career { Scrap = 999 }.Buy(Upgrade.Hands)!.Buy(PackItem.Find("fibre")!)!.Buy(UnitKind.Biped)!;
+        Career c = new Career { Scrap = 999, Plans = new[] { "turret" }, Trained = true }.Unlock(TechTree.Find("camera")!)!.Unlock(TechTree.Find("rover")!)!;
         Career back = Career.Read(c.Write())!;
         Assert.Equal(c.Write(), back.Write());
         Assert.Equal(c.Units, back.Units);
-        Assert.Equal(1, back.StepOf(Upgrade.Hands));
+        Assert.Equal(c.Techs, back.Techs);
+        Assert.Equal(c.Plans, back.Plans);
         // a unit of an old file gets a name
         Assert.All(Career.Read("""{"scrap": 1, "units": [{"unit": "Rover"}, {"unit": "Hopper"}], "upgrades": {}}""")!.Units, u => Assert.NotNull(u.Name));
-        // what a unit took along is remembered with it
-        Career packed = c with { Units = new[] { new Owned("Rover", 0.5) { Name = "Tin", Scars = new[] { "a dent" }, Pack = Pack.Of("arm", "charge:2") } } };
+        // what a unit took along is remembered with it, and what was done to it
+        Career packed = c with { Units = new[] { new Owned("Rover", 0.5) { Name = "Tin", Scars = new[] { "a dent" }, Pack = Pack.Of("arm", "charge:2"), Tune = Tune.None.With(Tuning.Drive, 2) } } };
         Assert.Equal(packed.Units, Career.Read(packed.Write())!.Units);
+        Assert.Equal(2, Career.Read(packed.Write())!.Units[0].Tune!.StepOf(Tuning.Drive));
         Assert.Null(Career.Read("{ nonsense"));
-        Assert.Null(Career.Read("{}") is { Units.Count: 0 } x ? x : null);
     }
 
     [Fact]
-    public void Kits_bought_before_stay_as_their_items()
+    public void A_career_from_before_the_tree_keeps_all_it_had()
     {
-        Career c = Career.Read("""{"scrap": 70, "units": [{"unit": "Rover", "condition": 0.6}], "kits": ["Bare", "Recon", "Salvager", "Tether"], "upgrades": {}}""")!;
+        Career c = Career.Read("""{"scrap": 70, "runs": 5, "units": [{"unit": "Rover", "condition": 0.6}, {"unit": "Walker"}, {"unit": "Hopper"}], "kits": ["Bare", "Recon", "Salvager", "Tether"], "items": ["siren"], "upgrades": {"plating": 2, "hands": 1}}""")!;
         Assert.Equal(70, c.Scrap);
-        Assert.Equal(new[] { "arm", "charge", "thermal", "fibre" }, c.Items);
-        Assert.Equal(c.Items, Career.Read(c.Write())!.Items);
-        Assert.True(c.Has(PackItem.Find("sonar")!));
-        Assert.False(c.Has(PackItem.Find("turret")!));
+        foreach (string id in new[] { "arm", "charge", "thermal", "fibre", "siren", "sonar", "camera", "relay", "shotgun", "rover", "walker", "hopper", "plating-2", "hands-1" }) Assert.True(c.Has(id), id);
+        Assert.False(c.Has("turret"));
+        Assert.False(c.Has("plating-3"));
+        Assert.Equal(PlaySetup.MaxTeam, c.Slots);
+        Assert.Equal(1, c.StepOf(Upgrade.Hands));
+        // better plating was on every unit: each of them keeps it, and the gun and the strobe it had
+        Assert.All(c.Units, u => Assert.Equal(2, u.Tune!.StepOf(Tuning.Plating)));
+        Assert.Equal((1, 1), (c.Units[0].Pack!.Count("shotgun"), c.Units[0].Pack!.Count("strobe")));
+        Assert.Equal((1, 1, 1), (c.Units[2].Pack!.Count("camera"), c.Units[2].Pack!.Count("laser"), c.Units[2].Pack!.Count("strobe")));
+        Career again = Career.Read(c.Write())!;
+        Assert.Equal(c.Techs, again.Techs);
+        Assert.Equal(c.Units, again.Units);
     }
 
     private static MissionEvidence Everything(Site s) => new(50, (_, _) => 9999, (_, _) => 9999);
@@ -94,9 +99,9 @@ public class CareerTests
     [Fact]
     public void A_good_run_pays_and_a_lost_unit_is_gone()
     {
-        var c = new Career { Scrap = 0, Upgrades = new() { ["plating"] = 1 } };
+        var c = new Career { Scrap = 0, Units = new[] { new Owned("Hopper"), new Owned("Rover", 0.8) } };
         Contract job = c.Offers()[0];
-        PlaySetup go = c.Go(job, new Crew(UnitKind.Rover, Pack.Empty) { Condition = 0.8 }, new Crew(UnitKind.Hopper, Pack.Empty));
+        PlaySetup go = c.Go(job, new Crew(UnitKind.Rover, Pack.Empty) { Condition = 0.8, Tune = Tune.None.With(Tuning.Plating, 1) }, new Crew(UnitKind.Hopper, Pack.Empty));
         var x = new Expedition(go);
         Assert.Equal(0.8, x.Team[0].Robot.Integrity, 6);
         Assert.Equal(1.25, ((WalkerRobot)x.Team[0].Robot).Params.Toughness);

@@ -629,6 +629,8 @@ public partial class UnitAudio : Node
         _attacks = hits;
     }
 
+    private double _beep;
+
     private void Instruments(HopperDebugView h, double delta)
     {
         if (h.Station.Photos.Count > _stills) _bank!.Play("still_in");
@@ -638,6 +640,13 @@ public partial class UnitAudio : Node
         {
             _counts += Math.Min(cps, 45) * delta * _rng.RandfRange(0.2f, 1.8f);
             if (_counts >= 1) { _counts = 0; _bank!.Play("geiger", -6); }
+        }
+        // the transmitter that is looked for: a beep every second and a half where it is hardly heard, seven a second beside it
+        _beep -= delta;
+        if (h.Mission is { Kind: Saltopto.Sim.Missions.JobKind.Signal, Traced: false } && h.Station.Instruments.Beacon is double dbm && _linked && _beep <= 0)
+        {
+            _beep = Mathf.Lerp(1.5f, 0.14f, Mathf.Clamp(((float)dbm + 100) / 62, 0, 1));
+            _bank!.Play("signal_beep", -13);
         }
     }
 }

@@ -438,7 +438,7 @@ public sealed partial class WalkerRobot : IRobot
         int steps = Drive.Steps - _stepsHeard;
         if (steps <= 0) { _stepsHeard = Drive.Steps; return; }
         _stepsHeard = Drive.Steps;
-        _noise += steps * Drive.StepLoudness;
+        _noise += steps * Drive.StepLoudness * Params.Hush;
         while (_noise >= 1) { _noise -= 1; Noises++; }
     }
 

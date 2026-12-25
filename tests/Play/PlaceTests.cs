@@ -22,7 +22,7 @@ public class PlaceTests
 
     private static MissionEvidence Seen(Site _) => new(50, (_, _) => 9999, (_, _) => 9999);
     private static void Put(TeamUnit u, Vec2 at) => ((WalkerRobot)u.Robot).Drive.Reset(at, 0);
-    private static readonly Career Start = new Career { Seed = 9, Units = new[] { new Owned("Tracks"), new Owned("Rover") }, Items = new[] { "arm" } }.Christened();
+    private static readonly Career Start = new Career { Seed = 9, Units = new[] { new Owned("Tracks"), new Owned("Rover") }, Techs = new[] { "hopper", "rover", "tracks", "arm" } }.Christened();
     private static readonly Crew Tracks = new(UnitKind.Tracks, Pack.Of("arm")), Rover = new(UnitKind.Rover, Pack.Empty);
 
     [Fact]

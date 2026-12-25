@@ -152,6 +152,7 @@ public partial class SoundBank : Node
         ("alarm_contact_close", "Ui", "it is close"),
         ("still_in", "Ui", "a still has arrived"),
         ("geiger", "Ui", "one count"),
+        ("signal_beep", "Ui", "a transmitter that is looked for: quicker the stronger it is"),
         ("glitch", "Ui", "radiation upsets the unit"),
     };
 

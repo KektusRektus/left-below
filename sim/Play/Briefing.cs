@@ -23,6 +23,8 @@ public static class Briefing
             JobKind.BlackBox => $"{c.Client}. Recover flight recorder from level {level}, 2 kg.",
             JobKind.Power => $"{c.Client}. Restore mains on level {level}. 2 breakers. Expect attention.",
             JobKind.Clear => $"{c.Client}. Clear level {level}. Contacts on record: {c.Where.ContactsAt(c.Where.TargetFloor)}. Ammunition supplied at entry.",
+            JobKind.Signal => $"{c.Client}. Unregistered transmission from level {level}. Find the source, map 60 m² around it{(c.Where.Wanted.Count > 0 ? ", log hazards" : "")}.",
+            JobKind.Training => "Depot. Course for operators: movement, map, relays, targets, extraction. No hostiles, no losses.",
             _ => $"{c.Client}. Photographic evidence of one hostile, level {level}.",
         };
     }
@@ -31,6 +33,7 @@ public static class Briefing
     public static IReadOnlyList<string> Hearsay(Contract c)
     {
         PlaySetup s = c.Where;
+        if (c.Kind == JobKind.Training) return new[] { "Nothing to report" };
         var known = new List<string>();
         var breeds = new HashSet<string>();
         int things = 0;

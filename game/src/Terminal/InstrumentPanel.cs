@@ -3,7 +3,6 @@ using Godot;
 using Saltopto.Base;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
 
 namespace Saltopto.Game.Terminal;
 
@@ -18,6 +17,9 @@ public partial class InstrumentPanel : VBoxContainer
     private readonly TextureRect _heat;
     private readonly Label _text;
     private readonly Label _warn;
+    private readonly Label _signal;
+    private readonly DashBar _strength;
+    private readonly HBoxContainer _finder;
     private float[]? _heatSeen;
 
     public InstrumentPanel()
@@ -33,6 +35,13 @@ public partial class InstrumentPanel : VBoxContainer
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.Nearest,
         };
         _pictures.AddChild(_heat);
+        _finder = new HBoxContainer { Visible = false };
+        _finder.AddThemeConstantOverride("separation", 10);
+        _strength = new DashBar { CustomMinimumSize = new Vector2(170, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, Colour = Saltopto.Game.Debug.InstrumentMarksView.ColourOf(MarkKind.Beacon) };
+        _signal = TerminalStyle.Text("", TerminalStyle.Type.Kpi, TerminalStyle.Ink);
+        _finder.AddChild(_strength);
+        _finder.AddChild(_signal);
+        AddChild(_finder);
         var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         v.AddThemeConstantOverride("separation", 2);
         _text = TerminalStyle.Text("", TerminalStyle.Type.Kpi, TerminalStyle.Ink);
@@ -45,9 +54,16 @@ public partial class InstrumentPanel : VBoxContainer
     /// <summary>The first warning now (null: none), for the status line.</summary>
     public string? Warning { get; private set; }
 
-    public void Show(InstrumentLog log, WalkerRobot unit, double now)
+    /// <param name="l">What the unit has on it.</param>
+    /// <param name="finder">Somebody looks for a transmitter: how strong it is here.</param>
+    public void Show(InstrumentLog log, Loadout l, double now, bool finder)
     {
-        Loadout l = unit.Params.Loadout;
+        _finder.Visible = finder;
+        if (finder)
+        {
+            _strength.Value = log.Beacon is double dbm ? (dbm + 104) / 70 : 0;
+            _signal.Text = log.Beacon is double s0 ? $"SIGNAL {s0:F0} dBm {(log.BeaconTrend > 0 ? "▲ closer" : log.BeaconTrend < 0 ? "▼ further" : "■")}" : "SIGNAL none here";
+        }
         _scope.Set(log, l, now);
         _scope.Visible = l.Has(InstrumentKind.Sonar) || l.Has(InstrumentKind.Radar) || l.Has(InstrumentKind.Microphone);
         _heat.Visible = l.Has(InstrumentKind.Thermal);

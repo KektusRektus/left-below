@@ -92,6 +92,9 @@ public sealed partial class World
         StepCharges();
         StepFibres(dt);
         StepThrown(dt);
+        // (what a hopper drops it does not lift any more)
+        foreach (Robots.Hopper h in _robots)
+            if (h.Params.RelaysPacked is > 0 and var packed && h.Radio is { } net) h.Lift(h.Params.Loadout.Mass - Design.PartCatalogue.RelayMass * Math.Max(0, packed - net.RelaysLeft));
         foreach (WalkerRobot w in _walkers) { StepArm(w); StepTow(w); StepPatch(w); }
         for (int i = _decoys.Count - 1; i >= 0; i--)
         {

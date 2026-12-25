@@ -92,6 +92,14 @@ public sealed partial class RadioLink
     /// <summary>Relays still carried by the robot.</summary>
     public int RelaysLeft => _p.MaxRelays + _more - Relays.Count;
     private int _more;
+    /// <summary>It takes new ones for those it dropped.</summary>
+    /// <returns>How many.</returns>
+    internal int Restock()
+    {
+        int n = Math.Max(0, _p.MaxRelays - RelaysLeft);
+        _more += n;
+        return n;
+    }
     /// <summary>Sets how many it still carries (it came from another floor).</summary>
     internal void Stock(int left) => _more += left - RelaysLeft;
 

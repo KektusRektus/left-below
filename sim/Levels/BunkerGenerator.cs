@@ -130,6 +130,22 @@ public sealed class BunkerLevel
     public IReadOnlyList<Pit> Pits { get; init; } = Array.Empty<Pit>();
     /// <summary>Traps and bad places (none in the reference bunker).</summary>
     public IReadOnlyList<Hazard> Hazards { get; init; } = Array.Empty<Hazard>();
+    /// <summary>What was put in afterwards for one job (<see cref="Plant"/>); not there the next time.</summary>
+    public IReadOnlyList<Hazard> Planted => _planted;
+    private readonly List<Hazard> _planted = new();
+
+    /// <summary>One more hazard of this kind in a room one can walk into. False: no room for it.</summary>
+    public bool Plant(HazardKind kind, Rng rng)
+    {
+        var rooms = new List<Room>();
+        foreach (Room r in Rooms) if (r.Big && !IsSealed(r) && CanWalkIn(r) && (Lift is not { } l || MathUtil.Hypot(r.Center.X - l.X, r.Center.Y - l.Y) > 3)) rooms.Add(r);
+        if (rooms.Count == 0) return false;
+        var there = new List<Hazard>(Hazards);
+        there.AddRange(_planted);
+        if (HazardPlanner.One(kind, Terrain, rooms, Rooms[StartRoom], Pits, there, rng) is not { } h) return false;
+        _planted.Add(h);
+        return true;
+    }
     /// <summary>What each room was for, in the order of <see cref="Rooms"/> (empty: an undressed bunker).</summary>
     public IReadOnlyList<RoomUse> Uses { get; init; } = Array.Empty<RoomUse>();
     /// <summary>Doors across corridors, shut at the start.</summary>

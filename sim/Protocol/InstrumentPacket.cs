@@ -41,6 +41,8 @@ public sealed class InstrumentPacket : Packet
     public double? Gas { get; init; }
     /// <summary>Magnetic field strength [µT].</summary>
     public double? Magnetic { get; init; }
+    /// <summary>How strong the radio hears a transmitter that is not one of ours [dBm].</summary>
+    public double? Beacon { get; init; }
     /// <summary>Thermal picture, row by row from the top left [°C].</summary>
     public float[]? Thermal { get; init; }
     public int ThermalWidth { get; init; }
@@ -50,5 +52,5 @@ public sealed class InstrumentPacket : Packet
 
     public override int Bytes => 30 + (Sonar is null ? 0 : 2) + (Rangefinder is null ? 0 : 2) + (Radar is null ? 0 : 1 + 5 * Radar.Length)
         + (SoundLevel is null ? 0 : 1) + (SoundBearing is null ? 0 : 2) + (Counts is null ? 0 : 2) + (Temperature is null ? 0 : 7)
-        + (Magnetic is null ? 0 : 2) + (Thermal is null ? 0 : 2 * Thermal.Length) + (Finds is null ? 0 : 1 + 8 * Finds.Length);
+        + (Magnetic is null ? 0 : 2) + (Beacon is null ? 0 : 1) + (Thermal is null ? 0 : 2 * Thermal.Length) + (Finds is null ? 0 : 1 + 8 * Finds.Length);
 }

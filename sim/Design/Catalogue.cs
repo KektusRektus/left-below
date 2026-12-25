@@ -19,11 +19,16 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", Arm = "arm", Fibre = "fibre", Flashbang = "flashbang", Camera = "camera", Launcher = "launcher", Sounder = "sounder", Utility = "utility";
+        Charge = "charge", Arm = "arm", Fibre = "fibre", Flashbang = "flashbang", Camera = "camera", Launcher = "launcher", Sounder = "sounder", Utility = "utility",
+        Strobe = "strobe", Laser = "laser";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
     /// <summary>For the units of the depot that come without one; the workshop's sensor head has its own.</summary>
-    private static readonly CataloguePart CameraPart = new(Camera, "Sensors", "Camera", 0.03, 0.15, new Vec3(0.012, 0.03, 0.02), "stills with a light, and boxes round what it recognises; the light can be seen");
+    /// <summary>Two of them are all a hopper lifts.</summary>
+    public const double RelayMass = 0.015;
+    private static readonly CataloguePart CameraPart = new(Camera, "Sensors", "Camera", 0.014, 0.15, new Vec3(0.012, 0.03, 0.02), "stills with a light, and boxes round what it recognises; the light can be seen"),
+        LaserPart = new(Laser, "Sensors", "Line laser", 0.006, 0.1, new Vec3(0.01, 0.01, 0.02), "a line swept over a surface and read by the camera: hundreds of points on what stands in front"),
+        StrobePart = new(Strobe, "Payload", "Strobe", 0.008, 0, new Vec3(0.02, 0.02, 0.012), "a flash that blinds what is within 4 m; 6 s to charge again; sets off gas");
 
     private static List<CataloguePart> Make()
     {
@@ -39,7 +44,7 @@ public static class PartCatalogue
         l.Add(new("cell_1500", "Power", "Pack 1.5 Ah", 0.032, 0, new Vec3(0.06, 0.034, 0.010), "for small ground units", 6) { CapacityAh = 1.5 });
         l.Add(new("cell_3000", "Power", "Pack 3 Ah", 0.048, 0, new Vec3(0.065, 0.018, 0.018), "for medium ground units", 8) { CapacityAh = 3.0 });
         l.Add(new("cell_5000", "Power", "Pack 5 Ah", 0.070, 0, new Vec3(0.07, 0.021, 0.021), "for long runs", 8) { CapacityAh = 5.0 });
-        l.Add(new(Relay, "Payload", "Relay", 0.016, 0, new Vec3(0.03, 0.03, 0.027), "radio repeater, dropped on the way", 12));
+        l.Add(new(Relay, "Payload", "Relay", RelayMass, 0, new Vec3(0.03, 0.03, 0.027), "radio repeater, dropped on the way", 12));
         l.Add(new(Decoy, "Payload", "Decoy", Loadout.DecoyMass, 0, new Vec3(0.045, 0.045, 0.03), "chirps for a minute and draws creatures away", 6));
         l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.038, 0.09, 0.073), "set down facing forward, live after 4 s", 4));
         l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.05, 0.036), "keeps creatures away while it sounds; everything hears where the unit is"));
@@ -61,6 +66,8 @@ public static class PartCatalogue
     {
         if (id is "arm_utility" or "arm_salvage") id = Arm; // two kinds until 2026-12-24
         if (id == Camera) return CameraPart;
+        if (id == Laser) return LaserPart;
+        if (id == Strobe) return StrobePart;
         foreach (CataloguePart p in All) if (p.Id == id) return p;
         return null;
     }

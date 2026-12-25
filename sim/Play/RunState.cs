@@ -73,17 +73,21 @@ public sealed record SetupState
     public JobKind Kind { get; init; }
     public int Job { get; init; }
     public PlaceState? Before { get; init; }
+    public bool Bare { get; init; }
+    public string? Archive { get; init; }
+    public IReadOnlyList<HazardKind> Wanted { get; init; } = Array.Empty<HazardKind>();
+    public SortedDictionary<string, int> Depot { get; init; } = new(StringComparer.Ordinal);
     public IReadOnlyList<CrewState> Team { get; init; } = Array.Empty<CrewState>();
 
     public static SetupState Of(PlaySetup s)
     {
         var team = new List<CrewState>();
-        foreach (Crew c in s.Team) team.Add(new CrewState(c.Unit.Name, c.Pack, c.Condition, c.Name));
+        foreach (Crew c in s.Team) team.Add(new CrewState(c.Unit.Name, c.Pack, c.Condition, c.Name, c.Tune));
         return new SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
             Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Return = s.Return,
-            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Team = team,
+            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Wanted = s.Wanted, Depot = s.Depot, Team = team,
         };
     }
 
@@ -98,24 +102,24 @@ public sealed record SetupState
             UnitKind? kind = null;
             foreach (UnitKind k in kinds) if (k.Name == c.Unit) kind = k;
             if (kind is null) { missing = c.Unit; return null; }
-            team.Add(new Crew(kind, c.Pack ?? Pack.Empty) { Condition = c.Condition, Name = c.Name });
+            team.Add(new Crew(kind, c.Pack ?? Pack.Empty) { Condition = c.Condition, Name = c.Name, Tune = c.Tune ?? Tune.None });
         }
         static T Named<T>(T[] all, string name, Func<T, string> of, T other)
         {
             foreach (T t in all) if (of(t) == name) return t;
             return other;
         }
-        var s = new PlaySetup(Seed, Named(Play.Difficulty.All, Difficulty, x => x.Name, Play.Difficulty.Normal), Named(DebrisLevel.All, Debris, x => x.Name, DebrisLevel.Normal), Named(BunkerSize.All, Size, x => x.Name, BunkerSize.Medium))
+        var s = new PlaySetup(Seed, Difficulty == Play.Difficulty.Empty.Name ? Play.Difficulty.Empty : Named(Play.Difficulty.All, Difficulty, x => x.Name, Play.Difficulty.Normal), Named(DebrisLevel.All, Debris, x => x.Name, DebrisLevel.Normal), Named(BunkerSize.All, Size, x => x.Name, BunkerSize.Medium))
         {
             Pits = Named(PitLevel.All, Pits, x => x.Name, PitLevel.None), Hazards = Named(HazardLevel.All, Hazards, x => x.Name, HazardLevel.None), Fauna = Named(Play.Fauna.All, Fauna, x => x.Name, Play.Fauna.Mix),
             Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Marks = Marks, DearData = DearData, Fort = Fort, Return = Return,
-            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Kinds = kinds,
+            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Wanted = Wanted, Depot = Depot, Kinds = kinds,
         };
         return s.With(team);
     }
 }
 
-public sealed record CrewState(string Unit, Pack? Pack, double Condition, string? Name);
+public sealed record CrewState(string Unit, Pack? Pack, double Condition, string? Name, Tune? Tune = null);
 
 /// <summary>A floor of the run: what lasts anyway (<see cref="FloorState"/>, its relays are with the units that dropped them), its
 /// clock, and what lives there.</summary>
@@ -143,6 +147,10 @@ public sealed record MissionState
     public string? FailReason { get; init; }
     public double? EndTime { get; init; }
     public IReadOnlyList<bool> Switches { get; init; } = Array.Empty<bool>();
+    public bool ArchiveRead { get; init; }
+    public bool Traced { get; init; }
+    /// <summary>How far the training is.</summary>
+    public int Step { get; init; }
 }
 
 public sealed record UnrestState

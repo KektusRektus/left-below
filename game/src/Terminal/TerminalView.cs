@@ -59,6 +59,7 @@ public partial class TerminalView : Control
     private DebugPanel _debug = null!;
     private MissionPanel _mission = null!;
     private ReviewPanel _review = null!;
+    private LessonPlate _lesson = null!;
     private InstrumentPanel? _instruments;
     private string? _warned;
     private double _strain;
@@ -118,6 +119,7 @@ public partial class TerminalView : Control
         var mission = new HudPlate();
         mission.Content.AddChild(_mission = new MissionPanel());
         left.AddChild(mission);
+        left.AddChild(_lesson = new LessonPlate());
         _telemetry = new HudPlate { Visible = false };
         _telemetry.Content.AddChild(BuildTelemetry());
         left.AddChild(_telemetry);
@@ -135,7 +137,7 @@ public partial class TerminalView : Control
         _photos.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _cam.Content.AddChild(_photos);
         _right.AddChild(_cam);
-        if (Setup.Anybody(o => o.Loadout.Instruments.Count > 0))
+        if (Finds || _level.Run.Team.Any(u => LoadOf(u.Robot).Instruments.Count > 0))
         {
             var ins = new HudPlate();
             ins.Content.AddChild(_instruments = new InstrumentPanel());
@@ -217,6 +219,10 @@ public partial class TerminalView : Control
         AttachSession();
     }
 
+    /// <summary>A transmitter is looked for: the units say how strong they hear it.</summary>
+    private bool Finds => Setup.Kind == Saltopto.Sim.Missions.JobKind.Signal;
+    private static Saltopto.Sim.Robots.Payloads.Loadout LoadOf(IRobot r) => r is WalkerRobot w ? w.Params.Loadout : r is Saltopto.Sim.Robots.Hopper h ? h.Params.Loadout : new();
+
     private const int Edge = 12, LeftWide = 300;
     /// <summary>The panels that can be put away, with their keys.</summary>
     private static readonly (string Name, string Key)[] Panels = { ("MODULES", "F6"), ("TELEMETRY", "F7"), ("LEGEND", "F8"), ("KEYS", "F9") };
@@ -275,6 +281,7 @@ public partial class TerminalView : Control
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Dose), "radiation"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Gas), "gas"));
         v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Magnetic), "magnetic"));
+        if (Finds) v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Beacon), "signal"));
         if (Setup.Anybody(o => o.Loadout.Arm is not null))
         {
             v.AddChild(Swatch(InstrumentMarksView.ColourOf(MarkKind.Salvage), "salvage"));
@@ -347,11 +354,13 @@ public partial class TerminalView : Control
             if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "raise"), ("SPACE", "rear") });
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
             else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "raise"));
-            keys.AddRange(new[] { ("C", "spin"), ("X", "relay"), ("L", "strobe"), ("N", "return") });
+            keys.AddRange(new[] { ("C", "spin"), ("X", "relay"), ("N", "return") });
             if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
         }
-        else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("RMB", "go to"), ("C", "spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser") });
+        else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("RMB", "go to"), ("C", "spin"), ("X", "relay") });
+        if (unit.Robot.StrobeRange > 0) keys.Add(("L", "strobe"));
+        if (unit.Robot is Saltopto.Sim.Robots.Hopper { Laser: not null }) keys.Add(("Z", "laser"));
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
@@ -380,7 +389,7 @@ public partial class TerminalView : Control
         h.Acted -= _audio.Did;
         h.Acted += _audio.Did;
         _plate.Head($"{h.Member.Kind.Code} {(h.Member.Name ?? h.Member.Kind.Name).ToUpperInvariant()}", _level.Run.Floors > 1 ? $"LEVEL {h.Site.Floor + 1}" : "");
-        if (_instrumentPanel is not null) _instrumentPanel.Visible = h.Walker is { Params.Loadout.Instruments.Count: > 0 };
+        if (_instrumentPanel is not null) _instrumentPanel.Visible = Finds || LoadOf(h.Unit).Instruments.Count > 0;
         _keys?.QueueFree();
         _keys = Keys(h.Member);
         _help.Content.AddChild(_keys);
@@ -392,6 +401,8 @@ public partial class TerminalView : Control
                 Saltopto.Sim.Missions.JobKind.Power => "First breaker " + h.Mission.Hint,
                 Saltopto.Sim.Missions.JobKind.Survey => "Map this level",
                 Saltopto.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
+                Saltopto.Sim.Missions.JobKind.Signal => "Follow signal strength",
+                Saltopto.Sim.Missions.JobKind.Training => "Training site. Nothing lives here",
                 Saltopto.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
@@ -538,13 +549,14 @@ public partial class TerminalView : Control
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         if (_pause is null) UpdateAlerts(h);
         _photos.Attach(h.Station);
-        _photos.Fitted = h.Unit.Modules.Camera is not null;
+        _photos.Fitted = _cam.Visible = h.Unit.Modules.Camera is not null; // (without one the map has the room)
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
         _menu.Show(h);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
+        _lesson.Show(h.Mission);
         _review.Show(h, _level.Run);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);
@@ -726,19 +738,20 @@ public partial class TerminalView : Control
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}" + (b.MarkOff is double mo ? $"  relay {mo * 100:F0} cm off" : ""), false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
+        if (h.Robot is { Laser: null }) Set("LASR", "not fitted", false);
         if (h.Robot?.Laser is { } lz)
             Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
-        if (_instruments is not null && h.Walker is { } iw)
+        if (_instruments is not null)
         {
-            _instruments.Show(b.Instruments, iw, now);
+            _instruments.Show(b.Instruments, LoadOf(r), now, Finds && !h.Mission.Traced);
             if (_instruments.Warning is { } warn && warn != _warned) Report(warn);
             _warned = _instruments.Warning;
         }
-        Set("LOAD", h.Walker is { } lw ? LoadText(lw) : "no mounts", false);
+        Set("LOAD", h.Walker is { } lw ? LoadText(lw) : LoadOf(r) is { Mass: > 0 } strapped ? $"{strapped.Mass * 1000:F0} g" : "empty", false);
         double charge = r.StrobeReadyAt - now;
-        Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}" +
+        Set("STRB", (r.StrobeRange <= 0 ? "not fitted" : charge > 0 ? $"charging {charge:F0} s" : "ready") + (r.StrobeRange <= 0 ? "" : $"  flashes {r.StrobeFlashes}") +
                     (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell{(gun.Shells == 1 ? "" : "s")}" : "   gun: empty") : ""), false);
-        Set("CAM", $"{b.Photos.Count} images" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
+        Set("CAM", r.Camera is null ? "not fitted" : $"{b.Photos.Count} images" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
     }
 
     private bool _antennaTold;
@@ -788,7 +801,7 @@ public partial class TerminalView : Control
 
         Add("R", "ACTION", on: h.Menu is not null);
         Stock("X", "RELAY", h.Link.RelaysLeft);
-        Add("L", "STROBE", wait: Wait(r.StrobeReadyAt, r.StrobeRecharge));
+        if (r.StrobeRange > 0) Add("L", "STROBE", wait: Wait(r.StrobeReadyAt, r.StrobeRecharge));
         Add("C", "SPIN", on: h.Station.SpinWanted || h.Station.Relocating);
         if (h.Robot?.Laser is { } lz) Add("Z", "LASER", lz.Busy ? $"{lz.Progress * 100:F0}" : "", lz.Busy);
         if (h.Walker is { } w)

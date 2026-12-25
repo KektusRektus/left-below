@@ -26,12 +26,13 @@ public class ObjectiveTests(ITestOutputHelper o)
     [InlineData(6)]
     public void What_the_job_is_about_can_be_walked_up_to(int seed)
     {
-        var shut = new List<string>();
+        var shut = new System.Collections.Concurrent.ConcurrentBag<string>();
         int seen = 0;
-        foreach (Place p in Region.Of(seed).Take(5))
-            foreach (JobKind kind in new[] { JobKind.Power, JobKind.Cabinet, JobKind.BlackBox, JobKind.Recover })
-                foreach (int runs in new[] { 0, 2 })
+        // (every site is its own: a few at a time)
+        var all = from p in Region.Of(seed).Take(5) from kind in new[] { JobKind.Power, JobKind.Cabinet, JobKind.BlackBox, JobKind.Recover, JobKind.Signal } from runs in new[] { 0, 2 } select (p, kind, runs);
+        System.Threading.Tasks.Parallel.ForEach(all, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, q =>
                 {
+                    var (p, kind, runs) = q;
                     int target = p.Where.TargetFloor;
                     var was = new PlaceState(p.Id) { Runs = runs, Floors = runs == 0 ? Array.Empty<FloorState>() : new[] { new FloorState(target) } };
                     var site = new Site(p.Where with { Before = was, Job = 1 + runs, Kind = kind, Haunted = true }, target, true, "lidar");
@@ -43,13 +44,13 @@ public class ObjectiveTests(ITestOutputHelper o)
                     bool[] walk = l.Walk();
                     foreach (var (name, at) in marks)
                     {
-                        seen++;
+                        System.Threading.Interlocked.Increment(ref seen);
                         double best = 99;
                         for (int k = 0; k < walk.Length; k++)
                             if (walk[k]) best = Math.Min(best, MathUtil.Hypot(l.Terrain.Origin + (k % l.OpenN + 0.5) * l.OpenCell - at.X, l.Terrain.Origin + (k / l.OpenN + 0.5) * l.OpenCell - at.Y));
                         if (best > 0.6) shut.Add($"{p.Name} run {runs + 1} {kind}: {name} {best:F1} m from where one gets");
                     }
-                }
+                });
         o.WriteLine($"{seen} things to get to");
         foreach (string s in shut) o.WriteLine(s);
         Assert.Empty(shut);

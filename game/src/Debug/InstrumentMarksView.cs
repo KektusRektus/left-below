@@ -5,7 +5,7 @@ using Saltopto.Sim.Numerics;
 namespace Saltopto.Game.Debug;
 
 /// <summary>What the small instruments said, drawn on the base station's map: moving radar targets, the way sounds came
-/// from, and rings where dose, gas or the magnetic field were high.</summary>
+/// from, rings where dose, gas or the magnetic field were high, and how strong a transmitter was heard.</summary>
 public partial class InstrumentMarksView : MeshInstance3D
 {
     private readonly ImmediateMesh _mesh = new();
@@ -21,8 +21,16 @@ public partial class InstrumentMarksView : MeshInstance3D
         MarkKind.Gas => new Color("#ffd400"),
         MarkKind.Salvage => new Color("#ffb000"),
         MarkKind.Door => new Color("#ff5823"),
+        MarkKind.Beacon => new Color("#ff3d8b"),
         _ => new Color("#d65cff"),
     };
+
+    /// <summary>A transmitter's strength [dBm]: dark blue where it is hardly heard, white and red next to it.</summary>
+    public static Color Strength(double dbm)
+    {
+        float k = Mathf.Clamp(((float)dbm + 100) / 58, 0, 1);
+        return k < 0.5f ? new Color("#27408a").Lerp(new Color("#4fd3e8"), k * 2) : new Color("#4fd3e8").Lerp(ColourOf(MarkKind.Beacon), k * 2 - 1);
+    }
 
     public InstrumentMarksView()
     {
@@ -53,7 +61,7 @@ public partial class InstrumentMarksView : MeshInstance3D
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
         foreach (Mark m in marks)
         {
-            Color c = ColourOf(m.Kind);
+            Color c = m.Kind == MarkKind.Beacon ? Strength(m.Value) : ColourOf(m.Kind);
             void Line(Vec3 a, Vec3 b)
             {
                 _mesh.SurfaceSetColor(c);
@@ -76,6 +84,15 @@ public partial class InstrumentMarksView : MeshInstance3D
                 // a post, with a bar for each degree of shut
                 Line(at, at + new Vec3(0, 0, 1.0));
                 for (int i = 0; i <= (int)m.Value; i++) { double z = 1.0 - 0.15 * i; Line(at + new Vec3(-0.15, 0, z), at + new Vec3(0.15, 0, z)); Line(at + new Vec3(0, -0.15, z), at + new Vec3(0, 0.15, z)); }
+                continue;
+            }
+            if (m.Kind == MarkKind.Beacon)
+            {
+                // a post with a foot: the stronger, the taller
+                double h = 0.08 + 0.6 * MathUtil.Clamp((m.Value + 100) / 58, 0, 1);
+                Line(at, at + new Vec3(0, 0, h));
+                Line(at + new Vec3(-0.06, 0, h), at + new Vec3(0.06, 0, h));
+                Line(at + new Vec3(0, -0.06, h), at + new Vec3(0, 0.06, h));
                 continue;
             }
             // the higher the reading, the bigger the ring

@@ -70,8 +70,11 @@ public sealed class Instruments
         }
     }
 
+    /// <summary>Where a unit believes it is.</summary>
+    internal static (Vec3 Position, Quat Attitude) Believed(IRobot w) => w is WalkerRobot walker ? (walker.Estimator.Position, walker.Estimator.Attitude) : w is Hopper h ? (h.Firmware.Estimator.Position, h.Firmware.Estimator.Attitude) : (w.Position, w.Attitude);
+
     /// <summary>Takes the readings due at <paramref name="time"/>; null when none is.</summary>
-    internal InstrumentPacket? Tick(double time, WalkerRobot w, World world)
+    internal InstrumentPacket? Tick(double time, IRobot w, World world)
     {
         bool any = false;
         for (int i = 0; i < _due.Length; i++) any |= _set[i].On && time >= _due[i];
@@ -126,9 +129,9 @@ public sealed class Instruments
         if (look)
         {
             _lookDue = time + 0.5;
-            finds = world.Look(w).ToArray();
+            finds = w is WalkerRobot hand ? world.Look(hand).ToArray() : null;
         }
-        var est = w.Estimator;
+        (Vec3 Position, Quat Attitude) est = Believed(w);
         return new InstrumentPacket
         {
             Time = time, Sequence = ++_sequence, EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, AppliedCorrection = w.AppliedCorrection,
@@ -191,11 +194,11 @@ public sealed class Instruments
 
     /// <summary>Radar at 60 GHz: things that move, also through up to a third of a metre of wall. Its own motion hides
     /// them in clutter; now and then it sees something that is not there.</summary>
-    private RadarTarget[] Radar(Vec3 eye, WalkerRobot w, World world, bool keen)
+    private RadarTarget[] Radar(Vec3 eye, IRobot w, World world, bool keen)
     {
         double far = keen ? 11 : 8;
         var found = new List<RadarTarget>();
-        double yaw = w.Attitude.Yaw, own = MathUtil.Hypot(w.Velocity.X, w.Velocity.Y) + 0.3 * w.AngularVelocity.Length;
+        double yaw = w.Attitude.Yaw, own = MathUtil.Hypot(w.Velocity.X, w.Velocity.Y) + 0.3 * (w is WalkerRobot b0 ? b0.AngularVelocity : ((Hopper)w).AngularVelocity).Length;
         void Look(Vec3 at, Vec3 middle, bool moving, double girth)
         {
             Vec3 d = middle - eye;
@@ -226,10 +229,12 @@ public sealed class Instruments
         return s * d.Length / n;
     }
 
-    private (double Level, double? Bearing) Listen(double time, Vec3 eye, WalkerRobot w, World world, bool keen)
+    private (double Level, double? Bearing) Listen(double time, Vec3 eye, IRobot w, World world, bool keen)
     {
         // what the unit itself makes: loud in the air, hardly anything parked
-        double own = w.Airborne ? 74 : w.Drive.Resting ? 26 : 30 + 26 * Math.Min(1, w.Velocity.Length / Math.Max(0.05, w.Params.Chassis.TopSpeed)) * (0.5 + 0.5 * w.Drive.StepLoudness);
+        // (a hopper's winch and springs; in the air only its little props)
+        double own = w is WalkerRobot u ? u.Airborne ? 74 : u.Drive.Resting ? 26 : 30 + 26 * Math.Min(1, u.Velocity.Length / Math.Max(0.05, u.Params.Chassis.TopSpeed)) * (0.5 + 0.5 * u.Drive.StepLoudness)
+            : w.Airborne ? 50 : w is Hopper { Leg.WinchRate: > 0 } ? 54 : 27;
         double loud = own + 1.5 * _rng.NextGaussian();
         double best = 0;
         Vec3 from = default;

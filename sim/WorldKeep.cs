@@ -32,7 +32,7 @@ public sealed partial class World
         var taken = new List<int>();
         for (int i = 0; i < Math.Min(_taken.Length, _site?.Salvage.Count ?? 0); i++) if (_taken[i]) taken.Add(i);
         var spent = new List<int>();
-        if (_hazards is { } h) for (int i = 0; i < h.Hazards.Count; i++) if (h.Spent(h.Hazards[i])) spent.Add(i);
+        if (_hazards is { } h) for (int i = 0; i < Math.Min(h.Hazards.Count, _site?.Hazards.Count ?? h.Hazards.Count); i++) if (h.Spent(h.Hazards[i])) spent.Add(i);
         var relays = new List<Spot>();
         foreach (RadioLink l in _links) foreach (Vec3 r in l.Relays) relays.Add(new Spot(Math.Round(r.X, 3), Math.Round(r.Y, 3), Math.Round(r.Z, 3)));
         var shut = new List<int>();
@@ -74,11 +74,11 @@ public sealed partial class World
     }
 
     /// <summary>A unit nobody drives any more lies at a place.</summary>
-    internal IRobot LayDown(WalkerParams? p, Rng rng, Vec2 at, double yaw)
+    internal IRobot LayDown(WalkerParams? p, Robots.HopperParams? hopper, Rng rng, Vec2 at, double yaw)
     {
-        IRobot r = p is null ? AddHopper(new Robots.HopperParams(), rng, at, yaw) : AddWalker(p, rng, at, yaw);
+        IRobot r = p is null ? AddHopper(hopper ?? new Robots.HopperParams(), rng, at, yaw) : AddWalker(p, rng, at, yaw);
         r.Battery.Set(0);
-        r.Hurt(2 * (r is WalkerRobot w ? w.Params.Toughness : 1));
+        r.Hurt(2 * (r is WalkerRobot w ? w.Params.Toughness : hopper?.Toughness ?? 1));
         Func<double, double, double> floor = FloorFor(r);
         Robots.Locomotion.LimpBody l = r.GoLimp(floor);
         // a unit starts on top of whatever is there; this one lies on the floor, also under a duct

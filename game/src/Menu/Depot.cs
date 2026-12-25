@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Saltopto.Game.Audio;
 using Saltopto.Game.Editor;
@@ -103,12 +104,14 @@ public partial class Depot : Control
         _bill = bill;
         _kinds.AddRange(DesignStore.Kinds());
         _team.Add((IndexOfWalker(), PackOf(IndexOfWalker())));
+        // whoever has never been below begins with the course
+        if (career is { Runs: 0, Trained: false }) _contract = Work().Count - 1;
     }
 
     public Depot() : this(new Career().Christened(), null) { }
 
     /// <summary>What this unit took along last time.</summary>
-    private Pack PackOf(int unit) => KindOf(_career.Units[unit])?.Design is { } d ? (_career.Units[unit].Pack ?? Pack.Empty).For(d) : Pack.Empty;
+    private Pack PackOf(int unit) => KindOf(_career.Units[unit]) is { AsBuilt: false } k ? (_career.Units[unit].Pack ?? Pack.Empty).For(k.RackOf(true)) : Pack.Empty;
 
     private int IndexOfWalker()
     {
@@ -153,6 +156,7 @@ public partial class Depot : Control
     private void Pick(Action what)
     {
         what();
+        _said = "";
         _sounds?.Play("ui_move");
         Draw_();
     }
@@ -216,6 +220,20 @@ public partial class Depot : Control
         var three = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         three.AddThemeConstantOverride("separation", 12);
         column.AddChild(three);
+        if (_tree)
+        {
+            Tree(three);
+            var under = new HBoxContainer();
+            under.AddThemeConstantOverride("separation", 10);
+            var home = new MainButton("◂ Depot");
+            home.Pressed += () => Pick(() => _tree = false);
+            under.AddChild(home);
+            Label keys = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ARROWS select · ENTER unlock · ESC depot", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+            keys.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            under.AddChild(keys);
+            column.AddChild(under);
+            return;
+        }
         Work(Column(three, "Map", 1.5f));
         Team(Column(three, "Team", 1.1f));
         Shop(Column(three, "Shop", 1.1f));
@@ -228,16 +246,19 @@ public partial class Depot : Control
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         Key(actions, "saves", false, () => OpenSaves?.Invoke(), "Save, load").SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
     }
 
+    /// <summary>All there is to do: the bunkers on the map, and the training ground.</summary>
+    private List<Contract> Work() => new(_career.Offers()) { _career.Course() };
+
     /// <summary>The map, and what is known of the bunker chosen on it.</summary>
     private void Work(VBoxContainer v)
     {
-        IReadOnlyList<Contract> offers = _career.Offers();
+        IReadOnlyList<Contract> offers = Work();
         _contract = Math.Clamp(_contract, 0, offers.Count - 1);
         var map = new RegionMap(_career, offers, _contract) { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 250) };
         map.Chosen += i => Pick(() => _contract = i);
@@ -255,11 +276,18 @@ public partial class Depot : Control
             l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             v.AddChild(l);
         }
-        v.AddChild(TerminalStyle.Text($"{c.Site.ToUpperInvariant()} · {(c.Kind == JobKind.Own ? "NO CLIENT" : $"PAYS {c.Pay}")}", TerminalStyle.Type.Title, TerminalStyle.Acc));
+        v.AddChild(TerminalStyle.Text($"{c.Site.ToUpperInvariant()} · {(c.Kind == JobKind.Own ? "NO CLIENT" : c.Pay == 0 ? "NO PAY" : $"PAYS {c.Pay}")}", TerminalStyle.Type.Title, TerminalStyle.Acc));
+        if (c.Kind == JobKind.Training)
+        {
+            Say(Briefing.Task(c), TerminalStyle.Ink);
+            Say(_career.Trained ? "Completed. May be repeated, unpaid." : "Recommended first. Paid once.", _career.Trained ? TerminalStyle.Muted : TerminalStyle.WsEdit);
+            return;
+        }
         Say($"{c.Place.Planned} level{(c.Place.Planned > 1 ? "s" : "")} on record · {w.Bunker.Size:0} m wide · {(c.Place.At - Region.Depot).Length:F0} km", TerminalStyle.MutedStrong);
         Say(Briefing.Task(c), TerminalStyle.Ink);
         if (c.Needs is { } needs && !c.Equipped(Crew())) Say($"Requires {needs}. Not in team.", TerminalStyle.Bad);
         Say($"Prior reports: {string.Join(". ", Briefing.Hearsay(c))}.", TerminalStyle.MutedStrong);
+        if (w.Archive is { } drawings && TechTree.Find(drawings) is { } tech) Say($"Archive on record. Plans: {tech.Name}. Scan the cabinet.", TerminalStyle.WsEdit);
         if (was.Runs > 0)
         {
             double plan = 0;
@@ -276,13 +304,13 @@ public partial class Depot : Control
     private List<Crew> Crew()
     {
         var l = new List<Crew>();
-        foreach (var (at, pack) in _team) if (KindOf(_career.Units[at]) is { } k) l.Add(new Crew(k, pack));
+        foreach (var (at, pack) in _team) if (KindOf(_career.Units[at]) is { } k) l.Add(new Crew(k, pack) { Tune = _career.Units[at].Tune ?? Tune.None });
         return l;
     }
 
     private void Team(VBoxContainer v)
     {
-        v.AddChild(Small("TEAM"));
+        v.AddChild(Small(_career.Slots > 1 ? $"TEAM · {_team.Count} OF {_career.Slots}" : "TEAM · 1 UNIT, MORE IN TECH TREE"));
         HFlowContainer slots = Flow(v);
         for (int i = 0; i < _team.Count; i++)
         {
@@ -290,7 +318,7 @@ public partial class Depot : Control
             Key(slots, $"{i + 1} {_career.Units[_team[i].Unit].Called}", i == _slot, () => Pick(() => _slot = n));
         }
         int free = Spare();
-        if (_team.Count < PlaySetup.MaxTeam && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add unit");
+        if (_team.Count < _career.Slots && free >= 0) Key(slots, "+ add", false, () => Pick(() => { _team.Add((free, PackOf(free))); _slot = _team.Count - 1; }), "Add unit");
         if (_team.Count > 1) Key(slots, "remove", false, () => Pick(() => { _team.RemoveAt(_slot); _slot = Math.Min(_slot, _team.Count - 1); }), "Remove unit");
 
         v.AddChild(Small("UNIT"));
@@ -301,59 +329,154 @@ public partial class Depot : Control
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } k) continue;
             int taken = _team.FindIndex(t => t.Unit == n);
-            RibbonKey key = Key(units, (o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}") + (o.Condition < 1 ? $" {o.Condition * 100:F0} %" : ""), taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, PackOf(n))); }, k.Note);
+            RibbonKey key = Key(units, (o.Name is null ? o.Unit : $"{o.Name}, {o.Unit.ToLowerInvariant()}") + (o.Condition < 1 ? $" {o.Condition * 100:F0} %" : ""), taken == _slot, () => { if (taken < 0) Pick(() => _team[_slot] = (n, PackOf(n))); }, About(k));
             if (taken >= 0 && taken != _slot) key.Modulate = new Color(1, 1, 1, 0.45f); // goes in as somebody else
         }
         Owned mine = _career.Units[_team[_slot].Unit];
         Label past = TerminalStyle.Text($"{mine.Called}: {(mine.Runs == 0 ? "has not been below yet" : mine.Runs == 1 ? "one run" : mine.Runs + " runs")}{(mine.Scars.Count > 0 ? ". " + string.Join(", ", System.Linq.Enumerable.TakeLast(mine.Scars, 3)) : "")}", TerminalStyle.Type.Control, TerminalStyle.MutedStrong);
         past.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         v.AddChild(past);
-        v.AddChild(Small("LOADOUT · RMB REMOVES"));
         UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
-        var panel = new PackPanel(_career.Has);
+        if (unit is not null) Tunings(v, _team[_slot].Unit, unit);
+        v.AddChild(Small("LOADOUT · RMB REMOVES"));
+        var panel = new PackPanel(_career.Has, bare: true);
         panel.Changed += p => { _team[_slot] = (_team[_slot].Unit, p); _sounds?.Play("ui_move"); };
         panel.Refused += () => _sounds?.Play("ui_deny");
         panel.Show(unit, _team[_slot].Pack);
         v.AddChild(panel);
-        v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
+    }
+
+    /// <summary>Work on this one machine: what is done, and what the next step costs.</summary>
+    private void Tunings(VBoxContainer v, int unit, UnitKind kind)
+    {
+        Tune tune = _career.Units[unit].Tune ?? Tune.None;
+        bool any = false;
+        HFlowContainer? row = null;
+        foreach (Tuning t in Tuning.All)
+        {
+            int step = tune.StepOf(t);
+            if (step == 0 && _career.StepOf(t) == 0) continue; // (nothing of it in the tree yet)
+            if (!any) { v.AddChild(Small($"TUNING · {_career.Units[unit].Called.ToUpperInvariant()} ONLY")); row = Flow(v); }
+            any = true;
+            string bars = new string('■', step) + new string('□', Tuning.Steps - step);
+            int? cost = _career.CostOf(unit, kind, t);
+            Tuning what = t;
+            RibbonKey k = Key(row!, cost is { } scrap ? $"{t.Name} {bars} {scrap}" : $"{t.Name} {bars}", false,
+                () => { if (cost is null) _sounds?.Play("ui_deny"); else Change(_career.Fit(unit, kind, what), $"{_career.Units[unit].Called}: {what.Name} {step + 1}"); },
+                $"{t.Note}{(cost is null ? step >= Tuning.Steps ? "" : "\nNext step: tech tree" : "")}");
+            if (cost is null || cost > _career.Scrap) k.Modulate = new Color(1, 1, 1, 0.45f);
+        }
+        if (!any) Wrap(v, "Tuning of single machines: tech tree", TerminalStyle.Muted);
+    }
+
+    private void Shop(VBoxContainer v)
+    {
+        // what could be unlocked now, and what comes nearest
+        v.AddChild(Small("TECH TREE"));
+        int now = 0;
+        Tech? next = null;
+        foreach (Tech t in TechTree.All)
+        {
+            if (!_career.Open(t)) continue;
+            if (t.Price <= _career.Scrap) now++;
+            else if (next is null || t.Price < next.Price) next = t;
+        }
+        var tree = new MainButton("Tech tree ▸") { SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        tree.Pressed += () => Pick(() => _tree = true);
+        v.AddChild(tree);
+        Wrap(v, now > 0 ? $"{now} within budget" : next is not null ? $"Next: {next.Name}, {next.Price}" : "Nothing open", now > 0 ? TerminalStyle.WsEdit : TerminalStyle.MutedStrong);
+        v.AddChild(Small("BUY UNIT"));
+        foreach (UnitKind u in _kinds)
+        {
+            IReadOnlyList<Tech> lacks = TechTree.Lacks(u, _career.Has);
+            if (lacks.Count > 0 && !u.AsBuilt) continue; // (it is in the tree)
+            int price = Career.PriceOf(u);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            v.AddChild(row);
+            RibbonKey k = Key(row, $"{u.Name} {price}", false, () => { if (lacks.Count == 0) Change(_career.Buy(u), $"{u.Name} delivered"); else _sounds?.Play("ui_deny"); }, About(u));
+            if (price > _career.Scrap || lacks.Count > 0) k.Modulate = new Color(1, 1, 1, 0.45f);
+            if (lacks.Count == 0) continue;
+            Label why = TerminalStyle.Text("needs " + string.Join(", ", lacks.Select(t => t.Name)), TerminalStyle.Type.Control, TerminalStyle.Muted);
+            why.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            why.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            row.AddChild(why);
+        }
+        bool any = false;
         for (int i = 0; i < _career.Units.Count; i++)
         {
             int n = i;
             Owned o = _career.Units[i];
             if (KindOf(o) is not { } kind || Career.RepairOf(o, kind) is not (> 0 and var cost)) continue;
-            Key(v, $"repair {o.Called} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Called} repaired"));
+            if (!any) v.AddChild(Small("REPAIRS"));
+            any = true;
+            RibbonKey k = Key(v, $"repair {o.Called} ({o.Condition * 100:F0} %) · {cost}", false, () => Change(_career.Repair(n, kind), $"{o.Called} repaired"));
+            if (cost > _career.Scrap) k.Modulate = new Color(1, 1, 1, 0.45f);
+        }
+        bool better = false;
+        foreach (Upgrade u in Upgrade.All)
+        {
+            if (_career.StepOf(u) is not (> 0 and var step)) continue;
+            if (!better) v.AddChild(Small("EQUIPMENT OF ALL UNITS"));
+            better = true;
+            Wrap(v, $"{new string('■', step)}{new string('□', u.Prices.Length - step)}  {u.Name}", TerminalStyle.MutedStrong);
         }
     }
 
-    private void Shop(VBoxContainer v)
+    private static void Wrap(Container v, string text, Color colour)
     {
-        void Item(Container into, string name, int price, string note, Action buy)
+        Label l = TerminalStyle.Text(text, TerminalStyle.Type.Control, colour);
+        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        v.AddChild(l);
+    }
+
+    /// <summary>What a unit is good for, without its equipment.</summary>
+    private static string About(UnitKind u) => TechTree.Of(u) is { } t ? Guide.Of(t).What : u.Note;
+
+    // ---------------------------------------------------------------- the tree
+
+    private bool _tree;
+    private string _tech = "";
+    private TechMap? _map;
+
+    private void Tree(HBoxContainer into)
+    {
+        if (TechTree.Find(_tech) is not { } t)
         {
-            RibbonKey k = Key(into, $"{name} {price}", false, buy, note);
-            if (price > _career.Scrap) k.Modulate = new Color(1, 1, 1, 0.45f);
+            t = TechTree.All[0];
+            foreach (Tech x in TechTree.All) if (TechMap.StateOf(_career, x) == TechState.Open) { t = x; break; }
+            _tech = t.Id;
         }
-        v.AddChild(Small("UNITS"));
-        HFlowContainer units = Flow(v);
-        foreach (UnitKind u in _kinds) Item(units, u.Name, Career.PriceOf(u), u.Note, () => Change(_career.Buy(u), $"{u.Name}: {u.Note}"));
-        v.AddChild(Small("EQUIPMENT · ONE PURCHASE, ALL UNITS"));
-        HFlowContainer things = Flow(v);
-        bool any = false;
-        foreach (PackItem i in PackItem.All)
-            if (!_career.Has(i)) { any = true; Item(things, i.Name, i.Price, i.Note, () => Change(_career.Buy(i), $"{i.Name}: {i.Note}")); }
-        if (!any) v.AddChild(TerminalStyle.Text("sold out", TerminalStyle.Type.Control, TerminalStyle.Muted));
-        v.AddChild(Small("UPGRADES · ALL UNITS"));
-        foreach (Upgrade u in Upgrade.All)
+        var left = new TerminalPanel("Tech tree") { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 3.2f };
+        into.AddChild(left);
+        left.Content.AddChild(_map = new TechMap(_career, _tech));
+        _map.Chosen += x => Pick(() => _tech = x.Id);
+        _map.Wanted += Unlock;
+        VBoxContainer v = Column(into, "Selected");
+        v.AddChild(TechText.About(_career, t, fresh: false));
+        v.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
+        TechState s = TechMap.StateOf(_career, t);
+        if (s == TechState.Owned) { v.AddChild(TerminalStyle.Text("[x] UNLOCKED", TerminalStyle.Type.Button, TerminalStyle.Acc)); return; }
+        var buy = new MainButton($"Unlock · {t.Price}") { SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        if (s != TechState.Open) buy.Modulate = new Color(1, 1, 1, 0.4f);
+        buy.Pressed += () => Unlock(t);
+        v.AddChild(buy);
+    }
+
+    private void Unlock(Tech t)
+    {
+        _tech = t.Id;
+        TechState s = TechMap.StateOf(_career, t);
+        if (s == TechState.Owned) return;
+        if (s != TechState.Open)
         {
-            int step = _career.StepOf(u);
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 8);
-            v.AddChild(row);
-            if (step < u.Prices.Length) Item(row, u.Name, u.Prices[step], u.Note, () => Change(_career.Buy(u), $"{u.Name}: {u.Note}"));
-            else Key(row, $"{u.Name} done", true, () => { });
-            Label note = TerminalStyle.Text($"{new string('■', step)}{new string('□', u.Prices.Length - step)}  {u.Note}", TerminalStyle.Type.Control, TerminalStyle.MutedStrong);
-            note.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            row.AddChild(note);
+            _said = s switch { TechState.Dear => "Insufficient scrap", TechState.Hidden => "Plans missing", _ => "Locked. See NEEDS" };
+            _sounds?.Play("ui_deny");
+            Draw_();
+            return;
         }
+        Change(_career.Unlock(t), $"{t.Name} unlocked");
+        AddChild(new UnlockCard(_career, t) { Name = "Card" });
     }
 
     /// <summary>Goes with what is chosen (smoke runs).</summary>
@@ -361,13 +484,13 @@ public partial class Depot : Control
 
     private void Go()
     {
-        Contract c = _career.Offers()[_contract];
+        Contract c = Work()[_contract];
         var crew = new List<Crew>();
         var used = new List<int>();
         foreach (var (at, pack) in _team)
         {
             if (KindOf(_career.Units[at]) is not { } k) { _said = "Design file missing"; Draw_(); return; }
-            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name });
+            crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name, Tune = _career.Units[at].Tune ?? Tune.None });
             used.Add(at);
         }
         // they remember it for the next time
@@ -382,11 +505,23 @@ public partial class Depot : Control
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (_tree)
+        {
+            Vector2? way = key.Keycode switch { Godot.Key.Left => Vector2.Left, Godot.Key.Right => Vector2.Right, Godot.Key.Up => Vector2.Up, Godot.Key.Down => Vector2.Down, _ => null };
+            if (way is { } w) { if (_map?.Beside(_tech, w) is { } to) Pick(() => _tech = to.Id); }
+            else if (key.Keycode is Godot.Key.Enter or Godot.Key.KpEnter) { if (TechTree.Find(_tech) is { } t) Unlock(t); }
+            else if (key.Keycode is Godot.Key.Escape or Godot.Key.T) Pick(() => _tree = false);
+            else return;
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
+        int offers = _career.Known.Count + 1;
         switch (key.Keycode)
         {
+            case Godot.Key.T: Pick(() => _tree = true); break;
             case Godot.Key.Enter or Godot.Key.KpEnter: Go(); break;
-            case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % _career.Known.Count); break;
-            case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + _career.Known.Count - 1) % _career.Known.Count); break;
+            case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % offers); break;
+            case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + offers - 1) % offers); break;
             case Godot.Key.S: OpenSaves?.Invoke(); break;
             case Godot.Key.Escape: Leave?.Invoke(); break;
             default: return;

@@ -5,12 +5,12 @@ using Saltopto.Sim.Protocol;
 
 namespace Saltopto.Base;
 
-public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door, Unit }
+public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door, Unit, Beacon }
 
 /// <summary>Something an instrument told about a place on the map.</summary>
 /// <param name="Point">Radar (and Unit: the radar saw one of ours): where it moves; sound: where the unit heard it from; the rest: where it was measured.</param>
 /// <param name="Direction">Sound: which way it came from (unit vector); otherwise zero.</param>
-/// <param name="Value">Counts, percent, µT; radar: closing speed; salvage: worth; door: 0 shut, 1 rusted, 2 welded.</param>
+/// <param name="Value">Counts, percent, µT; radar: closing speed; salvage: worth; door: 0 shut, 1 rusted, 2 welded; beacon: dBm.</param>
 public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, double Value, double Time)
 {
     public string Name { get; init; } = "";
@@ -43,6 +43,20 @@ public sealed partial class InstrumentLog
     public double? Pressure { get; private set; }
     public double? Gas { get; private set; }
     public double? Magnetic { get; private set; }
+    /// <summary>A transmitter that is not one of ours: how strong the unit hears it now [dBm] (null: not at all lately), whether
+    /// it gets stronger (1) or weaker (-1), and the strongest it ever was.</summary>
+    public double? Beacon { get; private set; }
+    public int BeaconTrend { get; private set; }
+    public double? Strongest
+    {
+        get
+        {
+            double? best = null;
+            foreach (Mark m in _marks) if (m.Kind == MarkKind.Beacon && !(m.Value <= best)) best = m.Value;
+            return best;
+        }
+    }
+    private double _slow, _fast, _beaconAt = -99;
     public float[]? Thermal { get; private set; }
     public int ThermalWidth { get; private set; }
     public IReadOnlyList<Mark> Marks => _marks;
@@ -108,10 +122,33 @@ public sealed partial class InstrumentLog
             Magnetic = m;
             if (m > 75) Place(MarkKind.Magnetic, at, m, p.Time);
         }
+        if (p.Beacon is double strong) Hear(strong, at, p.Time);
+        else if (p.Time - _beaconAt > 3) (Beacon, BeaconTrend) = (null, 0);
         if (p.Thermal is { } th) { Thermal = th; ThermalWidth = p.ThermalWidth; }
         if (p.Finds is { } finds) Note(finds, at, q, p.Time);
         // radar and sound fade, bad places stay on the map
         _marks.RemoveAll(k => k.Kind is MarkKind.Radar or MarkKind.Unit ? p.Time - k.Time > 3 : k.Kind is MarkKind.Sound && p.Time - k.Time > 4);
+    }
+
+    private void Hear(double level, Vec3 at, double time)
+    {
+        // (a single reading jumps about by a few dB)
+        if (time - _beaconAt > 3) _slow = _fast = level;
+        double dt = Math.Clamp(time - _beaconAt, 0.05, 1);
+        _beaconAt = time;
+        _fast += (level - _fast) * (1 - Math.Exp(-dt / 0.8));
+        _slow += (level - _slow) * (1 - Math.Exp(-dt / 4));
+        Beacon = _fast;
+        BeaconTrend = _fast > _slow + 1.2 ? 1 : _fast < _slow - 1.2 ? -1 : 0;
+        Place(MarkKind.Beacon, at, _fast, time);
+    }
+
+    /// <summary>So many marks of a kind are on the map.</summary>
+    public int CountOf(MarkKind kind)
+    {
+        int n = 0;
+        foreach (Mark m in _marks) if (m.Kind == kind) n++;
+        return n;
     }
 
     /// <summary>Takes the marks made after <paramref name="time"/> off the map.</summary>

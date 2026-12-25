@@ -81,6 +81,9 @@ public static class HazardPlanner
         return made;
     }
 
+    /// <summary>A single one in one of these rooms (null: no place for it).</summary>
+    public static Hazard? One(HazardKind kind, Terrain ter, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<Pit> pits, List<Hazard> made, Rng rng) => InRoom(kind, ter, rooms, start, pits, made, rng, rng, null);
+
     /// <summary>Smoke, steam and live water, one after the other, into a level that is otherwise finished.</summary>
     public static void More(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, Vec2? lift, List<Hazard> made, int count, int seed)
     {

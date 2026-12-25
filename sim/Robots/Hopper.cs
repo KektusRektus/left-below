@@ -84,6 +84,9 @@ public sealed partial class Hopper : IHopperSensors, IRobot
     /// <summary>What becomes of the still being taken.</summary>
     internal Action<Sensors.CameraStill>? StillDone { get; set; }
 
+    /// <summary>The small instruments strapped to it (null = none).</summary>
+    public Payloads.Instruments? Instruments { get; internal set; }
+
     /// <summary>The line laser next to the camera (null = not fitted).</summary>
     public Sensors.LaserLine? Laser { get; set; }
     /// <summary>The radio, if fitted (<see cref="World.FitRadio"/>).</summary>
@@ -114,6 +117,14 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         if (before != _p) ConfigsApplied++;
     }
 
+    /// <summary>It was put down or picked up something: so much is left on it [kg].</summary>
+    internal void Lift(double kg)
+    {
+        if (Math.Abs(kg - _p.Loaded) < 1e-6) return;
+        _p = _p.Lifting(kg);
+        Firmware.Params = _p;
+    }
+
     /// <summary>Settings changes applied so far.</summary>
     public int ConfigsApplied { get; private set; }
 
@@ -124,7 +135,12 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         Camera = Camera is null ? null : _p.Camera,
         Led = Camera is null ? null : LedParams.Of(_p.Camera),
         Laser = Laser is null ? null : _p.Laser,
+        Sonar = Of(Payloads.InstrumentKind.Sonar), Rangefinder = Of(Payloads.InstrumentKind.Rangefinder), Radar = Of(Payloads.InstrumentKind.Radar),
+        Microphone = Of(Payloads.InstrumentKind.Microphone), Geiger = Of(Payloads.InstrumentKind.Geiger), Environment = Of(Payloads.InstrumentKind.Environment),
+        Thermal = Of(Payloads.InstrumentKind.Thermal), Magnetometer = Of(Payloads.InstrumentKind.Magnetometer),
     };
+
+    private Payloads.InstrumentSetting? Of(Payloads.InstrumentKind k) => Instruments?.Setting(k);
 
     public void Configure(ModuleSettings m)
     {
@@ -135,6 +151,13 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         if (m.Camera is { } cam && Camera is not null) c = c with { Camera = cam with { Led = c.Camera.Led, LedK = c.Camera.LedK } };
         if (m.Led is { } led && Camera is not null) c = c with { Camera = led.Into(c.Camera) };
         if (m.Laser is { } l && Laser is not null) c = c with { Laser = l };
+        if (Instruments is { } ins)
+        {
+            bool changed = false;
+            foreach (Payloads.InstrumentKind k in Enum.GetValues<Payloads.InstrumentKind>())
+                if (m.Of(k) is { } s && s != ins.Setting(k)) { ins.Set(k, s); changed = true; }
+            if (changed) ConfigsApplied++;
+        }
         Configure(c);
     }
 
@@ -166,8 +189,8 @@ public sealed partial class Hopper : IHopperSensors, IRobot
     public int StrobeFlashes { get; set; }
     double IRobot.StrobeRange => _p.StrobeRange;
     double IRobot.StrobeRecharge => _p.StrobeRecharge;
-    /// <summary>The creatures hear every lift-off.</summary>
-    int IRobot.Noises => Hops;
+    /// <summary>The creatures hear every lift-off (softer feet: not all of them).</summary>
+    int IRobot.Noises => (int)(Hops * _p.Hush + 1e-9);
 
     /// <summary>Something hit the robot: velocity and angular velocity change at once (same frames as the state).</summary>
     public Locomotion.LimpBody? Limp { get; private set; }
@@ -203,7 +226,7 @@ public sealed partial class Hopper : IHopperSensors, IRobot
     public void Mend(double share) => Integrity = Math.Min(1, Integrity + share);
     public void Hurt(double share)
     {
-        Integrity = Math.Max(0, Integrity - share);
+        Integrity = Math.Max(0, Integrity - share / _p.Toughness);
         if (Integrity > 0 || Broken) return;
         Fallen = Broken = true;
         Armed = false;
@@ -620,6 +643,7 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         // ---- power & battery
         double Pp = Props.Power();
         double Pel = P.PowerFlightController + P.PowerEsp + (P.FpvOn ? P.PowerFpv : 0);
+        if (Instruments is { } instruments) Pel += instruments.Power;
         double Ptof = P.PowerTof;
         double Prad = Radio?.Power(clock.T) ?? 0;
         double Pcam = P.PowerCameraIdle;

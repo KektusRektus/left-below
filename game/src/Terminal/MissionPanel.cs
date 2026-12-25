@@ -17,7 +17,7 @@ public partial class MissionPanel : VBoxContainer
         AddThemeConstantOverride("separation", 4);
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 8; i++)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -66,6 +66,31 @@ public partial class MissionPanel : VBoxContainer
             bar.Value = o.Progress;
             note.Text = o.Note.ToUpperInvariant();
         }
+    }
+}
+
+/// <summary>On the training ground: what is to be tried now, and how.</summary>
+public partial class LessonPlate : HudPlate
+{
+    private readonly Label _title, _how;
+
+    public LessonPlate() : base(6)
+    {
+        Visible = false;
+        _title = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.WsEdit);
+        _how = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
+        _how.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Content.AddChild(_title);
+        Content.AddChild(_how);
+        Tone = TerminalStyle.WsEdit;
+    }
+
+    public void Show(Mission m)
+    {
+        Visible = m.Kind == JobKind.Training && m.Now is not null && m.Result == MissionResult.Running;
+        if (m.Now is not { } now) return;
+        _title.Text = $"TRAINING {m.Step.At}/{m.Step.Of}";
+        _how.Text = now.How;
     }
 }
 
@@ -122,10 +147,10 @@ public partial class ReviewPanel : PanelContainer
         lines.Add(h.Walker is { } wk ? $"Steps           {wk.Drive.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");
         lines.Add($"Battery used    {r.Battery.UsedMah:F0} mAh ({(1 - r.Battery.Soc) * 100:F0} %)");
         lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m²");
-        lines.Add($"Laser           {s.LaserFramesReceived} lines, {s.Laser.Count} points");
-        lines.Add($"Stills          {s.Photos.Count}");
+        if (s.Laser.Count > 0) lines.Add($"Laser           {s.LaserFramesReceived} lines, {s.Laser.Count} points");
+        if (s.Photos.Count > 0) lines.Add($"Stills          {s.Photos.Count}");
         lines.Add($"Relays deployed {h.Link.Relays.Count}");
-        lines.Add($"Strobe flashes  {r.StrobeFlashes}");
+        if (r.StrobeRange > 0) lines.Add($"Strobe flashes  {r.StrobeFlashes}");
         if (h.Walker?.Gun is { } gun) lines.Add($"Shots fired     {gun.Fired}");
         if (run.Setup.Return) lines.Add($"Salvage         {run.Hauled.Count}, value {run.HauledValue:F0}");
         if (run.Floors > 1) lines.Add($"Deepest level   {run.Deepest + 1} of {run.Floors}");

@@ -26,6 +26,10 @@ public enum JobKind
     Evidence,
     /// <summary>Nothing on the floor is to move any more.</summary>
     Clear,
+    /// <summary>Something down there sends: find it, map the way and measure what is bad on it.</summary>
+    Signal,
+    /// <summary>The depot's own training ground: nothing lives there.</summary>
+    Training,
 }
 
 public enum MissionResult { Running, Complete, Failed }
@@ -42,6 +46,10 @@ public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, in
 {
     /// <summary>Stills on which the recogniser sees something hostile, and is sure enough.</summary>
     public int Creatures { get; init; }
+    /// <summary>The strongest the transmitter was ever heard [dBm] (null: not at all).</summary>
+    public double? Signal { get; init; }
+    /// <summary>Places on the map where an instrument measured a hazard of this kind.</summary>
+    public Func<HazardKind, int>? Readings { get; init; }
 }
 
 /// <summary>
@@ -69,7 +77,7 @@ public sealed partial class Mission
     /// <param name="rng">Placement only (a robot reset keeps the same cabinet: reuses its prim).</param>
     /// <param name="laser">The unit carries a laser or a lidar (false: the cabinet is mapped with the dToF instead).</param>
     /// <param name="scanner">What the briefing calls it ("laser", "lidar").</param>
-    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser", bool final = true, bool back = false, bool beyond = false, JobKind kind = JobKind.Cabinet)
+    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser", bool final = true, bool back = false, bool beyond = false, JobKind kind = JobKind.Cabinet, IReadOnlyList<HazardKind>? wanted = null)
     {
         Final = final;
         Beyond = beyond;
@@ -79,13 +87,10 @@ public sealed partial class Mission
         _scanner = scanner;
         _terrain = level.Terrain;
         _entry = level.Base;
+        _spawn = level.Spawn;
+        if (wanted is not null) Wanted = wanted;
         if (beyond || kind == JobKind.Own) { Hint = ""; return; }
-        var far = new List<Room>();
-        foreach (Room rm in level.Rooms)
-            if (rm.Big && !level.IsSealed(rm) && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 10) far.Add(rm);
-        if (far.Count == 0)
-            foreach (Room rm in level.Rooms)
-                if (!level.IsSealed(rm) && (rm.I != level.Rooms[level.StartRoom].I || rm.J != level.Rooms[level.StartRoom].J)) far.Add(rm);
+        List<Room> far = kind == JobKind.Training ? Near(level) : Far(level);
         if (!final && level.Lift is { } lift)
         {
             Vec2 to = new(lift.X - level.Base.X, lift.Y - level.Base.Y);
@@ -93,7 +98,7 @@ public sealed partial class Mission
             return;
         }
         Room room = far[(int)Math.Floor(rng.NextDouble() * far.Count)];
-        if (kind != JobKind.Cabinet)
+        if (kind is not (JobKind.Cabinet or JobKind.Training))
         {
             Hint = Place(level, rng, room, far);
             return;
@@ -109,8 +114,39 @@ public sealed partial class Mission
         _cabinetYaw = yaw;
         Vec2 d = new(at.X - level.Base.X, at.Y - level.Base.Y);
         Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
+        if (kind == JobKind.Training)
+        {
+            // a breaker in the other of the two rooms
+            Room other = far[^1];
+            AddSwitch(FreeSpot(level, ReferenceEquals(other, room) ? far[0].Center : other.Center), rng);
+        }
     }
 
+    /// <summary>Rooms a good way from the entry one can walk to.</summary>
+    private static List<Room> Far(BunkerLevel level)
+    {
+        var far = new List<Room>();
+        foreach (Room rm in level.Rooms)
+            if (rm.Big && !level.IsSealed(rm) && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 10) far.Add(rm);
+        if (far.Count == 0)
+            foreach (Room rm in level.Rooms)
+                if (!level.IsSealed(rm) && (rm.I != level.Rooms[level.StartRoom].I || rm.J != level.Rooms[level.StartRoom].J)) far.Add(rm);
+        return far;
+    }
+
+    /// <summary>The two nearest rooms after the first one that there is space in.</summary>
+    private static List<Room> Near(BunkerLevel level)
+    {
+        double Off(Room r) => MathUtil.Hypot(r.Center.X - level.Spawn.X, r.Center.Y - level.Spawn.Y);
+        var l = new List<Room>();
+        for (int i = 0; i < level.Rooms.Count; i++)
+            if (i != level.StartRoom && level.Rooms[i].Big && !level.IsSealed(level.Rooms[i]) && Off(level.Rooms[i]) > 3.5 && level.CanWalkIn(level.Rooms[i])) l.Add(level.Rooms[i]);
+        if (l.Count == 0) return Far(level);
+        l.Sort((a, b) => Off(a).CompareTo(Off(b)));
+        return l.GetRange(0, Math.Min(2, l.Count));
+    }
+
+    private readonly Vec2 _spawn;
     private readonly double _cabinetYaw;
     private readonly bool _back;
     /// <summary>The target is on this floor (false: this floor only leads further down).</summary>
@@ -130,7 +166,19 @@ public sealed partial class Mission
     public MissionResult Result { get; private set; }
     public string? FailReason { get; private set; }
     public double? EndTime { get; private set; }
-    public IReadOnlyList<Objective> Objectives { get => Side is null ? _objectives : new List<Objective>(_objectives) { Side }; private set => _objectives = value; }
+    public IReadOnlyList<Objective> Objectives
+    {
+        get
+        {
+            if (Side is null && _drawings is null) return _objectives;
+            var l = new List<Objective>(_objectives);
+            if (_drawings is not null) l.Add(_drawings);
+            if (Side is not null) l.Add(Side);
+            return l;
+        }
+        private set => _objectives = value;
+    }
+    private Objective? _drawings;
     private IReadOnlyList<Objective> _objectives = Array.Empty<Objective>();
     /// <summary>Something nobody asked for, listed last (null: nothing).</summary>
     public Objective? Side { get; set; }
@@ -156,15 +204,22 @@ public sealed partial class Mission
                 foreach (Room r in far) if (Off(r) > Off(other) && level.CanWalkIn(r)) other = r;
                 if (ReferenceEquals(other, room))
                     foreach (Room r in level.Rooms) if (!level.IsSealed(r) && Off(r) > Off(other) && level.CanWalkIn(r)) other = r;
-                foreach (Vec2 p in new[] { first, FreeSpot(level, other.Center) })
-                {
-                    var foot = new Vec3(p.X, p.Y, _terrain.Height(p.X, p.Y));
-                    MissionProps.Lever lever = MissionProps.Breaker(_terrain, foot, rng.NextDouble() * Math.PI);
-                    Switches.Add(new Switch(foot, Way(new Vec3(p.X, p.Y, 0)), lever, _terrain));
-                }
+                foreach (Vec2 p in new[] { first, FreeSpot(level, other.Center) }) AddSwitch(p, rng);
                 return Switches[0].Way;
+            case JobKind.Signal:
+                Vec2 s = SpotIn(level, ref room, far);
+                Goal = MissionProps.Transmitter(_terrain, new Vec3(s.X, s.Y, _terrain.Height(s.X, s.Y)), rng.NextDouble() * Math.PI);
+                Source = Sources[(int)(rng.NextDouble() * Sources.Length)];
+                return "";
             default: return "";
         }
+    }
+
+    private void AddSwitch(Vec2 p, Rng rng)
+    {
+        var foot = new Vec3(p.X, p.Y, _terrain.Height(p.X, p.Y));
+        MissionProps.Lever lever = MissionProps.Breaker(_terrain, foot, rng.NextDouble() * Math.PI);
+        Switches.Add(new Switch(foot, Way(new Vec3(p.X, p.Y, 0)), lever, _terrain));
     }
 
     /// <summary>Floor one can stand on without opening anything [m²].</summary>
@@ -220,18 +275,21 @@ public sealed partial class Mission
     {
         var on = new List<bool>();
         foreach (Switch s in Switches) on.Add(s.On);
-        return new Play.MissionState { GoalMet = GoalMet, Handed = Handed, Result = Result, FailReason = FailReason, EndTime = EndTime, Switches = on };
+        return new Play.MissionState { GoalMet = GoalMet, Handed = Handed, Result = Result, FailReason = FailReason, EndTime = EndTime, Switches = on, ArchiveRead = ArchiveRead, Traced = Traced, Step = _step };
     }
 
     internal void Load(Play.MissionState s)
     {
         (GoalMet, Handed, Result, FailReason, EndTime) = (s.GoalMet, s.Handed, s.Result, s.FailReason, s.EndTime);
         for (int i = 0; i < Switches.Count && i < s.Switches.Count; i++) Switches[i].On = s.Switches[i];
+        (ArchiveRead, Traced, _step) = (s.ArchiveRead, s.Traced, s.Step);
     }
 
     /// <summary>The objectives of the jobs that are not a cabinet, and whether they are done.</summary>
-    private (List<Objective> List, bool Met) Judge(MissionEvidence seen, IReadOnlyList<Thing> things, double time)
+    private (List<Objective> List, bool Met) Judge(MissionEvidence seen, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things, double time)
     {
+        if (Kind == JobKind.Signal) return JudgeSignal(seen);
+        if (Kind == JobKind.Training) return JudgeCourse(seen, units);
         var l = new List<Objective>();
         bool met;
         switch (Kind)
@@ -364,14 +422,17 @@ public sealed partial class Mission
     /// <summary>What of the job still stands to be done here, with a box round it.</summary>
     public IEnumerable<ObjectiveMark> Marks()
     {
+        if (Final && !ArchiveRead && Kind != JobKind.Cabinet && Archive is { } a)
+            yield return new ObjectiveMark("ARCHIVE", new Vec3((a.X0 + a.X1) / 2, (a.Y0 + a.Y1) / 2, (a.Z0 + a.Z1) / 2), CabinetSize * 0.5, _archiveYaw);
         if (!Final || Beyond || GoalMet) yield break;
-        if (Kind == JobKind.Cabinet)
+        if (Kind == JobKind.Cabinet || Kind == JobKind.Training && Now is { Id: "cabinet" })
         {
             Aabb b = Cabinet;
             yield return new ObjectiveMark("CABINET", new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, (b.Z0 + b.Z1) / 2), CabinetSize * 0.5, _cabinetYaw);
         }
         for (int i = 0; i < Switches.Count; i++)
-            if (!Switches[i].On) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
+            if (!Switches[i].On && (Kind != JobKind.Training || Now is { Id: "breaker" })) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
+        if (Kind == JobKind.Signal && _locked && !Traced && Goal is { } sends) yield return new ObjectiveMark("SOURCE", sends, MissionProps.TransmitterSize * 0.5 + new Vec3(0.05, 0.05, 0.05));
         // (what the geophones heard, to two metres)
         if (_heardAtAll is { } last) yield return new ObjectiveMark("LAST CONTACT", last + new Vec3(0, 0, 0.5), new Vec3(1, 1, 0.5), Rough: true);
     }
@@ -388,6 +449,7 @@ public sealed partial class Mission
     public void Update(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things, MissionEvidence seen, bool deeper = false)
     {
         if (Result != MissionResult.Running) return;
+        _drawings = LookAtArchive(seen);
         if (Beyond)
         {
             Objectives = new[] { new Objective("Uncharted level. Mapping and salvage at premium rate. No return, no pay", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
@@ -408,21 +470,15 @@ public sealed partial class Mission
         }
         if (Kind != JobKind.Cabinet)
         {
-            var (list, met) = Judge(seen, things, time);
+            var (list, met) = Judge(seen, units, things, time);
             GoalMet |= met;
-            if (_back) list.Add(Home);
+            if (_back && Kind != JobKind.Training) list.Add(Home);
             Objectives = list;
             if (GoalMet && !_back) End(MissionResult.Complete, null, time);
             else Judge(time, units, things);
             return;
         }
-        Aabb b = Cabinet;
-        var max = new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin);
-        // laser points may sit a little below the cabinet's foot; dToF cells there would be the floor
-        int pts = Laser
-            ? seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin), max)
-            : seen.MapCellsIn?.Invoke(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 + 0.06), max) ?? 0;
-        int goal = Laser ? LaserGoal : MapCellGoal;
+        (int pts, int goal) = Swept(seen, Cabinet);
         bool scanned = pts >= goal, mapped = seen.MappedFloorArea >= AreaGoal;
         Objectives = new[]
         {

@@ -80,7 +80,7 @@ public sealed partial class Expedition
             if (name == Site.Recorder.Name) _hauled.Add(Site.Recorder);
             else foreach (SalvageKind k in SalvageKind.All) if (k.Name == name) { _hauled.Add(k); break; }
         foreach (Crew c in setup.Team)
-            _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = _sites[s.Team[_team.Count].Floor]!, Out = s.Team[_team.Count].Out });
+            _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Hopper = setup.HopperOf(c), Radio = setup.RadioOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = _sites[s.Team[_team.Count].Floor]!, Out = s.Team[_team.Count].Out });
         if (_wrecks.Count != s.Wrecks.Count) return;
 
         // the units floor by floor, in the order their radios came onto its network: the relays go by that number
