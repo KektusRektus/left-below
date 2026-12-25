@@ -5,7 +5,7 @@ checkout (`.github/workflows/release.yml`), so nothing that lies only on somebod
 
 1. The whole suite has passed (`tools/tall.sh`) and `main` is pushed.
 2. Write `docs/releases/v<version>.md`: what is new for a player, what is known to be wrong. It becomes the text of the release.
-3. `git tag v<version>` and `git push origin v<version>`. A quarter of an hour later the release is there, or the run has failed and nothing is published.
+3. `git tag v<version>` and `git push origin v<version>`. A few minutes later the release is there, or the run has failed and nothing is published.
 
 Versions: 0.x.0 for new things, 0.x.y for repairs.
 
