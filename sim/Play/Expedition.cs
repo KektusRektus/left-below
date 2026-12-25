@@ -544,6 +544,7 @@ public sealed partial class Expedition
             else if (before is not null) floors.Add(before);
         }
         var wrecks = new List<Wreck>();
+        var met = new List<TeamUnit>();
         void Leave(TeamUnit u, Owned o, bool foreign)
         {
             Vec3 p = (u.Carrier ?? u).Robot.Position;
@@ -551,7 +552,9 @@ public sealed partial class Expedition
         }
         foreach (Wreck w in was.Wrecks)
         {
-            TeamUnit? body = _wrecks.Find(u => ReferenceEquals(u.Was, w));
+            // (not by reference: after a save was loaded the run and the career each have their own copy)
+            TeamUnit? body = _wrecks.Find(u => u.Was!.Is(w) && !met.Contains(u));
+            if (body is not null) met.Add(body);
             if (body is null) wrecks.Add(w);
             else if (!body.Out) Leave(body, w.Unit, false);
         }
@@ -578,6 +581,8 @@ public sealed partial class Expedition
                 if (now - _outAsked < 5)
                 {
                     TeamUnit? towed = Towed(u);
+                    List<TeamUnit> with = AtEntry(u, leaving: true);
+                    if (towed is not null) with.Remove(towed);
                     u.Out = true;
                     u.Site.World.Leave(u.Robot);
                     foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
@@ -585,9 +590,15 @@ public sealed partial class Expedition
                     {
                         HandOver(towed);
                     }
+                    string also = "";
+                    foreach (TeamUnit w in with)
+                    {
+                        HandOver(w);
+                        also += $"{w.Name ?? w.Kind.Name} handed over at entry. ";
+                    }
                     bool more = _team.Exists(o => !o.Out && !o.Lost);
                     if (!more) End();
-                    return towed is not null ? $"{u.Kind.Code} extracted, {(towed.Was is { } wreck ? wreck.Unit.Name ?? "wreck" : towed.Kind.Name.ToLowerInvariant())} in tow" : $"{u.Kind.Code} extracted";
+                    return also + (towed is not null ? $"{u.Kind.Code} extracted, {(towed.Was is { } wreck ? wreck.Unit.Name ?? "wreck" : towed.Kind.Name.ToLowerInvariant())} in tow" : $"{u.Kind.Code} extracted");
                 }
                 _outAsked = now;
                 int n = Unload(u);
@@ -596,11 +607,11 @@ public sealed partial class Expedition
                 bool armed = Setup.Kind == JobKind.Clear && u.Robot is WalkerRobot;
                 if (armed) ((WalkerRobot)u.Robot).Rearm();
                 string got = "";
-                if (Towed(u) is { Was: not null } wreck2)
+                foreach (TeamUnit w in AtEntry(u))
                 {
-                    // somebody takes it off the strap there
-                    HandOver(wreck2);
-                    got = $"{wreck2.Name ?? "Wreck"} recovered. ";
+                    // somebody takes it off the strap there, or picks it up
+                    HandOver(w);
+                    got += $"{w.Name ?? w.Kind.Name} handed over at entry. ";
                 }
                 return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (relays > 0 ? $"{relays} relay{(relays == 1 ? "" : "s")} restocked. " : "") + (armed ? "Battery swapped, ammunition restocked. U again to extract" : "Battery swapped. U again to extract");
             default:
@@ -611,11 +622,36 @@ public sealed partial class Expedition
         }
     }
 
+    /// <summary>From the way in somebody fetches what lies this near to it [m].</summary>
+    private const double FetchReach = 2;
+
+    /// <summary>What <paramref name="u"/> hands over at the way in: the wreck on its strap, and whatever lies there and does not
+    /// get up again, a wreck or one of the team. When it is <paramref name="leaving"/> those that lie there folded go too; who stands
+    /// there on its feet stays in the operator's hands.</summary>
+    private List<TeamUnit> AtEntry(TeamUnit u, bool leaving = false)
+    {
+        var l = new List<TeamUnit>();
+        TeamUnit? towed = Towed(u);
+        BunkerLevel level = u.Site.Level;
+        void Look(TeamUnit o)
+        {
+            if (o.Out || ReferenceEquals(o, u) || o.Carrier is not null || !ReferenceEquals(o.Site, u.Site)) return;
+            if (ReferenceEquals(o, towed)) { if (o.Was is not null) l.Add(o); return; } // (one of the team goes out with it)
+            if (!(o.Lost || leaving && o.Robot.Limp is { Folds: true }) || o.Robot.Trapped || o.Robot.Limp?.By is not null || o.Ride is not null) return;
+            Vec3 p = o.Robot.Position;
+            if (Math.Min(MathUtil.Hypot(p.X - level.Spawn.X, p.Y - level.Spawn.Y), MathUtil.Hypot(p.X - level.Base.X, p.Y - level.Base.Y)) < FetchReach) l.Add(o);
+        }
+        foreach (TeamUnit o in _wrecks) Look(o);
+        foreach (TeamUnit o in _team) Look(o);
+        return l;
+    }
+
     private void HandOver(TeamUnit u)
     {
         Unload(u);
         u.Site.World.Leave(u.Robot);
         u.Out = true;
+        foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
         if (u.Was is { Foreign: true }) Deliver(JobKind.Recover);
     }
 

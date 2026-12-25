@@ -35,7 +35,11 @@ public sealed record FloorState(int Floor)
 
 /// <summary>A unit that was left behind.</summary>
 /// <param name="Foreign">It is somebody else's.</param>
-public sealed record Wreck(Owned Unit, int Floor, double X, double Y, double Yaw, bool Foreign = false);
+public sealed record Wreck(Owned Unit, int Floor, double X, double Y, double Yaw, bool Foreign = false)
+{
+    /// <summary>The same unit in the same place, also when one of the two has been through a file.</summary>
+    public bool Is(Wreck o) => Floor == o.Floor && X == o.X && Y == o.Y && Foreign == o.Foreign && Unit.Unit == o.Unit.Unit && Unit.Name == o.Unit.Name;
+}
 
 /// <summary>Everything that is different in a bunker since somebody first went in.</summary>
 public sealed record PlaceState(int Id)

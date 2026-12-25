@@ -142,6 +142,114 @@ public class PlaceTests
         Assert.Single(last.StateOf(job.Place.Id).Floors[0].Relays);
     }
 
+    /// <summary>A run that finds an old hopper in the bunker, through a save or not, on the strap or let go at the way in.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_unit_that_was_brought_back_is_not_left_below(bool loaded, bool letGo)
+    {
+        Contract job = Start.Offers()[0];
+        Vec2 home = new Expedition(Start.Go(job, Tracks)).Team[0].Site.Level.Spawn;
+        var old = new Wreck(new Owned("Hopper") { Name = "Old one" }, 0, home.X + 0.5, home.Y, 0);
+        var far = new Wreck(new Owned("Hopper") { Name = "Other" }, 0, home.X + 4, home.Y, 0);
+        Career before = Start with { Places = new[] { new PlaceState(job.Place.Id) { Runs = 1, Reached = 1, Wrecks = new[] { old, far } } } };
+        job = before.Offers().First(o => o.Place.Id == job.Place.Id);
+        var x = new Expedition(before.Go(job, Tracks));
+        TeamUnit u = x.Team[0];
+        var t = (WalkerRobot)u.Robot;
+        Put(u, home);
+        u.Site.World.Run(0.5);
+        ArmOption hook = u.Site.World.ArmOptions(t).Find(o => o.Task == ArmTask.Tow)!;
+        u.Site.World.UseArm(t, hook);
+        u.Site.World.Run(8);
+        Assert.Equal("Old one", x.Towed(u)?.Name);
+        if (loaded)
+        {
+            // both the run and the career come out of their files, as in a slot
+            x = Expedition.Resume(RunState.Parse(x.Save().Write())!, UnitKind.All, out string? why)!;
+            Assert.Null(why);
+            before = Career.Read(before.Write())!;
+            u = x.Team[0];
+            t = (WalkerRobot)u.Robot;
+            u.Site.World.Run(0.5);
+        }
+        if (letGo) { u.Site.World.UseArm(t); u.Site.World.Run(0.5); Assert.Null(x.Towed(u)); }
+        Assert.Contains("Old one", x.Use(u));
+        x.Use(u);
+        var (next, _) = before.Settle(job, x, new[] { 0 }, _ => 0);
+        Assert.Single(next.Units, o => o.Name == "Old one");
+        Assert.Equal("Other", Assert.Single(next.StateOf(job.Place.Id).Wrecks).Unit.Name);
+
+        // a career from before this was mended has it in both places
+        Career twice = next with { Places = new[] { next.StateOf(job.Place.Id) with { Wrecks = new[] { old, far } } } };
+        Assert.Equal("Other", Assert.Single(Career.Read(twice.Write())!.StateOf(job.Place.Id).Wrecks).Unit.Name);
+    }
+
+    /// <summary>Several units dragged to the way in one after the other and let go there all come home with the one that leaves.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Everything_let_go_at_the_way_in_comes_home(bool loaded)
+    {
+        Career all = Start with { Units = new[] { new Owned("Tracks") { Name = "T" }, new Owned("Rover") { Name = "Broken" }, new Owned("Hopper") { Name = "Folded" }, new Owned("Rover") { Name = "Fit" } }, Techs = Start.Techs.Append("team-3").Append("team-4").ToArray() };
+        Contract job = all.Offers()[0];
+        Vec2 home = new Expedition(all.Go(job, Tracks)).Team[0].Site.Level.Spawn;
+        var old = new[] { new Wreck(new Owned("Hopper") { Name = "Old one" }, 0, home.X + 0.5, home.Y, 0), new Wreck(new Owned("Rover") { Name = "Older" }, 0, home.X + 0.5, home.Y + 0.6, 1) };
+        all = all with { Places = new[] { new PlaceState(job.Place.Id) { Runs = 1, Reached = 1, Wrecks = old } } };
+        job = all.Offers().First(o => o.Place.Id == job.Place.Id);
+        var x = new Expedition(all.Go(job, Tracks, Rover with { Name = "Broken" }, new Crew(UnitKind.Hopper, Pack.Empty) { Name = "Folded" }, Rover with { Name = "Fit" }));
+        World w = x.Team[0].Site.World;
+        w.Run(0.5);
+        x.Team[1].Robot.Hurt(99);
+        w.Fold(x.Team[2].Robot);
+        w.Run(3);
+        // each of them on the strap to the way in, and off it
+        int hooked = 0;
+        foreach (TeamUnit o in x.Wrecks.Concat(new[] { x.Team[1], x.Team[2] }))
+        {
+            var t = (WalkerRobot)x.Team[0].Robot;
+            foreach (double side in new[] { 0, 1.57, 3.14, 4.71 })
+            {
+                double a = side;
+                t.Drive.Reset(new Vec2(o.Robot.Position.X - 0.42 * Math.Cos(a), o.Robot.Position.Y - 0.42 * Math.Sin(a)), a);
+                w.Run(0.3);
+                if (w.ArmOptions(t).Find(k => k.Task == ArmTask.Tow && ReferenceEquals(k.Unit, o.Robot)) is not { } hook) continue;
+                w.UseArm(t, hook);
+                w.Run(8);
+                if (ReferenceEquals(o, x.Towed(x.Team[0]))) break;
+            }
+            if (ReferenceEquals(o, x.Towed(x.Team[0]))) hooked++;
+            t.Drive.Reset(home, 0);
+            w.Run(8);
+            if (t.Towing is not null) w.UseArm(t);
+            w.Run(0.5);
+            Assert.Null(t.Towing);
+        }
+        Assert.Equal(4, hooked);
+        if (loaded)
+        {
+            x = Expedition.Resume(RunState.Parse(x.Save().Write())!, UnitKind.All, out _)!;
+            all = Career.Read(all.Write())!;
+            x.Team[0].Site.World.Run(0.5);
+        }
+        string first = x.Use(x.Team[0]), second = x.Use(x.Team[0]);
+        _out.WriteLine($"> {first} / {second}");
+        Assert.True(x.Team[0].Out && x.Team[1].Out && x.Team[2].Out && x.Wrecks.All(o => o.Out));
+        // the one that stands there on its wheels is still the operator's, and the run goes on until it is out too
+        Assert.False(x.Team[3].Out);
+        Assert.Equal(MissionResult.Running, x.Result);
+        ((WalkerRobot)x.Team[3].Robot).Drive.Reset(home, 0);
+        x.Team[3].Site.World.Run(6);
+        x.Use(x.Team[3]);
+        x.Use(x.Team[3]);
+        Assert.NotEqual(MissionResult.Running, x.Result);
+        var (next, _) = all.Settle(job, x, new[] { 0, 1, 2, 3 }, _ => 0);
+        Assert.Equal(new[] { "Broken", "Fit", "Folded", "Old one", "Older", "T" }, next.Units.Select(o => o.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Empty(next.StateOf(job.Place.Id).Wrecks);
+    }
+
     [Fact]
     public void The_lift_goes_deeper_than_the_plan_only_after_the_job()
     {

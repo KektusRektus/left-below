@@ -358,6 +358,7 @@ public sealed record Career
         foreach (TeamUnit w in run.Wrecks)
         {
             if (!w.Out || w.Was is not { Foreign: false } old) continue;
+            if (old.Unit.Name is { } name && units.Exists(o => o?.Name == name)) continue; // (it was back already, see Unhaunted)
             units.Add(old.Unit with { Condition = 0.1, Scars = Add(old.Unit.Scars, $"recovered from {c.Site}") });
             lines.Add(($"{old.Unit.Called} recovered", 0));
         }
@@ -435,10 +436,27 @@ public sealed record Career
             if (JsonSerializer.Deserialize<Career>(json, Options) is not { Units: { Count: > 0 }, Techs: not null, Plans: not null } c || !(c.Scrap >= 0)) return null;
             using JsonDocument d = JsonDocument.Parse(json);
             c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>() };
-            return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Christened();
+            return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Unhaunted().Christened();
         }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
+    }
+
+    /// <summary>Until v0.6.1 a unit that was brought back stayed on the list of its bunker when the run had been loaded from a save.
+    /// Names are given once: one that stands in the depot does not lie anywhere.</summary>
+    private Career Unhaunted()
+    {
+        bool Back(Wreck w) => !w.Foreign && w.Unit.Name is { } name && new List<Owned>(Units).Exists(o => o.Name == name);
+        var places = new List<PlaceState>();
+        bool any = false;
+        foreach (PlaceState p in Places)
+        {
+            var still = new List<Wreck>(p.Wrecks);
+            bool some = still.RemoveAll(Back) > 0;
+            any |= some;
+            places.Add(some ? p with { Wrecks = still } : p);
+        }
+        return any ? this with { Places = places } : this;
     }
 
     /// <summary>Until 2026-12-24 equipment was sold in kits: what was in them stays bought.</summary>
