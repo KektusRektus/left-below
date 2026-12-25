@@ -183,7 +183,9 @@ public partial class Main : Node
         depot.Deploy += job =>
         {
             _job = job;
-            CallDeferred(career.Runs == 0 && job.Contract.Kind != Sim.Missions.JobKind.Training ? MethodName.ShowIntro : MethodName.ShowTerminal);
+            // (a new operator sees it, whether the course comes first or a real job; no more once the course is done or somebody was below)
+            bool first = career.Runs == 0 && (!career.Trained || job.Contract.Kind != Sim.Missions.JobKind.Training);
+            CallDeferred(first ? MethodName.ShowIntro : MethodName.ShowTerminal);
         };
         Show(depot);
     }
@@ -332,6 +334,7 @@ public partial class Main : Node
     {
         if (GD.Load<PackedScene>(IntroScene)?.Instantiate() is not IntroCutscene intro)
         {
+            GD.PushError("no opening scene");
             ShowTerminal();
             return;
         }
@@ -341,6 +344,9 @@ public partial class Main : Node
         _music.Play(MusicDirector.Intro, loop: false, fade: 0.8);
         intro.Finished += () => CallDeferred(MethodName.ShowTerminal);
         Show(intro);
+        ulong from = Time.GetTicksMsec();
+        // (the release is tried without a picture: this line tells that the scene is in it and runs)
+        GetTree().CreateTimer(3).Timeout += () => { if (ReferenceEquals(_screen, intro)) GD.Print($"opening scene runs, {(Time.GetTicksMsec() - from) / 1000.0:F1} s"); };
     }
 
     private void ShowTerminal()

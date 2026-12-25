@@ -83,14 +83,15 @@ jobs:
         run: |
           $dir = New-Item -ItemType Directory "$env:RUNNER_TEMP\try"
           Copy-Item "out\$env:PROGRAM" $dir
-          foreach ($run in @(@('menu', '--menu --lang=cs'), @('play', '--play --unit=Heavy --mates=scout@0,hopper@0 --lang=cs'))) {
+          foreach ($run in @(@('menu', '--menu --lang=cs'), @('play', '--play --unit=Heavy --mates=scout@0,hopper@0 --lang=cs'), @('intro', '--intro --lang=cs'))) {
             $log = "$dir\$($run[0]).log"
             $p = Start-Process "$dir\$env:PROGRAM" -ArgumentList "--headless --log-file `"$log`" --quit-after 600 -- $($run[1])" -PassThru
             if (-not $p.WaitForExit(180000)) { $p.Kill(); Get-Content $log; throw "$($run[0]): does not end" }
             Get-Content $log
             if ($p.ExitCode -ne 0) { throw "$($run[0]): exit code $($p.ExitCode)" }
             if (-not (Select-String -Quiet 'Left Below boot OK' $log)) { throw "$($run[0]): did not start" }
-            if (Select-String -Quiet 'Exception|has no file yet|Czech texts|SCRIPT ERROR' $log) { throw "$($run[0]): errors" }
+            if ($run[0] -eq 'intro' -and -not (Select-String -Quiet 'opening scene runs' $log)) { throw "intro: did not run" }
+            if (Select-String -Quiet 'Exception|has no file yet|Czech texts|SCRIPT ERROR|no opening scene' $log) { throw "$($run[0]): errors" }
           }
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
