@@ -270,6 +270,26 @@ public class LineTests
         Assert.Equal(2, Expedition.Resume(RunState.Parse(y.Save().Write())!, UnitKind.All, out _)!.At(0).World.Lines.Count);
     }
 
+    /// <summary>Until v0.8.0 a save had the fibre with the unit.</summary>
+    [Fact]
+    public void A_fibre_out_of_an_older_save_goes_on()
+    {
+        var x = new Expedition(PlaySetup.Default(7) with { Unit = UnitKind.Rover, Pack = Pack.Of("fibre"), Difficulty = Difficulty.Empty });
+        x.Team[0].Site.World.Run(0.3);
+        RunState now = x.Save();
+        Line l = ((WalkerRobot)x.Team[0].Robot).Fibre!;
+        RunState old = now with
+        {
+            Floors = now.Floors.Select(f => f with { Floor = f.Floor with { Lines = Array.Empty<LineState>() } }).ToArray(),
+            Team = now.Team.Select(u => u with { Bodies = u.Bodies.Select(b => b with { Spools = Array.Empty<SpoolState>(), Fibre = new FibreState(l.Path, 41, true, null) }).ToArray() }).ToArray(),
+        };
+        Expedition y = Expedition.Resume(RunState.Parse(old.Write())!, UnitKind.All, out string? why)!;
+        Assert.Null(why);
+        y.Team[0].Site.World.Run(0.3);
+        Assert.Equal(41, ((WalkerRobot)y.Team[0].Robot).Fibre!.Left, 0);
+        Assert.True(y.Team[0].Link.Wired);
+    }
+
     [Fact]
     public void Spools_are_paid_for_every_time()
     {
