@@ -27,6 +27,47 @@ public static class CareerFile
         if (f is null) GD.PushWarning($"career not saved: {FileAccess.GetOpenError()}");
         else f.StoreString(c.Write());
     }
+
+    private const string Part = "career.json", MapPart = "maps/";
+
+    /// <summary>The career and its maps as parts of a save.</summary>
+    public static void Collect(Career c, Dictionary<string, byte[]> parts)
+    {
+        parts[Part] = c.Write().ToUtf8Buffer();
+        foreach (string f in Maps(c.Seed)) parts[MapPart + f] = FileAccess.GetFileAsBytes(Folder.PathJoin(f));
+    }
+
+    /// <summary>The career in a save. Null: none, or none that can be read.</summary>
+    public static Career? In(IReadOnlyDictionary<string, byte[]> parts) => parts.TryGetValue(Part, out byte[]? text) ? Career.Read(text.GetStringFromUtf8()) : null;
+
+    /// <summary>The career of a save takes the place of the one being played, with the maps as they were then.</summary>
+    public static void Restore(Career c, IReadOnlyDictionary<string, byte[]> parts)
+    {
+        Save(c);
+        // maps of this career made since would show what it has not seen
+        foreach (string f in Maps(c.Seed)) if (!parts.ContainsKey(MapPart + f)) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(Folder.PathJoin(f)));
+        DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(Folder));
+        foreach (var (name, bytes) in parts)
+        {
+            if (!name.StartsWith(MapPart) || !Ours(name[MapPart.Length..], c.Seed)) continue;
+            using FileAccess? to = FileAccess.Open(Folder.PathJoin(name[MapPart.Length..]), FileAccess.ModeFlags.Write);
+            if (to is null) GD.PushWarning($"map not restored: {FileAccess.GetOpenError()}");
+            else to.StoreBuffer(bytes);
+        }
+    }
+
+    private static string Folder => Path.GetBaseName() + "_maps";
+
+    /// <summary>A map file of the career with this seed, and nothing but a file name.</summary>
+    private static bool Ours(string file, int seed) => file.StartsWith($"{seed}-") && file.EndsWith(".map") && file.IndexOfAny(new[] { '/', '\\', ':' }) < 0;
+
+    private static List<string> Maps(int seed)
+    {
+        var l = new List<string>();
+        using DirAccess? dir = DirAccess.Open(Folder);
+        if (dir is not null) foreach (string f in dir.GetFiles()) if (Ours(f, seed)) l.Add(f);
+        return l;
+    }
 }
 
 /// <summary>What was chosen in the depot for one run.</summary>
@@ -50,7 +91,9 @@ public partial class Depot : Control
     private string _said = "";
 
     public event Action<Job>? Deploy;
-    public event Action? Leave;
+    public event Action? Leave, OpenSaves;
+    /// <summary>The career as it is on the screen.</summary>
+    public Career Career => _career;
 
     /// <param name="bill">What the last run came to (null: just arrived).</param>
     public Depot(Career career, SoundBank? sounds, Settlement? bill = null)
@@ -58,8 +101,7 @@ public partial class Depot : Control
         _career = career;
         _sounds = sounds;
         _bill = bill;
-        _kinds.AddRange(UnitKind.All);
-        foreach (RobotDesign d in DesignStore.All()) if (DesignBuilder.Build(d).Kind is { } k && !_kinds.Exists(o => o.Name == k.Name)) _kinds.Add(k);
+        _kinds.AddRange(DesignStore.Kinds());
         _team.Add((IndexOfWalker(), PackOf(IndexOfWalker())));
     }
 
@@ -185,7 +227,8 @@ public partial class Depot : Control
         actions.AddChild(go);
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Key(actions, "saves", false, () => OpenSaves?.Invoke(), "Save, load").SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
@@ -344,6 +387,7 @@ public partial class Depot : Control
             case Godot.Key.Enter or Godot.Key.KpEnter: Go(); break;
             case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % _career.Known.Count); break;
             case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + _career.Known.Count - 1) % _career.Known.Count); break;
+            case Godot.Key.S: OpenSaves?.Invoke(); break;
             case Godot.Key.Escape: Leave?.Invoke(); break;
             default: return;
         }

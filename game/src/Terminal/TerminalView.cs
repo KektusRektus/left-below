@@ -32,6 +32,12 @@ public partial class TerminalView : Control
     public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
     /// <summary>The operator abandoned the run from the pause menu.</summary>
     public event System.Action? QuitToMenu;
+    /// <summary>The operator wants to save or load.</summary>
+    public event System.Action? OpenSaves;
+    /// <summary>A run to go on with (set before the view enters the tree).</summary>
+    public ResumedRun? Resumed { get; set; }
+    /// <summary>Adds the run, as it is now, to a save's parts.</summary>
+    public void Save(Dictionary<string, byte[]> parts) => _level.Save(parts);
     /// <summary>Music and ambience (set by Main; null = silent).</summary>
     public Saltopto.Game.Audio.MusicDirector? Music { get; set; }
     /// <summary>The game's sounds (set by Main; null = silent).</summary>
@@ -95,7 +101,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(_screen);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
         _screen.AddChild(viewport);
-        _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed, Survey = Survey };
+        _level = new LevelDebugView { OperatorView = true, Once = Career, Setup = Setup, Seed = Setup.Seed, Survey = Survey, Resumed = Resumed };
         _level.Rebuilt += AttachSession;
         _level.Arrived += OnArrived;
         viewport.AddChild(_level);
@@ -660,9 +666,12 @@ public partial class TerminalView : Control
             Report("Multiple contacts on hull. Strobe: L");
         }
         (_hitsSeen, _bitesSeen) = (hits, bites);
-        if (h.Paused && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Paused") Report("Paused");
+        if (h.Paused && !_pauseSaid && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running) Report(Resumed is null ? "Paused" : "Run restored. Paused, resume with P");
+        _pauseSaid = h.Paused;
+        if (!h.Paused) Resumed = null; // (seen)
     }
 
+    private bool _pauseSaid;
     private int _bitesSeen;
     private double _bittenAt = -99;
 
@@ -740,7 +749,7 @@ public partial class TerminalView : Control
         RadioLink l = h.Link;
         double soc = r.Battery.Soc;
         _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
-        _plate.Show(1, soc, $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
+        _plate.Show(1, soc, _bay.Minutes > 999 ? $"{soc * 100:F0} %" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
         string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : l.LastAntenna == l.SecondAntenna ? " ANT 2" : "";
         if (linked && !_antennaTold && l is { Via: 0, Wired: false } && l.LastAntenna == l.SecondAntenna)
         {
@@ -851,6 +860,7 @@ public partial class TerminalView : Control
             _pause = new Saltopto.Game.Menu.PauseMenu { Career = Career, Levels = Levels, Sounds = Sounds };
             _pause.Resume += () => SetPaused(false);
             _pause.Abandon += () => QuitToMenu?.Invoke();
+            _pause.OpenSaves += () => OpenSaves?.Invoke();
             AddChild(_pause);
         }
         else

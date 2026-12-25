@@ -235,10 +235,10 @@ public partial class HopperDebugView : Node3D
     private void Connect()
     {
         _world = Site.World;
-        _unit = Member.Robot;
+        _unit = Member.On(Site.Floor) ?? Member.Robot; // (on this floor: it may be on another one by now)
         _hopper = _unit as Hopper;
         _walker = _unit as WalkerRobot;
-        _link = Member.Link;
+        _link = _unit.Radio!;
         _mission = Site.Mission;
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true },
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
@@ -360,7 +360,7 @@ public partial class HopperDebugView : Node3D
         Vec3 at = _station.LastFrame?.Position ?? _unit.Position;
         double yaw = _unit.Attitude.Yaw;
         Vec3 here = _unit.Position;
-        Node3D marker = PartLook.OnMap(PartCatalogue.Relay, new Color("#9ad8ff"), yaw), body = PartLook.Standing(PartCatalogue.Relay, new Vec3(here.X, here.Y, _world.Terrain.Height(here.X, here.Y)), yaw);
+        Node3D marker = PartLook.OnMap(PartCatalogue.Relay, RelayColour, yaw), body = PartLook.Standing(PartCatalogue.Relay, new Vec3(here.X, here.Y, _world.Terrain.Height(here.X, here.Y)), yaw);
         marker.Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
         AddChild(body);
         _relayBodies.Add(body);
@@ -446,6 +446,7 @@ public partial class HopperDebugView : Node3D
         Node3D marker = PartLook.OnMap(part, colour, yaw);
         marker.Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
         AddChild(marker);
+        _laid.Add(new LaidMark(part, colour.ToHtml(), marker.Position.X, marker.Position.Y, marker.Position.Z, yaw));
         Node3D body = PartLook.Standing(part, new Vec3(truth.X, truth.Y, _world.Terrain.Height(truth.X, truth.Y)), yaw);
         AddChild(body);
         _leftBodies.Add((body, gone));
@@ -768,6 +769,12 @@ public partial class HopperDebugView : Node3D
         if (!grew && _fibreCut == !f.Whole) return;
         if (!f.Whole && !_fibreCut) CommandReport = $"FIBRE cut, {f.Cut}. On radio";
         _fibreCut = !f.Whole;
+        DrawFibre();
+    }
+
+    private void DrawFibre()
+    {
+        if (_fibreTrail.Count < 2) return;
         if (_fibreView is null)
         {
             _fibreView = new MeshInstance3D { Name = "Fibre", Mesh = new ImmediateMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true } };
@@ -776,7 +783,6 @@ public partial class HopperDebugView : Node3D
         ((StandardMaterial3D)_fibreView.MaterialOverride).AlbedoColor = _fibreCut ? new Color("#5a4632") : new Color("#9ad8ff");
         var mesh = (ImmediateMesh)_fibreView.Mesh;
         mesh.ClearSurfaces();
-        if (_fibreTrail.Count < 2) return;
         mesh.SurfaceBegin(Mesh.PrimitiveType.LineStrip);
         foreach (Vector3 v in _fibreTrail) mesh.SurfaceAddVertex(v);
         mesh.SurfaceEnd();

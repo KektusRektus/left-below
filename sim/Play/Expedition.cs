@@ -141,6 +141,8 @@ public sealed class TeamUnit
     public required Site Site { get; set; }
     public IRobot Robot => Bodies[Site.Floor];
     public RadioLink Link => Robot.Radio!;
+    /// <summary>What there is of it on a floor (null: it has not been there).</summary>
+    public IRobot? On(int floor) => Bodies.GetValueOrDefault(floor);
     /// <summary>The lift under it moves: to which floor, and when it is there (its floor's clock).</summary>
     public (int To, double Done, Vec3 From)? Ride { get; internal set; }
     /// <summary>The unit it rides on (null: it goes by itself).</summary>

@@ -40,6 +40,7 @@ public partial class Main : Node
 
         string start = "menu", edit = "";
         bool explicitStart = false;
+        int load = 0;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run") { start = a[2..]; explicitStart = true; }
@@ -58,6 +59,9 @@ public partial class Main : Node
                 });
             else if (a.StartsWith("--settings=")) AudioLevels.Path = a["--settings=".Length..];
             else if (a.StartsWith("--career=")) CareerFile.Path = a["--career=".Length..];
+            else if (a.StartsWith("--saves=")) SaveSlots.Folder = a["--saves=".Length..];
+            else if (a.StartsWith("--load=")) { load = int.Parse(a["--load=".Length..]); start = "load"; explicitStart = true; } // straight into a save
+            else if (a.StartsWith("--save=")) At(a["--save=".Length..], n => { ulong t = Time.GetTicksMsec(); GD.Print($"saved: {SaveInto(int.Parse(n)) ?? "ok"}, {Time.GetTicksMsec() - t} ms"); }); // --save=2@8: into slot 2 after 8 s (smoke runs)
             else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
             else if (a.StartsWith("--edit=")) edit = a["--edit=".Length..];
             else if (a.StartsWith("--design=")) LoadDesign(a["--design=".Length..]);
@@ -91,6 +95,7 @@ public partial class Main : Node
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
             case "depot": OpenDepot(); break;
+            case "load": if (LoadFrom(load) is { } failed) { GD.PushError($"not loaded: {failed}"); ShowMenu(); } break;
             case "career-run": OpenDepot(); (_screen as Depot)?.DeployNow(); break; // smoke runs
             default: ShowMenu(); break;
         }
@@ -128,6 +133,7 @@ public partial class Main : Node
         };
         menu.OpenDepot += () => CallDeferred(MethodName.OpenDepot);
         menu.OpenEditor += () => CallDeferred(MethodName.OpenEditor);
+        menu.OpenSaves += OpenSaves;
         Show(menu);
     }
 
@@ -143,6 +149,7 @@ public partial class Main : Node
         var depot = new Depot(career, _sounds, _bill);
         _bill = null;
         depot.Leave += () => CallDeferred(MethodName.ShowMenu);
+        depot.OpenSaves += OpenSaves;
         depot.Deploy += job =>
         {
             _job = job;
@@ -161,6 +168,84 @@ public partial class Main : Node
         _job = null;
         _music.FadeOut(0.8);
         CallDeferred(MethodName.OpenDepot);
+    }
+
+    // ---------------------------------------------------------------- saves (docs/SAVES.md)
+
+    private Debug.ResumedRun? _resumed;
+    private const string JobPart = "job.json";
+    /// <summary>Which contract of the career's offers the run is for, and which of its units went.</summary>
+    private sealed record JobNote(int Place, int[] Used);
+
+    /// <summary>The slots over the screen there is.</summary>
+    private void OpenSaves()
+    {
+        if (_screen is null) return;
+        _sounds.Play("ui_move");
+        _screen.AddChild(new SlotsMenu
+        {
+            Name = "Slots", Sounds = _sounds, Save = _screen is MainMenu ? null : SaveInto, Load = LoadFrom,
+            Costs = note => _screen is TerminalView { Run.Result: Sim.Missions.MissionResult.Running } ? "Ends the current run without saving"
+                : note.Career && FileAccess.FileExists(CareerFile.Path) ? "Replaces the current career" : null,
+        });
+    }
+
+    /// <summary>What is on the screen goes into a slot. Null when it worked, else why not.</summary>
+    private string? SaveInto(int slot)
+    {
+        var parts = new System.Collections.Generic.Dictionary<string, byte[]>();
+        string when = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        if (_screen is Depot depot)
+        {
+            CareerFile.Collect(depot.Career, parts);
+            return SaveSlots.Write(slot, new SaveNote(when, "DEPOT", $"runs {depot.Career.Runs} · scrap {depot.Career.Scrap:F0}", Run: false, Career: true), parts);
+        }
+        if (_screen is not TerminalView terminal) return "Nothing to save";
+        if (terminal.Run.Result != Sim.Missions.MissionResult.Running) return "Run is over";
+        terminal.Save(parts);
+        if (_job is { } job)
+        {
+            if (CareerFile.Load() is not { } career) return "Career file missing";
+            CareerFile.Collect(career, parts);
+            parts[JobPart] = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new JobNote(job.Contract.Place.Id, job.Used));
+        }
+        Expedition run = terminal.Run;
+        int deep = 0, up = 0;
+        double t = run.At(0).World.Time;
+        foreach (TeamUnit u in run.Team) if (!u.Out && !u.Lost) { up++; deep = System.Math.Max(deep, u.Site.Floor); }
+        string detail = $"{(run.Floors > 1 ? $"level {deep + 1} · " : "")}{up} of {run.Team.Count} unit{(run.Team.Count > 1 ? "s" : "")} up · {(int)t / 60:00}:{(int)t % 60:00}";
+        return SaveSlots.Write(slot, new SaveNote(when, _job?.Contract.Site.ToUpperInvariant() ?? $"QUICK RUN · SEED {run.Setup.Seed}", detail, Run: true, Career: _job is not null), parts);
+    }
+
+    /// <summary>Goes on from a slot. Everything is read before anything that is there now is touched. Null when it worked, else why not.</summary>
+    private string? LoadFrom(int slot)
+    {
+        if (SaveSlots.Read(slot) is not { } save) return "Save unreadable";
+        var parts = save.Parts;
+        Career? career = CareerFile.In(parts);
+        if (career is null && save.Note.Career) return "Career data damaged";
+        Debug.ResumedRun? run = null;
+        Job? job = null;
+        if (Debug.LevelDebugView.HasRun(parts))
+        {
+            run = Debug.LevelDebugView.Read(parts, DesignStore.Kinds(), out string? why);
+            if (run is null) return $"Run not restored: {why}";
+            if (parts.TryGetValue(JobPart, out byte[]? text))
+            {
+                JobNote? note = null;
+                try { note = System.Text.Json.JsonSerializer.Deserialize<JobNote>(text); } catch (System.Text.Json.JsonException) { }
+                if (note is not null && career is not null)
+                    foreach (Contract c in career.Offers()) if (c.Place.Id == note.Place) job = new Job(c, run.Run.Setup, note.Used);
+                if (job is null) return "Run not restored: contract not found";
+            }
+        }
+        else if (career is null) return "Save is empty";
+        if (career is not null) CareerFile.Restore(career, parts);
+        (_job, _resumed, _bill) = (job, run, null);
+        if (run is null) { CallDeferred(MethodName.OpenDepot); return null; }
+        if (job is null) _setup = run.Run.Setup;
+        CallDeferred(MethodName.ShowTerminal);
+        return null;
     }
 
     private RobotDesign _design = DesignTemplates.Rover;
@@ -212,7 +297,9 @@ public partial class Main : Node
         _music.StartAmbience();
         bool career = _job is not null;
         System.Func<int, string>? survey = _job is { } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
-        var terminal = new TerminalView { Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
+        var terminal = new TerminalView { Resumed = _resumed, Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
+        _resumed = null;
+        terminal.OpenSaves += OpenSaves;
         terminal.QuitToMenu += () =>
         {
             if (career) { Settle(terminal); return; }

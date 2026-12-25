@@ -127,6 +127,11 @@ Three volumes, MASTER, SFX and MUSIC, in SETTINGS of the main menu (S) and in th
 SFX is everything that is not a music track: effects, the bunker's air and the terminal's own sounds. Kept in `user://settings.cfg`.
 The scale is squared, so 50 % is -12 dB and sounds about half as loud; 0 mutes.
 
+## Saves (`SaveSlots`, `SlotsMenu`)
+Three rows over the screen they were opened from: number, what is in it, when it was made; SAVE or OVERWRITE, and LOAD. What
+would lose something turns into CONFIRM and the line below says what is lost. From the pause menu, the depot (S) and, to load
+only, the main menu (L). docs/SAVES.md.
+
 ## Main menu (game/src/Menu/MainMenu.cs)
 Same system as the terminal: Title brand with the cursor glow, one `TerminalPanel` "Play · new operation" with
 two panels of independent ribbon-key rows, who goes in and where to (solid fill = chosen), the site seed (◀ ▶

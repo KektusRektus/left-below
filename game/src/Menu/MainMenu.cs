@@ -25,7 +25,7 @@ public partial class MainMenu : Control
     /// <summary>The operator chose a run.</summary>
     public event Action<PlaySetup>? Deploy;
     /// <summary>To the robot editor.</summary>
-    public event Action? OpenEditor, OpenDepot;
+    public event Action? OpenEditor, OpenDepot, OpenSaves;
 
     public MainMenu() : this(PlaySetup.Default(), null, null) { }
 
@@ -123,6 +123,9 @@ public partial class MainMenu : Control
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
+        var saves = new RibbonKey("load") { TooltipText = "Saved careers and runs", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        saves.Pressed += () => OpenSaves?.Invoke();
+        actions.AddChild(saves);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var settings = new RibbonKey("settings") { TooltipText = "Volumes", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         settings.Pressed += OpenSettings;
@@ -133,7 +136,7 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · L load · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
@@ -275,6 +278,7 @@ public partial class MainMenu : Control
             case Key.C when !key.Echo: OpenDepot?.Invoke(); break;
             case Key.W when !key.Echo: OpenEditor?.Invoke(); break;
             case Key.S when !key.Echo: OpenSettings(); break;
+            case Key.L when !key.Echo: OpenSaves?.Invoke(); break;
             case Key.Escape when !key.Echo: GetTree().Quit(); break;
             default: return;
         }

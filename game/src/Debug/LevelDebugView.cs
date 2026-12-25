@@ -295,15 +295,17 @@ public partial class LevelDebugView : Node3D
     /// <summary>The map of a floor.</summary>
     public SiteMapView CloudOf(Saltopto.Sim.Play.Site site) => StoreyOf(site).Cloud;
 
-    private HopperDebugView ViewOf(Saltopto.Sim.Play.TeamUnit u)
+    /// <param name="on">Its view of another floor than the one it is on (null: of that one).</param>
+    private HopperDebugView ViewOf(Saltopto.Sim.Play.TeamUnit u, Saltopto.Sim.Play.Site? on = null)
     {
-        if (_views.TryGetValue((u.Index, u.Site.Floor), out HopperDebugView? v)) return v;
-        Storey f = StoreyOf(u.Site);
+        Saltopto.Sim.Play.Site site = on ?? u.Site;
+        if (_views.TryGetValue((u.Index, site.Floor), out HopperDebugView? v)) return v;
+        Storey f = StoreyOf(site);
         bool first = true;
-        foreach (HopperDebugView o in _views.Values) first &= !ReferenceEquals(o.Site, u.Site);
-        v = new HopperDebugView(this, u, u.Site, _camera, first) { HudVisible = false };
+        foreach (HopperDebugView o in _views.Values) first &= !ReferenceEquals(o.Site, site);
+        v = new HopperDebugView(this, u, site, _camera, first) { HudVisible = false };
         f.Root.AddChild(v);
-        _views[(u.Index, u.Site.Floor)] = v;
+        _views[(u.Index, site.Floor)] = v;
         return v;
     }
 
@@ -382,13 +384,16 @@ public partial class LevelDebugView : Node3D
         _checkDue = 0;
 
         ulong t0 = Time.GetTicksUsec();
-        _run = new Saltopto.Sim.Play.Expedition(Setup with { Seed = Seed });
+        ResumedRun? resumed = Resumed;
+        Resumed = null;
+        _run = resumed?.Run ?? new Saltopto.Sim.Play.Expedition(Setup with { Seed = Seed });
         ulong t1 = Time.GetTicksUsec();
         BunkerLevel level = _run.At(0).Level;
-        foreach (var u in _run.Team) ViewOf(u);
+        if (resumed is null) foreach (var u in _run.Team) ViewOf(u);
         GD.Print($"Bunker seed {Seed}: {_run.Floors} floor(s), {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, {level.Puddles.Count} puddles, way in ({level.Spawn.X:F1}, {level.Spawn.Y:F1}), generated in {(t1 - t0) / 1000.0:F1} ms, doors: " +
                  string.Join("  ", System.Linq.Enumerable.Select(level.Doors, d => $"{d.Lock} ({d.At.X:F1}, {d.At.Y:F1})")) + (level.Lift is { } lift ? $", lift ({lift.X:F1}, {lift.Y:F1})" : ""));
-        Activate(0);
+        if (resumed is null) Activate(0);
+        else Show(resumed);
     }
 
     /// <summary>The true level of a floor as meshes.</summary>

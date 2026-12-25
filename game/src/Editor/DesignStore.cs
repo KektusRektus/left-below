@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Saltopto.Sim.Design;
+using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Editor;
 
@@ -24,6 +25,14 @@ public static class DesignStore
             if (DesignFile.Read(FileAccess.GetFileAsString(Folder.PathJoin(f)), out string error) is { } d) l.Add(d);
             else GD.PushWarning($"{f} is not a robot design: {error}");
         }
+        return l;
+    }
+
+    /// <summary>Every unit there is: the stock ones and those built here that can go in.</summary>
+    public static List<UnitKind> Kinds()
+    {
+        var l = new List<UnitKind>(UnitKind.All);
+        foreach (RobotDesign d in All()) if (DesignBuilder.Build(d).Kind is { } k && !l.Exists(o => o.Name == k.Name)) l.Add(k);
         return l;
     }
 

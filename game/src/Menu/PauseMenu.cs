@@ -7,7 +7,7 @@ namespace Saltopto.Game.Menu;
 /// <summary>The pause overlay over the terminal (Esc): resume, abandon the run to the main menu, or quit.</summary>
 public partial class PauseMenu : Control
 {
-    public event Action? Resume, Abandon;
+    public event Action? Resume, Abandon, OpenSaves;
     /// <summary>Walking away settles the run: units still below are lost.</summary>
     public bool Career { get; init; }
     public Saltopto.Game.Audio.AudioLevels? Levels { get; init; }
@@ -32,6 +32,9 @@ public partial class PauseMenu : Control
         var resume = new MainButton("Resume ▸");
         resume.Pressed += () => Resume?.Invoke();
         v.AddChild(resume);
+        var saves = new RibbonKey("save · load");
+        saves.Pressed += () => OpenSaves?.Invoke();
+        v.AddChild(saves);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 6);
         var abandon = new RibbonKey(Career ? "abandon · units below are written off" : "abandon · main menu");

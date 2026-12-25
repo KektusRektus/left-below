@@ -39,6 +39,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Loader, ticks (with ventilation), rigger and sentry besides the stalker, all of them machines; smoke, steam, live water; reverb from the room's shape
 - [x] Bunkers laid out like built ones; a map of the country, bunkers that last, papers that lead to others
 - [x] Jobs of seven kinds, hearsay before a run, one level deeper after the job, unrest, strange data (docs/CAREER.md)
+- [x] Three save slots, at any time, in a run too (docs/SAVES.md)
 - [ ] A bunker of the week with a shared seed; the first half hour (jobs that teach)
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
