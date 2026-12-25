@@ -65,6 +65,8 @@ public partial class TechMap : Control
         }
     }
 
+    public override void _Notification(int what) { if (what == NotificationTranslationChanged) QueueRedraw(); }
+
     public override void _Draw()
     {
         if (_boxes.Count == 0) Lay();
@@ -122,6 +124,9 @@ public partial class TechMap : Control
         return text.TrimEnd() + "…";
     }
 
+    public override string _GetTooltip(Vector2 at) => At(at) is { } id && TechTree.Find(id) is { } t ? Tip.Of(t.Name, Primer.Of(t), t.Kind is TechKind.Upgrade or TechKind.Tuning ? t.Note : "") : "";
+    public override Control _MakeCustomTooltip(string text) => Tip.Make(text);
+
     private string? At(Vector2 p) { foreach (var (id, r) in _boxes) if (r.HasPoint(p)) return id; return null; }
 
     /// <summary>The next box in a direction.</summary>
@@ -172,6 +177,13 @@ public static class TechText
         Say(t.Name.ToUpperInvariant(), TerminalStyle.Type.Title, TerminalStyle.Acc);
         Say(g.What, TerminalStyle.Type.Body, TerminalStyle.Ink);
         if (t.Kind is TechKind.Upgrade or TechKind.Tuning) Say(t.Note, TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        if (Primer.Of(t) is { } plain)
+        {
+            Head("IN PLAIN WORDS");
+            Say(plain.What, TerminalStyle.Type.Body, TerminalStyle.Ink);
+            Say("+ " + plain.Good, TerminalStyle.Type.Body, Tip.Plus);
+            Say("− " + plain.Bad, TerminalStyle.Type.Body, TerminalStyle.Bad);
+        }
         if (g.How.Length > 0)
         {
             Head("HOW TO USE IT");

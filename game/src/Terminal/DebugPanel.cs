@@ -33,6 +33,7 @@ public partial class DebugPanel : PanelContainer
         _level = level;
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
+        AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.96f }, TerminalStyle.Bad, 1, 10, 8));
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 6);

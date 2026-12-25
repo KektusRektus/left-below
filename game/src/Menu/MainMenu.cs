@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Saltopto.Game.Audio;
 using Saltopto.Game.Editor;
+using Saltopto.Game.Lang;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
 using Saltopto.Sim.Play;
@@ -73,9 +74,9 @@ public partial class MainMenu : Control
         VBoxContainer team = Side("Quick run · team"), rows = Side("Quick run · site");
 
         Slots(team);
-        Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true);
+        Choice(team, "Unit", UnitKind.All, u => u.Name, () => Chosen.Unit, u => Change(Chosen with { Unit = u }), wrap: true, tip: u => TechTree.Of(u) is { } t ? Tip.Of(u.Name, Primer.Of(t)) : u.Note);
         Built(team);
-        team.AddChild(TerminalStyle.Text("LOADOUT · LMB ADD, RMB REMOVE", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        team.AddChild(TerminalStyle.Text("LOADOUT · LMB ADD, RMB REMOVE · HOVER EXPLAINS", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         var pack = new PackPanel(_ => true);
         pack.Changed += p => { Change(Chosen with { Pack = p }); _sounds?.Play("ui_move"); Refresh(); };
         pack.Refused += () => _sounds?.Play("ui_deny");
@@ -87,7 +88,8 @@ public partial class MainMenu : Control
         Choice(rows, "Ends", Ending.All, e => e.Name, () => Ending.All[_setup.Return ? 1 : 0], e => _setup = _setup with { Return = e.Return });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Hostiles", Fauna.All, f => f.Name, () => _setup.Fauna, f => _setup = _setup with { Fauna = f });
-        Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
+        Choice(rows, "Debris", DebrisLevel.All, d => d == DebrisLevel.Heavy ? "Dense" : d.Name, // ("Heavy" is a machine)
+            () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });
         Choice(rows, "Hazards", HazardLevel.All, h => h.Name, () => _setup.Hazards, h => _setup = _setup with { Hazards = h });
         Choice(rows, "Site size", BunkerSize.All, s => s.Name, () => _setup.Size, s => _setup = _setup with { Size = s });
@@ -123,13 +125,14 @@ public partial class MainMenu : Control
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
-        var saves = new RibbonKey("load") { TooltipText = "Saved careers and runs", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var saves = new RibbonKey("load…") { TooltipText = "Saved careers and runs", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         saves.Pressed += () => OpenSaves?.Invoke();
         actions.AddChild(saves);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var settings = new RibbonKey("settings") { TooltipText = "Volumes", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var settings = new RibbonKey("settings") { TooltipText = "Volumes, language", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         settings.Pressed += OpenSettings;
         actions.AddChild(settings);
+        actions.AddChild(LanguageKeys.Other());
         var quit = new RibbonKey("quit");
         quit.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         quit.Pressed += () => GetTree().Quit();
@@ -216,7 +219,7 @@ public partial class MainMenu : Control
     }
 
     /// <summary>One setting: a label and a ribbon key per option, the chosen one lit.</summary>
-    private void Choice<T>(VBoxContainer rows, string name, T[] options, Func<T, string> label, Func<T> get, Action<T> set, bool wrap = false) where T : class
+    private void Choice<T>(VBoxContainer rows, string name, T[] options, Func<T, string> label, Func<T> get, Action<T> set, bool wrap = false, Func<T, string>? tip = null) where T : class
     {
         rows.AddChild(TerminalStyle.Text(name.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
         Container row = wrap ? new HFlowContainer() : new HBoxContainer();
@@ -224,7 +227,7 @@ public partial class MainMenu : Control
         rows.AddChild(row);
         foreach (T o in options)
         {
-            var key = new RibbonKey(label(o)) { CustomMinimumSize = new Vector2(96, 0) };
+            var key = new RibbonKey(label(o)) { CustomMinimumSize = new Vector2(96, 0), TooltipText = tip?.Invoke(o) ?? "" };
             key.Pressed += () =>
             {
                 set(o);
@@ -250,7 +253,7 @@ public partial class MainMenu : Control
         Difficulty d = _setup.Difficulty;
         double side = _setup.Bunker.Size;
         string team = "";
-        foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note}. Takes: {PackPanel.Line(c.Unit, c.Pack)}\n";
+        foreach (Crew c in _setup.Team) team += $"{c.Unit.Name}: {c.Unit.Note.TrimEnd('.')}. Takes: {PackPanel.Line(c.Unit, c.Pack)}\n";
         _summary.Text = $"{team}{d.Things} thing{(d.Things > 1 ? "s" : "")} · speed x{d.Thing.Speed:0.##} · back after x{d.Thing.Cooldown:0.##}" +
                         $"   |   {side:0} m across   |   debris x{_setup.Debris.Factor:0.##}, {_setup.Pits.Count} pit{(_setup.Pits.Count == 1 ? "" : "s")}, {_setup.Hazards.Count} hazard{(_setup.Hazards.Count == 1 ? "" : "s")}";
     }

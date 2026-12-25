@@ -220,7 +220,7 @@ public partial class HopperDebugView : Node3D
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
-        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -106, OffsetLeft = 12 };
+        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -106, OffsetLeft = 12, AutoTranslateMode = AutoTranslateModeEnum.Disabled };
         _hud.AddThemeColorOverride("font_color", Colors.White);
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);

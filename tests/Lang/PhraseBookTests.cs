@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Saltopto.Game.Lang;
+using Saltopto.Sim.Design;
+using Saltopto.Sim.Missions;
+using Saltopto.Sim.Play;
+using Xunit;
+
+namespace Saltopto.Tests.Lang;
+
+/// <summary>The table of texts in another language: how a line of it works, and that the Czech one has everything the simulation says.</summary>
+public class PhraseBookTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    private static readonly PhraseBook Czech = PhraseBook.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Lang", "cs.txt")));
+
+    [Theory]
+    [InlineData("Relay", "Relé")]
+    [InlineData("RELAY", "RELÉ")]
+    [InlineData("relay", "relé")]
+    [InlineData("> Relay ▸", "> Relé ▸")] // signs stay
+    [InlineData("LED", "LED")]
+    [InlineData("Bracken", "Bracken")] // nobody translates a name
+    [InlineData("", "")]
+    [InlineData("12.5", "12.5")]
+    public void A_word_keeps_its_capitals_and_its_signs(string from, string to) => Assert.Equal(to, Table.Of(from));
+
+    [Theory]
+    [InlineData("1 item in basket", "1 kus v koši")]
+    [InlineData("3 items in basket", "3 kusy v koši")]
+    [InlineData("0 items in basket", "0 kusů v koši")]
+    [InlineData("12 items in basket", "12 kusů v koši")]
+    [InlineData("take relay, 4 m", "4 m: relé")] // turned round, and what a hole holds is translated too
+    [InlineData("TAKE RELAY, 4 M", "4 M: RELÉ")]
+    [InlineData("take relay, far", "take relay, far")] // that is no number
+    public void Holes_take_numbers_and_words(string from, string to) => Assert.Equal(to, Table.Of(from));
+
+    [Theory]
+    [InlineData("Relay · take relay, 4 m", "Relé · 4 m: relé")]
+    [InlineData("Door is open. Relay", "Dveře jsou otevřené. Relé")]
+    [InlineData("Relay\nBracken\nrelay", "Relé\nBracken\nrelé")]
+    [InlineData("Bracken, relay", "Bracken, relé")]
+    [InlineData("[x] Relay", "[x] Relé")]
+    public void A_text_of_several_parts_is_taken_apart(string from, string to) => Assert.Equal(to, Table.Of(from));
+
+    [Theory]
+    [InlineData("a => b\na => c")]
+    [InlineData("a {} => {2}")]
+    [InlineData("a {#} => {1:x|y}")]
+    [InlineData("a =>  ")]
+    [InlineData("a {# => b")]
+    public void A_broken_line_is_refused(string table) => Assert.Throws<FormatException>(() => PhraseBook.Read(table));
+
+    private static readonly PhraseBook Table = PhraseBook.Read("""
+        # a remark
+        Relay => Relé
+        LED
+        {#} items in basket => {} {1:kus|kusy|kusů} v koši
+        {#} item in basket => {} kus v koši
+        take {}, {#} m => {2} m: {1}
+        Door is open. => Dveře jsou otevřené.
+        """);
+
+    /// <summary>What the simulation can say without anybody playing: the tree, the guides, the plain words, the parts, the jobs,
+    /// the training. A new text without a Czech one fails here.</summary>
+    [Fact]
+    public void Czech_has_every_text_of_the_simulation()
+    {
+        var said = new List<string>();
+        foreach (Tech t in TechTree.All)
+        {
+            said.Add(t.Name);
+            said.Add(t.Note);
+            said.Add(Guide.Of(t).What);
+            said.Add(Guide.Of(t).How);
+        }
+        foreach (Primer p in Primer.All.Values) said.AddRange(new[] { p.What, p.Good, p.Bad });
+        foreach (CataloguePart p in PartCatalogue.All) said.AddRange(new[] { p.Name, p.Note, p.Group });
+        foreach (UnitKind u in UnitKind.All) said.AddRange(new[] { u.Name, u.Note });
+        foreach (Tuning t in Tuning.All) said.AddRange(new[] { t.Name, t.Note });
+        foreach (Upgrade u in Upgrade.All) said.AddRange(new[] { u.Name, u.Note });
+        foreach (Mission.Lesson l in Mission.Course) said.AddRange(new[] { l.Text, l.How });
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            for (int run = 0; run < 14; run += 3)
+            {
+                var career = new Career { Seed = seed, Runs = run };
+                foreach (Contract c in career.Offers())
+                {
+                    said.Add(Briefing.Task(c));
+                    said.AddRange(Briefing.Hearsay(c));
+                    if (c.Needs is { } needs) said.Add(needs);
+                }
+            }
+        }
+        var missing = said.Where(s => !string.IsNullOrWhiteSpace(s) && !Czech.KnowsAll(s)).Distinct().ToList();
+        Assert.True(missing.Count == 0, $"{missing.Count} without a Czech text:\n" + string.Join("\n", missing));
+    }
+
+    [Theory]
+    [InlineData("Scan cabinet with lidar, 16 m east of entry", "Naskenovat skříňku: lidar, 16 m východně od vstupu")]
+    [InlineData("LEVEL 2, UNCHARTED · ACTIVE · MAX 3 HITS", "PATRO 2, NEZMAPOVANÉ · PROBÍHÁ · NEJVÝŠ 3 ZÁSAHY")]
+    [InlineData("Ministry, Dept. 6. Map level 2, 80 % coverage.", "Ministerstvo, odbor 6. Zmapovat patro 2, 80 % plochy.")]
+    [InlineData("3 items delivered, total 120. 1 relay restocked. Battery swapped. U again to extract", "Předány 3 nálezy, celkem 120. Doplněno 1 relé. Baterie vyměněna. Další U: odchod")]
+    [InlineData("BATTERY 12 %. RETURN · MUTED", "BATERIE 12 %. NÁVRAT · ZTLUMENO")]
+    [InlineData("ARM: opening rusted door, 5 s. Hold position", "RAMENO: otvírám, zrezivělé dveře, 5 s. Nehýbat se")]
+    [InlineData("Unit online. Lift down 26 m south-east of entry. Mains off", "Jednotka online. Výtah dolů 26 m jihovýchodně od vstupu. Proud nejde")]
+    [InlineData("Unit online. First breaker 24 m north-west of entry. Mains on", "Jednotka online. První jistič 24 m severozápadně od vstupu. Proud jde")]
+    [InlineData("0.06 W · 19 KBIT/S", "0.06 W · 19 KBIT/S")] // units and keys are not compass points
+    [InlineData("0.5 S", "0.5 S")]
+    [InlineData("N", "N")]
+    [InlineData("pays 120", "odměna 120")]
+    [InlineData("PAYS 120", "ODMĚNA 120")]
+    [InlineData("RADAR 25 G", "RADAR 25 G")]
+    [InlineData("F7 TELEMETRY", "F7 TELEMETRIE")]
+    [InlineData("CELLS ■□□ 40", "BATERIE ■□□ 40")]
+    public void Czech_reads_as_a_sentence(string from, string to) => Assert.Equal(to, Czech.Of(from));
+
+    /// <summary>The numbers on the screen change all the time, and every new one is looked up: that has to cost nothing to speak of.</summary>
+    [Fact]
+    public void Looking_up_is_quick()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        const int n = 4000;
+        for (int i = 0; i < n; i++)
+            Czech.Of((i % 4) switch
+            {
+                0 => $"{i} % of channel  queue {i % 7}  {i % 91} kbit/s", 1 => $"{i} cells  matched {i % 31}/{i % 57}  anchors {i % 9}",
+                2 => $"kalman ±{i % 13} cm ±{i * 0.1:F1}°", _ => $"Lift down {i} m south-east of entry. Something nobody has ever heard of {i}",
+            });
+        double each = clock.Elapsed.TotalMilliseconds * 1000 / n;
+        output.WriteLine($"{each:F1} µs a text, {Czech.Count} lines");
+        Assert.True(each < 300, $"{each:F0} µs"); // (a frame asks for some twenty)
+    }
+}

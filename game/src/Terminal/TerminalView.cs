@@ -221,6 +221,12 @@ public partial class TerminalView : Control
 
     /// <summary>A transmitter is looked for: the units say how strong they hear it.</summary>
     private bool Finds => Setup.Kind == Saltopto.Sim.Missions.JobKind.Signal;
+    private static string PhaseName(Saltopto.Sim.Firmware.HopPhase p) => p switch
+    {
+        Saltopto.Sim.Firmware.HopPhase.Locked => "standing", Saltopto.Sim.Firmware.HopPhase.Compress => "landing", Saltopto.Sim.Firmware.HopPhase.Push => "taking off",
+        Saltopto.Sim.Firmware.HopPhase.Flight => "in the air", _ => "down",
+    };
+
     private static Saltopto.Sim.Robots.Payloads.Loadout LoadOf(IRobot r) => r is WalkerRobot w ? w.Params.Loadout : r is Saltopto.Sim.Robots.Hopper h ? h.Params.Loadout : new();
 
     private const int Edge = 12, LeftWide = 300;
@@ -729,7 +735,7 @@ public partial class TerminalView : Control
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
-            Set("UNIT", r.Limp is { Folds: true } ? "folded" : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            Set("UNIT", r.Limp is { Folds: true } ? "folded" : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{PhaseName(hp.Phase)}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
             string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);

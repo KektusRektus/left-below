@@ -23,9 +23,9 @@ public static class PartCatalogue
         Strobe = "strobe", Laser = "laser";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
-    /// <summary>For the units of the depot that come without one; the workshop's sensor head has its own.</summary>
     /// <summary>Two of them are all a hopper lifts.</summary>
     public const double RelayMass = 0.015;
+    /// <summary>For the units of the depot that come without one; the workshop's sensor head has its own.</summary>
     private static readonly CataloguePart CameraPart = new(Camera, "Sensors", "Camera", 0.014, 0.15, new Vec3(0.012, 0.03, 0.02), "stills with a light, and boxes round what it recognises; the light can be seen"),
         LaserPart = new(Laser, "Sensors", "Line laser", 0.006, 0.1, new Vec3(0.01, 0.01, 0.02), "a line swept over a surface and read by the camera: hundreds of points on what stands in front"),
         StrobePart = new(Strobe, "Payload", "Strobe", 0.008, 0, new Vec3(0.02, 0.02, 0.012), "a flash that blinds what is within 4 m; 6 s to charge again; sets off gas");

@@ -143,10 +143,10 @@ public partial class TeamList : Control
             if (m.Active) DrawRect(new Rect2(0, y, Size.X, Line - 1), TerminalStyle.Acc with { A = 0.16f });
             if (m.Active) DrawRect(new Rect2(0, y, 2, Line - 1), TerminalStyle.Acc);
             Color c = m.Bad ? TerminalStyle.Bad : m.Active ? TerminalStyle.Ink : TerminalStyle.MutedStrong;
-            DrawString(f, new Vector2(11, y + 13.5f), $"{i + 1} {m.Name}", HorizontalAlignment.Left, 128, s, c);
+            DrawString(f, new Vector2(11, y + 13.5f), $"{i + 1} {Tr(m.Name)}", HorizontalAlignment.Left, 128, s, c);
             DrawRect(new Rect2(146, y + 5, 42 * (float)Math.Clamp(m.Hull, 0, 1), 3), c);
             DrawRect(new Rect2(146, y + 10, 42 * (float)Math.Clamp(m.Battery, 0, 1), 3), c with { A = 0.6f });
-            DrawString(f, new Vector2(198, y + 13.5f), m.State, HorizontalAlignment.Left, 84, s, c);
+            DrawString(f, new Vector2(198, y + 13.5f), Tr(m.State), HorizontalAlignment.Left, 84, s, c);
         }
     }
 }
@@ -164,6 +164,25 @@ public partial class HotBar : Control
     public event Action<string>? Used;
 
     public HotBar() => MouseFilter = MouseFilterEnum.Stop;
+
+    /// <summary>What a tool on the bar is, for whoever has never heard of it.</summary>
+    private static string Explain(string tool) => tool switch
+    {
+        "RELAY" or "STROBE" or "LASER" or "DECOY" or "MINE" or "FLAMER" or "SIREN" or "TURRET" or "CHARGE" or "FIBRE" => Tip.Of(tool, tool.ToLowerInvariant()),
+        "GUN" => Tip.Of("Shotgun", "shotgun"), "SONAR" => Tip.Of("Sounder", "sounder"), "FLASH" => Tip.Of("Flashbang", "flashbang"), "GRENADE" => Tip.Of("Grenade launcher", "launcher"),
+        "REPAIR" => Tip.Of("Utility pack", "utility"),
+        "ACTION" => Tip.Plain("Actions", "Everything that can be done where the unit stands: doors, breakers, documents."),
+        "SPIN" => Tip.Plain("Spin", "Turns once around. Fills in the map and finds the position again."),
+        "RETURN" => Tip.Plain("Return", "Goes back to the entry by itself, along its own track."),
+        "EXPLORE" => Tip.Plain("Explore", "Flies through unknown places by itself and comes back."),
+        "CARRY" => Tip.Plain("Carry", "A small unit gets on a large one, or off it."),
+        "ENTRY" => Tip.Plain("Entry", "Hands over what was found and swaps the battery. Again: the unit leaves."),
+        "LIFT" => Tip.Plain("Lift", "Freight lift to another level."),
+        _ => "",
+    };
+
+    public override string _GetTooltip(Vector2 at) => (int)(at.X / (Side + Gap)) is var i && i >= 0 && i < _slots.Count ? Explain(_slots[i].Name) : "";
+    public override Control _MakeCustomTooltip(string text) => Tip.Make(text);
 
     public void Show(IReadOnlyList<ToolSlot> slots)
     {
@@ -183,6 +202,8 @@ public partial class HotBar : Control
         if (i >= 0 && i < _slots.Count) Used?.Invoke(_slots[i].Key);
         AcceptEvent();
     }
+
+    public override void _Notification(int what) { if (what == NotificationTranslationChanged) QueueRedraw(); }
 
     public override void _Draw()
     {
@@ -208,7 +229,8 @@ public partial class HotBar : Control
                 for (int k = 0; k < line.Length; k++) on[k] = r.Position + new Vector2(Side / 2 - 13, 16) + line[k] * 26;
                 DrawPolyline(on, ink, 1.6f);
             }
-            DrawString(f, r.Position + new Vector2(0, Side - 5), t.Name, HorizontalAlignment.Center, Side, small - (t.Name.Length > 7 ? 1 : 0), ink);
+            string name = Tr(t.Name);
+            DrawString(f, r.Position + new Vector2(0, Side - 5), name, HorizontalAlignment.Center, Side, small - (name.Length > 6 ? 1 : 0), ink);
         }
     }
 }
@@ -272,7 +294,7 @@ public partial class LogFeed : Control
     public LogFeed()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        CustomMinimumSize = new Vector2(470, Most * Line);
+        CustomMinimumSize = new Vector2(560, Most * Line);
     }
 
     public void Add(string stamp, string text, bool bad)
@@ -295,7 +317,8 @@ public partial class LogFeed : Control
         int s = TerminalStyle.SizeOf(TerminalStyle.Type.Body) - 1;
         for (int i = 0; i < _lines.Count; i++)
         {
-            var (stamp, text, bad, at) = _lines[i];
+            var (stamp, english, bad, at) = _lines[i];
+            string text = Tr(english);
             float y = Size.Y - (_lines.Count - i) * Line + 12, age = (float)(_now - at);
             bool last = i == _lines.Count - 1;
             float a = Math.Clamp(1 - (age - 6) / 6, last ? 0.75f : 0.22f, 1);
@@ -357,6 +380,8 @@ public partial class HeadingTape : Control
             DrawRect(new Rect2(x - 0.5f, main ? 15 : 17, main ? 2 : 1, main ? 7 : 5), TerminalStyle.Acc with { A = a });
             if (d % 45 != 0) continue;
             string t = d switch { 0 => "N", 45 => "NE", 90 => "E", 135 => "SE", 180 => "S", 225 => "SW", 270 => "W", _ => "NW" };
+            string way = $"compass {t}"; // (a bare W is also watts, and a bare N a key)
+            if (Tr(way) is var own && own != way) t = own;
             DrawString(f, new Vector2(x - 20, 12), t, HorizontalAlignment.Center, 40, s, (main ? TerminalStyle.Ink : TerminalStyle.MutedStrong) with { A = a });
         }
         var used = new System.Collections.Generic.List<float>();
@@ -368,13 +393,13 @@ public partial class HeadingTape : Control
             DrawRect(new Rect2(x - 4, 14, 8, 8), TerminalStyle.Acc, false, 1.5f);
             if (used.Exists(u => Math.Abs(u - x) < 84)) continue;
             used.Add(x);
-            DrawString(f, new Vector2(x - 80, 33), $"{name} {away:F0} M", HorizontalAlignment.Center, 160, s - 1, TerminalStyle.Acc);
+            DrawString(f, new Vector2(x - 80, 33), $"{Tr(name)} {away:F0} M", HorizontalAlignment.Center, 160, s - 1, TerminalStyle.Acc);
         }
         if (_home is { } h)
         {
             float x = Math.Clamp(mid + (float)Wrap(h.Bearing - _heading) * PerDegree, 10, w - 10);
             DrawColoredPolygon(new[] { new Vector2(x - 5, 23), new Vector2(x + 5, 23), new Vector2(x, 17) }, TerminalStyle.WsSel);
-            DrawString(f, new Vector2(x - 45, 33), $"ENTRY {h.Away:F0} M", HorizontalAlignment.Center, 90, s - 1, TerminalStyle.WsSel);
+            DrawString(f, new Vector2(x - 45, 33), $"{Tr("ENTRY")} {h.Away:F0} M", HorizontalAlignment.Center, 90, s - 1, TerminalStyle.WsSel);
         }
         DrawColoredPolygon(new[] { new Vector2(mid - 5, 0), new Vector2(mid + 5, 0), new Vector2(mid, 6) }, TerminalStyle.Bad);
     }

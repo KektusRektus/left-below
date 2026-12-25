@@ -44,7 +44,7 @@ public partial class SightBoxes : Control
             var box = new Rect2(from + new Vector2(d.X0, d.Y0) * whole, new Vector2(d.X1 - d.X0, d.Y1 - d.Y0) * whole).Grow(2);
             box = box.Intersection(new Rect2(from, whole));
             DrawRect(box, colour, false, 1.5f);
-            string text = $"{name} {d.Confidence * 100:F0}%";
+            string text = $"{Tr(name)} {d.Confidence * 100:F0}%";
             Vector2 room = font.GetStringSize(text, HorizontalAlignment.Left, -1, size) + new Vector2(6, 2);
             Vector2 at = box.Position - new Vector2(0, room.Y);
             if (at.Y < from.Y) at.Y = box.Position.Y;

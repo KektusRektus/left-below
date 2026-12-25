@@ -6,7 +6,7 @@ namespace Saltopto.Sim.Design;
 public static class DesignTemplates
 {
     public static readonly RobotDesign Rover = Make("Courier", UndercarriageKind.Wheels, "260", "150", "70", "120", true, "cell_5000", 1,
-        Part("microphone", "0", "length / 4", "0", "height / 2 + 10"), Part("sonar", "Sonar", "length / 2 + 8", "35", "10"),
+        Part("microphone", "0", "length / 4", "0", "height / 2 + 10"), Part("sonar", "Ultrasonic", "length / 2 + 8", "35", "10"),
         Part(PartCatalogue.Shotgun, "Shotgun", "length / 2 - 80", "-width / 2 + 20", "height / 2 + 11"));
 
     public static readonly RobotDesign Tracks = Make("Breacher", UndercarriageKind.Tracks, "300", "140", "75", "30", true, "cell_5000", 2,

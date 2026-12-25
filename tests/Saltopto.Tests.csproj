@@ -11,6 +11,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the one part of the game layer without Godot in it -->
+    <Compile Include="../game/src/Lang/PhraseBook.cs" Link="Lang/PhraseBook.cs" />
+    <None Include="../game/lang/cs.txt" Link="Lang/cs.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../sim/Saltopto.Sim.csproj" />
     <ProjectReference Include="../sim/Protocol/Saltopto.Sim.Protocol.csproj" />
     <ProjectReference Include="../base/Saltopto.Base.csproj" />

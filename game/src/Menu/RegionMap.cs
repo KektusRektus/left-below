@@ -79,6 +79,8 @@ public partial class RegionMap : Control
     }
     private Vector2 On(Vec2 p) => On((float)p.X, (float)p.Y);
 
+    public override void _Notification(int what) { if (what == NotificationTranslationChanged) QueueRedraw(); }
+
     public override void _Draw()
     {
         for (int x = -4; x <= 26; x += 2) DrawLine(On(x, -8), On(x, 21), TerminalStyle.WsAxis with { A = 0.16f });
@@ -87,6 +89,7 @@ public partial class RegionMap : Control
         Font f = TerminalStyle.Mono;
         void Say(Vector2 at, string text, Color c, int size = 12, bool left = false)
         {
+            text = Tr(text);
             float w = f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
             if (left || at.X + w > Size.X - 4) at.X -= w + 26;
             DrawRect(new Rect2(at + new Vector2(-2, -size), new Vector2(w + 4, size + 3)), TerminalStyle.View with { A = 0.75f });

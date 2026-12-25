@@ -2,6 +2,7 @@ using Godot;
 using Saltopto.Game.Audio;
 using Saltopto.Game.Editor;
 using Saltopto.Game.Intro;
+using Saltopto.Game.Lang;
 using Saltopto.Game.Menu;
 using Saltopto.Game.Terminal;
 using Saltopto.Sim.Design;
@@ -24,6 +25,7 @@ public partial class Main : Node
     private SoundBank _sounds = null!;
     private MusicDirector _music = null!;
     private AudioLevels _levels = null!;
+    private string? _lang, _untranslated;
     private PlaySetup _setup = PlaySetup.Default(7);
     private Node? _screen;
     private string? _shotPath;
@@ -57,7 +59,15 @@ public partial class Main : Node
                     var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
                     foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, GlobalPosition = at, Pressed = down });
                 });
+            else if (a.StartsWith("--hover=")) // the mouse rests at window pixels, as in --hover=700:400@3
+                At(a["--hover=".Length..], p =>
+                {
+                    var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = new Vector2(1, 0) });
+                });
             else if (a.StartsWith("--settings=")) AudioLevels.Path = a["--settings=".Length..];
+            else if (a.StartsWith("--lang=")) _lang = a["--lang=".Length..];
+            else if (a.StartsWith("--untranslated=")) _untranslated = a["--untranslated=".Length..]; // file: what was shown in English although another language is on
             else if (a.StartsWith("--career=")) CareerFile.Path = a["--career=".Length..];
             else if (a.StartsWith("--saves=")) SaveSlots.Folder = a["--saves=".Length..];
             else if (a.StartsWith("--load=")) { load = int.Parse(a["--load=".Length..]); start = "load"; explicitStart = true; } // straight into a save
@@ -89,6 +99,7 @@ public partial class Main : Node
         // the clean-up of memory works beside the game instead of stopping it, where it can
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         _levels = new AudioLevels();
+        Language.Start(_lang, _untranslated is not null);
         switch (start)
         {
             case "play": ShowTerminal(); break;
@@ -319,6 +330,7 @@ public partial class Main : Node
         GetViewport().GetTexture().GetImage().SavePng(_shotPath);
         GD.Print("screenshot saved: " + _shotPath);
         _shotPath = null;
+        if (_untranslated is not null) System.IO.File.WriteAllLines(_untranslated, Language.Unknown());
         GetTree().Quit();
     }
 }

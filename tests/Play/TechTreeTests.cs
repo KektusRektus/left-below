@@ -225,4 +225,24 @@ public class TechTreeTests(ITestOutputHelper o)
         Assert.Equal((x.Setup.Archive, x.Setup.Kind, true), (y.Setup.Archive, y.Setup.Kind, y.Setup.Bare));
         Assert.Equal(x.Setup.Wanted, y.Setup.Wanted);
     }
+
+    /// <summary>Whoever has never heard of a thing rests the mouse on it: a few words for every one of them, and no more.</summary>
+    [Fact]
+    public void Everything_is_explained_in_plain_words_and_briefly()
+    {
+        foreach (Tech t in TechTree.All)
+        {
+            Primer p = Assert.IsType<Primer>(Primer.Of(t));
+            Assert.False(string.IsNullOrWhiteSpace(p.Good) || string.IsNullOrWhiteSpace(p.Bad), t.Id);
+        }
+        foreach (string id in new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg }) Assert.NotNull(Primer.Find(id));
+        foreach (var (id, p) in Primer.All)
+        {
+            Assert.True(p.What.Length <= 170, $"{id}: {p.What.Length}");
+            Assert.True(p.Good.Length <= 60 && p.Bad.Length <= 60, $"{id}: {p.Good.Length}, {p.Bad.Length}");
+        }
+        // nothing in it that nothing asks for
+        var keys = TechTree.All.Select(Guide.Key).Concat(new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg }).ToHashSet();
+        Assert.All(Primer.All.Keys, k => Assert.Contains(k, keys));
+    }
 }

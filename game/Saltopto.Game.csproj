@@ -6,6 +6,10 @@
     <RootNamespace>Saltopto.Game</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the texts in other languages travel inside the program -->
+    <EmbeddedResource Include="lang/cs.txt" LogicalName="cs.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../sim/Saltopto.Sim.csproj" />
     <ProjectReference Include="../base/Saltopto.Base.csproj" />
   </ItemGroup>

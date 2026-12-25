@@ -53,7 +53,7 @@ public partial class ActionMenuPanel : PanelContainer
             string key = HopperDebugView.MenuKeys[i].Name;
             _cells[i].Disabled = menu[i] is null;
             _cells[i].Modulate = new Color(1, 1, 1, menu[i] is null ? 0.35f : 1);
-            _cells[i].Text = menu[i] is { } o ? $"{key,-5}{o.What.ToUpperInvariant()}\n     {o.Where}" : key;
+            _cells[i].Text = menu[i] is { } o ? $"{key,-5}{Tr(o.What).ToUpperInvariant()}\n     {Tr(o.Where)}" : key;
         }
     }
 

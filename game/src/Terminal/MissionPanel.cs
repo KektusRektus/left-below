@@ -141,9 +141,9 @@ public partial class ReviewPanel : PanelContainer
         int contacts = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), sightings = System.Linq.Enumerable.Sum(h.Things, t => t.SeenCount);
         var lines = new List<string>();
         if (!ok) lines.Add("> " + run.FailReason);
-        foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}  ({o.Note})");
+        foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}{(o.Note.Length > 0 ? $"  ({o.Note})" : "")}");
         lines.Add("");
-        lines.Add($"Time            T+{m.EndTime:F0} s");
+        lines.Add($"Time            T+{m.EndTime ?? h.World.Time:F0} s");
         lines.Add(h.Walker is { } wk ? $"Steps           {wk.Drive.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");
         lines.Add($"Battery used    {r.Battery.UsedMah:F0} mAh ({(1 - r.Battery.Soc) * 100:F0} %)");
         lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m²");

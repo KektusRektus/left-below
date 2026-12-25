@@ -141,7 +141,7 @@ public partial class RobotEditor : Control
         _name.FocusExited += Rename;
         bar.AddChild(_name);
         Key(bar, "new", "Start from a ready unit", () => Open(Page.Templates));
-        Key(bar, "open", "Units built before", () => Open(Page.Saved));
+        Key(bar, "open…", "Units built before", () => Open(Page.Saved));
         _save = Key(bar, "save", "Ctrl+S", Save);
         _undo = Key(bar, "undo", "Ctrl+Z", () => Step(-1));
         _redo = Key(bar, "redo", "Ctrl+Y", () => Step(1));

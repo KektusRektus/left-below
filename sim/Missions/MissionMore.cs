@@ -109,7 +109,7 @@ public sealed partial class Mission
     /// <param name="How">What to do and why, in two or three sentences.</param>
     public sealed record Lesson(string Id, string Text, string How);
 
-    private static readonly Lesson[] Course =
+    public static readonly IReadOnlyList<Lesson> Course = new Lesson[]
     {
         new("move", "Go 3 m into the bunker (WASD)", "Hold W A S D: a hopper jumps that way on the screen, others drive. A right click on the map sends a hopper there by itself. The unit sees a few metres ahead with its dToF and nothing else."),
         new("map", "Get 12 m² on the map", "What the unit measures comes back by radio and is drawn on the map. There is no other view. C turns the unit once around: do it in every new room."),

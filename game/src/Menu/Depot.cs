@@ -228,7 +228,7 @@ public partial class Depot : Control
             var home = new MainButton("◂ Depot");
             home.Pressed += () => Pick(() => _tree = false);
             under.AddChild(home);
-            Label keys = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ARROWS select · ENTER unlock · ESC depot", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+            Label keys = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> HOVER explains · ARROWS select · ENTER unlock · ESC depot", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
             keys.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             under.AddChild(keys);
             column.AddChild(under);
@@ -338,7 +338,7 @@ public partial class Depot : Control
         v.AddChild(past);
         UnitKind? unit = KindOf(_career.Units[_team[_slot].Unit]);
         if (unit is not null) Tunings(v, _team[_slot].Unit, unit);
-        v.AddChild(Small("LOADOUT · RMB REMOVES"));
+        v.AddChild(Small("LOADOUT · RMB REMOVES · HOVER EXPLAINS"));
         var panel = new PackPanel(_career.Has, bare: true);
         panel.Changed += p => { _team[_slot] = (_team[_slot].Unit, p); _sounds?.Play("ui_move"); };
         panel.Refused += () => _sounds?.Play("ui_deny");
@@ -363,7 +363,7 @@ public partial class Depot : Control
             Tuning what = t;
             RibbonKey k = Key(row!, cost is { } scrap ? $"{t.Name} {bars} {scrap}" : $"{t.Name} {bars}", false,
                 () => { if (cost is null) _sounds?.Play("ui_deny"); else Change(_career.Fit(unit, kind, what), $"{_career.Units[unit].Called}: {what.Name} {step + 1}"); },
-                $"{t.Note}{(cost is null ? step >= Tuning.Steps ? "" : "\nNext step: tech tree" : "")}");
+                Tip.Of(t.Name, t.Id, $"{t.Note}{(cost is null && step < Tuning.Steps ? "\nNext step: tech tree" : "")}"));
             if (cost is null || cost > _career.Scrap) k.Modulate = new Color(1, 1, 1, 0.45f);
         }
         if (!any) Wrap(v, "Tuning of single machines: tech tree", TerminalStyle.Muted);
@@ -431,7 +431,7 @@ public partial class Depot : Control
     }
 
     /// <summary>What a unit is good for, without its equipment.</summary>
-    private static string About(UnitKind u) => TechTree.Of(u) is { } t ? Guide.Of(t).What : u.Note;
+    private static string About(UnitKind u) => TechTree.Of(u) is { } t ? Tip.Of(u.Name, Primer.Of(t)) : u.Note;
 
     // ---------------------------------------------------------------- the tree
 

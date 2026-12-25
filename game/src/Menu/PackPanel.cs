@@ -40,7 +40,7 @@ public partial class PackPanel : VBoxContainer
         _head.AddChild(_bar);
         _head.AddChild(_load);
         _head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var clear = new RibbonKey("empty") { TooltipText = "Remove all" };
+        var clear = new RibbonKey("clear") { TooltipText = "Remove all" };
         clear.Pressed += () => Set(Pack.Empty);
         _head.AddChild(clear);
         _none = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Muted);
@@ -65,7 +65,7 @@ public partial class PackPanel : VBoxContainer
             PackItem item = i;
             var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 2);
-            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = $"{i.Name}: {i.Note}{(i.Most > 1 ? $"\nUp to {i.Most}. Right click: one less" : "")}" };
+            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = Tip.Of(i.Name, i.Id, i.Most > 1 ? $"Up to {i.Most}. Right click: one less" : "") };
             key.Pressed += () => More(item);
             key.GuiInput += e =>
             {

@@ -6,6 +6,7 @@ using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Payloads;
 using Saltopto.Sim.Robots.Walkers;
 using Saltopto.Sim.Sensors;
+using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Terminal;
 
@@ -303,7 +304,11 @@ public partial class ModuleBay : PanelContainer
     /// <summary>A module's group; its cost note is filled in by <see cref="Refresh"/>.</summary>
     private VBoxContainer ModuleGroup(Module m, string title)
     {
-        VBoxContainer v = Group(title, out Label note);
+        VBoxContainer v = Group(title + " ?", out Label note);
+        ((Control)v.GetParent()).TooltipText = Tip.Of(title, m switch
+        {
+            Module.Hop => Primer.Leg, Module.Tof => Primer.Tof, Module.Led => Primer.Lamp, Module.Lidar => Primer.Lidar, _ => m.ToString().ToLowerInvariant(),
+        });
         _costs.Add((m, note));
         return v;
     }
@@ -313,7 +318,7 @@ public partial class ModuleBay : PanelContainer
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 3);
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(58, 0) });
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(64, 0) });
         var send = new RibbonKey("Send") { TooltipText = "Send staged settings" };
         send.Pressed += () => { Upload(m); Refresh(); };
         row.AddChild(send);
@@ -324,7 +329,7 @@ public partial class ModuleBay : PanelContainer
     /// <summary>A ribbon group (ct-rg): micro label, a cost note, then the key rows; a quiet rule on the right.</summary>
     private VBoxContainer Group(string title, out Label note, bool last = false)
     {
-        var p = new PanelContainer();
+        var p = new TipPanel();
         StyleBoxFlat box = TerminalStyle.Box(Colors.Transparent, null, 0, 7, 6);
         if (!last) { box.BorderWidthRight = 1; box.BorderColor = TerminalStyle.Line; }
         p.AddThemeStyleboxOverride("panel", box);
@@ -371,7 +376,7 @@ public partial class ModuleBay : PanelContainer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 3);
         Label l = TerminalStyle.Text(label.ToUpperInvariant(), TerminalStyle.Type.Label, TerminalStyle.Muted);
-        l.CustomMinimumSize = new Vector2(58, 0);
+        l.CustomMinimumSize = new Vector2(64, 0);
         l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(l);
         var keys = new RibbonKey[options.Length];
@@ -655,6 +660,8 @@ public partial class RibbonKey : Button
 
     public RibbonKey() : this("") { }
 
+    public override Control _MakeCustomTooltip(string text) => Tip.Make(text);
+
     public State Shown
     {
         get => _state;
@@ -702,6 +709,8 @@ public partial class MainButton : Button
     }
 
     public MainButton() : this("") { }
+
+    public override Control _MakeCustomTooltip(string text) => Tip.Make(text);
 
     public override void _Draw()
     {

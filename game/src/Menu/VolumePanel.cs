@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Saltopto.Game.Audio;
+using Saltopto.Game.Lang;
 using Saltopto.Game.Terminal;
 
 namespace Saltopto.Game.Menu;
@@ -82,6 +83,53 @@ public partial class LevelBar : DashBar
     private void To(float x) => Moved?.Invoke(Math.Round(Math.Clamp((x - 2) / Math.Max(1, Size.X - 4), 0, 1) * 20) / 20);
 }
 
+/// <summary>The keys that change the language. Each says its own name in its own language, whichever is on.</summary>
+public static class LanguageKeys
+{
+    private static readonly (string Id, string Name)[] All = { (Language.English, "English"), (Language.Czech, "Čeština") };
+
+    private static RibbonKey Key(string id, string name, Action after)
+    {
+        var k = new RibbonKey(name) { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        k.Pressed += () => { Language.Set(id); Language.Save(); after(); };
+        return k;
+    }
+
+    /// <summary>One key: the language that is not on.</summary>
+    public static Control Other()
+    {
+        var box = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        var keys = new RibbonKey[All.Length];
+        for (int i = 0; i < All.Length; i++) box.AddChild(keys[i] = Key(All[i].Id, All[i].Name, () => { }));
+        void Show() { for (int i = 0; i < All.Length; i++) keys[i].Visible = All[i].Id != Language.Now; }
+        Follow(box, Show);
+        return box;
+    }
+
+    /// <summary>For the settings: all of them, the one that is on lit.</summary>
+    public static Control Row()
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        Label name = TerminalStyle.Text("LANGUAGE", TerminalStyle.Type.Label, TerminalStyle.Muted);
+        name.CustomMinimumSize = new Vector2(64, 0);
+        row.AddChild(name);
+        var keys = new RibbonKey[All.Length];
+        for (int i = 0; i < All.Length; i++) row.AddChild(keys[i] = Key(All[i].Id, All[i].Name, () => { }));
+        void Show() { for (int i = 0; i < All.Length; i++) keys[i].Shown = All[i].Id == Language.Now ? RibbonKey.State.On : RibbonKey.State.Off; }
+        Follow(row, Show);
+        return row;
+    }
+
+    /// <summary>Now, and whenever the language changes, from here or from elsewhere.</summary>
+    private static void Follow(Control c, Action show)
+    {
+        show();
+        c.TreeEntered += () => Language.Changed += show;
+        c.TreeExited += () => Language.Changed -= show;
+    }
+}
+
 /// <summary>The settings over the main menu. Esc or S closes them; no key gets through to the menu behind.</summary>
 public partial class SettingsMenu : Control
 {
@@ -102,12 +150,13 @@ public partial class SettingsMenu : Control
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var panel = new TerminalPanel("Settings · sound") { CustomMinimumSize = new Vector2(460, 0) };
+        var panel = new TerminalPanel("Settings") { CustomMinimumSize = new Vector2(460, 0) };
         center.AddChild(panel);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 14);
         panel.Content.AddChild(v);
         v.AddChild(new VolumePanel(_levels, _sounds));
+        v.AddChild(LanguageKeys.Row());
         var back = new MainButton("Back ▸");
         back.Pressed += QueueFree;
         v.AddChild(back);

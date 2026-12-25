@@ -83,7 +83,7 @@ public partial class LevelDebugView : Node3D
         _camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
         AddChild(_camera);
         var ui = new CanvasLayer();
-        _help = new Label { Position = new Vector2(12, 10) };
+        _help = new Label { Position = new Vector2(12, 10), AutoTranslateMode = AutoTranslateModeEnum.Disabled }; // (debugging stays English)
         _help.AddThemeColorOverride("font_color", Colors.White);
         _help.AddThemeColorOverride("font_outline_color", Colors.Black);
         _help.AddThemeConstantOverride("outline_size", 4);
