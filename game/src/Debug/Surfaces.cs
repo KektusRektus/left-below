@@ -10,7 +10,7 @@ public static class Surfaces
 {
     private const int Size = 128;
     private const float Metres = 3.2f;
-    private static ImageTexture? _wall, _floor;
+    private static ImageTexture? _wall, _floor, _paint, _cloth;
 
     /// <summary>Cast against boards: joints of the shuttering, holes of the ties, streaks where water ran down.</summary>
     public static ImageTexture Wall => _wall ??= Make(11, (x, y, rng, k) =>
@@ -31,14 +31,25 @@ public static class Surfaces
         return k;
     }, streaks: false);
 
+    /// <summary>Old paint on steel: rubbed, chipped, with runs of dirt.</summary>
+    public static ImageTexture Paint => _paint ??= Make(37, (x, y, rng, k) =>
+    {
+        double chips = Smooth(x, y, 32, 41) * 0.35 + Smooth(x, y, 4, 43) * 0.65;
+        return chips > 0.835 ? k * 0.55 : chips > 0.80 ? k * 1.10 : k;
+    }, streaks: true);
+
+    /// <summary>Canvas: a coarse weave, faded in patches.</summary>
+    public static ImageTexture Cloth => _cloth ??= Make(53, (x, y, rng, k) => k * ((x + y) % 2 == 0 ? 1.0 : 0.9), streaks: false);
+
     /// <summary>Lays a texture on a material, whatever shape it is on.</summary>
-    public static void Lay(StandardMaterial3D m, Texture2D texture)
+    /// <param name="metres">What one repeat of it covers.</param>
+    public static void Lay(StandardMaterial3D m, Texture2D texture, float metres = Metres)
     {
         m.AlbedoTexture = texture;
         m.TextureFilter = BaseMaterial3D.TextureFilterEnum.NearestWithMipmaps;
         m.Uv1Triplanar = m.Uv1WorldTriplanar = true;
         m.Uv1TriplanarSharpness = 8;
-        m.Uv1Scale = Vector3.One / Metres;
+        m.Uv1Scale = Vector3.One / metres;
     }
 
     private static ImageTexture Make(int seed, Func<int, int, Rng, double, double> marks, bool streaks)

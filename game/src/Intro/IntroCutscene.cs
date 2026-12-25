@@ -52,7 +52,16 @@ public partial class IntroCutscene : Node3D
         PlaySetup setup = Setup ?? PlaySetup.Default().With(new[] { new Crew(UnitKind.Quadruped, Pack.Of("radar", "turret")), new Crew(UnitKind.Tracks, Pack.Of("arm", "charge:3", "siren")), new Crew(UnitKind.Hopper, Pack.Empty) });
         _team.Send(setup);
         Build(setup);
-        GetNode<Label3D>("APC/Screen/ScreenText").Text = ScreenText(setup);
+        var text = GetNode<Label3D>("APC/Screen/ScreenText");
+        text.Text = ScreenText(setup);
+        text.Font = Terminal.TerminalStyle.Mono;
+        if (GetNodeOrNull<ApcFittings>("APC/Fittings") is { } fittings)
+        {
+            var codes = new System.Collections.Generic.List<string>();
+            foreach (Crew c in setup.Team) codes.Add(c.Unit.Code);
+            fittings.Codes = codes;
+            fittings.Rebuild();
+        }
         Sounds?.StartLoop("engine_idle_loop", -14);
         Sounds?.StartLoop("rain_loop", MuffledDb);
         foreach (var (at, db) in new[] { (2.5, -12f), (13.0, -8f), (24.0, -14f) })
