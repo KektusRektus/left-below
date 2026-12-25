@@ -574,6 +574,8 @@ public partial class Depot : Control
             crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name, Tune = _career.Units[at].Tune ?? Tune.None, On = on is int o ? _team.FindIndex(t => t.Unit == o) : null });
             used.Add(at);
         }
+        if (_career.Provide(c, crew) is not { } paid) { Deny("Not enough scrap for spools"); return; }
+        _career = paid;
         // they remember it for the next time
         var units = new List<Owned>(_career.Units);
         foreach (var (at, pack, _) in _team) units[at] = units[at] with { Pack = pack };

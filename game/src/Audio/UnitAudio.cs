@@ -448,6 +448,7 @@ public partial class UnitAudio : Node
             case "tripwire": At(h, "tripwire", e.At, 0); break;
             case "lift": At(h, "lift", e.At, 2); break;
             case "fibre": Own("snip", -8); break;
+            case "spool": Own("fibre_release", -6); break;
             case "chirp": At(h, "chirp", e.At, 2); break;
             case "launch": At(h, "launch", e.At, 3); Deafen(0.4 - away / 12); break;
             case "flashbang": At(h, "flashbang", e.At, 6); Deafen(1.2 - away / 8); break;

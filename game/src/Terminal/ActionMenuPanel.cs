@@ -71,7 +71,13 @@ public partial class ActionMenuPanel : PanelContainer
     internal static string Where(ArmOption o)
     {
         if (o.Index < 0 && o.Away <= 0) return "utility pack";
-        double b = Mathf.RadToDeg((float)o.Bearing);
-        return $"{o.Away * 100:F0} cm {(b > 20 ? "left" : b < -20 ? "right" : "ahead")}";
+        return Way(o.Away, o.Bearing);
+    }
+
+    /// <summary>How far off and on which side.</summary>
+    internal static string Way(double away, double bearing)
+    {
+        double b = Mathf.RadToDeg((float)bearing);
+        return $"{away * 100:F0} cm {(b > 20 ? "left" : b < -20 ? "right" : "ahead")}";
     }
 }

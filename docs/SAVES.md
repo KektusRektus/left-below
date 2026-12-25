@@ -41,6 +41,8 @@ taking care of old files.
 
 What an arm has in its basket (`BodyState.Spares`, with what is left in each) and what was put down on a floor
 (`FloorState.Dropped`) are kept too, the latter also between the runs of a career. Older files have neither and still open.
+Lines are part of the floor (`FloorState.Lines`): a floor below names the one it hangs on by number. A unit has only the number of
+the line it pays out and closed spools (`BodyState.Spools`); a fibre out of a save before v0.9.0 is turned into a line.
 
 ## What is not kept
 

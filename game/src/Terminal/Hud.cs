@@ -168,7 +168,7 @@ public partial class HotBar : Control
     /// <summary>What a tool on the bar is, for whoever has never heard of it.</summary>
     private static string Explain(string tool) => tool switch
     {
-        "RELAY" or "STROBE" or "LASER" or "DECOY" or "MINE" or "FLAMER" or "SIREN" or "TURRET" or "CHARGE" or "FIBRE" => Tip.Of(tool, tool.ToLowerInvariant()),
+        "RELAY" or "STROBE" or "LASER" or "DECOY" or "MINE" or "FLAMER" or "SIREN" or "TURRET" or "CHARGE" or "FIBRE" or "CABLE" => Tip.Of(tool, tool.ToLowerInvariant()),
         "GUN" => Tip.Of("Shotgun", "shotgun"), "SONAR" => Tip.Of("Sounder", "sounder"), "FLASH" => Tip.Of("Flashbang", "flashbang"), "GRENADE" => Tip.Of("Grenade launcher", "launcher"),
         "REPAIR" => Tip.Of("Utility pack", "utility"),
         "ACTION" => Tip.Plain("Actions", "Everything that can be done where the unit stands: doors, breakers, documents."),
@@ -253,6 +253,7 @@ public static class Signs
         ["SIREN"] = L("2 8 2.5 4 5 2 7.5 4 8 8 1 8 9 8;5 0 5 1;0 3 1 3.5;10 3 9 3.5"),
         ["TURRET"] = L("3 9 5 6 7 9;3 3 7 3 7 6 3 6 3 3;7 4.5 10 4.5"),
         ["CHARGE"] = L("2 3 8 3 8 8 2 8 2 3;4 3 4 8;6 3 6 8;5 3 5 1 7 0"),
+        ["CABLE"] = L("5 1.5 8 3 9 5.5 8 8 5 9 2 8 1 5.5 2 3 5 1.5;5.6 3 3.8 5.8 6.2 5.2 4.4 8"),
         ["FIBRE"] = L("5 2 7.5 3 8.5 5 7.5 7 5 8 2.5 7 1.5 5 2.5 3 5 2;5 4 6 5 5 6 4 5 5 4;8.5 5 10 9"),
         ["SONAR"] = L("1 5 2 5;3.5 3 4.5 5 3.5 7;5.5 2 7 5 5.5 8;7.5 1 9.5 5 7.5 9"),
         ["FLASH"] = L("4 3 6 3 6 9 4 9 4 3;5 3 5 1;2 2 1 1;8 2 9 1;2 5 .5 5;8 5 9.5 5"),

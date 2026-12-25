@@ -23,8 +23,6 @@ public sealed record ViewState(int Unit, int Floor)
     public bool Raised { get; init; }
     public IReadOnlyList<LaidMark> Relays { get; init; } = Array.Empty<LaidMark>();
     public IReadOnlyList<LaidMark> Laid { get; init; } = Array.Empty<LaidMark>();
-    /// <summary>Where the fibre lies, three numbers a point.</summary>
-    public IReadOnlyList<float> Fibre { get; init; } = Array.Empty<float>();
 }
 
 public partial class HopperDebugView
@@ -36,9 +34,7 @@ public partial class HopperDebugView
     {
         var relays = new List<LaidMark>();
         foreach (Node3D m in _relayMarkers) relays.Add(new LaidMark(PartCatalogue.Relay, RelayColour.ToHtml(), m.Position.X, m.Position.Y, m.Position.Z, m.Rotation.Y));
-        var fibre = new List<float>();
-        foreach (Vector3 v in _fibreTrail) fibre.AddRange(new[] { v.X, v.Y, v.Z });
-        return new ViewState(Member.Index, Site.Floor) { Gait = _walkerGait.ToString(), Raised = _sitUp, Relays = relays, Laid = _laid, Fibre = fibre };
+        return new ViewState(Member.Index, Site.Floor) { Gait = _walkerGait.ToString(), Raised = _sitUp, Relays = relays, Laid = _laid };
     }
 
     /// <summary>After the unit and its base station were taken up from a save.</summary>
@@ -59,9 +55,6 @@ public partial class HopperDebugView
             _relayBodies.Add(body);
         }
         foreach (LaidMark m in s.Laid) Lay(m);
-        for (int i = 0; i + 2 < s.Fibre.Count; i += 3) _fibreTrail.Add(new Vector3(s.Fibre[i], s.Fibre[i + 1], s.Fibre[i + 2]));
-        _fibreCut = _walker?.Fibre is { Whole: false };
-        DrawFibre();
     }
 
     private readonly List<(LaidMark Mark, Node3D Live, Node3D Spent)> _laidViews = new();

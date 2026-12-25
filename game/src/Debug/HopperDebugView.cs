@@ -14,6 +14,7 @@ using LeftBelow.Sim.Play;
 using LeftBelow.Sim.Protocol;
 using LeftBelow.Sim.Radio;
 using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots.Locomotion;
 using LeftBelow.Sim.Robots.Walkers;
 using LeftBelow.Sim.Sensors;
@@ -342,7 +343,7 @@ public partial class HopperDebugView : Node3D
             case Key.Key3 when _walker is not null: LightFlamer(); break;
             case Key.Key4 when _walker is not null: SwitchSiren(); break;
             case Key.Key5 when _walker is not null: SwitchTurret(); break;
-            case Key.Key7 when _walker is not null: ReleaseFibre(); break;
+            case Key.Key7 when _walker is not null: WorkLine(key.ShiftPressed ? LineKind.Power : LineKind.Fibre); break;
             case Key.Key8 when _walker is not null: Chirp(); break;
             case Key.Key9 when _walker is not null: ThrowFlashbang(); break;
             case Key.Key0 when _walker is not null: FireLauncher(); break;
@@ -655,13 +656,17 @@ public partial class HopperDebugView : Node3D
         CommandReport = _host.Run.Use(Member);
     }
 
-    /// <summary>7: lets the fibre go.</summary>
-    public void ReleaseFibre()
+    /// <summary>7, and with Shift for the power cable: puts the end down; without one takes what lies there, or connects its spool.</summary>
+    public void WorkLine(LineKind kind)
     {
-        if (_walker is not { } w || w.Params.Loadout.Fibre is null) { CommandReport = "FIBRE not fitted"; return; }
-        bool gone = _world.ReleaseFibre(w);
-        if (gone) Acted?.Invoke("fibre_release");
-        CommandReport = gone ? "FIBRE released. On radio" : "FIBRE already cut";
+        if (_walker is not { } w) return;
+        string name = World.NameOf(kind);
+        LineOption? best = null;
+        foreach (LineOption o in _world.LineOptions(w))
+            if (o.Line.Kind == kind && (best is null || Rank(o) < Rank(best) || Rank(o) == Rank(best) && o.Away < best.Away)) best = o;
+        if (best is null) { CommandReport = w.On(kind) is null && w.Params.Loadout is var l && (kind == LineKind.Fibre ? l.Fibre is null : l.Cable is null) ? $"{name} not fitted" : $"{name}: no end in reach"; return; }
+        CommandReport = _link.SendCommand() ? _world.UseLine(w, best) : "Command lost, no link";
+        static int Rank(LineOption o) => o.Task switch { LineTask.Put => 0, LineTask.Join => 1, LineTask.Take => 2, _ => 3 };
     }
 
     /// <summary>What could be done now, one for each key of <see cref="MenuKeys"/>, while the operator chooses (null: no menu).</summary>
@@ -808,8 +813,13 @@ public partial class HopperDebugView : Node3D
             Add("lift", here switch { LiftUse.Down => "lift down", LiftUse.Up => "lift up", _ => "entry" }, here == LiftUse.Out ? "deliver, 2x extract" : "freight lift", () => _host.Run.Use(Member));
         if (_walker is { Params.Loadout: { Arm: null, Utility: { } u }, UtilitySpent: false, PatchDone: null, Fallen: false } p && p.Integrity < 0.995)
             l.Add(new UnitAction("patch", "repair self", $"utility pack, {u.Time:F0} s", Patch));
-        if (_walker is { Fallen: false } f && f.Params.Loadout.Fibre is not null && f.Fibre is { Whole: true })
-            l.Add(new UnitAction("fibre", "release fibre", "back to radio", ReleaseFibre));
+        if (_walker is { } hauler)
+            foreach (LineOption o in _world.LineOptions(hauler))
+            {
+                string what = o.Line.Kind == LineKind.Fibre ? "fibre" : "power cable";
+                Add($"line {o.Task} {o.Line.Kind} {o.Line.Id}", o.Task switch { LineTask.Put => $"put down {what}", LineTask.Take => $"take {what}", _ => $"connect {what}" },
+                    o.Task switch { LineTask.Put => $"{o.Line.Left:F0} m left", LineTask.Tie => "at the entry", _ => ActionMenuPanel.Way(o.Away, o.Turn) }, () => _world.UseLine(hauler, o));
+            }
         if (_walker is { Params.Loadout.Arm: not null, Fallen: false } b)
             l.Add(new UnitAction("basket", "basket", $"{b.Carried:F1}/{b.Params.Loadout.Arm!.Basket:F1} kg", () => Open("")));
         if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "standby, drive off", () => _world.Fold(_unit));
@@ -851,46 +861,15 @@ public partial class HopperDebugView : Node3D
                 if (ReferenceEquals(v._link, mate.Link) && v._station.LastFrame is { } seen) return SimConvert.ToGodot(seen.Position);
             return SimConvert.ToGodot(mate.At);
         }
+        shared -= _link.Mates.Count;
+        if (shared >= _link.WiredNodes.Count) return SimConvert.ToGodot(_link.BasePosition, floor);
+        // the end of a fibre on the floor, or a unit that hangs on one
+        Vec3 wired = _link.WiredNodes[shared];
+        foreach (Line l in _world.Lines)
+            if (l.Serves && new Vec2(l.End.X - wired.X, l.End.Y - wired.Y).Length < 0.01) return SimConvert.ToGodot(l.Told[^1] with { Z = floor + 0.12 });
         foreach (HopperDebugView v in _host.On(Site))
-            if (!ReferenceEquals(v, this) && v._link.Wired && v._station.LastFrame is { } tied) return SimConvert.ToGodot(tied.Position);
-        return SimConvert.ToGodot(_link.WiredNode ?? new Vec3(_link.BasePosition.X, _link.BasePosition.Y, floor));
-    }
-
-    private readonly List<Vector3> _fibreTrail = new();
-    private MeshInstance3D? _fibreView;
-    private bool _fibreCut;
-
-    /// <summary>The fibre behind the unit, as the base believes it lies: along the places it was seen at.</summary>
-    private void UpdateFibre()
-    {
-        if (_walker?.Fibre is not { } f) return;
-        bool grew = false;
-        if (f.Whole && Present && _station.LastFrame is { } at)
-        {
-            Vector3 p = SimConvert.ToGodot(new Vec2(at.Position.X, at.Position.Y), (_station.Map.FloorZ ?? 0) + 0.02);
-            if (_fibreTrail.Count == 0) _fibreTrail.Add(SimConvert.ToGodot(_level.Base, 0.02));
-            if (_fibreTrail[^1].DistanceTo(p) > 0.12f) { _fibreTrail.Add(p); grew = true; }
-        }
-        if (!grew && _fibreCut == !f.Whole) return;
-        if (!f.Whole && !_fibreCut) CommandReport = $"FIBRE cut, {f.Cut}. On radio";
-        _fibreCut = !f.Whole;
-        DrawFibre();
-    }
-
-    private void DrawFibre()
-    {
-        if (_fibreTrail.Count < 2) return;
-        if (_fibreView is null)
-        {
-            _fibreView = new MeshInstance3D { Name = "Fibre", Mesh = new ImmediateMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true } };
-            AddChild(_fibreView);
-        }
-        ((StandardMaterial3D)_fibreView.MaterialOverride).AlbedoColor = _fibreCut ? new Color("#5a4632") : new Color("#9ad8ff");
-        var mesh = (ImmediateMesh)_fibreView.Mesh;
-        mesh.ClearSurfaces();
-        mesh.SurfaceBegin(Mesh.PrimitiveType.LineStrip);
-        foreach (Vector3 v in _fibreTrail) mesh.SurfaceAddVertex(v);
-        mesh.SurfaceEnd();
+            if (v._link.Wired && (v.Unit.Position - wired).Length < 0.6 && v._station.LastFrame is { } tied) return SimConvert.ToGodot(tied.Position);
+        return SimConvert.ToGodot(wired);
     }
 
     /// <summary>The hostile machines, in the truth view only.</summary>
@@ -1167,7 +1146,6 @@ public partial class HopperDebugView : Node3D
         foreach (Node3D m in _relayBodies) m.Visible = SharedShown;
         foreach (var (m, gone) in _leftBodies) m.Visible = SharedShown && gone?.Invoke() != true;
         if (_primary) { UpdateThing(); UpdateThrown(); }
-        UpdateFibre();
         UpdateEcho();
         UpdateMovers();
         if (_walker is { } w)

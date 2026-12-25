@@ -434,6 +434,7 @@ public partial class LevelDebugView : Node3D
         _levelRoot!.AddChild(f.Root);
         f.Root.AddChild(f.Cloud);
         f.Cloud.Runner = Runner;
+        f.Root.AddChild(new LinesView(site.World) { Runner = Runner });
         Remember(f);
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);

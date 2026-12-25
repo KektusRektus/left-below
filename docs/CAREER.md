@@ -129,8 +129,26 @@ so what is taken along costs room for salvage; it does not count as payload, but
 
 In code: `SpareKind` (`sim/Robots/Payloads/Spare.cs`), `World.Drop/UsesOf/Use` (`sim/WorldCargo.cs`).
 
+## Spools: fibre and power cable
+Both work the same way (`Line`, `sim/WorldLines.cs`). A spool unrolls behind its unit from the entry and is never wound back.
+
+| | Fibre | Power cable |
+| --- | --- | --- |
+| Who pulls it | any unit but the hopper and the scout | tracks, hexapod, heavy |
+| The unit on it | perfect link | uses nothing of its battery |
+| The end, on the unit or on the floor | as good as the entry antenna | a field of 1.5 m: whoever lies folded there charges 0.8 % a second, batteries in its basket too. A flat unit wakes up |
+| Price of a run | 25 | 40 |
+
+- **7** (cable: **Shift+7**, both also under **R**) puts the end down, or takes one that lies within 0.9 m. When the spool is empty that happens by itself.
+- A ride **down** takes 8 m off the spool; with less than that the end stays above. Going **up**, the end stays below.
+- Blasts, shutting doors and creatures cut both, a cable less easily. Everything beyond the cut is dead, on lower floors too.
+- After the run the lines stay in the bunker and go on working, but the spools are used up: the next run needs new ones. They
+  are paid for at Deploy (`Career.Provide`); the training ground gives them.
+- The **reconnector** (900 scrap, the dearest box of the tree) connects a spool to an end that lies there, or to a cut. With it, a
+  new spool stays closed if a line of its kind is in the bunker already, and after a cut the rest on the spool is not lost.
+
 ## Keys that came with it
-U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · B basket · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
+U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · B basket · 6 breaching charge · 7 fibre end, Shift+7 power cable end · 8 sounder · 9 flashbang ·
 0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
 
 ## The signal

@@ -69,7 +69,7 @@ public partial class PackPanel : VBoxContainer
             PackItem item = i;
             var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 2);
-            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = Tip.Of(i.Name, i.Id, i.Most > 1 ? $"Up to {i.Most}. Right click: one less" : "") };
+            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = Tip.Of(i.Name, i.Id, i.Most > 1 ? $"Up to {i.Most}. Right click: one less" : bare && i.PerRun > 0 ? $"{i.PerRun} scrap every run" : "") };
             key.Pressed += () => More(item);
             key.GuiInput += e =>
             {
@@ -100,6 +100,12 @@ public partial class PackPanel : VBoxContainer
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
         if (kg > 0 && !d.Small) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
         if (pack.InBasket() is > 0 and var inside) _load.Text += $" · BASKET {inside:F2} OF {d.Basket:F1} KG";
+        if (_bare)
+        {
+            int spools = 0;
+            foreach (PackItem i in PackItem.All) if (i.PerRun > 0 && pack.Wears(d, i)) spools += i.PerRun;
+            if (spools > 0) _load.Text += $" · SPOOLS {spools} SCRAP";
+        }
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {

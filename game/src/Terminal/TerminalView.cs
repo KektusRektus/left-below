@@ -8,6 +8,7 @@ using LeftBelow.Sim.Protocol;
 using LeftBelow.Sim.Radio;
 using LeftBelow.Sim.Robots;
 using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Robots.Payloads;
 
 namespace LeftBelow.Game.Terminal;
 
@@ -296,8 +297,10 @@ public partial class TerminalView : Control
     /// <summary>A tool on the bar was clicked: the same as its key.</summary>
     private static void Press(string key)
     {
+        bool shift = key.StartsWith("S+");
+        if (shift) key = key[2..];
         Key k = key switch { "ESC" => Key.Escape, _ when key[0] is >= '0' and <= '9' => Key.Key0 + (key[0] - '0'), _ => Key.A + (key[0] - 'A') };
-        foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
+        foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down, ShiftPressed = shift });
     }
 
     /// <summary>Floating legend for the map's height bands (workspace colours).</summary>
@@ -823,7 +826,7 @@ public partial class TerminalView : Control
         RadioLink l = h.Link;
         double soc = r.Battery.Soc;
         _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
-        _plate.Show(1, soc, _bay.Minutes > 60000 ? $"{soc * 100:F0} %" : _bay.Minutes > 600 ? $"{soc * 100:F0} %  {_bay.Minutes / 60:F0} h" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
+        _plate.Show(1, soc, r.Battery.Charging ? $"{soc * 100:F0} % CHARGING" : r.Battery.Fed ? $"{soc * 100:F0} % CABLE" : _bay.Minutes > 60000 ? $"{soc * 100:F0} %" : _bay.Minutes > 600 ? $"{soc * 100:F0} %  {_bay.Minutes / 60:F0} h" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
         string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : "";
         _plate.Show(2, linked ? (l.Rssi + 100) / 60 : 0, linked ? $"{l.Rssi:F0} dBm{over}" : "NO LINK", !linked || l.PacketErrorRate > 0.35);
         _plate.Show(3, l.Down ? 1 : l.Load, l.Down ? $"RESTART {l.DownUntil - h.World.Time:F0} s" : $"{l.Load * 100:F0} %", l.Down || l.Load > 0.9);
@@ -841,7 +844,7 @@ public partial class TerminalView : Control
         {
             IRobot r = u.Robot;
             bool linked = u.Site.World.Time - u.Link.LastAckTime < 0.5;
-            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is { Folds: true } low ? low.Asleep ? "ASLEEP" : "STANDBY" : r.Limp is not null ? "DOWN" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
+            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is { Folds: true } low ? r.Battery.Charging ? "CHARGING" : low.Asleep ? "ASLEEP" : "STANDBY" : r.Limp is not null ? "DOWN" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
             mates.Add(new Mate($"{u.Kind.Code} {(u.Name ?? u.Kind.Name).ToUpperInvariant()}", System.Math.Round(r.Integrity, 2), System.Math.Round(r.Battery.Soc, 2), state, u.Lost || (!u.Out && (r.Fallen || !linked) && r.Limp is null && u.Carrier is null), u == h.Member));
         }
         _team.Show(mates);
@@ -875,7 +878,9 @@ public partial class TerminalView : Control
             if (o.Siren is not null) Add("4", "SIREN", on: w.SirenOn);
             if (w.Turret is { } t) Add("5", "TURRET", $"{t.Rounds}", t.On, t.Rounds == 0);
             if (o.Charges > 0) Stock("6", "CHARGE", w.ChargesLeft);
-            if (o.Fibre is not null) Add("7", "FIBRE", w.Fibre is { Whole: true } line ? $"{line.Left:F0}" : "", empty: w.Fibre is not { Whole: true });
+            foreach (LineKind kind in new[] { LineKind.Fibre, LineKind.Power })
+                if (w.On(kind) is not null || (kind == LineKind.Fibre ? o.Fibre is not null : o.Cable is not null) || h.World.LineOptions(w).Any(p => p.Line.Kind == kind))
+                    Add(kind == LineKind.Fibre ? "7" : "S+7", kind == LineKind.Fibre ? "FIBRE" : "CABLE", w.On(kind) is { } line ? $"{line.Left:F0}" : "", on: w.On(kind) is { Live: true }, empty: w.On(kind) is null && !h.World.LineOptions(w).Any(p => p.Line.Kind == kind));
             if (o.Sounder is { } so) Add("8", "SONAR", wait: Wait(w.SounderReadyAt, 4));
             if (o.Flashbangs > 0) Stock("9", "FLASH", w.FlashbangsLeft);
             if (o.Launcher is not null) Stock("0", "GRENADE", w.GrenadesLeft);
@@ -900,7 +905,8 @@ public partial class TerminalView : Control
         if (l.Siren is not null) s.Add(w.SirenOn ? "4 SIREN ON" : "4 siren");
         if (w.Turret is { } t) s.Add(t.On ? $"5 TURRET {t.Rounds}{(t.Tracking ? " TRACKING" : "")}" : $"5 turret {t.Rounds}");
         if (l.Charges > 0) s.Add($"6 charge {w.ChargesLeft}");
-        if (l.Fibre is not null) s.Add(w.Fibre is { Whole: true } line ? $"7 fibre {line.Left:F0} m" : "fibre gone");
+        if (w.Fibre is { } line) s.Add($"7 fibre {line.Left:F0} m");
+        if (w.Cable is { } cable) s.Add($"S+7 cable {cable.Left:F0} m");
         double now = _level.Hopper!.World.Time;
         if (l.Sounder is not null) s.Add(now < w.SounderReadyAt ? $"8 sounder {w.SounderReadyAt - now:F0} s" : "8 sounder");
         if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");

@@ -51,7 +51,7 @@ public static class PartCatalogue
         l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.057, 0.07, 0.07), "explodes 8 s after it is set down; destroys doors and barricades", 4));
         l.Add(new(Arm, "Payload", "Arm", new ArmParams().Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries finds in a basket for 2.5 kg, puts fallen units upright and repairs them with a utility pack; mount it at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "unrolls behind the unit: a perfect link that also relays for the other units"));
-        l.Add(new(Cable, "Payload", "Power cable, 60 m", new CableParams().Mass, 0, new Vec3(0.14, 0.1, 0.14), "unrolls behind a heavy unit: it uses no battery, and units that fold beside it charge"));
+        l.Add(new(Cable, "Payload", "Power cable", new CableParams().Mass, 0, new Vec3(0.14, 0.1, 0.14), "unrolls behind a heavy unit: it uses no battery, and units that fold beside it charge"));
         l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, goes off after 1.6 s; blinds creatures that see it", 6));
         l.Add(new(Sounder, "Payload", "Sounder", new SounderParams().Mass, 0.4, new Vec3(0.05, 0.05, 0.03), "one loud chirp maps the room around the unit; everything hears it"));
         l.Add(new(Utility, "Payload", "Utility pack", new UtilityParams().Mass, 0, new Vec3(0.08, 0.06, 0.05), "spare cell and patches: one repair and recharge, standing still"));
