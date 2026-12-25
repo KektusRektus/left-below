@@ -23,6 +23,8 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<Spot> Relays { get; init; } = Array.Empty<Spot>();
     /// <summary>What an arm put down.</summary>
     public IReadOnlyList<DroppedState> Dropped { get; init; } = Array.Empty<DroppedState>();
+    /// <summary>Fibres and power cables that were laid.</summary>
+    public IReadOnlyList<LineState> Lines { get; init; } = Array.Empty<LineState>();
     /// <summary>The dead that do not lie where they lay.</summary>
     public IReadOnlyList<Lying> Dead { get; init; } = Array.Empty<Lying>();
     /// <summary>Where barricades and doors were blown up.</summary>
@@ -39,6 +41,16 @@ public sealed record FloorState(int Floor)
 /// <param name="What">A find's name or a spare's id.</param>
 /// <param name="Left">What is left in a spare.</param>
 public sealed record DroppedState(string What, double Left, Numerics.Vec3 At, double Yaw);
+
+/// <summary>A fibre or a power cable on a floor.</summary>
+/// <param name="Feed">The one it hangs on (0: the entry).</param>
+/// <param name="Down">It goes on down the lift shaft.</param>
+/// <param name="Dead">It is broken somewhere before it begins.</param>
+public sealed record LineState(int Id, Robots.Payloads.LineKind Kind, IReadOnlyList<Numerics.Vec3> Path, double Left, string? Cut, int Feed, bool Down, bool Dead)
+{
+    /// <summary>Where the units of this run believe it lies (null: as it lies).</summary>
+    public IReadOnlyList<Numerics.Vec3>? Told { get; init; }
+}
 
 /// <summary>A unit that was left behind.</summary>
 /// <param name="Foreign">It is somebody else's.</param>

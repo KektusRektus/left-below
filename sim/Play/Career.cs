@@ -62,10 +62,11 @@ public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
 {
     public static readonly Upgrade Basket = new("basket", "Bigger basket", new[] { 80, 160, 300 }, "+0.8 kg salvage");
     public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "-33 % arm time");
-    public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m");
+    public static readonly Upgrade Spool = new("spool", "Longer spools", new[] { 70, 150, 280 }, "+30 m");
     public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 per unit");
     public static readonly Upgrade Ammo = new("ammo", "Spare ammunition", new[] { 90 }, "to take along in the basket");
-    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays, Ammo };
+    public static readonly Upgrade Reconnector = new("reconnector", "Reconnector", new[] { 900 }, "spools connect to one another");
+    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays, Ammo, Reconnector };
 }
 
 /// <summary>A unit in the depot: which kind, and how whole it is (1 = as new).</summary>
@@ -182,9 +183,23 @@ public sealed record Career
         // out of the workshop: by weight and by what is bolted on
         Loadout l = d.Loadout;
         double parts = 25 * l.Instruments.Count + 15 * (l.Decoys + l.Mines) + 30 * l.Charges + (u.Lidar ? 70 : 0) + 4 * u.Relays + (d.Shotgun is null ? 0 : 30 * d.Shotgun.Shells)
-            + (l.Arm is null ? 0 : 90) + (l.Flamer is null ? 0 : 120) + (l.Turret is null ? 0 : 180) + (l.Siren is null ? 0 : 60) + (l.Fibre is null ? 0 : 90) + 20 * l.Flashbangs + (l.Launcher is null ? 0 : 160) + (l.Sounder is null ? 0 : 70) + (l.Utility is null ? 0 : 50);
+            + (l.Arm is null ? 0 : 90) + (l.Flamer is null ? 0 : 120) + (l.Turret is null ? 0 : 180) + (l.Siren is null ? 0 : 60) + (l.Fibre is null ? 0 : 90) + (l.Cable is null ? 0 : 150) + 20 * l.Flashbangs + (l.Launcher is null ? 0 : 160) + (l.Sounder is null ? 0 : 70) + (l.Utility is null ? 0 : 50);
         return (int)(10 * Math.Round((60 + 70 * d.Chassis.BodyMass + parts) / 10));
     }
+
+    /// <summary>What a team's spools cost for one run: they stay in the bunker. The training ground gives them.</summary>
+    public static int SpoolsOf(Contract c, IEnumerable<Crew> team)
+    {
+        int sum = 0;
+        if (c.Kind == JobKind.Training) return 0;
+        foreach (Crew m in team)
+            if (c.Where.OutfitOf(m) is { Loadout: var l })
+                sum += (l.Fibre is null ? 0 : PackItem.Find(PartCatalogue.Fibre)!.PerRun) + (l.Cable is null ? 0 : PackItem.Find(PartCatalogue.Cable)!.PerRun);
+        return sum;
+    }
+
+    /// <summary>Pays for them (null: too poor).</summary>
+    public Career? Provide(Contract c, IEnumerable<Crew> team) => SpoolsOf(c, team) is var cost && cost > Scrap ? null : this with { Scrap = Scrap - cost };
 
     /// <summary>What making it whole again costs.</summary>
     public static int RepairOf(Owned o, UnitKind u) => (int)Math.Ceiling((1 - o.Condition) * 0.6 * PriceOf(u));

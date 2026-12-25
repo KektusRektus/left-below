@@ -92,7 +92,7 @@ public sealed partial class World
     {
         StepDoors();
         StepCharges();
-        StepFibres(dt);
+        StepLines(dt);
         StepThrown(dt);
         // (what a hopper drops it does not lift any more)
         foreach (Robots.Hopper h in _robots)

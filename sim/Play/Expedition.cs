@@ -218,6 +218,9 @@ public sealed partial class Expedition
     {
         if (_sites[floor] is { } there) return there;
         Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
+        site.World.Storey = floor;
+        if (floor == 0) site.World.LineSource = new Vec3(site.Level.Base.X, site.Level.Base.Y, 0);
+        site.World.HangLines(LineOf);
         if (Setup.Before is { } was)
             foreach (Wreck w in was.Wrecks)
             {
@@ -397,6 +400,7 @@ public sealed partial class Expedition
     {
         BunkerLevel level = site.Level;
         IRobot? before = u.Bodies.Count > 0 ? u.Robot : null;
+        Site from = u.Site;
         u.Site = site;
         Deepest = Math.Max(Deepest, site.Floor);
         if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
@@ -409,8 +413,31 @@ public sealed partial class Expedition
                 if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : u.Hopper?.Toughness ?? 1));
             }
             body.Configure(Setup.Thrifty(body.Modules));
+            if (before is null && body is WalkerRobot fresh) Spools(fresh, site);
         }
         if (before is not null && !ReferenceEquals(before, body)) Carry(before, body);
+        if (before is WalkerRobot old && body is WalkerRobot now && !ReferenceEquals(old, now)) site.World.BringLines(from.World, old, now, site.Floor > from.Floor, new Vec3(level.Base.X, level.Base.Y, 0));
+    }
+
+    /// <summary>The spools a unit comes with. They begin at the entry; with a reconnector only when none of the kind lies there yet: then
+    /// it is the operator's to say what this one is for.</summary>
+    private static void Spools(WalkerRobot w, Site site)
+    {
+        Robots.Payloads.Loadout l = w.Params.Loadout;
+        void Fit(Robots.Payloads.LineKind k, double? length)
+        {
+            if (length is not { } m) return;
+            World.FitLine(w, k, m);
+            if (site.World.LineSource is { } entry && !(l.Reconnector && site.World.AnyLine(k))) site.World.TieLine(w, k, entry);
+        }
+        Fit(Robots.Payloads.LineKind.Fibre, l.Fibre?.Length);
+        Fit(Robots.Payloads.LineKind.Power, l.Cable?.Length);
+    }
+
+    private Robots.Payloads.Line? LineOf(int id)
+    {
+        foreach (Site? s in _sites) if (s is not null) foreach (Robots.Payloads.Line l in s.World.Lines) if (l.Id == id) return l;
+        return null;
     }
 
     /// <summary>The unit's body on a floor it has not been on, with a radio of that floor.</summary>
@@ -425,7 +452,6 @@ public sealed partial class Expedition
             WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
                 lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
             site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, PlaySetup.ShaftLoss(site.Floor));
-            if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
             body = w;
         }
         else
@@ -585,6 +611,7 @@ public sealed partial class Expedition
                     List<TeamUnit> with = AtEntry(u, leaving: true);
                     if (towed is not null) with.Remove(towed);
                     u.Out = true;
+                    u.Site.World.LayLines(u.Robot);
                     u.Site.World.Leave(u.Robot);
                     foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);
                     if (towed is not null)
@@ -649,6 +676,7 @@ public sealed partial class Expedition
     private void HandOver(TeamUnit u)
     {
         Unload(u);
+        u.Site.World.LayLines(u.Robot);
         u.Site.World.Leave(u.Robot);
         u.Out = true;
         foreach (TeamUnit s in Aboard(u)) (s.Out, s.Carrier) = (true, null);

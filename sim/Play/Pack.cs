@@ -31,9 +31,11 @@ public sealed record PackItem(string Id, string Group)
     /// <summary>For a small key.</summary>
     public string Short => Id switch
     {
-        PartCatalogue.Fibre => "Fibre 60 m", PartCatalogue.Shotgun => "Gun, 1 shell", PartCatalogue.Autoloader => "Gun, 5 shells", PartCatalogue.Charge => "Charge",
+        PartCatalogue.Fibre => "Fibre 60 m", PartCatalogue.Cable => "Cable 60 m", PartCatalogue.Shotgun => "Gun, 1 shell", PartCatalogue.Autoloader => "Gun, 5 shells", PartCatalogue.Charge => "Charge",
         PartCatalogue.Mine => "Mine", PartCatalogue.Launcher => "Launcher", PartCatalogue.Flamer => "Flamer", "geiger" => "Geiger", "thermal" => "Thermal cam", _ => Name,
     };
+    /// <summary>What one costs every time it goes in [scrap]: it stays down there (0: it is used again).</summary>
+    public int PerRun => Id switch { PartCatalogue.Fibre => 25, PartCatalogue.Cable => 40, _ => 0 };
     /// <summary>How many of it one unit takes.</summary>
     public int Most => Part.Most;
     /// <summary>In the basket of the arm: it shares the room there with finds and is not part of the load.</summary>
@@ -48,7 +50,7 @@ public sealed record PackItem(string Id, string Group)
     public bool Fits(Rack unit) => Id switch
     {
         PartCatalogue.Camera => !unit.Camera, PartCatalogue.Strobe => !unit.Strobe, PartCatalogue.Laser => !unit.Laser, PartCatalogue.Relay => unit.Small,
-        PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, _ => !unit.Small || Part.Instrument is not null,
+        PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, PartCatalogue.Cable => !unit.Small && unit.Payload >= CableParams.LeastPayload, _ => !unit.Small || Part.Instrument is not null,
     };
     /// <summary>The unit comes with it: on until the pack leaves it out (<see cref="Pack.Out"/>). It weighs nothing extra.</summary>
     public bool Fitted(Rack unit) => Id switch
@@ -67,7 +69,7 @@ public sealed record PackItem(string Id, string Group)
     {
         new(PartCatalogue.Camera, "Instruments"), new(PartCatalogue.Laser, "Instruments"), Instrument(InstrumentKind.Microphone), Instrument(InstrumentKind.Sonar), Instrument(InstrumentKind.Environment), Instrument(InstrumentKind.Magnetometer),
         Instrument(InstrumentKind.Geiger), Instrument(InstrumentKind.Rangefinder), Instrument(InstrumentKind.Thermal), Instrument(InstrumentKind.Radar),
-        new(PartCatalogue.Relay, "Tools"), new(PartCatalogue.Strobe, "Tools"), new(PartCatalogue.Arm, "Tools"), new(PartCatalogue.Utility, "Tools"), new(PartCatalogue.Sounder, "Tools"), new(PartCatalogue.Fibre, "Tools"),
+        new(PartCatalogue.Relay, "Tools"), new(PartCatalogue.Strobe, "Tools"), new(PartCatalogue.Arm, "Tools"), new(PartCatalogue.Utility, "Tools"), new(PartCatalogue.Sounder, "Tools"), new(PartCatalogue.Fibre, "Tools"), new(PartCatalogue.Cable, "Tools"),
         new(PartCatalogue.Charge, "Tools"), new(PartCatalogue.Decoy, "Tools"), new(PartCatalogue.Siren, "Tools"),
         new(PartCatalogue.Shotgun, "Weapons"), new(PartCatalogue.Autoloader, "Weapons"), new(PartCatalogue.Flashbang, "Weapons"), new(PartCatalogue.Mine, "Weapons"),
         new(PartCatalogue.Launcher, "Weapons"), new(PartCatalogue.Flamer, "Weapons"), new(PartCatalogue.Turret, "Weapons"),
@@ -238,7 +240,7 @@ public sealed record Pack
         var load = new Loadout
         {
             Instruments = instruments, Decoys = p.Count(PartCatalogue.Decoy), Mines = p.Count(PartCatalogue.Mine), Charges = p.Count(PartCatalogue.Charge), Flashbangs = p.Count(PartCatalogue.Flashbang),
-            Arm = Has(PartCatalogue.Arm) ? new() : null, Fibre = Has(PartCatalogue.Fibre) ? new() : null, Sounder = Has(PartCatalogue.Sounder) ? new() : null,
+            Arm = Has(PartCatalogue.Arm) ? new() : null, Fibre = Has(PartCatalogue.Fibre) ? new() : null, Cable = Has(PartCatalogue.Cable) ? new() : null, Sounder = Has(PartCatalogue.Sounder) ? new() : null,
             Launcher = Has(PartCatalogue.Launcher) ? new() : null, Utility = Has(PartCatalogue.Utility) ? new() : null, Siren = Has(PartCatalogue.Siren) ? new() : null,
             Flamer = Has(PartCatalogue.Flamer) ? new() : null, Turret = Has(PartCatalogue.Turret) ? new() : null, Spares = spares,
         };

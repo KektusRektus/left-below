@@ -138,7 +138,7 @@ public sealed partial class Expedition
             on[i].ChargedAt = now;
             if (on[i].Robot.Battery.Soc >= 1 || big.Battery.Soc < 0.1) continue;
             on[i].Robot.Battery.Charge(0.9 * DockPower * dt);
-            big.Battery.Charge(-DockPower * dt);
+            if (!big.Battery.Fed) big.Battery.Charge(-DockPower * dt);
         }
     }
 

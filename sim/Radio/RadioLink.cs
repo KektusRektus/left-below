@@ -10,7 +10,7 @@ namespace LeftBelow.Sim.Radio;
 public readonly record struct HopLoss(double Rssi, double Obstruction, double Distance);
 
 /// <summary>One hop of the way a unit's packets take: the node they reach (0 = base station, i = relay i - 1, own ones first,
-/// then <see cref="RadioLink.SharedRelays"/>, <see cref="RadioLink.Mates"/>, <see cref="RadioLink.WiredNode"/>) and the
+/// then <see cref="RadioLink.SharedRelays"/>, <see cref="RadioLink.Mates"/>, <see cref="RadioLink.WiredNodes"/>) and the
 /// signal it hears [dBm].</summary>
 public readonly record struct RadioHop(int Node, double Rssi);
 
@@ -128,16 +128,19 @@ public sealed partial class RadioLink
     }
     /// <summary>The unit hangs on a fibre back to the base: nothing gets in the way of that.</summary>
     public bool Wired { get; internal set; }
-    /// <summary>Antenna of another unit that hangs on a fibre (null: none): as good as the base station itself.</summary>
-    public Vec3? WiredNode { get; private set; }
-    internal void SetWiredNode(Vec3? at)
+    /// <summary>Fibre ends on the floor and other units that hang on a fibre: each as good as the base station itself.</summary>
+    public IReadOnlyList<Vec3> WiredNodes => _wired;
+    private Vec3[] _wired = Array.Empty<Vec3>();
+    internal void SetWiredNodes(List<Vec3> at)
     {
-        if (at is null == WiredNode is null && (at is null || (at.Value - WiredNode!.Value).Length < 0.25)) return;
-        WiredNode = at;
+        bool same = at.Count == _wired.Length;
+        for (int i = 0; same && i < at.Count; i++) same = (at[i] - _wired[i]).Length < 0.25;
+        if (same) return;
+        _wired = at.ToArray();
         RelayVersion++;
     }
     /// <summary>The signal goes through the other unit's fibre.</summary>
-    public bool ViaWired => WiredNode is not null && Via == Relays.Count + _shared.Length + _mates.Length + 1 || ViaMate is { Link.Wired: true };
+    public bool ViaWired => Via > Relays.Count + _shared.Length + _mates.Length || ViaMate is { Link.Wired: true };
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
     /// <summary>Somebody on the unit's own channel asks who it is: when they open fire, and when this was heard last.</summary>
@@ -199,13 +202,13 @@ public sealed partial class RadioLink
             nodes.AddRange(_shared);
             int mates = nodes.Count;
             foreach (RadioMate u in _mates) nodes.Add(u.At);
-            if (WiredNode is { } wired) nodes.Add(wired);
+            nodes.AddRange(_wired);
             int m = nodes.Count;
             var best = new double[m];
             Array.Fill(best, -999);
             var next = new int[m];
             best[0] = 99;
-            if (WiredNode is not null) best[m - 1] = 99;
+            for (int i = m - _wired.Length; i < m; i++) best[i] = 99;
             var l = new double[m, m];
             // (units move, relays do not: what is between two places looked at before need not be traced again)
             var traced = new Dictionary<(Vec3, Vec3), double>();
@@ -240,7 +243,7 @@ public sealed partial class RadioLink
         {
             // even with nothing in the way it could not beat what there is: no need to trace the walls
             // (another unit and the end of its fibre are one antenna: then it is the fibre)
-            double more = WiredNode is not null && i == _nodes.Length - 1 ? 3 : 0;
+            double more = i > 0 && i >= _nodes.Length - _wired.Length ? 3 : 0;
             if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) + more <= bestR) continue;
             HopLoss h = i == 0 ? ToBase(a, ground) : Hop(a, _nodes[i], ground);
             int u = i - 1 - Relays.Count - _shared.Length;
@@ -282,7 +285,7 @@ public sealed partial class RadioLink
         }
         int at = Via;
         way.Add(new RadioHop(at, _firstHop));
-        while (at != 0 && !(WiredNode is not null && at == _nodes.Length - 1) && way.Count <= _nodes.Length)
+        while (at != 0 && at < _nodes.Length - _wired.Length && way.Count <= _nodes.Length)
         {
             way.Add(new RadioHop(_nodeNext[at], _nodeHears[at]));
             at = _nodeNext[at];

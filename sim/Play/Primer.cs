@@ -44,8 +44,10 @@ public sealed record Primer(string What, string Good, string Bad)
 
         [PartCatalogue.Relay] = new("A small radio that repeats what it hears, like somebody in the middle passing messages on.", "Signal behind walls, and it stays there for next time", "There are few, and each works only where it was dropped"),
         ["relays"] = new("More relays in the rack of larger units.", "Deeper levels stay in reach", "Does nothing for a hopper"),
-        [PartCatalogue.Fibre] = new("A glass thread from the entry to the unit. Data runs through it as light.", "Perfect link behind any wall", "Its length is limited, doors and machines cut it"),
-        ["spool"] = new("A longer thread on the spool.", "Reaches further", "Can be cut like the short one"),
+        [PartCatalogue.Fibre] = new("A glass thread from the entry to the unit. Data runs through it as light.", "Perfect link behind any wall", "Doors and machines cut it, every run needs a new one"),
+        ["spool"] = new("More on every spool, thread or cable.", "Reaches further", "Can be cut like the short one"),
+        [PartCatalogue.Cable] = new("An extension lead from the entry. At its end is a wireless charger, like the one for a phone.", "No battery used, and a place to charge deep inside", "Only the biggest pull it, every run needs a new one"),
+        ["reconnector"] = new("A plug that joins one extension lead to another.", "Lines grow from run to run, as deep as you like", "The most expensive thing in the depot"),
         [PartCatalogue.Arm] = new("A small robot arm with a gripper, and a basket for what it finds.", "Doors, finds, towing, repairs", "Reaches half a metre, and works slowly"),
         ["basket"] = new("Room for more finds.", "More pay from one trip", "A full basket slows the unit down"),
         ["pack_s"] = new("A small charged battery to change for an empty one.", "A hopper runs again on the spot", "Fits only the smallest units"),

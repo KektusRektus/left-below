@@ -274,6 +274,9 @@ public sealed record BodyState
     public IReadOnlyList<string> Basket { get; init; } = Array.Empty<string>();
     /// <summary>Spares in the basket, by id, and what is left in each.</summary>
     public IReadOnlyList<SpareState> Spares { get; init; } = Array.Empty<SpareState>();
+    /// <summary>The spools on it.</summary>
+    public IReadOnlyList<SpoolState> Spools { get; init; } = Array.Empty<SpoolState>();
+    /// <summary>Until v0.8.0 a unit had its fibre to itself.</summary>
     public FibreState? Fibre { get; init; }
     /// <summary>Its track, for the way back without a radio.</summary>
     public IReadOnlyList<Vec2> Track { get; init; } = Array.Empty<Vec2>();
@@ -282,6 +285,9 @@ public sealed record BodyState
 }
 
 public sealed record SpareState(string Id, double Left);
+
+/// <param name="Line">Which of the floor's lines it pays out (0: it is still closed).</param>
+public sealed record SpoolState(Robots.Payloads.LineKind Kind, int Line, double Left);
 
 public sealed record FibreState(IReadOnlyList<Vec3> Path, double Left, bool Whole, string? Cut);
 

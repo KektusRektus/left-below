@@ -25,6 +25,11 @@ public sealed class Battery
     /// <summary>Debug only: the charge never drops (the use is still counted in <see cref="UsedMah"/>).</summary>
     public bool Infinite { get; set; }
 
+    /// <summary>What it runs on comes down a cable.</summary>
+    public bool Fed { get; internal set; }
+    /// <summary>It is being charged where it lies.</summary>
+    public bool Charging { get; internal set; }
+
     /// <summary>State of charge 0..1.</summary>
     public double Soc { get; private set; } = 1.0;
     /// <summary>Charge used [mAh].</summary>
@@ -71,6 +76,7 @@ public sealed class Battery
         _lastPower = power;
         _lastVoltage = voltage;
         Current = power / voltage;
+        if (Fed) return;
         if (!Infinite) Soc -= Current * dt / (_capacityAh * 3600);
         UsedMah += Current * dt / 3.6;
     }

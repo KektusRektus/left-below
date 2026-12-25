@@ -73,7 +73,7 @@ public sealed partial class Expedition
         // the floors first, each with its own clock, from the top as they were found
         var floors = new List<SiteState>(s.Floors);
         floors.Sort((a, b) => a.Floor.Floor.CompareTo(b.Floor.Floor));
-        foreach (SiteState f in floors) At(f.Floor.Floor).Resume(f);
+        foreach (SiteState f in floors) { At(f.Floor.Floor).Resume(f); _sites[f.Floor.Floor]!.World.HangLines(LineOf); }
         (GoalMet, Deepest) = (s.GoalMet, s.Deepest);
         _read.AddRange(s.Read);
         foreach (string name in s.Hauled)

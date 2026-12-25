@@ -80,6 +80,8 @@ namespace LeftBelow.Sim.Robots.Walkers
             foreach (SalvageKind k in Basket) basket.Add(k.Name);
             var spares = new List<SpareState>();
             foreach (Payloads.Spare k in Spares) spares.Add(new SpareState(k.Kind.Id, k.Left));
+            var spools = new List<SpoolState>();
+            foreach (Payloads.Line? l in new[] { Fibre, Cable }) if (l is not null) spools.Add(new SpoolState(l.Kind, l.Id, l.Left));
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
@@ -87,7 +89,7 @@ namespace LeftBelow.Sim.Robots.Walkers
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
-                Basket = basket, Spares = spares, Fibre = Fibre is { } f ? new FibreState(new List<Vec3>(f.Path), f.Left, f.Whole, f.Cut) : null, Radio = Radio?.Save(),
+                Basket = basket, Spares = spares, Spools = spools, Radio = Radio?.Save(),
                 Track = Pilot is { } way ? new List<Vec2>(way.Track) : Array.Empty<Vec2>(),
             };
         }
@@ -111,8 +113,6 @@ namespace LeftBelow.Sim.Robots.Walkers
             foreach (SpareState q in s.Spares) if (Payloads.SpareKind.Find(q.Id) is { } k) Spares.Add(new Payloads.Spare { Kind = k, Left = q.Left });
             if (s.Folds) Limp?.Fold();
             if (s.Asleep && Limp is { } l) l.Asleep = true;
-            Fibre = s.Fibre is { } f ? LeftBelow.Sim.Fibre.Of(f) : null;
-            if (Fibre is null && Radio is { } r) r.Wired = false;
             Pilot?.Retrace(s.Track);
         }
     }

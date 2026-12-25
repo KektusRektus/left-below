@@ -193,7 +193,7 @@ public sealed partial class World
         Shine(new Glow(GlowKind.Blast, at, size, Time));
         Breach(at, size);
         Scatter(at, size);
-        foreach (WalkerRobot w in _walkers) if (w.Fibre is { Whole: true } f && f.Near(at, 0.5 * size)) Snap(w, "blast");
+        foreach (Robots.Payloads.Line l in _lines) if (l.Whole && l.Near(at, 0.5 * size) is >= 0 and var there) Snap(l, there, "blast");
     }
 
     private bool Shielded(Vec3 from, Vec3 d, double l) =>
@@ -341,6 +341,7 @@ public sealed partial class World
         int i = _units.IndexOf(r);
         if (i < 0) return;
         CutLoose(r);
+        (r.Battery.Fed, r.Battery.Charging) = (false, false);
         _units.RemoveAt(i);
         _heard.RemoveAt(i);
         if (r is Hopper h) _robots.Remove(h);

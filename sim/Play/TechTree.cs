@@ -100,6 +100,9 @@ public static class TechTree
         Steps(TechKind.Upgrade, Upgrade.Hands.Id, Tools, 1, 3, Upgrade.Hands.Prices, false, "arm");
         Item(PartCatalogue.Charge, Tools, 3, 3, 70, "arm");
 
+        Item(PartCatalogue.Cable, Tools, 0, 5, 200, "fibre", "tracks");
+        Steps(TechKind.Upgrade, Upgrade.Reconnector.Id, Tools, 1, 5, Upgrade.Reconnector.Prices, false, "cable");
+
         Item("pack_s", Tools, 0, 4, 20, "arm");
         Item("pack_m", Tools, 1, 4, 60, "pack_s");
         Item("pack_l", Tools, 2, 4, 120, "pack_m");
@@ -147,7 +150,7 @@ public static class TechTree
         foreach (InstrumentKind k in o.Instruments) Need(k.ToString().ToLowerInvariant());
         void If(bool on, string id) { if (on) Need(id); }
         If(o.Decoys > 0, PartCatalogue.Decoy); If(o.Mines > 0, PartCatalogue.Mine); If(o.Charges > 0, PartCatalogue.Charge); If(o.Flashbangs > 0, PartCatalogue.Flashbang);
-        If(o.Arm is not null, PartCatalogue.Arm); If(o.Fibre is not null, PartCatalogue.Fibre); If(o.Sounder is not null, PartCatalogue.Sounder); If(o.Launcher is not null, PartCatalogue.Launcher);
+        If(o.Arm is not null, PartCatalogue.Arm); If(o.Fibre is not null, PartCatalogue.Fibre); If(o.Cable is not null, PartCatalogue.Cable); If(o.Sounder is not null, PartCatalogue.Sounder); If(o.Launcher is not null, PartCatalogue.Launcher);
         If(o.Utility is not null, PartCatalogue.Utility); If(o.Siren is not null, PartCatalogue.Siren); If(o.Flamer is not null, PartCatalogue.Flamer); If(o.Turret is not null, PartCatalogue.Turret);
         If(d.Shotgun is not null, d.Shotgun is { Shells: > 1 } ? PartCatalogue.Autoloader : PartCatalogue.Shotgun);
         // the sensor head has a camera and a strobe in it

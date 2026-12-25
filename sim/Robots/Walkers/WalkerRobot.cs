@@ -148,8 +148,23 @@ public sealed partial class WalkerRobot : IRobot
 
     public double Carried { get { double m = 0; foreach (var k in Basket) m += k.Mass; foreach (var s in Spares) m += s.Kind.Mass; return m; } }
     public double CarriedValue { get { double v = 0; foreach (var k in Basket) v += k.Value; return v; } }
-    /// <summary>The fibre it pays out (null: none fitted, or it is gone).</summary>
-    public Fibre? Fibre { get; internal set; }
+    /// <summary>The spools on it: paid out, or still closed (null: none fitted, put down, or broken).</summary>
+    public Payloads.Line? Fibre { get; private set; }
+    public Payloads.Line? Cable { get; private set; }
+    public Payloads.Line? On(Payloads.LineKind k) => k == Payloads.LineKind.Fibre ? Fibre : Cable;
+    internal void Hold(Payloads.LineKind k, Payloads.Line? l)
+    {
+        if (k == Payloads.LineKind.Fibre) Fibre = l; else Cable = l;
+    }
+    /// <summary>What it carries more than it came with, in spools: less without its own [kg].</summary>
+    private double Reels
+    {
+        get
+        {
+            Payloads.Loadout l = Params.Loadout;
+            return (Fibre is null ? 0 : (l.Fibre ?? new()).Mass) - (l.Fibre?.Mass ?? 0) + (Cable is null ? 0 : (l.Cable ?? new()).Mass) - (l.Cable?.Mass ?? 0);
+        }
+    }
 
     /// <summary>Everything that was fired, thrown or set down is there again.</summary>
     /// <returns>Something was missing.</returns>
@@ -181,11 +196,6 @@ public sealed partial class WalkerRobot : IRobot
         Spares.Clear();
         Spares.AddRange(o.Spares);
         o.Spares.Clear();
-        if (Fibre is { } mine)
-        {
-            mine.Left = o.Fibre is { Whole: true } line ? line.Left : 0;
-            if (mine.Left <= 0) { Fibre = null; if (Radio is { } r) r.Wired = false; }
-        }
         o.ArmJob = null;
         o.SirenOn = false;
         if (o.Turret is { } off) off.On = false;
@@ -356,7 +366,7 @@ public sealed partial class WalkerRobot : IRobot
     }
 
     /// <summary>What it carries, finds included, against the most it was built for (over 1: more than that).</summary>
-    public double Burden => Math.Min(1.6, (Params.Loaded + Carried) / Math.Max(1e-6, Params.Chassis.Payload));
+    public double Burden => MathUtil.Clamp((Params.Loaded + Carried + Reels) / Math.Max(1e-6, Params.Chassis.Payload), 0, 1.6);
     /// <summary>How fast it goes with it, 1 = as fast as ever.</summary>
     public double Pace => PaceWith(Burden);
     public static double PaceWith(double burden) => 1 - 0.35 * Math.Min(1.6, Math.Max(0, burden));

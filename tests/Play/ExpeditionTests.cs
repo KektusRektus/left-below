@@ -149,10 +149,17 @@ public class ExpeditionTests
         Assert.True(with > -85, "no usable link (packets get lost from about -88 dBm)");
         Assert.True(a.Link.ViaWired);
         Assert.Equal(-40, b.Link.Rssi);
-        // let go: both are on their own
-        Assert.True(w.ReleaseFibre(tied));
+        // put down: its end is a base station for both, and next to it nobody needs a relay
+        Assert.Contains("end on the floor", w.UseLine(tied, w.LineOptions(tied).Single()));
         w.Run(0.3);
         Assert.False(b.Link.Wired);
+        _out.WriteLine($"> at the end on the floor {a.Link.Rssi:F0} dBm via {a.Link.Via}, {b.Link.Rssi:F0} dBm via {b.Link.Via}");
+        Assert.True(a.Link.ViaWired);
+        Assert.True(b.Link.ViaWired);
+        Assert.True(a.Link.Rssi > -85);
+        // cut: both are on their own
+        w.Blast(w.Lines[0].Path[0] + new Vec3(0, 0.1, 0.05), 0.6);
+        w.Run(0.3);
         Assert.False(a.Link.ViaWired);
         Assert.True(a.Link.Rssi < -80);
     }
@@ -167,7 +174,8 @@ public class ExpeditionTests
         {
             WalkerRobot u = w.AddWalker(UnitKind.Rover.Design! with { Loadout = new Loadout { Fibre = new FibreParams { Length = length } } }, new Rng(3), new Vec2(-4, y), 0);
             w.FitRadio(u, new(), new Rng(4), new Vec2(-4.5, y));
-            w.TieFibre(u, new Vec3(-4.5, y, 0));
+            World.FitLine(u, LineKind.Fibre, length);
+            w.TieLine(u, LineKind.Fibre, new Vec3(-4.5, y, 0));
             u.Input.Velocity = new Vec2(0.4, 0);
             return u;
         }
@@ -175,10 +183,17 @@ public class ExpeditionTests
         w.Run(8);
         Assert.True(a.Fibre!.Whole);
         Assert.InRange(a.Fibre.Left, 56, 58);
-        Assert.False(b.Fibre!.Whole);
-        Assert.Contains("ran out", b.Fibre.Cut);
-        w.Blast(a.Fibre.Path[4] + new Vec3(0, 0.1, 0.05), 0.6);
-        Assert.False(a.Fibre.Whole);
+        // the spool ran out: the unit goes on without it, and the end stays there and works
+        Assert.Null(b.Fibre);
+        Assert.False(b.Radio!.Wired);
+        Assert.True(w.Lines[1].Serves);
+        Assert.InRange(w.Lines[1].End.X, -2.9, -2.2);
+        Line cut = a.Fibre;
+        w.Blast(cut.Path[4] + new Vec3(0, 0.1, 0.05), 0.6);
+        Assert.Null(a.Fibre);
+        Assert.False(cut.Whole);
+        Assert.InRange(cut.Path.Count, 2, 5);
+        w.Run(0.1);
         Assert.False(a.Radio!.Wired);
     }
 

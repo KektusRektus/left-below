@@ -113,6 +113,17 @@ public sealed record FibreParams
 {
     public double Length { get; init; } = 60;
     public double Mass { get; init; } = 0.16;
+    /// <summary>A unit that carries less does not haul one [kg].</summary>
+    public const double LeastPayload = 0.2;
+}
+
+/// <summary>A spool of power cable: the unit that pays it out uses nothing of its battery, and others charge beside it. Only for the
+/// heaviest units.</summary>
+public sealed record CableParams
+{
+    public double Length { get; init; } = 60;
+    public double Mass { get; init; } = 0.8;
+    public const double LeastPayload = 1.0;
 }
 
 /// <summary>What a unit carries besides its sensor head. Data only: the world and the instruments do the rest.</summary>
@@ -132,6 +143,9 @@ public sealed record Loadout
     public int Charges { get; init; }
     public ArmParams? Arm { get; init; }
     public FibreParams? Fibre { get; init; }
+    public CableParams? Cable { get; init; }
+    /// <summary>Its spools can be connected to the end of a line that lies there.</summary>
+    public bool Reconnector { get; init; }
     /// <summary>Flashbangs to throw ahead.</summary>
     public int Flashbangs { get; init; }
     public LauncherParams? Launcher { get; init; }
@@ -152,7 +166,7 @@ public sealed record Loadout
     {
         get
         {
-            double m = Extra + Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + Flashbangs * FlashbangMass + (Launcher?.Mass ?? 0) + (Sounder?.Mass ?? 0) + (Utility?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
+            double m = Extra + Decoys * DecoyMass + Mines * MineMass + Charges * ChargeMass + (Arm?.Mass ?? 0) + (Fibre?.Mass ?? 0) + (Cable?.Mass ?? 0) + Flashbangs * FlashbangMass + (Launcher?.Mass ?? 0) + (Sounder?.Mass ?? 0) + (Utility?.Mass ?? 0) + (Flamer?.Mass ?? 0) + (Turret?.Mass ?? 0) + (Siren?.Mass ?? 0);
             foreach (InstrumentKind k in Instruments) m += InstrumentParams.Of(k).Mass;
             return m;
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots.Payloads;
 
 namespace LeftBelow.Sim;
 
@@ -24,7 +25,7 @@ public sealed partial class World
         foreach (Decoy d in _decoys) decoys.Add(new LaidState(d.At, 0, d.Until, false));
         var blows = new List<int>();
         foreach (DoorState d in _doors) blows.Add(d.Blows);
-        return new SiteState(Keep(floor) with { Taken = taken, Relays = Array.Empty<Spot>(), Dropped = KeepDropped(true) })
+        return new SiteState(Keep(floor) with { Taken = taken, Relays = Array.Empty<Spot>(), Dropped = KeepDropped(true), Lines = KeepLines(true) })
         {
             Time = Time, Steps = Steps, Things = things, Mines = mines, Charges = charges, Decoys = decoys, Blows = blows,
             Unrest = Unrest?.Save() is { } u ? u with { DoorDue = _doorDue, SendDue = _sendDue, KnockDue = _knockDue } : null,
@@ -72,6 +73,28 @@ public sealed partial class World
         }
         else r.PutDown(new Vec2(s.At.X, s.At.Y), s.Attitude.Yaw, s.Believed, s.BelievedYaw, s.At.Z);
         r.Load(s);
+        if (r is Robots.Walkers.WalkerRobot w)
+        {
+            w.Hold(LineKind.Fibre, null);
+            w.Hold(LineKind.Power, null);
+            foreach (SpoolState e in s.Spools)
+            {
+                if (e.Line == 0) { FitLine(w, e.Kind, e.Left); continue; }
+                if (_lines.Find(l => l.Id == e.Line) is not { By: null } mine) continue;
+                mine.By = w;
+                w.Hold(e.Kind, mine);
+                Lift(mine);
+            }
+            if (s.Fibre is { Whole: true, Path.Count: > 0 } old)
+            {
+                int id = 1000 * Storey;
+                foreach (Line l in _lines) id = Math.Max(id, l.Id);
+                var line = Line.Of(new LineState(id + 1, LineKind.Fibre, old.Path, old.Left, null, 0, false, false));
+                (line.By, line.WasLive) = (w, true);
+                _lines.Add(line);
+                w.Hold(line.Kind, line);
+            }
+        }
         if (s.Radio is { } q) r.Radio?.Restore(q, Time);
     }
 }
