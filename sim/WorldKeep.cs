@@ -43,6 +43,18 @@ public sealed partial class World
     /// <summary>Makes a freshly generated floor the way it was left (before any unit is on it).</summary>
     public void Recall(FloorState s, LinkParams radio, Rng rng, BunkerLevel level)
     {
+        Restore(s, level);
+        _events.Clear(); // (none of that happens now)
+        if (s.Relays.Count == 0) return;
+        OldNetwork = new RadioLink(radio, Terrain, rng, level.Base) { SecondAntenna = level.Antenna, Number = 255 };
+        foreach (Spot r in s.Relays) OldNetwork.Relays.Add(new Vec3(r.X, r.Y, r.Z));
+        _links.Add(OldNetwork);
+    }
+
+    private void Restore(FloorState s, BunkerLevel level)
+    {
+        // (first of all: a mine that is spent does not go off again with the charge that took it along)
+        if (_hazards is { } h) foreach (int i in s.Spent) if (i >= 0 && i < h.Hazards.Count) h.Disarm(h.Hazards[i]);
         foreach (Spot b in s.Blasts) { Breach(new Vec3(b.X, b.Y, b.Z), ChargeSize); }
         if (s.Doors.Count == _doors.Count)
             for (int i = 0; i < _doors.Count; i++)
@@ -57,14 +69,8 @@ public sealed partial class World
             _taken[i] = true;
             _ground!.MovePrim(_salvage[i].Prim, _salvage[i].At with { Z = -12 });
         }
-        if (_hazards is { } h) foreach (int i in s.Spent) if (i >= 0 && i < h.Hazards.Count) h.Disarm(h.Hazards[i]);
         foreach (int i in s.Vents) if (i >= 0 && i < level.Vents.Count) level.Vents[i].Sealed = true;
         Recall(s.Dead);
-        _events.Clear(); // (none of that happens now)
-        if (s.Relays.Count == 0) return;
-        OldNetwork = new RadioLink(radio, Terrain, rng, level.Base) { SecondAntenna = level.Antenna, Number = 255 };
-        foreach (Spot r in s.Relays) OldNetwork.Relays.Add(new Vec3(r.X, r.Y, r.Z));
-        _links.Add(OldNetwork);
     }
 
     /// <summary>A unit nobody drives any more lies at a place.</summary>

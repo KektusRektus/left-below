@@ -254,6 +254,9 @@ public sealed class HazardField
         if (r.Airborne) r.Foul(0.6);
     }
 
+    /// <summary>The floor's clock goes on from <paramref name="time"/>.</summary>
+    internal void Resume(double time) => (_now, _nextVoice) = (time, time + 7);
+
     /// <summary>Someone cut the wire.</summary>
     internal void Disarm(Hazard h) => _spent.Add(h);
 

@@ -261,6 +261,8 @@ public sealed record BodyState
     public double SounderReadyAt { get; init; }
     public IReadOnlyList<string> Basket { get; init; } = Array.Empty<string>();
     public FibreState? Fibre { get; init; }
+    /// <summary>Its track, for the way back without a radio.</summary>
+    public IReadOnlyList<Vec2> Track { get; init; } = Array.Empty<Vec2>();
 
     public RadioState? Radio { get; init; }
 }

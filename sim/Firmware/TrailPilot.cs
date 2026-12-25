@@ -96,6 +96,13 @@ public sealed class TrailPilot
         _heardAt = null;
     }
 
+    /// <summary>The track it had, from a save.</summary>
+    internal void Retrace(IReadOnlyList<Vec2> track)
+    {
+        StartOver();
+        _track.AddRange(track);
+    }
+
     /// <summary>It was off for a while: that was no loss of the radio.</summary>
     internal void Rejoin() => _heardAt = null;
 

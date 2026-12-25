@@ -31,7 +31,7 @@ namespace Saltopto.Sim.Robots
         BodyState IRobot.Save() => new()
         {
             At = Position, Attitude = Attitude, Believed = Firmware.Estimator.Position, BelievedYaw = Firmware.Estimator.Attitude.Yaw, Correction = AppliedCorrection, Resets = ResetCount,
-            Fallen = Fallen, Limp = Limp is not null, Folds = Limp is { Folds: true }, Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Broken = Broken, Modules = Modules,
+            Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Broken = Broken, Modules = Modules,
             StrobeReadyAt = StrobeReadyAt, Radio = Radio?.Save(),
         };
 
@@ -74,11 +74,12 @@ namespace Saltopto.Sim.Robots.Walkers
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
-                Fallen = Fallen, Limp = Limp is not null, Folds = Limp is { Folds: true }, Aloft = Airborne, Sits = Input.SitUp,
+                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp,
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
                 Basket = basket, Fibre = Fibre is { } f ? new FibreState(new List<Vec3>(f.Path), f.Left, f.Whole, f.Cut) : null, Radio = Radio?.Save(),
+                Track = Pilot is { } way ? new List<Vec2>(way.Track) : Array.Empty<Vec2>(),
             };
         }
 
@@ -104,6 +105,7 @@ namespace Saltopto.Sim.Robots.Walkers
             if (s.Folds) Limp?.Fold();
             Fibre = s.Fibre is { } f ? Saltopto.Sim.Fibre.Of(f) : null;
             if (Fibre is null && Radio is { } r) r.Wired = false;
+            Pilot?.Retrace(s.Track);
         }
     }
 }

@@ -57,6 +57,16 @@ public sealed class Site
         NewWall = World.WallUp(Level, odd, keep);
     }
 
+    /// <summary>The floor in the middle of a run, for a save.</summary>
+    internal SiteState Save() => World.Save(Floor) with { PapersRead = PapersRead, Mission = Mission.Save() };
+
+    internal void Resume(SiteState s)
+    {
+        World.Resume(s, Level, Setup.Before?.On(Floor)?.Blasts.Count ?? 0);
+        PapersRead = s.PapersRead;
+        Mission.Load(s.Mission);
+    }
+
     /// <summary>The breakers are closed: what hangs in the water is live. A job about the breakers finds them open.</summary>
     public bool Mains { get => World.Mains; internal set => World.Mains = value; }
 
@@ -291,33 +301,40 @@ public sealed partial class Expedition
         if (u.Bodies.TryGetValue(site.Floor, out IRobot? body)) site.World.Return(body);
         else
         {
-            // several units and floors: streams of their own
-            int k = 1009 * u.Index + 101 * site.Floor;
-            Vec2 at = u.Index == 0 ? level.Spawn : Beside(site);
-            if (u.Outfit is { } design)
-            {
-                WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
-                    lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-                site.World.FitRadio(w, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
-                if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
-                body = w;
-            }
-            else
-            {
-                Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
-                    cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
-                site.World.FitRadio(h, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
-                body = h;
-            }
+            body = Make(u, site, u.Index == 0 ? level.Spawn : Beside(site));
             if (before is null)
             {
                 double whole = u.Condition;
                 if (whole < 1) body.Hurt((1 - whole) * (body is WalkerRobot b ? b.Params.Toughness : 1));
             }
             body.Configure(Setup.Thrifty(body.Modules));
-            u.Bodies[site.Floor] = body;
         }
         if (before is not null && !ReferenceEquals(before, body)) Carry(before, body);
+    }
+
+    /// <summary>The unit's body on a floor it has not been on, with a radio of that floor.</summary>
+    private IRobot Make(TeamUnit u, Site site, Vec2 at)
+    {
+        // several units and floors: streams of their own
+        int k = 1009 * u.Index + 101 * site.Floor;
+        BunkerLevel level = site.Level;
+        IRobot body;
+        if (u.Outfit is { } design)
+        {
+            WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
+                lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
+            site.World.FitRadio(w, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
+            body = w;
+        }
+        else
+        {
+            Hopper h = site.World.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
+                cameraRng: new Rng(CameraRngSeed + k), laserRng: new Rng(LaserRngSeed + k));
+            site.World.FitRadio(h, Setup.RadioOf(u.Kind), new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            body = h;
+        }
+        return u.Bodies[site.Floor] = body;
     }
 
     /// <summary>A free spot next to the way in for the units after the first.</summary>

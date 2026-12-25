@@ -216,6 +216,19 @@ public sealed partial class Mission
     /// <summary>What was to be brought out has been handed over at the way in.</summary>
     public bool Handed { get; internal set; }
 
+    internal Play.MissionState Save()
+    {
+        var on = new List<bool>();
+        foreach (Switch s in Switches) on.Add(s.On);
+        return new Play.MissionState { GoalMet = GoalMet, Handed = Handed, Result = Result, FailReason = FailReason, EndTime = EndTime, Switches = on };
+    }
+
+    internal void Load(Play.MissionState s)
+    {
+        (GoalMet, Handed, Result, FailReason, EndTime) = (s.GoalMet, s.Handed, s.Result, s.FailReason, s.EndTime);
+        for (int i = 0; i < Switches.Count && i < s.Switches.Count; i++) Switches[i].On = s.Switches[i];
+    }
+
     /// <summary>The objectives of the jobs that are not a cabinet, and whether they are done.</summary>
     private (List<Objective> List, bool Met) Judge(MissionEvidence seen, IReadOnlyList<Thing> things, double time)
     {
