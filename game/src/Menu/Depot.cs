@@ -29,6 +29,16 @@ public static class CareerFile
         else f.StoreString(c.Write());
     }
 
+    /// <summary>A career nobody has played yet.</summary>
+    public static Career Fresh() => new Career { Seed = (int)(GD.Randi() % 100000) }.Christened();
+
+    /// <summary>The career being played is erased with its maps; a new one takes its place.</summary>
+    public static void StartOver()
+    {
+        if (Load() is { } old) foreach (string f in Maps(old.Seed)) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(Folder.PathJoin(f)));
+        Save(Fresh());
+    }
+
     private const string Part = "career.json", MapPart = "maps/";
 
     /// <summary>The career and its maps as parts of a save.</summary>

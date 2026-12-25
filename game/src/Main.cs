@@ -163,7 +163,7 @@ public partial class Main : Node
     private void OpenDepot()
     {
         _music.Play(MusicDirector.Menu);
-        Career career = CareerFile.Load() ?? new Career { Seed = (int)(GD.Randi() % 100000) }.Christened();
+        Career career = CareerFile.Load() ?? CareerFile.Fresh();
         CareerFile.Save(career);
         var depot = new Depot(career, _sounds, _bill);
         _bill = null;
@@ -206,18 +206,40 @@ public partial class Main : Node
             Name = "Slots", Sounds = _sounds, Save = _screen is MainMenu ? null : SaveInto, Load = LoadFrom,
             Costs = note => _screen is TerminalView { Run.Result: Sim.Missions.MissionResult.Running } ? "Ends the current run without saving"
                 : note.Career && FileAccess.FileExists(CareerFile.Path) ? "Replaces the current career" : null,
+            // (not in the middle of a run that belongs to it)
+            Current = _screen is not TerminalView && CareerFile.Load() is { } c ? CareerLine(c) : null, Renew = StartOver,
         });
+    }
+
+    private static string CareerLine(Career c) => $"runs {c.Runs} · scrap {c.Scrap:F0}";
+    private static string Now => System.DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A new career in place of the one in a slot, or of the one being played (<see cref="SlotsMenu.Playing"/>), which then opens.
+    /// Null when it worked, else why not.</summary>
+    private string? StartOver(int slot)
+    {
+        if (slot != SlotsMenu.Playing)
+        {
+            Career fresh = CareerFile.Fresh();
+            var parts = new System.Collections.Generic.Dictionary<string, byte[]>();
+            CareerFile.Collect(fresh, parts);
+            return SaveSlots.Write(slot, new SaveNote(Now, "DEPOT", CareerLine(fresh), Run: false, Career: true), parts);
+        }
+        CareerFile.StartOver();
+        (_job, _resumed, _bill) = (null, null, null);
+        CallDeferred(MethodName.OpenDepot);
+        return null;
     }
 
     /// <summary>What is on the screen goes into a slot. Null when it worked, else why not.</summary>
     private string? SaveInto(int slot)
     {
         var parts = new System.Collections.Generic.Dictionary<string, byte[]>();
-        string when = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        string when = Now;
         if (_screen is Depot depot)
         {
             CareerFile.Collect(depot.Career, parts);
-            return SaveSlots.Write(slot, new SaveNote(when, "DEPOT", $"runs {depot.Career.Runs} · scrap {depot.Career.Scrap:F0}", Run: false, Career: true), parts);
+            return SaveSlots.Write(slot, new SaveNote(when, "DEPOT", CareerLine(depot.Career), Run: false, Career: true), parts);
         }
         if (_screen is not TerminalView terminal) return "Nothing to save";
         if (terminal.Run.Result != Sim.Missions.MissionResult.Running) return "Run is over";

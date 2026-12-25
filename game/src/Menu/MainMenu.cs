@@ -126,7 +126,7 @@ public partial class MainMenu : Control
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
-        var saves = new RibbonKey("load…") { TooltipText = "Saved careers and runs", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var saves = new RibbonKey("load · new career") { TooltipText = "Saved careers and runs. Start over", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         saves.Pressed += () => OpenSaves?.Invoke();
         actions.AddChild(saves);
         actions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -140,7 +140,7 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · L load · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · L load, new career · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 

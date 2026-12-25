@@ -7,6 +7,9 @@ A run that was loaded starts paused: P goes on.
 A career still keeps itself up to date in `career.json` as before. A slot is a copy of it from one moment, with the run
 that was under way. Loading puts that copy in its place.
 
+NEW CAREER, in the same window, erases one career and puts a new one there, with a second press: the one being played (its maps
+too; the depot opens with the new one) or the one in a slot. The others stay as they are. During a run only the slots have it.
+
 ## What a save is
 
 `user://saves/slot1.save` to `slot3.save` (`--saves=folder` on the command line), each a zip (`sim/Play/SaveArchive.cs`):

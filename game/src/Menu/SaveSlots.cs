@@ -63,12 +63,20 @@ public partial class SlotsMenu : Control
     public required Func<int, string?> Load { get; init; }
     /// <summary>What is lost by loading this save; null: nothing.</summary>
     public Func<SaveNote, string?>? Costs { get; init; }
+    /// <summary>Erases the career in a slot, or the one being played, and puts a new one there; null when it worked, else why not.</summary>
+    public required Func<int, string?> Renew { get; init; }
+    /// <summary>How far the career being played is (null: there is none, or a run of it is under way).</summary>
+    public string? Current { get; init; }
+    /// <summary>Stands for the career being played where a slot is asked for.</summary>
+    public const int Playing = 0;
     public SoundBank? Sounds { get; init; }
+
+    private enum Act { Save, Load, Renew }
 
     private VBoxContainer _rows = null!;
     private Label _said = null!;
     /// <summary>What a second press would do.</summary>
-    private (int Slot, bool Save)? _asked;
+    private (int Slot, Act What)? _asked;
     private bool _working;
 
     public override void _Ready()
@@ -81,7 +89,7 @@ public partial class SlotsMenu : Control
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var panel = new TerminalPanel(Save is null ? "Saves · load" : "Saves") { CustomMinimumSize = new Vector2(720, 0) };
+        var panel = new TerminalPanel(Save is null ? "Saves · load" : "Saves") { CustomMinimumSize = new Vector2(860, 0) };
         center.AddChild(panel);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 12);
@@ -107,41 +115,58 @@ public partial class SlotsMenu : Control
     private void List()
     {
         foreach (Node n in _rows.GetChildren()) { _rows.RemoveChild(n); n.QueueFree(); }
+        if (Current is not null)
+        {
+            HBoxContainer now = Row("▸", "CAREER IN PROGRESS", Current, TerminalStyle.Ink);
+            Key(now, Playing, Act.Renew, "new career");
+        }
         for (int i = 1; i <= SaveSlots.Count; i++)
         {
             int slot = i;
             SaveNote? note = SaveSlots.Note(slot);
             bool used = SaveSlots.Used(slot);
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 10);
-            _rows.AddChild(row);
-            row.AddChild(TerminalStyle.Text($"{slot}", TerminalStyle.Type.Title, TerminalStyle.Acc));
-            var what = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            what.AddThemeConstantOverride("separation", 2);
-            row.AddChild(what);
-            what.AddChild(TerminalStyle.Text(note?.Title ?? (used ? "UNREADABLE" : "EMPTY"), TerminalStyle.Type.Body, note is null ? TerminalStyle.Muted : TerminalStyle.Ink));
-            what.AddChild(TerminalStyle.Text(note is null ? "-" : $"{note.When} · {note.Detail}", TerminalStyle.Type.Control, TerminalStyle.Muted));
-            if (Save is not null) Key(row, slot, save: true, used ? "overwrite" : "save");
-            if (note is not null) Key(row, slot, save: false, "load");
+            HBoxContainer row = Row($"{slot}", note?.Title ?? (used ? "UNREADABLE" : "EMPTY"), note is null ? "-" : $"{note.When} · {note.Detail}", note is null ? TerminalStyle.Muted : TerminalStyle.Ink);
+            if (note is { Career: true }) Key(row, slot, Act.Renew, "new career");
+            if (Save is not null) Key(row, slot, Act.Save, used ? "overwrite" : "save");
+            if (note is not null) Key(row, slot, Act.Load, "load save");
         }
     }
 
-    private void Key(Container into, int slot, bool save, string text)
+    private HBoxContainer Row(string mark, string title, string detail, Color ink)
     {
-        bool asked = _asked == (slot, save);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        _rows.AddChild(row);
+        row.AddChild(TerminalStyle.Text(mark, TerminalStyle.Type.Title, TerminalStyle.Acc));
+        var what = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        what.AddThemeConstantOverride("separation", 2);
+        row.AddChild(what);
+        what.AddChild(TerminalStyle.Text(title, TerminalStyle.Type.Body, ink));
+        what.AddChild(TerminalStyle.Text(detail, TerminalStyle.Type.Control, TerminalStyle.Muted));
+        return row;
+    }
+
+    private void Key(Container into, int slot, Act act, string text)
+    {
+        bool asked = _asked == (slot, act);
         var k = new RibbonKey(asked ? "confirm" : text) { Shown = asked ? RibbonKey.State.Staged : RibbonKey.State.Off, CustomMinimumSize = new Vector2(96, 0), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        k.Pressed += () => Press(slot, save);
+        k.Pressed += () => Press(slot, act);
         into.AddChild(k);
     }
 
-    private async void Press(int slot, bool save)
+    private async void Press(int slot, Act act)
     {
         if (_working) return;
         SaveNote? note = SaveSlots.Note(slot);
-        string? costs = save ? (SaveSlots.Used(slot) ? $"Slot {slot} will be overwritten" : null) : note is null ? null : Costs?.Invoke(note);
-        if (costs is not null && _asked != (slot, save))
+        string? costs = act switch
         {
-            _asked = (slot, save);
+            Act.Save => SaveSlots.Used(slot) ? $"Slot {slot} will be overwritten" : null,
+            Act.Renew => slot == Playing ? "Erases all progress of the career in progress" : $"Erases all progress in slot {slot}",
+            _ => note is null ? null : Costs?.Invoke(note),
+        };
+        if (costs is not null && _asked != (slot, act))
+        {
+            _asked = (slot, act);
             Sounds?.Play("ui_move");
             Say($"{costs}. Press again to confirm", bad: true);
             List();
@@ -149,15 +174,15 @@ public partial class SlotsMenu : Control
         }
         _asked = null;
         _working = true;
-        Say(save ? "Saving" : "Loading");
+        Say(act == Act.Load ? "Loading" : "Saving");
         List();
         // (it takes a moment: the line above is to be seen first)
         for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        string? failed = save ? Save!(slot) : Load(slot);
+        string? failed = act switch { Act.Save => Save!(slot), Act.Renew => Renew(slot), _ => Load(slot) };
         _working = false;
         Sounds?.Play(failed is null ? "ui_confirm" : "ui_deny");
-        if (failed is null && !save) return;
-        Say(failed ?? $"Saved to slot {slot}", failed is not null);
+        if (failed is null && (act == Act.Load || slot == Playing)) return; // (this screen is gone)
+        Say(failed ?? (act == Act.Renew ? $"New career in slot {slot}. Load to play" : $"Saved to slot {slot}"), failed is not null);
         List();
     }
 
