@@ -19,7 +19,8 @@ namespace Saltopto.Game.Audio;
 /// What the operator hears: the unit's own microphone over the radio (its drive, its steps, what happens around it and
 /// how far away that is), the bunker's own noises, and the terminal. Sounds come from where they are relative to the
 /// unit's nose; with distance they get late (speed of sound), quiet, and dull behind walls. When the link goes, the
-/// unit's sound goes with it and static comes up. Reads the simulation only to make sound; nothing here acts on it.
+/// unit's sound goes with it and static comes up. A unit without microphones (or with them switched off) sends no sound
+/// at all: only the terminal is left. Reads the simulation only to make sound; nothing here acts on it.
 /// </summary>
 public partial class UnitAudio : Node
 {
@@ -39,6 +40,8 @@ public partial class UnitAudio : Node
     private bool _airborne, _fallen, _linked = true;
     private double _clock, _nextNoise = 4, _nextDrip = 2, _nextThunder = 18, _counts, _armSound = -1;
     private float _radio = 1;
+    /// <summary>The unit has microphones that are on.</summary>
+    private bool _ears;
 
     private sealed class Loop
     {
@@ -83,12 +86,16 @@ public partial class UnitAudio : Node
     }
 
     /// <summary>At the unit itself.</summary>
-    private void Own(string cue, float db = 0) => _bank?.Play(cue, db + Mathf.LinearToDb(Mathf.Max(_radio, 0.001f)));
+    private void Own(string cue, float db = 0)
+    {
+        if (_ears) _bank?.Play(cue, db + Mathf.LinearToDb(Mathf.Max(_radio, 0.001f)));
+    }
 
     /// <summary>At a place in the bunker: later, quieter and duller the farther and the more wall in between.</summary>
     /// <param name="loud">Level one metre away [dB]; the ear adapts, so distance takes less than in the open.</param>
     private void At(HopperDebugView h, string cue, Vec3 at, float loud)
     {
+        if (!_ears) return;
         IRobot r = h.Unit;
         Vec3 d = at - r.Position;
         double dist = d.Length, az = Math.Atan2(d.Y, d.X) - r.Attitude.Yaw;
@@ -144,9 +151,10 @@ public partial class UnitAudio : Node
         bool linked = now - h.Link.LastAckTime < 0.5;
         if (linked != _linked) _bank.Play(linked ? "link_back" : "link_lost");
         _linked = linked;
+        _ears = (h.Walker?.Instruments ?? h.Robot?.Instruments) is { Hears: true };
         double bad = linked ? MathUtil.Clamp(h.Link.PacketErrorRate, 0, 1) : 1;
-        _radio = Mathf.Lerp(_radio, linked && r.Armed ? (float)(1 - 0.5 * bad) : 0f, 0.2f);
-        Set("static_loop", still ? 0 : linked ? 0.35 * bad * bad + (_radio < 0.4 ? 0.1 : 0) : 0.22);
+        _radio = _ears ? Mathf.Lerp(_radio, linked && r.Armed ? (float)(1 - 0.5 * bad) : 0f, 0.2f) : 0;
+        Set("static_loop", still ? 0 : linked ? 0.35 * bad * bad + (_ears && _radio < 0.4 ? 0.1 : 0) : 0.22);
         Set("terminal_loop", 0.5);
         float on = still ? 0 : _radio;
 
@@ -392,7 +400,10 @@ public partial class UnitAudio : Node
 
     /// <summary>A gun or a blast overloads the microphone: everything else drops away and comes back slowly, which is
     /// also what makes a bang loud when the output has no room left above it.</summary>
-    private void Deafen(double how) => _deaf = Math.Max(_deaf, MathUtil.Clamp(how, 0, 1));
+    private void Deafen(double how)
+    {
+        if (_ears) _deaf = Math.Max(_deaf, MathUtil.Clamp(how, 0, 1));
+    }
 
     private void Recover(double delta)
     {

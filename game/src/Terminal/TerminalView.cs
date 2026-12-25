@@ -412,6 +412,7 @@ public partial class TerminalView : Control
                 Saltopto.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
+        if (!LoadOf(h.Unit).Has(Saltopto.Sim.Robots.Payloads.InstrumentKind.Microphone)) Report("No microphones, no sound"); // (or it looks like a fault)
     }
 
     private Control? _instrumentPanel, _keys;

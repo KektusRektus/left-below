@@ -45,6 +45,12 @@ public sealed record PackItem(string Id, string Group)
         PartCatalogue.Camera => !unit.Camera, PartCatalogue.Strobe => !unit.Strobe, PartCatalogue.Laser => !unit.Laser, PartCatalogue.Relay => unit.Small,
         PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, _ => !unit.Small || Part.Instrument is not null,
     };
+    /// <summary>The unit comes with it: on until the pack leaves it out (<see cref="Pack.Out"/>). It weighs nothing extra.</summary>
+    public bool Fitted(Rack unit) => Id switch
+    {
+        PartCatalogue.Camera => unit.Camera, PartCatalogue.Strobe => unit.Strobe, PartCatalogue.Laser => unit.Laser && unit.Small, // (nobody else has a place for one)
+        PartCatalogue.Shotgun => unit.Gun is { Shells: <= 1 }, _ => false,
+    };
     /// <summary>It does nothing without this one.</summary>
     public string? Requires => Id == PartCatalogue.Laser ? PartCatalogue.Camera : null;
 
@@ -71,14 +77,22 @@ public sealed record Pack
     /// <summary>Item id and how many.</summary>
     public SortedDictionary<string, int> Items { get; init; } = new(StringComparer.Ordinal);
 
+    /// <summary>What the unit comes with and leaves at home (<see cref="PackItem.Fitted"/>).</summary>
+    public SortedSet<string> Out { get; init; } = new(StringComparer.Ordinal);
+
     public static readonly Pack Empty = new();
 
-    /// <summary>"arm", "charge:3"...; words it does not know are left out.</summary>
+    /// <summary>"arm", "charge:3"..., "-camera" for what stays at home; words it does not know are left out.</summary>
     public static Pack Of(params string[] items)
     {
         Pack p = Empty;
         foreach (string s in items)
         {
+            if (s.Trim() is ['-', .. var off])
+            {
+                if (PackItem.Find(off.ToLowerInvariant()) is { } o) p = p with { Out = new(p.Out, StringComparer.Ordinal) { o.Id } };
+                continue;
+            }
             string[] w = s.Split(':');
             if (PackItem.Find(w[0].Trim().ToLowerInvariant()) is { } i) p = p.With(i, w.Length > 1 && int.TryParse(w[1], out int n) ? n : 1);
         }
@@ -87,7 +101,42 @@ public sealed record Pack
 
     public int Count(string id) => Items.TryGetValue(id, out int n) ? n : 0;
     public int Count(PackItem i) => Count(i.Id);
-    [JsonIgnore] public bool IsEmpty => Items.Count == 0;
+    [JsonIgnore] public bool IsEmpty => Items.Count == 0 && Out.Count == 0;
+
+    /// <summary>Whether this unit goes in with it, packed or its own. A gun of its own makes room for another one.</summary>
+    public bool Wears(Rack unit, PackItem i)
+    {
+        if (!i.Fitted(unit)) return i.Fits(unit) && Count(i) > 0;
+        if (Out.Contains(i.Id) || i.Requires is { } r && !Wears(unit, PackItem.Find(r)!)) return false;
+        foreach (PackItem o in PackItem.All) if (o.Excludes(i) && Count(o) > 0) return false;
+        return true;
+    }
+
+    /// <summary>The same with one more of it, or with the unit's own one back in its place.</summary>
+    public Pack Add(Rack unit, PackItem i)
+    {
+        if (!i.Fitted(unit)) return With(i, Count(i) + 1);
+        var stays = new SortedSet<string>(Out, StringComparer.Ordinal);
+        stays.Remove(i.Id);
+        Pack p = this with { Out = stays };
+        foreach (PackItem o in PackItem.All) if (o.Excludes(i)) p = p.With(o, 0);
+        return p;
+    }
+
+    /// <summary>The same with one less of it, or with the unit's own one left at home.</summary>
+    public Pack Remove(Rack unit, PackItem i)
+    {
+        Pack p = With(i, Count(i) - 1);
+        return i.Fitted(unit) ? p with { Out = new(Out, StringComparer.Ordinal) { i.Id } } : p;
+    }
+
+    /// <summary>Nothing on the unit that can be taken off.</summary>
+    public static Pack Bare(Rack unit)
+    {
+        Pack p = Empty;
+        foreach (PackItem i in PackItem.All) if (i.Fitted(unit)) p = p.Remove(unit, i);
+        return p;
+    }
 
     /// <summary>The same with <paramref name="count"/> of an item (0: none), within what one unit takes of it.</summary>
     public Pack With(PackItem i, int count)
@@ -104,7 +153,7 @@ public sealed record Pack
             foreach (PackItem o in PackItem.All) if (i.Excludes(o)) d.Remove(o.Id);
             d[i.Id] = count;
         }
-        return new Pack { Items = d };
+        return this with { Items = d };
     }
 
     /// <summary>What it adds to this unit [kg].</summary>
@@ -116,13 +165,15 @@ public sealed record Pack
     }
 
     /// <summary>Whether this unit could carry one more of it.</summary>
-    public bool CanAdd(Rack unit, PackItem i) => i.Fits(unit) && Count(i) < i.Most && (i.Requires is not { } other || Count(other) > 0 || PackItem.Find(other) is { } o && !o.Fits(unit))
+    public bool CanAdd(Rack unit, PackItem i) => i.Fits(unit) && Count(i) < i.Most && (i.Requires is not { } other || Wears(unit, PackItem.Find(other)!))
         && With(i, Count(i) + 1).MassOn(unit) <= unit.Payload + 1e-9;
 
     /// <summary>As much of it as this unit carries, in the order of <see cref="PackItem.All"/>.</summary>
     public Pack For(Rack unit)
     {
-        Pack p = Empty;
+        var stays = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (PackItem i in PackItem.All) if (i.Fitted(unit) && Out.Contains(i.Id)) stays.Add(i.Id);
+        Pack p = Empty with { Out = stays };
         foreach (PackItem i in PackItem.All)
             for (int n = Count(i); n > 0 && p.CanAdd(unit, i); n--) p = p.With(i, p.Count(i) + 1);
         return p;
@@ -148,12 +199,13 @@ public sealed record Pack
     public HopperParams On(HopperParams unit)
     {
         Pack p = For(unit);
-        bool Has(string id) => p.Count(id) > 0;
+        bool Has(string id) => p.Wears(unit, PackItem.Find(id)!);
         var full = new HopperParams();
+        bool camera = Has(PartCatalogue.Camera);
         return (unit with
         {
-            RelaysPacked = p.Count(PartCatalogue.Relay), HasCamera = unit.HasCamera || Has(PartCatalogue.Camera), HasLaser = unit.HasLaser || Has(PartCatalogue.Laser),
-            StrobeRange = Has(PartCatalogue.Strobe) ? full.StrobeRange : unit.StrobeRange, PowerCameraIdle = Has(PartCatalogue.Camera) ? full.PowerCameraIdle : unit.PowerCameraIdle,
+            RelaysPacked = p.Count(PartCatalogue.Relay), HasCamera = camera, HasLaser = Has(PartCatalogue.Laser), FpvOn = unit.FpvOn && camera,
+            StrobeRange = !Has(PartCatalogue.Strobe) ? 0 : unit.StrobeRange > 0 ? unit.StrobeRange : full.StrobeRange, PowerCameraIdle = !camera ? 0 : unit.HasCamera ? unit.PowerCameraIdle : full.PowerCameraIdle,
         }).Carrying(new Loadout { Instruments = p.Instruments(), Extra = p.Loose(unit) });
     }
 
@@ -162,6 +214,7 @@ public sealed record Pack
     {
         Pack p = For(unit);
         bool Has(string id) => p.Count(id) > 0;
+        bool Wears(string id) => p.Wears(unit, PackItem.Find(id)!);
         List<InstrumentKind> instruments = p.Instruments();
         var load = new Loadout
         {
@@ -172,7 +225,9 @@ public sealed record Pack
         };
         ShotgunParams? gun = Has(PartCatalogue.Autoloader) ? ShotgunParams.Autoloader : Has(PartCatalogue.Shotgun) ? new ShotgunParams() : null;
         Vec3 s = unit.Chassis.BodySize;
-        return (unit with { HasCamera = unit.HasCamera || Has(PartCatalogue.Camera), Electronics = Has(PartCatalogue.Strobe) ? unit.Electronics with { StrobeRange = new HopperParams().StrobeRange } : unit.Electronics }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        double strobe = !Wears(PartCatalogue.Strobe) ? 0 : unit.Electronics.StrobeRange > 0 ? unit.Electronics.StrobeRange : new HopperParams().StrobeRange;
+        WalkerParams on = (unit with { HasCamera = Wears(PartCatalogue.Camera), Electronics = unit.Electronics with { StrobeRange = strobe } }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        return gun is null && p.Out.Contains(PartCatalogue.Shotgun) ? on with { Shotgun = null } : on;
     }
 
     public bool Equals(Pack? o) => o is not null && ToString() == o.ToString();
@@ -182,6 +237,7 @@ public sealed record Pack
     {
         var l = new List<string>();
         foreach (var (id, n) in Items) l.Add(n == 1 ? id : $"{id}:{n}");
+        foreach (string id in Out) l.Add("-" + id);
         return string.Join(",", l);
     }
 }

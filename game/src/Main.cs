@@ -26,7 +26,7 @@ public partial class Main : Node
     private MusicDirector _music = null!;
     private AudioLevels _levels = null!;
     private string? _lang, _untranslated;
-    private PlaySetup _setup = PlaySetup.Default(7);
+    private PlaySetup _setup = PlaySetup.Default(7) with { Pack = MainMenu.Usual };
     private Node? _screen;
     private string? _shotPath;
     private double _shotAt = 6, _clock;

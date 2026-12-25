@@ -27,6 +27,8 @@ goes into `SoundBank.Cues` with its volume group. A missing file is skipped (pri
 ## What the operator hears (`UnitAudio`)
 - **The unit's microphone**, carried by the radio: its drive (pitch and level follow the true speed), every foot that
   comes down, hops, falls, weapons. A weak link makes it quieter, no link silences it and static comes up.
+  A unit without microphones, or with them switched off (F6), sends no sound: neither its own nor the bunker's
+  (`Instruments.Hears`). What is left is the terminal, the music, and the unit being let out next to the operator.
 - **Around the unit**: each sound has a place. It arrives late (343 m/s), quieter with distance, dull through walls
   (bus `Muffled`), and from its side relative to the unit's nose (left and right are the unit's, not the camera's).
 - **Guns and blasts** overload the microphone: music and ambience drop by up to 24 dB and come back within about two

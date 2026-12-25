@@ -146,6 +146,9 @@ public partial class MainMenu : Control
 
     // ---------------------------------------------------------------- the team: up to four, one of them being chosen
 
+    /// <summary>What a unit of a quick run takes along until somebody chooses: without microphones there is no sound.</summary>
+    public static readonly Pack Usual = Pack.Of("microphone");
+
     private int _slot;
     private Crew Chosen => _setup.Team[_slot];
 
@@ -172,7 +175,7 @@ public partial class MainMenu : Control
             var key = new RibbonKey("") { CustomMinimumSize = new Vector2(128, 0) };
             key.Pressed += () =>
             {
-                if (at >= _setup.Team.Count) _setup = _setup.With(new List<Crew>(_setup.Team) { new(UnitKind.Scout, Pack.Empty) });
+                if (at >= _setup.Team.Count) _setup = _setup.With(new List<Crew>(_setup.Team) { new(UnitKind.Scout, Usual) });
                 _slot = at;
                 _sounds?.Play("ui_move");
                 Refresh();
@@ -216,7 +219,7 @@ public partial class MainMenu : Control
             int On() { int n = 0; foreach (Crew c in _setup.Team) if (c.On == _slot && c.Unit == u) n++; return n; }
             key.Pressed += () =>
             {
-                IReadOnlyList<Crew> team = _setup.Team, more = Boarding.Load(team, _slot, new Crew(u, Pack.Empty));
+                IReadOnlyList<Crew> team = _setup.Team, more = Boarding.Load(team, _slot, new Crew(u, Usual));
                 if (more.Count == team.Count)
                 {
                     // no more room: all of this kind get off

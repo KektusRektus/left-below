@@ -42,7 +42,7 @@ public sealed record Guide(string What, string How)
         ["thermal"] = new("A coarse picture of heat. Machines that run are warm, those that wait are not.", "Runs by itself, needs no light. The picture is in the INSTRUMENTS panel. F6 doubles its resolution."),
         ["sonar"] = new("Distance to the nearest thing ahead by sound. Also finds wires, roots and glass.", "Runs by itself. When it reads less than the dToF, something thin is in the way: stop and look."),
         ["rangefinder"] = new("One laser beam straight ahead, up to 40 m.", "Runs by itself. Turn slowly and read off how long a corridor is before going in."),
-        ["microphone"] = new("Hears footsteps and where they come from.", "Stand still and wait: its own drive drowns everything. Blue lines on the map point to the sound."),
+        ["microphone"] = new("The only way to hear anything from down there. Also shows where footsteps come from.", "Stand still and wait: its own drive drowns everything. Blue lines on the map point to the sound."),
         ["radar"] = new("Shows what moves, through thin walls too.", "Stand still. Each target is drawn on the map with its speed. A single short echo may be nothing."),
         [PartCatalogue.Sounder] = new("One loud chirp and the whole room is on the map, through smoke and dust.", "8 sends the chirp, then it charges. Everything on the level hears it."),
         ["magnetometer"] = new("Strength of the magnetic field. High values turn the gyro and bend the map.", "Runs by itself, marks bad places in purple. Drive around them, or take relays as fixed points."),

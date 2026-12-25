@@ -53,6 +53,9 @@ public sealed class Instruments
         }
     }
 
+    /// <summary>It has microphones and they are on: the only way any sound gets to the operator.</summary>
+    public bool Hears => Setting(InstrumentKind.Microphone) is { On: true };
+
     /// <summary>The setting of the first instrument of this kind; null when none is fitted.</summary>
     public InstrumentSetting? Setting(InstrumentKind k)
     {

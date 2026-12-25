@@ -35,7 +35,7 @@ public sealed record Primer(string What, string Good, string Bad)
         ["thermal"] = new("A camera that sees heat instead of light.", "No light needed, running machines stand out", "Very coarse, and cold things stay hidden"),
         ["sonar"] = new("Clicks and listens for the echo, like a bat.", "Finds wires and glass that light misses", "One number only, slanted walls deceive it"),
         ["rangefinder"] = new("One laser dot, and a stopwatch for the light.", "Measures up to 40 m", "Only the one spot it points at"),
-        ["microphone"] = new("Several ears. From the difference between them it knows where a sound comes from.", "Hears trouble before it is seen", "Deaf while its own unit moves"),
+        ["microphone"] = new("Several ears. From the difference between them it knows where a sound comes from.", "Sound from the bunker, trouble is heard before it is seen", "Deaf while its own unit moves"),
         ["radar"] = new("Radio waves that notice only what moves.", "Sees through thin walls and in the dark", "Blind to what stands still, sometimes sees ghosts"),
         [PartCatalogue.Sounder] = new("One loud chirp, and the echoes draw the room.", "A whole room at once, through smoke too", "Everybody hears it"),
         ["magnetometer"] = new("A compass that also says how strong the magnet is.", "Weighs nothing, warns where the map would bend", "Does not say what causes it"),

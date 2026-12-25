@@ -41,7 +41,7 @@ public partial class PackPanel : VBoxContainer
         _head.AddChild(_load);
         _head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var clear = new RibbonKey("clear") { TooltipText = "Remove all" };
-        clear.Pressed += () => Set(Pack.Empty);
+        clear.Pressed += () => { if (_unit?.RackOf(_bare) is { } d) Set(Pack.Bare(d)); };
         _head.AddChild(clear);
         _none = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Muted);
         AddChild(_none);
@@ -98,12 +98,13 @@ public partial class PackPanel : VBoxContainer
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {
-            int n = pack.Count(i);
-            bool more = pack.CanAdd(d, i);
-            double g = i.MassOn(d) * 1000;
+            bool fitted = i.Fitted(d), on = pack.Wears(d, i);
+            int n = fitted ? on ? 1 : 0 : pack.Count(i);
+            bool more = fitted ? i.Requires is not { } r || pack.Wears(d, PackItem.Find(r)!) : pack.CanAdd(d, i);
+            double g = fitted ? 0 : i.MassOn(d) * 1000; // (its own: part of what the unit weighs)
             key.Text = (n > 1 || n > 0 && i.Most > 1 ? $"{n}× " : "") + $"{i.Short} {g:F0} g".ToUpperInvariant();
             key.Shown = n > 0 ? RibbonKey.State.On : RibbonKey.State.Off;
-            cell.Visible = i.Fits(d);
+            cell.Visible = fitted || i.Fits(d);
             cell.Modulate = new Color(1, 1, 1, n > 0 || more ? 1 : 0.4f);
             less.Visible = n > 0 && i.Most > 1;
         }
@@ -112,14 +113,14 @@ public partial class PackPanel : VBoxContainer
     private void More(PackItem i)
     {
         if (_unit?.RackOf(_bare) is not { } d) return;
-        if (i.Most == 1 && _pack.Count(i) > 0) Set(_pack.With(i, 0));
-        else if (_pack.CanAdd(d, i)) Set(_pack.With(i, _pack.Count(i) + 1));
+        if (i.Most == 1 && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
+        else if (i.Fitted(d) ? i.Requires is not { } r || _pack.Wears(d, PackItem.Find(r)!) : _pack.CanAdd(d, i)) Set(_pack.Add(d, i));
         else Refused?.Invoke();
     }
 
     private void Less(PackItem i)
     {
-        if (_pack.Count(i) > 0) Set(_pack.With(i, _pack.Count(i) - 1));
+        if (_unit?.RackOf(_bare) is { } d && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
     }
 
     private void Set(Pack p)
@@ -137,6 +138,7 @@ public partial class PackPanel : VBoxContainer
         var s = new List<string>();
         foreach (PackItem i in PackItem.All)
             if (pack.Count(i) is > 0 and var n && i.Fits(d)) s.Add((n > 1 ? $"{n} × " : "") + i.Name.ToLowerInvariant());
+        foreach (PackItem i in PackItem.All) if (i.Fitted(d) && pack.Out.Contains(i.Id)) s.Add($"no {i.Name.ToLowerInvariant()}");
         return s.Count == 0 ? "empty" : string.Join(", ", s);
     }
 }

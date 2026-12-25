@@ -131,6 +131,81 @@ public class PackTests
         }
     }
 
+    /// <summary>Patrik: the hopper and the walker saw without a camera to choose. What a unit comes with is a key like the rest: on, for no
+    /// extra load, until it is taken off.</summary>
+    [Fact]
+    public void What_a_unit_comes_with_can_stay_at_home()
+    {
+        PackItem camera = PackItem.Find("camera")!, laser = PackItem.Find("laser")!, gun = PackItem.Find("shotgun")!;
+        foreach (UnitKind u in UnitKind.All)
+            foreach (bool bare in new[] { false, true })
+            {
+                Rack d = u.RackOf(bare);
+                Assert.True(camera.Fitted(d) ^ camera.Fits(d), u.Name); // always one of them: there is a key for it
+                Assert.Equal(d.Camera, Pack.Empty.Wears(d, camera));
+                Pack off = Pack.Empty.Remove(d, camera), on = off.Add(d, camera);
+                foreach (var (p, has) in new[] { (off, false), (on, true) })
+                {
+                    PlaySetup s = PlaySetup.Default(7) with { Bare = bare, Unit = u, Pack = p };
+                    Assert.Equal(has, s.CameraOn(s.Team[0]));
+                    if (bare || u != UnitKind.Hopper && u != UnitKind.Quadruped && u != UnitKind.Scout) continue; // (a bunker takes a second)
+                    IRobot r = new Expedition(s).Team[0].Robot;
+                    Assert.Equal((has, has), (r.Camera is not null, r.Modules.Camera is not null));
+                }
+                if (camera.Fitted(d)) Assert.Equal(0, on.MassOn(d));
+            }
+        Rack quick = new HopperParams();
+        Pack blind = Pack.Empty.Remove(quick, camera);
+        Assert.False(blind.Wears(quick, laser)); // the camera reads it
+        Assert.False(blind.On(new HopperParams()).HasLaser);
+        Assert.Equal((0.0, false), (blind.On(new HopperParams()).PowerCameraIdle, blind.On(new HopperParams()).FpvOn));
+        // a gun of its own: off, or in the hands of the depot while another one is on
+        WalkerParams walker = UnitKind.Quadruped.Design!;
+        Assert.Null(Pack.Of("-shotgun").On(walker).Shotgun);
+        WalkerParams heavy = UnitKind.Heavy.Design!; // (the walker cannot carry the big one)
+        Assert.Equal(5, Pack.Of("-shotgun", "autoloader").On(heavy).Shotgun!.Shells);
+        Assert.False(Pack.Of("autoloader").Wears(heavy, gun));
+        Assert.Equal(1, Pack.Of("autoloader").Add(heavy, gun).On(heavy).Shotgun!.Shells);
+        Assert.True(Pack.Of("-strobe").On(walker).Electronics.StrobeRange == 0 && Pack.Empty.On(walker).Electronics.StrobeRange > 0);
+        // everything off, as the key for it says
+        WalkerParams naked = Pack.Bare(walker).On(walker);
+        Assert.Equal((false, 0.0, true), (naked.HasCamera, naked.Electronics.StrobeRange, naked.Shotgun is null));
+    }
+
+    [Fact]
+    public void What_stays_at_home_is_written_down()
+    {
+        Pack p = Pack.Of("microphone", "-camera", "decoy:2");
+        Assert.Equal("decoy:2,microphone,-camera", p.ToString());
+        Assert.Equal(p, Pack.Of(p.ToString().Split(',')));
+        Assert.NotEqual(p, Pack.Of("microphone", "decoy:2"));
+        Assert.Equal(p, p.For(UnitKind.Quadruped.Design!));
+        Assert.Equal(Pack.Of("microphone", "decoy:2"), p.For(UnitKind.Rover.Design!)); // that one has none to leave
+        var c = new Career { Units = new[] { new Owned("Walker") { Pack = p } } };
+        Assert.Equal(p, Career.Read(c.Write())!.Units[0].Pack);
+        // a career from before this: the walker keeps its camera
+        string old = c.Write().Replace("\"out\"", "\"nothing\"", System.StringComparison.Ordinal);
+        Assert.NotEqual(c.Write(), old);
+        Assert.True(Career.Read(old)!.Units[0].Pack!.Wears(UnitKind.Quadruped.RackOf(true), PackItem.Find("camera")!));
+    }
+
+    /// <summary>Patrik: a unit without microphones must not send any sound.</summary>
+    [Fact]
+    public void Only_microphones_that_are_on_hear()
+    {
+        foreach (UnitKind u in new[] { UnitKind.Hopper, UnitKind.Rover })
+            foreach (bool with in new[] { false, true })
+            {
+                IRobot r = new Expedition(PlaySetup.Default(7) with { Unit = u, Pack = with ? Pack.Of("microphone") : Pack.Empty }).Team[0].Robot;
+                Instruments? Of() => r is WalkerRobot w ? w.Instruments : ((Hopper)r).Instruments;
+                Assert.Equal(with, Of() is { Hears: true });
+                if (!with) continue;
+                ModuleSettings m = r.Modules;
+                r.Configure(m with { Microphone = m.Microphone! with { On = false } });
+                Assert.False(Of()!.Hears);
+            }
+    }
+
     [Fact]
     public void The_scout_takes_ears_only()
     {
