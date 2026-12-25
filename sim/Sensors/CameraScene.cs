@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>Something the camera's recogniser may find: a box in the world, or everything painted or of a creature's stuff
 /// within reach of a point.</summary>

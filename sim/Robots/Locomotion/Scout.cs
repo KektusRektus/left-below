@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Locomotion;
+namespace LeftBelow.Sim.Robots.Locomotion;
 
 /// <summary>
 /// A small ducted quadcopter (a "tinywhoop"): flies over rubble, pits and tripwires, sees little for long, is heard by

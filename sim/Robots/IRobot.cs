@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>
 /// What the world, the creatures, the mission and the operator's terminal need from any unit (hopper, walker): its

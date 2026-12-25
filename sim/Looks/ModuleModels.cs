@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 /// <summary>The lidar's drawing (assets-src/LIDAR.obj): how its two bodies turn.</summary>
 public static class LidarModel

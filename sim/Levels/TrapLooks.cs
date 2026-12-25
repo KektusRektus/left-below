@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>
 /// What the traps are made of. The same trap was built by different hands from whatever there was: every one gets its own

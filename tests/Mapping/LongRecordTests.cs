@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Tests.Localization;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Tests.Localization;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>What must not take longer and longer as a mission goes on.</summary>
 public class LongRecordTests
@@ -81,7 +81,7 @@ public class LongRecordTests
             SiteMap map = null!;
             bool erased = false;
             TeamMapResult r = TeamMapScenario.Run(2, 2, 60, (m, st) => { map = m; (m.PlanAside, m.PlanRest) = (plan, double.PositiveInfinity); foreach (var b in st) m.Join(b); },
-                kinds: new[] { Saltopto.Sim.Play.UnitKind.Rover, Saltopto.Sim.Play.UnitKind.Quadruped }, jolt: 0.7, aside: aside, relays: 12,
+                kinds: new[] { LeftBelow.Sim.Play.UnitKind.Rover, LeftBelow.Sim.Play.UnitKind.Quadruped }, jolt: 0.7, aside: aside, relays: 12,
                 during: (t, m) => { if (!erased && t > 40) { erased = true; m.Stations[0].Erase(1); } }); // (that makes the plan anew)
             int made = 0;
             foreach (BaseStation b in map.Stations) made += b.MadeAside;
@@ -108,7 +108,7 @@ public class LongRecordTests
             BaseStation[] all = null!;
             TeamMapScenario.Run(3, 2, 20, (m, st) => { all = System.Linq.Enumerable.ToArray(st); foreach (var b in st) m.Join(b); },
                 during: (_, _) => { if (look) foreach (BaseStation b in all) { _ = b.DisplayPoints; b.TakeChunkUpdates(out _, 5); } },
-                kinds: new[] { Saltopto.Sim.Play.UnitKind.Scout, Saltopto.Sim.Play.UnitKind.Rover });
+                kinds: new[] { LeftBelow.Sim.Play.UnitKind.Scout, LeftBelow.Sim.Play.UnitKind.Rover });
             Mapper map = all[1].Map;
             double sum = 0;
             for (int i = 0; i < map.Count; i++) sum += map.LogOdds(i) * map.Position(i).X;

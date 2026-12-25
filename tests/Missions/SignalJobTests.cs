@@ -2,20 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Missions;
+namespace LeftBelow.Tests.Missions;
 
 /// <summary>Something down there sends: it is found by how strong it is, and what is bad on the way is measured.</summary>
 public class SignalJobTests(ITestOutputHelper o)
@@ -32,7 +32,7 @@ public class SignalJobTests(ITestOutputHelper o)
             var x = new Expedition(Job(i));
             Site s = x.At(x.Setup.TargetFloor);
             Vec3 at = s.Mission.Goal!.Value;
-            var link = new Saltopto.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Rover), s.Level.Terrain, new Rng(1), s.Level.Base);
+            var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Rover), s.Level.Terrain, new Rng(1), s.Level.Base);
             bool[] walk = s.Level.Walk();
             var heard = new List<(double D, double Dbm)>();
             int all = 0, locked = 0;

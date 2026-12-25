@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using Saltopto.Base.Exploration;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
 // A unit's base station in a save (docs/SAVES.md): the record, not the maps. They are made again from it.
-namespace Saltopto.Base
+namespace LeftBelow.Base
 {
     /// <summary>Packets and poses in a file. Poses to the last bit; measurements a little coarser than they come out of memory and
     /// much finer than they were measured.</summary>
@@ -306,7 +306,7 @@ namespace Saltopto.Base
     }
 }
 
-namespace Saltopto.Base.Mapping
+namespace LeftBelow.Base.Mapping
 {
     public sealed partial class Matcher
     {

@@ -1,10 +1,10 @@
 using System;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Lang;
-using Saltopto.Game.Terminal;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Lang;
+using LeftBelow.Game.Terminal;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>The three volumes: a bar each to drag, click or turn the wheel over. Heard at once, saved when let go.</summary>
 public partial class VolumePanel : VBoxContainer

@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>Scalar helpers that must behave exactly like their counterparts in reference/core.js.</summary>
 public static class MathUtil

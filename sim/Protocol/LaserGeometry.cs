@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Protocol;
+namespace LeftBelow.Sim.Protocol;
 
 /// <summary>
 /// The line laser next to the camera, in the robot's body frame: camera centre <see cref="C"/> looking along

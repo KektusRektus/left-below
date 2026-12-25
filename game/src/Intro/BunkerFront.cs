@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Intro;
+namespace LeftBelow.Game.Intro;
 
 /// <summary>
 /// The bunker the units go into, made from its seed (<see cref="Entrance"/>): the gate is the one that is in the first room

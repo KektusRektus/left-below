@@ -1,6 +1,6 @@
 # CLAUDE.md — working rules for this repository
 
-Saltopto (working title) is an open-source (GPLv3) horror game about remotely operating small, physically
+Left Below is an open-source (GPLv3) horror game about remotely operating small, physically
 simulated robots in dark, procedurally generated bunkers. The player never sees the place directly: only what
 the robot measured (dToF point cloud, low-res camera photos, laser scans, telemetry).
 
@@ -17,8 +17,8 @@ Read these before changing anything:
   look for.
 
 ## Hard rules
-1. **Layer boundaries are enforced by project references** (see ARCHITECTURE.md). `Saltopto.Sim` never
-   references Godot. `Saltopto.Base` (base station) never sees ground truth, only packets. Do not work around
+1. **Layer boundaries are enforced by project references** (see ARCHITECTURE.md). `LeftBelow.Sim` never
+   references Godot. `LeftBelow.Base` (base station) never sees ground truth, only packets. Do not work around
    this with statics, reflection or "temporary" shortcuts.
 2. **Determinism.** Fixed time step, all randomness from seeded `Rng` instances owned by the subsystem that
    uses them. No `System.Random`, no `DateTime.Now`, no `Dictionary` iteration order in simulation logic.
@@ -43,8 +43,8 @@ Read these before changing anything:
 
 ## Layout
 ```
-sim/        Saltopto.Sim       pure C#: math, rng, world, physics, robots, sensors, link (no Godot)
-base/       Saltopto.Base      base station: mapping, scan matching, fusion, exploration (packets only)
+sim/        LeftBelow.Sim       pure C#: math, rng, world, physics, robots, sensors, link (no Godot)
+base/       LeftBelow.Base      base station: mapping, scan matching, fusion, exploration (packets only)
 game/       Godot project      rendering, UI, input, audio, PS1 look; thin layer over sim/ and base/
 tests/      xUnit tests        unit, golden (vs JS reference), property and performance tests
 reference/  JS simulation      the browser prototype this game is forked from (read-only)

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
-using SimMaterials = Saltopto.Sim.Levels.Materials;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
+using SimMaterials = LeftBelow.Sim.Levels.Materials;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// Developer lab for the quadruped walker (scenes/WalkerLab.tscn, run it with F6). Ahead of the spawn: loose stones and

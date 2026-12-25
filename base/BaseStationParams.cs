@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 /// <summary>
 /// Base station settings. Every feature is a switch so a tech tree can unlock it (docs/DESIGN.md, "Progression").

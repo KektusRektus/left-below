@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Saltopto.Game.Lang;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Lang;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Play;
 using Xunit;
 
-namespace Saltopto.Tests.Lang;
+namespace LeftBelow.Tests.Lang;
 
 /// <summary>The table of texts in another language: how a line of it works, and that the Czech one has everything the simulation says.</summary>
 public class PhraseBookTests(Xunit.Abstractions.ITestOutputHelper output)

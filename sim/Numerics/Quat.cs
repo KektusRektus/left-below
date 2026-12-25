@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>
 /// Unit quaternion (W, X, Y, Z), rotating body to world. Body frame: x forward, y left, z up along the leg.

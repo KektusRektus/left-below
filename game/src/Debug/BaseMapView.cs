@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// One unit on the map as the operator would see it: built only from received packets. The surface triangles from its
@@ -94,14 +94,14 @@ public partial class BaseMapView : Node3D
     private readonly MeshInstance3D _wire = new() { Name = "RobotWire", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     private readonly ImmediateMesh _wireMesh = new();
     private object? _wirePacket;
-    private static readonly Saltopto.Sim.Robots.HopperParams HopperDesign = new();
+    private static readonly LeftBelow.Sim.Robots.HopperParams HopperDesign = new();
     /// <summary>What the unit sent in looks like (the operator knows what went in); null: the hopper.</summary>
-    public Saltopto.Sim.Robots.Locomotion.ChassisParams? Design { get; set; }
+    public LeftBelow.Sim.Robots.Locomotion.ChassisParams? Design { get; set; }
 
     /// <summary>The unit is filled in under its wireframe (false where the true one is shown in the same place).</summary>
     public bool Filled { get => _filled; set { _filled = value; _wirePacket = null; } }
     private bool _filled = true;
-    private Saltopto.Sim.Looks.ChassisModel? _model;
+    private LeftBelow.Sim.Looks.ChassisModel? _model;
     private ModelNodes? _fill;
     private Node3D? _fillRoot;
 
@@ -114,7 +114,7 @@ public partial class BaseMapView : Node3D
     /// <summary>A paint as the map draws it: how bright it is, in the colour units have there.</summary>
     private static Color Tint(int paint)
     {
-        var (r, g, b) = Saltopto.Sim.Looks.Paints.Screen(paint);
+        var (r, g, b) = LeftBelow.Sim.Looks.Paints.Screen(paint);
         double light = 0.3 * r + 0.6 * g + 0.1 * b;
         bool marked = r > 1.6 * b && r > 0.6; // stripes and caps stay the brightest
         return _ghostMaterial.AlbedoColor * (float)(marked ? 1.0 : 0.12 + 0.90 * light);
@@ -133,7 +133,7 @@ public partial class BaseMapView : Node3D
     {
         if (_fill is null)
         {
-            _model = Design is { } d ? new Saltopto.Sim.Looks.ChassisModel(d) : new Saltopto.Sim.Looks.ChassisModel(HopperDesign);
+            _model = Design is { } d ? new LeftBelow.Sim.Looks.ChassisModel(d) : new LeftBelow.Sim.Looks.ChassisModel(HopperDesign);
             _ghost.AddChild(_fillRoot = new Node3D());
             _fill = new ModelNodes(_fillRoot, _model.Parts, _model.Joints, p => Drawn(p.Paint));
         }
@@ -178,9 +178,9 @@ public partial class BaseMapView : Node3D
         if (Design is { } design)
         {
             Vec3[] feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
-            foreach (Saltopto.Sim.Robots.Locomotion.BodyPart part in Filled ? design.Fittings : design.Parts(feet))
+            foreach (LeftBelow.Sim.Robots.Locomotion.BodyPart part in Filled ? design.Fittings : design.Parts(feet))
             {
-                if (part.Shape == Saltopto.Sim.Robots.Locomotion.PartShape.Cylinder)
+                if (part.Shape == LeftBelow.Sim.Robots.Locomotion.PartShape.Cylinder)
                 {
                     if (part.Radius < 0.012) { BodyLine(part.A, part.B); continue; } // a limb
                     // a wheel or a duct: both rims

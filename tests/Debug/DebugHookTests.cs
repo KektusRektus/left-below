@@ -1,12 +1,12 @@
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
 using Xunit;
 
-namespace Saltopto.Tests.Debug;
+namespace LeftBelow.Tests.Debug;
 
 /// <summary>The debug switches of the operator terminal: an ideal radio and a battery that never drains.</summary>
 public class DebugHookTests

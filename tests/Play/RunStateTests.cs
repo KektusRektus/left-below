@@ -1,9 +1,9 @@
-using Saltopto.Sim;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 public class RunStateTests
 {
@@ -11,7 +11,7 @@ public class RunStateTests
     public void A_setup_comes_back_by_the_names_of_what_was_chosen()
     {
         PlaySetup s = PlaySetup.Default(7) with { Unit = UnitKind.Rover, Pack = Pack.Of("arm", "charge:3"), Hazards = HazardLevel.Many, Floors = 3, Return = true };
-        var run = new RunState { Setup = SetupState.Of(s), Floors = new[] { new SiteState(new World(new Saltopto.Sim.Levels.Terrain(14, 0.05)).Keep(0)) }, Team = new[] { new UnitState(0) } };
+        var run = new RunState { Setup = SetupState.Of(s), Floors = new[] { new SiteState(new World(new LeftBelow.Sim.Levels.Terrain(14, 0.05)).Keep(0)) }, Team = new[] { new UnitState(0) } };
         RunState? back = RunState.Parse(run.Write());
         Assert.NotNull(back);
         PlaySetup? again = back!.Setup.Build(UnitKind.All, out string? missing);

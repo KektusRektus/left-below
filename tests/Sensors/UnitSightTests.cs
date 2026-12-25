@@ -1,21 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Sensors;
+namespace LeftBelow.Tests.Sensors;
 
 /// <summary>Units see each other, whichever sensor looks; and what they see of each other does not become a wall.</summary>
 public class UnitSightTests

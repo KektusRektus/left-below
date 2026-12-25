@@ -1,9 +1,9 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
 
-namespace Saltopto.Sim.Creatures;
+namespace LeftBelow.Sim.Creatures;
 
 /// <summary>What the other breeds do: the loader that keeps coming, the ticks, the rigger under the ceiling. The sentry is in
 /// ThingGuard.cs.</summary>

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Looks;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Looks;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>One of the dead in the true view: the shapes of <see cref="RemainsModel"/>, the same that every sensor sees.</summary>
 public sealed partial class RemainsView : Node3D

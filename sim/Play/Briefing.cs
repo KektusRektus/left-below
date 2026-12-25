@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>What is said about a bunker before anybody goes in: true as far as it goes, and never all of it.</summary>
 public static class Briefing

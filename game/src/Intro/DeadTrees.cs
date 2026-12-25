@@ -1,6 +1,6 @@
 using Godot;
 
-namespace Saltopto.Game.Intro;
+namespace LeftBelow.Game.Intro;
 
 /// <summary>
 /// Scatters dead, shell-stripped trees over the field around the APC: a bare trunk, a few broken limbs, some snapped

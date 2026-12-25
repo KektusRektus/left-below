@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Missions;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Missions;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>What a box of the tree is good for and how to work it, in the operator's words: shown when it is unlocked, and in
 /// the tree at any time.</summary>

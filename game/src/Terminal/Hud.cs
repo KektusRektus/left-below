@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>A plate that floats over the map: a dark, slightly transparent ground, corner brackets instead of a frame.</summary>
 public partial class HudPlate : MarginContainer

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using Saltopto.Sim.Design;
+using LeftBelow.Sim.Design;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>A thing explained to somebody who has never heard of it: what it is and how it works in a sentence or two, and the one
 /// thing it is good at and the one it is not. Shown when the mouse rests on it. (How it is worked, with keys: <see cref="Guide"/>.)</summary>

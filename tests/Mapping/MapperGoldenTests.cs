@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using Saltopto.Base.Mapping;
-using Saltopto.Tests.Golden;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Tests.Golden;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>
 /// The base station map against the JS reference: the first 150 frames of the golden map scenario inserted at 5 cm

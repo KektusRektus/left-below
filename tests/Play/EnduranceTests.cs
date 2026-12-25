@@ -2,16 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>How long units last in the game: long enough for a job, too short not to think about it.</summary>
 public class EnduranceTests

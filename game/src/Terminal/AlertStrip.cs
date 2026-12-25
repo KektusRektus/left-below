@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Base;
+using LeftBelow.Base;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// What is wrong now, at the top of the map, the worst first: a critical one is a solid plate that blinks, a warning a

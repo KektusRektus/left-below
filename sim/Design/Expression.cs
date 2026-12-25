@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 /// <summary>A named value of a design, as typed: <c>width = 120</c>, <c>rail = width / 2 - 8 mm</c>.</summary>
 public sealed record DesignParameter(string Name, string Expression, string Note = "");

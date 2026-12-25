@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>How a box of the tree stands with this career.</summary>
 public enum TechState { Owned, Open, Dear, Locked, Hidden }

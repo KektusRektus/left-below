@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>Where a piece of furniture stands: its own axes (x across, y out into the room, z up; origin on the floor in
 /// the middle of its back edge) in the level.</summary>

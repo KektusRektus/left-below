@@ -1,12 +1,12 @@
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 using Xunit;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>The Play menu's settings: bunker size, debris and difficulty, each independent.</summary>
 public class PlaySetupTests
@@ -36,7 +36,7 @@ public class PlaySetupTests
     {
         BunkerLevel level = BunkerGenerator.Generate(7, PlaySetup.Default(7).Bunker);
         var world = new World(level.Terrain);
-        var w = world.AddWalker(new Saltopto.Sim.Robots.Walkers.WalkerParams(), new Rng(1), level.Spawn);
+        var w = world.AddWalker(new LeftBelow.Sim.Robots.Walkers.WalkerParams(), new Rng(1), level.Spawn);
         world.Run(1);
         w.Input.Velocity = new Vec2(0.1, 0);
         world.Run(4);
@@ -99,7 +99,7 @@ public class PlaySetupTests
         for (int seed = 1; seed <= 8; seed++)
         {
             BunkerLevel l = BunkerGenerator.Generate(seed, new BunkerOptions(rooms, 2.2));
-            _ = new Saltopto.Sim.Missions.Mission(l, new Rng(seed));
+            _ = new LeftBelow.Sim.Missions.Mission(l, new Rng(seed));
             Assert.Equal(1, Count(l, "cabinet"));
         }
     }

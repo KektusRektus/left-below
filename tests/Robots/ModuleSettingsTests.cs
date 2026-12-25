@@ -1,14 +1,14 @@
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
 using Xunit;
 
-namespace Saltopto.Tests.Robots;
+namespace LeftBelow.Tests.Robots;
 
 /// <summary>Settings belong to modules: each is changed on its own, and a module not fitted has none.</summary>
 public class ModuleSettingsTests
@@ -94,7 +94,7 @@ public class ModuleSettingsTests
         var world = new World(Flat());
         WalkerRobot w = Equipped(world, new Loadout { Instruments = new[] { InstrumentKind.Radar, InstrumentKind.Geiger, InstrumentKind.Thermal } });
         var seen = new System.Collections.Generic.List<InstrumentPacket>();
-        var link = world.FitRadio(w, new Saltopto.Sim.Radio.LinkParams(), new Rng(5), new Vec2(1, 0));
+        var link = world.FitRadio(w, new LeftBelow.Sim.Radio.LinkParams(), new Rng(5), new Vec2(1, 0));
         link.Delivered = (p, _) => { if (p is InstrumentPacket i) seen.Add(i); };
         ModuleSettings m = w.Modules;
         Assert.NotNull(m.Radar);

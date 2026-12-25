@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Base;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 using Xunit;
 
-namespace Saltopto.Tests.Payloads;
+namespace LeftBelow.Tests.Payloads;
 
 /// <summary>The terminal's alarms: what comes on, what sounds, and when it keeps quiet.</summary>
 public class AlertBoardTests
@@ -94,7 +94,7 @@ public class AlertBoardTests
     public void One_ghost_on_the_radar_is_no_contact_but_two_looks_are()
     {
         var b = new AlertBoard();
-        var station = new BaseStation(new BaseStationParams(), Saltopto.Base.Mapping.MapBounds.Bunker);
+        var station = new BaseStation(new BaseStationParams(), LeftBelow.Base.Mapping.MapBounds.Bunker);
         InstrumentLog log = station.Instruments;
         void Look(double t, params RadarTarget[] seen) => station.Receive(new InstrumentPacket
         {

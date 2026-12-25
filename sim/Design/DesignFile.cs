@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 /// <summary>A design as text (JSON), to keep and to pass on.</summary>
 public static class DesignFile

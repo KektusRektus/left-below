@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>Distances between simple shapes.</summary>
 public static class Geometry

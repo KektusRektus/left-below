@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>
 /// Finds dToF returns from things that move: a return inside space that earlier rays have passed through several

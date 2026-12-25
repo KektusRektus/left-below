@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>Draws a machine described by <see cref="ModelPart"/>s: one mesh per joint with a surface per colour.</summary>
 public sealed class ModelNodes

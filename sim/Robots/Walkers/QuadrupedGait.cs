@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>Firmware: the gaits (crawl, trot), sitting and rearing up, and the body pose they aim for.</summary>
 public sealed partial class Quadruped

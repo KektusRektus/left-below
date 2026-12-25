@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Sim;
+namespace LeftBelow.Sim;
 
 /// <summary>A floor in the middle of a run, for a save (docs/SAVES.md). What lasts from run to run is in <see cref="Keep"/>.</summary>
 public sealed partial class World

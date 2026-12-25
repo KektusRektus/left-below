@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Editor;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Editor;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>The career's file in the game's user folder.</summary>
 public static class CareerFile

@@ -1,8 +1,8 @@
 using System;
 using Godot;
-using Saltopto.Game.Terminal;
+using LeftBelow.Game.Terminal;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>The pause overlay over the terminal (Esc): resume, abandon the run to the main menu, or quit.</summary>
 public partial class PauseMenu : Control
@@ -10,8 +10,8 @@ public partial class PauseMenu : Control
     public event Action? Resume, Abandon, OpenSaves;
     /// <summary>Walking away settles the run: units still below are lost.</summary>
     public bool Career { get; init; }
-    public Saltopto.Game.Audio.AudioLevels? Levels { get; init; }
-    public Saltopto.Game.Audio.SoundBank? Sounds { get; init; }
+    public LeftBelow.Game.Audio.AudioLevels? Levels { get; init; }
+    public LeftBelow.Game.Audio.SoundBank? Sounds { get; init; }
 
     public override void _Ready()
     {

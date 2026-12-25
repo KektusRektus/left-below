@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Terminal;
+using LeftBelow.Game.Terminal;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>The way a unit's packets take, on the map: a thin line from the unit over the relays to the base station, and
 /// at each hop how strong the signal is there [dBm]. The weakest hop decides. Broken and red: nothing comes through.</summary>

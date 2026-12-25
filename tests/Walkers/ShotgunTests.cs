@@ -1,13 +1,13 @@
 using System;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The walker's one-shot shotgun: a hit kills the Thing for good, a miss only tells it where the walker is.</summary>
 public class ShotgunTests

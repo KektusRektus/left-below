@@ -1,16 +1,16 @@
 using System;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Locomotion;
+namespace LeftBelow.Tests.Locomotion;
 
 /// <summary>Every unit of the menu in a real bunker with its sensors, radio and base station: it gets about, stays in one
 /// piece, and the base knows where it is.</summary>

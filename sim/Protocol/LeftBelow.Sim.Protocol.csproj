@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packet types shared by robot firmware (LeftBelow.Sim) and the base station (LeftBelow.Base). Plain data only
+       (plus the math value types of LeftBelow.Numerics). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LeftBelow.Sim.Protocol</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Numerics/LeftBelow.Numerics.csproj" />
+  </ItemGroup>
+</Project>

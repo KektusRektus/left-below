@@ -1793,10 +1793,10 @@ Documents lead there. => Cesta tam vede přes dokumenty.
 Understood => Rozumím
 
 # ---- intro
-SALTOPTO FT-2 - UNIT => SALTOPTO FT-2 - JEDNOTKA
-SALTOPTO FT-2 - UNITS => SALTOPTO FT-2 - JEDNOTKY
-SALTOPTO FT-2 - UNIT {} => SALTOPTO FT-2 - JEDNOTKA {}
-SALTOPTO FT-2 - UNITS {} => SALTOPTO FT-2 - JEDNOTKY {}
+LEFT BELOW FT-2 - UNIT => LEFT BELOW FT-2 - JEDNOTKA
+LEFT BELOW FT-2 - UNITS => LEFT BELOW FT-2 - JEDNOTKY
+LEFT BELOW FT-2 - UNIT {} => LEFT BELOW FT-2 - JEDNOTKA {}
+LEFT BELOW FT-2 - UNITS {} => LEFT BELOW FT-2 - JEDNOTKY {}
 any key to skip => přeskočit libovolnou klávesou
 LINK UP   {#} dBm => SPOJENÍ   {} dBm
 AWAITING FIRST FRAME_ => ČEKÁ SE NA OBRAZ_

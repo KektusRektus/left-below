@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 public enum MarkKind { Radar, Sound, Dose, Gas, Magnetic, Salvage, Door, Unit, Beacon }
 

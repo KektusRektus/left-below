@@ -1,13 +1,13 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Sim;
+namespace LeftBelow.Sim;
 
 /// <summary>
 /// The simulated world: terrain, robots and the clock. <see cref="Step"/> advances one physics tick of
@@ -157,7 +157,7 @@ public sealed partial class World
             if (u.Radio is not { } link || u.Limp is not null || !u.Armed) continue;
             double level = BeaconAt(link, u.Position + new Vec3(0, 0, 0.08)) + 1.5 * _beaconRng!.NextGaussian();
             if (level < BeaconFloor) continue;
-            (Vec3 at, Quat turned) = Saltopto.Sim.Robots.Payloads.Instruments.Believed(u);
+            (Vec3 at, Quat turned) = LeftBelow.Sim.Robots.Payloads.Instruments.Believed(u);
             link.Push(new Protocol.InstrumentPacket { Time = Time, Sequence = ++_beaconCount, EstimatedPosition = at, EstimatedAttitude = turned, AppliedCorrection = u.AppliedCorrection, Beacon = level });
         }
     }
@@ -238,7 +238,7 @@ public sealed partial class World
     private Creatures.Thing Wire(Creatures.Thing th)
     {
         _things.Add(th);
-        th.Veil = (a, b) => _hazards is { } hz && hz.Smoke(a, b) > Saltopto.Sim.Hazards.HazardField.Blind;
+        th.Veil = (a, b) => _hazards is { } hz && hz.Smoke(a, b) > LeftBelow.Sim.Hazards.HazardField.Blind;
         th.Did = (kind, at) =>
         {
             Report(new Hazards.WorldEvent(Time, kind, at));
@@ -441,7 +441,7 @@ public sealed partial class World
             StepPayloads(Time - _payloadClock);
             _payloadClock = Time;
         }
-        if (_hazards is { } hz && Time - _hazardClock >= Saltopto.Sim.Hazards.HazardField.Period)
+        if (_hazards is { } hz && Time - _hazardClock >= LeftBelow.Sim.Hazards.HazardField.Period)
         {
             _hazardClock = Time;
             hz.Step(Time, this);

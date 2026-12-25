@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>
 /// Things a unit can push about, as points on the picture and nowhere else: nothing is matched against them, no floor lies on

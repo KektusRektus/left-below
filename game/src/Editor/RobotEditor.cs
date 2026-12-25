@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Editor;
+namespace LeftBelow.Game.Editor;
 
 /// <summary>
 /// The robot editor, laid out like Fusion 360 in the Cassette Terminal look: what the design is made of on the left, the
@@ -134,7 +134,7 @@ public partial class RobotEditor : Control
     private Control TopBar()
     {
         HBoxContainer bar = H(4);
-        bar.AddChild(TerminalStyle.Text("SALTOPTO ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
+        bar.AddChild(TerminalStyle.Text("LEFT BELOW ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
         bar.AddChild(TerminalStyle.Text("WORKSHOP  ", TerminalStyle.Type.Title, TerminalStyle.Acc, glow: true));
         _name = Field(Design.Name, 170);
         _name.TextSubmitted += _ => Rename();

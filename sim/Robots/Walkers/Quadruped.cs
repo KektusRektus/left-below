@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>What the operator asks for: walk velocity in the body frame [m/s] and turn rate [rad/s].</summary>
 public sealed class WalkerInput

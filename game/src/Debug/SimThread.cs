@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 using Godot;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// The simulation and the base stations run on a thread of their own while the pictures are drawn, so a map that takes a

@@ -3,14 +3,14 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <RootNamespace>Saltopto.Game</RootNamespace>
+    <RootNamespace>LeftBelow.Game</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <!-- the texts in other languages travel inside the program -->
     <EmbeddedResource Include="lang/cs.txt" LogicalName="cs.txt" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../sim/Saltopto.Sim.csproj" />
-    <ProjectReference Include="../base/Saltopto.Base.csproj" />
+    <ProjectReference Include="../sim/LeftBelow.Sim.csproj" />
+    <ProjectReference Include="../base/LeftBelow.Base.csproj" />
   </ItemGroup>
 </Project>

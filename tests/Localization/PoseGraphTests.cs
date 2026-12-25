@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 public class PoseGraphTests
 {

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 
-namespace Saltopto.Game.Audio;
+namespace LeftBelow.Game.Audio;
 
 /// <summary>
 /// Plays named sound cues. A cue <c>hop_land</c> is the file <c>hop_land.wav</c> (or .ogg / .mp3) in one of the

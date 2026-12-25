@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Tests.Golden;
+namespace LeftBelow.Tests.Golden;
 
 /// <summary>Distance between two doubles in units in the last place (0 = bit-identical).</summary>
 public static class Ulp

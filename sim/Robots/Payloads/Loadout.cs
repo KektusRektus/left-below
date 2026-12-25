@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Sim.Robots.Payloads;
+namespace LeftBelow.Sim.Robots.Payloads;
 
 public enum InstrumentKind { Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer }
 

@@ -1,18 +1,18 @@
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>The training ground, and the first jobs, with what everybody starts with: a bare hopper.</summary>
 public class DrillTests(ITestOutputHelper o)
@@ -127,7 +127,7 @@ public class DrillTests(ITestOutputHelper o)
         Aabb b = x.At(0).Mission.Cabinet;
         Vec2 t = l.NearestWalked(new Vec2((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2));
         var at = new Vec3(t.X, t.Y, 0.1);
-        var link = new Saltopto.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base) { SecondAntenna = l.Antenna };
+        var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base) { SecondAntenna = l.Antenna };
         Assert.Equal(2, link.Params.MaxRelays);
         bool[] walk = l.Walk();
         var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 23 == 0)
@@ -172,7 +172,7 @@ public class DrillTests(ITestOutputHelper o)
             var goals = new List<Vec3>();
             if (kind is JobKind.Cabinet) goals.Add(new Vec3((s.Mission.Cabinet.X0 + s.Mission.Cabinet.X1) / 2, (s.Mission.Cabinet.Y0 + s.Mission.Cabinet.Y1) / 2, 0));
             if (s.Mission.Goal is { } g) goals.Add(g);
-            var link = new Saltopto.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Hopper), s.Level.Terrain, new Rng(1), s.Level.Base) { SecondAntenna = s.Level.Antenna };
+            var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Hopper), s.Level.Terrain, new Rng(1), s.Level.Base) { SecondAntenna = s.Level.Antenna };
             bool[] walk = s.Level.Walk();
             var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 9 == 0).Select(k => new Vec3(s.Level.Terrain.Origin + (k % s.Level.OpenN + 0.5) * s.Level.OpenCell, s.Level.Terrain.Origin + (k / s.Level.OpenN + 0.5) * s.Level.OpenCell, 0.06)).ToList();
             foreach (Vec3 goal in goals)

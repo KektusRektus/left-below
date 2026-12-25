@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>Work on one machine's undercarriage, in up to three steps. It stays with that machine: another one of the same kind
 /// is as it was built. What each step does is in <see cref="On(WalkerParams, int)"/> and nowhere else.</summary>

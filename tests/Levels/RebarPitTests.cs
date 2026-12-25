@@ -1,11 +1,11 @@
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
 using Xunit;
 
-namespace Saltopto.Tests.Levels;
+namespace LeftBelow.Tests.Levels;
 
 /// <summary>Rebar pits: dug only when asked, away from the start, closed to the Thing; a hopper that drops in is caught.</summary>
 public class RebarPitTests
@@ -37,7 +37,7 @@ public class RebarPitTests
                 int i = (int)System.Math.Floor((p.Center.X - o) / l.OpenCell), j = (int)System.Math.Floor((p.Center.Y - o) / l.OpenCell);
                 Assert.False(l.Open[j * l.OpenN + i]);
             }
-            var cab = new Saltopto.Sim.Missions.Mission(l, new Rng(seed)).Cabinet;
+            var cab = new LeftBelow.Sim.Missions.Mission(l, new Rng(seed)).Cabinet;
             Assert.DoesNotContain(l.Pits, p => p.Contains((cab.X0 + cab.X1) / 2, (cab.Y0 + cab.Y1) / 2, 0.3));
         }
     }

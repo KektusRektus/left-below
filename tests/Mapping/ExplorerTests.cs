@@ -1,18 +1,18 @@
 using System;
-using Saltopto.Base;
-using Saltopto.Base.Exploration;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Firmware;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Firmware;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>The base sends the scout over the edges of the map by itself.</summary>
 public class ExplorerTests

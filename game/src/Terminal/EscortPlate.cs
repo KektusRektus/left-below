@@ -1,10 +1,10 @@
 using System;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>The picture of the small drone that follows the unit on the training ground: the unit as it really is, always in
 /// the middle, seen from the side the map is seen from, so that the keys point the same way in both. It keeps out of walls:

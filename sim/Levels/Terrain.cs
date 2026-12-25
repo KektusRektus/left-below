@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>
 /// The level's geometry: a 2.5D heightfield (floor, rubble, puddles, grass) plus 3D primitives for everything with

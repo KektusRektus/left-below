@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
 
-namespace Saltopto.Sim.Hazards;
+namespace LeftBelow.Sim.Hazards;
 
 /// <summary>Something loud or bright that happened in the world (truth side): the game makes the sound, the creatures
 /// hear it.</summary>

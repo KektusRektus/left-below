@@ -1,4 +1,4 @@
-namespace Saltopto.Sim.Protocol;
+namespace LeftBelow.Sim.Protocol;
 
 /// <summary>Anchor type so tests can find this assembly. Packet types arrive from M5 on.</summary>
 public static class AssemblyMarker

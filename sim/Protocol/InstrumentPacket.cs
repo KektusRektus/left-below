@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Protocol;
+namespace LeftBelow.Sim.Protocol;
 
 /// <summary>Something the radar saw move: range [m], bearing in the body frame (left +) [rad], speed toward the unit [m/s].</summary>
 public readonly record struct RadarTarget(double Range, double Bearing, double Closing);

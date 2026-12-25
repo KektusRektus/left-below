@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>How a <see cref="QpSolver"/> run ended.</summary>
 public enum QpStatus { Solved, MaxIterations, Failed }

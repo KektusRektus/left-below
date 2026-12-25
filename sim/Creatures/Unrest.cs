@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Creatures;
+namespace LeftBelow.Sim.Creatures;
 
 /// <summary>What a bunker is like now.</summary>
 public enum Mood

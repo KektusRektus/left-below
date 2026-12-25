@@ -1,11 +1,11 @@
 using Godot;
-using Saltopto.Base.Exploration;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Firmware;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Firmware;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>What the unit does by itself: back along its track (N), looking for unknown places (I, the scout), and
 /// riding on a big one (O).</summary>

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>
 /// Laser points at the base station: averaging cells (each cell keeps the mean of the points that fell in it), so

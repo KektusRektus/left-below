@@ -5,22 +5,22 @@
 game/ (Godot, C#)          rendering, terminal UI, input, audio, PS1 shaders, intro and review scenes
    │  uses
    ▼
-Saltopto.Base              base station: packet decoding, mapper, scan matcher, camera/laser fusion,
+LeftBelow.Base              base station: packet decoding, mapper, scan matcher, camera/laser fusion,
    │  uses (packets only)   explorer, hop prediction. Sees ONLY what arrived over the link.
    ▼
-Saltopto.Sim.Protocol      packet types shared by robot firmware and base station (plain data)
+LeftBelow.Sim.Protocol      packet types shared by robot firmware and base station (plain data)
    ▲
    │  uses
-Saltopto.Sim               world, terrain/level generation, physics, robots, components, firmware,
+LeftBelow.Sim               world, terrain/level generation, physics, robots, components, firmware,
                            link model, the Thing. Knows the truth. No Godot types.
 
-Saltopto.Numerics          pure math used by all three above (vectors, quaternions, matrices, JS-compatible
+LeftBelow.Numerics          pure math used by all three above (vectors, quaternions, matrices, JS-compatible
                            helpers, seeded RNG). No world, no truth; references nothing.
 ```
-- `Saltopto.Base` must not reference `Saltopto.Sim`, only `Saltopto.Sim.Protocol` (and `Saltopto.Numerics`). The compiler then makes it
+- `LeftBelow.Base` must not reference `LeftBelow.Sim`, only `LeftBelow.Sim.Protocol` (and `LeftBelow.Numerics`). The compiler then makes it
   impossible for map building to cheat with ground truth. Debug/review views that compare map vs. truth live
-  in `game/` (or a separate `Saltopto.Debug` project) which may reference both.
-- Robot **firmware** (estimator, controller, mission logic) lives in `Saltopto.Sim` but only gets sensor
+  in `game/` (or a separate `LeftBelow.Debug` project) which may reference both.
+- Robot **firmware** (estimator, controller, mission logic) lives in `LeftBelow.Sim` but only gets sensor
   readings and commands through an explicit `FirmwareIO` object, never the `Robot` truth state.
 
 ## Simulation core
@@ -41,13 +41,13 @@ Saltopto.Numerics          pure math used by all three above (vectors, quaternio
   used for the simulation; Godot only draws. (Possible later: an `ITerrain` backed by Godot/Jolt colliders.)
 
 ## Link and base station (M5)
-- `RadioLink` (in `Saltopto.Sim`, fitted with `World.FitRadio`) carries packets one at a time; `Delivered` hands
+- `RadioLink` (in `LeftBelow.Sim`, fitted with `World.FitRadio`) carries packets one at a time; `Delivered` hands
   each received packet to whoever listens, `CorrectionSource` asks for the correction to send back down.
-  `World` knows nothing about `Saltopto.Base`: the game (or a test) wires `link.Delivered = station.Receive` and
+  `World` knows nothing about `LeftBelow.Base`: the game (or a test) wires `link.Delivered = station.Receive` and
   `link.CorrectionSource = () => station.Correction`.
 - One cheat is in the packets on purpose: `Movables` tells which returns came from the dead (docs/DECISIONS.md). The base draws
   them and never matches against them; the ranges in the packet are what lies behind.
-- `BaseStation` (in `Saltopto.Base`): received dToF frame → corrected with the current scan-matching transform →
+- `BaseStation` (in `LeftBelow.Base`): received dToF frame → corrected with the current scan-matching transform →
   batch of 6 → registered to the map (`Matcher`) → per-frame floor height → loop closure check (rebuilds the map)
   or insert into `Mapper` → keyframes. Features are switches in `BaseStationParams` (tech tree).
 - Anything drawn from the map comes from snapshots the base station prepares at batch times, never from the

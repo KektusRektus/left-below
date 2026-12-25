@@ -1,11 +1,11 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The gait mixer: it trots when asked to hurry on even ground, crawls when asked to go slowly, and slows
 /// and changes to the crawl before broken ground; the mix moves smoothly.</summary>

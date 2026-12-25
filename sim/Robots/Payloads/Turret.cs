@@ -1,4 +1,4 @@
-namespace Saltopto.Sim.Robots.Payloads;
+namespace LeftBelow.Sim.Robots.Payloads;
 
 /// <summary>State of a unit's turret.</summary>
 public sealed class Turret

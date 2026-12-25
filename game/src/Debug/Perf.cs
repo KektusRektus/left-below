@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Linq;
 using Godot;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// Where the main thread's time goes: <c>using (Perf.Of("sim"))</c> round a piece of work adds to its share. With

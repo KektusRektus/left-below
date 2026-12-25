@@ -1,15 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Game.Intro;
+namespace LeftBelow.Game.Intro;
 
 /// <summary>
 /// The chosen units on their way into the bunker: simulated (<see cref="March"/>), so each moves and looks as it does in

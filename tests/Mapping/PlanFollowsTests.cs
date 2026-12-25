@@ -1,13 +1,13 @@
 using System;
 using System.Threading.Tasks;
-using Saltopto.Base;
-using Saltopto.Base.Exploration;
-using Saltopto.Sim.Play;
-using Saltopto.Tests.Localization;
+using LeftBelow.Base;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Sim.Play;
+using LeftBelow.Tests.Localization;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 public class PlanFollowsTests
 {

@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 using Xunit;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 public class SaveArchiveTests
 {

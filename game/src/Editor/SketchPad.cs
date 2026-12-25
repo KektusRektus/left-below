@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Editor;
+namespace LeftBelow.Game.Editor;
 
 /// <summary>
 /// Drawing a profile on a plane: a millimetre grid with the unit's outline behind it. Rectangle and circle by dragging,

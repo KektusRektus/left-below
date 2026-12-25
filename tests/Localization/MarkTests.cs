@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Base;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 /// <summary>Relays that know their place are fixed points for the map.</summary>
 public class MarkTests
@@ -51,7 +51,7 @@ public class MarkTests
         World(u).Run(1);
         Vec3 there = u.Robot.Position;
         Assert.True(u.Link.DropRelay(there));
-        World(u).Run(Saltopto.Sim.World.MarkSettle - 0.5);
+        World(u).Run(LeftBelow.Sim.World.MarkSettle - 0.5);
         Assert.Empty(got);
         World(u).Run(5);
         Assert.InRange(got.Count, 6, 12);
@@ -61,6 +61,6 @@ public class MarkTests
             Vec3 at = u.Robot.Position + Mat3.FromQuat(u.Robot.Attitude) * s.Seen;
             Assert.True((at - u.Link.Relays[0]).Length < 5 * s.Sigma + 0.02);
         }
-        static Saltopto.Sim.World World(TeamUnit u) => u.Site.World;
+        static LeftBelow.Sim.World World(TeamUnit u) => u.Site.World;
     }
 }

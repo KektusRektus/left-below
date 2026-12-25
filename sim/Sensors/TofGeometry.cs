@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>A measured point: where a zone's closest target is in the world, for a given robot pose.</summary>
 public readonly record struct TofPoint(Vec3 Position, double Range, int Zone);

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Robots;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Robots;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// Developer switches over the map (F12): things no operator could do (see the true level, a perfect radio, a battery

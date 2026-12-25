@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Firmware;
+namespace LeftBelow.Sim.Firmware;
 
 /// <summary>Leg/body state as the firmware classifies it. Reference: <c>robot.phase</c>.</summary>
 public enum HopPhase

@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Exploration;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Firmware;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Firmware;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 /// <summary>How well a team's one map fits the truth.</summary>
 /// <param name="Far">Share of the points more than 10 cm from any surface.</param>
@@ -36,12 +36,12 @@ public static class TeamMapScenario
         ChassisParams c = ((WalkerRobot)u.Robot).Params.Chassis;
         b.Reach = 0.5 * MathUtil.Hypot(c.BodySize.X, c.BodySize.Y) + 0.12;
         b.Stands = c.RideHeight;
-        b.Rolls = c is Saltopto.Sim.Robots.Locomotion.RoverParams;
+        b.Rolls = c is LeftBelow.Sim.Robots.Locomotion.RoverParams;
         return b;
     }
 
     /// <param name="turns">One unit drives at a time, 10 s each (a lone operator); else all at once.</param>
-    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null, bool fort = true, bool dear = true, Action<int, Saltopto.Sim.Protocol.Packet, double>? heard = null)
+    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null, bool fort = true, bool dear = true, Action<int, LeftBelow.Sim.Protocol.Packet, double>? heard = null)
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();

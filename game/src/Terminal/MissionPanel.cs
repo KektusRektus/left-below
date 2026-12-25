@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Missions;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Missions;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>The mission's objectives: a checkbox, the text, a dashed progress bar and its note.</summary>
 public partial class MissionPanel : VBoxContainer
@@ -42,7 +42,7 @@ public partial class MissionPanel : VBoxContainer
         }
     }
 
-    public void Show(Mission m, Saltopto.Sim.Play.Expedition run, int floor)
+    public void Show(Mission m, LeftBelow.Sim.Play.Expedition run, int floor)
     {
         int planned = run.Setup.TargetFloor + 1;
         string where = floor >= planned ? $"LEVEL {floor + 1}, UNCHARTED · " : run.Floors > 1 ? $"LEVEL {floor + 1}/{planned} · " : "";
@@ -153,7 +153,7 @@ public partial class ReviewPanel : PanelContainer
         v.AddChild(keys);
     }
 
-    public void Show(HopperDebugView h, Saltopto.Sim.Play.Expedition run)
+    public void Show(HopperDebugView h, LeftBelow.Sim.Play.Expedition run)
     {
         Mission m = h.Mission;
         if (run.Result == MissionResult.Running) { Visible = false; _shownFor = null; return; }

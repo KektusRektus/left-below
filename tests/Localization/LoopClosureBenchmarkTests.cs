@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 /// <summary>
 /// Long trips through the bunker and back to the start: where the map doubles if no loop closes. Opt-in (slow):
-/// set SALTOPTO_LOOPS=1, e.g. <c>SALTOPTO_LOOPS=1 tools/t.sh LoopClosureBenchmark</c>; the table goes to the test output.
+/// set LEFTBELOW_LOOPS=1, e.g. <c>LEFTBELOW_LOOPS=1 tools/t.sh LoopClosureBenchmark</c>; the table goes to the test output.
 /// </summary>
 public class LoopClosureBenchmarkTests
 {
@@ -90,11 +90,11 @@ public class LoopClosureBenchmarkTests
     [InlineData(16.0, 3.0, true)]
     public void LoopClosureBenchmark_report(double length, double spacing, bool spins)
     {
-        if (Environment.GetEnvironmentVariable("SALTOPTO_LOOPS") != "1") return;
+        if (Environment.GetEnvironmentVariable("LEFTBELOW_LOOPS") != "1") return;
         BunkerLevel level = BunkerGenerator.Generate(7);
         ScenarioStep[] trip = Trip(level, length, spacing, spins);
         var game = new BaseStationParams { StanceFloor = true, SpinScan = true, PoseGraph = true };
-        var robot = new Saltopto.Sim.Robots.HopperParams { AssistFacesTarget = true };
+        var robot = new LeftBelow.Sim.Robots.HopperParams { AssistFacesTarget = true };
         var results = Enumerable.Range(0, LocalizationBenchmarkTests.Seeds).AsParallel()
             .Select(s => LocalizationScenario.Run($"trip-{length:F0}m-{spacing:F1}{(spins ? "-spins" : "")}", trip, s, game, robot)).OrderBy(r => r.Seed).ToList();
         _out.WriteLine($"{trip.Length} steps");
@@ -109,11 +109,11 @@ public class LoopClosureBenchmarkTests
     public void Back_at_a_known_place_the_base_asks_for_a_spin_and_the_spin_removes_the_drift()
     {
         BunkerLevel level = BunkerGenerator.Generate(7);
-        var world = new Saltopto.Sim.World(level.Terrain);
-        var h = world.AddHopper(new Saltopto.Sim.Robots.HopperParams { AssistFacesTarget = true }, new Rng(4243), level.Spawn, tofRng: new Rng(5151));
-        var link = world.FitRadio(h, new Saltopto.Sim.Radio.LinkParams(), new Rng(778), level.Base);
+        var world = new LeftBelow.Sim.World(level.Terrain);
+        var h = world.AddHopper(new LeftBelow.Sim.Robots.HopperParams { AssistFacesTarget = true }, new Rng(4243), level.Spawn, tofRng: new Rng(5151));
+        var link = world.FitRadio(h, new LeftBelow.Sim.Radio.LinkParams(), new Rng(778), level.Base);
         link.Ideal = true;
-        var bs = new BaseStation(new BaseStationParams { StanceFloor = true, SpinScan = true, PoseGraph = true }, Saltopto.Base.Mapping.MapBounds.Bunker);
+        var bs = new BaseStation(new BaseStationParams { StanceFloor = true, SpinScan = true, PoseGraph = true }, LeftBelow.Base.Mapping.MapBounds.Bunker);
         link.Delivered = bs.Receive;
         link.CorrectionSource = () => bs.Correction;
         void Spin() { world.Run(1); h.Input.YawRate = 1.5; world.Run(2 * Math.PI / 1.5); h.Input.YawRate = 0; world.Run(1.5); }
@@ -124,7 +124,7 @@ public class LoopClosureBenchmarkTests
             if (st is not ScenarioStep.GoTo g) continue;
             h.Assist.GoTo(level.Spawn + new Vec2(g.Dx, g.Dy), world.Time);
             double t0 = world.Time;
-            while (h.Assist.State == Saltopto.Sim.Firmware.GoToState.Going && world.Time - t0 < 25) { world.Run(0.05); asked |= bs.SpinWanted; }
+            while (h.Assist.State == LeftBelow.Sim.Firmware.GoToState.Going && world.Time - t0 < 25) { world.Run(0.05); asked |= bs.SpinWanted; }
             world.Run(1.5);
             asked |= bs.SpinWanted;
         }

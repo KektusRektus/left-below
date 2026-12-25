@@ -3,9 +3,9 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Godot;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>What the operator's screen has of a run beside the run itself.</summary>
 /// <param name="Active">The unit being driven.</param>

@@ -1,18 +1,18 @@
 using System;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>Everything at once: two units in the worst bunker, with every key pressed at random, down the lift and back.
 /// Nothing may break, nothing may leave the level, and the same seed gives the same run.</summary>
@@ -71,8 +71,8 @@ public class SoakTests
         foreach (TeamUnit u in x.Team) Listen(u);
         // company from the start
         Site top = x.At(0);
-        foreach (Saltopto.Sim.Creatures.Breed b in Saltopto.Sim.Creatures.Breed.All)
-            top.World.AddPack(top.Level, new Rng(seed + (int)b.Mind), new Saltopto.Sim.Creatures.ThingParams { Breed = b }, OpenNear(top.Level, rng));
+        foreach (LeftBelow.Sim.Creatures.Breed b in LeftBelow.Sim.Creatures.Breed.All)
+            top.World.AddPack(top.Level, new Rng(seed + (int)b.Mind), new LeftBelow.Sim.Creatures.ThingParams { Breed = b }, OpenNear(top.Level, rng));
         int used = 0, rides = 0;
         for (double t = 0; t < seconds; t += 0.1)
         {

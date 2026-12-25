@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>Small dense linear algebra used by the base station's map (plane fits, scan matching).</summary>
 public static class LinearAlgebra

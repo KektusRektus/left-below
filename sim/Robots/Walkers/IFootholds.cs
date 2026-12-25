@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>Decides where a foot may go: the ground point at or near the wanted spot, or null if there is no safe
 /// ground there (no data, too steep, a hole, a no-step zone).</summary>

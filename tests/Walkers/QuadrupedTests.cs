@@ -1,11 +1,11 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The quadruped: stands on its leg springs, walks and turns with a crawl gait, steps up, and falls into a
 /// pit it is allowed to step into but waits at the edge of one it is told about.</summary>

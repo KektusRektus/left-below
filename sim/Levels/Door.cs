@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 public enum DoorLock
 {

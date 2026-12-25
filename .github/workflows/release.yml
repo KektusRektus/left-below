@@ -31,7 +31,7 @@ jobs:
       - name: Name of the program
         run: |
           name="${GITHUB_REF_NAME//\//-}"
-          echo "PROGRAM=Saltopto-$name.exe" >> "$GITHUB_ENV"
+          echo "PROGRAM=LeftBelow-$name.exe" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ]; then test -s "docs/releases/$name.md"; fi
       - name: Godot and its export template
         id: godot
@@ -60,7 +60,7 @@ jobs:
           echo "GODOT=$PWD/$bin" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          dotnet build game/Saltopto.Game.csproj
+          dotnet build game/LeftBelow.Game.csproj
           "$GODOT" --headless --path game --import
           mkdir -p out
           "$GODOT" --headless --path game --export-release Windows "$(cygpath -w "$PWD/out/$PROGRAM")" 2>&1 | tee export.log
@@ -71,7 +71,7 @@ jobs:
           "$GODOT" --headless --script tools/licences.gd -- "$(cygpath -w "$PWD/engine.txt")"
           net="$(cygpath "$(dirname "$(command -v dotnet)")")"
           {
-            echo "SALTOPTO: code GPLv3, assets CC BY-SA 4.0. Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME"
+            echo "LEFT BELOW: code GPLv3, assets CC BY-SA 4.0. Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME"
             for f in CREDITS.md LICENSE engine.txt "$net/LICENSE.txt" "$net/ThirdPartyNotices.txt"; do
               test -s "$f"
               printf '\n\n======== %s\n\n' "$(basename "$f")"
@@ -89,16 +89,16 @@ jobs:
             if (-not $p.WaitForExit(180000)) { $p.Kill(); Get-Content $log; throw "$($run[0]): does not end" }
             Get-Content $log
             if ($p.ExitCode -ne 0) { throw "$($run[0]): exit code $($p.ExitCode)" }
-            if (-not (Select-String -Quiet 'Saltopto boot OK' $log)) { throw "$($run[0]): did not start" }
+            if (-not (Select-String -Quiet 'Left Below boot OK' $log)) { throw "$($run[0]): did not start" }
             if (Select-String -Quiet 'Exception|has no file yet|Czech texts|SCRIPT ERROR' $log) { throw "$($run[0]): errors" }
           }
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:
-          name: Saltopto-windows
+          name: LeftBelow-windows
           path: out/
       - name: Publish
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "out/$PROGRAM" out/LICENSES.txt --verify-tag --title "Saltopto $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+        run: gh release create "$GITHUB_REF_NAME" "out/$PROGRAM" out/LICENSES.txt --verify-tag --title "Left Below $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

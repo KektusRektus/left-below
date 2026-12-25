@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>The same place in units <paramref name="scale"/> times as long: a body made for one size can be run at
 /// another (see <c>HeavyWalker</c>).</summary>

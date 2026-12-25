@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>1S LiHV cell: open-circuit voltage curve and internal resistance. Reference: <c>ocv(soc)</c> and the battery
 /// lines of <c>Robot.step</c>.</summary>

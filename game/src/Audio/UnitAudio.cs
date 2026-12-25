@@ -2,18 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Hazards;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
-using World = Saltopto.Sim.World;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Hazards;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
+using World = LeftBelow.Sim.World;
 
-namespace Saltopto.Game.Audio;
+namespace LeftBelow.Game.Audio;
 
 /// <summary>
 /// What the operator hears: the unit's own microphone over the radio (its drive, its steps, what happens around it and
@@ -375,7 +375,7 @@ public partial class UnitAudio : Node
             if (w.ArmJob is { } job && !_busyArm)
             {
                 Own("arm_unfold", -7);
-                if (job.Task is Saltopto.Sim.ArmTask.OpenDoor or Saltopto.Sim.ArmTask.CloseDoor) _late.Add((_clock + 0.7, () => { if (h.Walker?.ArmJob is not null) Own("door_wheel", -5); }));
+                if (job.Task is LeftBelow.Sim.ArmTask.OpenDoor or LeftBelow.Sim.ArmTask.CloseDoor) _late.Add((_clock + 0.7, () => { if (h.Walker?.ArmJob is not null) Own("door_wheel", -5); }));
             }
             _busyArm = w.ArmJob is not null;
             if (_fallen && !w.Fallen) Own("servo_strain", -9); // it got up
@@ -654,7 +654,7 @@ public partial class UnitAudio : Node
         }
         // the transmitter that is looked for: a beep every second and a half where it is hardly heard, seven a second beside it
         _beep -= delta;
-        if (h.Mission is { Kind: Saltopto.Sim.Missions.JobKind.Signal, Traced: false } && h.Station.Instruments.Beacon is double dbm && _linked && _beep <= 0)
+        if (h.Mission is { Kind: LeftBelow.Sim.Missions.JobKind.Signal, Traced: false } && h.Station.Instruments.Beacon is double dbm && _linked && _beep <= 0)
         {
             _beep = Mathf.Lerp(1.5f, 0.14f, Mathf.Clamp(((float)dbm + 100) / 62, 0, 1));
             _bank!.Play("signal_beep", -13);

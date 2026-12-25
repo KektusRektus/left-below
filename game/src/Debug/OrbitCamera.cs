@@ -1,6 +1,6 @@
 using Godot;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// Debug camera orbiting a target point. Left mouse drag: orbit. Wheel: zoom. WASD / arrows: move the target.

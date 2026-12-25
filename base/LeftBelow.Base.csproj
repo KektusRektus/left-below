@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Base station: sees ONLY packets. References LeftBelow.Sim.Protocol (and the pure math of LeftBelow.Numerics),
+       never LeftBelow.Sim. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LeftBelow.Base</RootNamespace>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../sim/Numerics/LeftBelow.Numerics.csproj" />
+    <ProjectReference Include="../sim/Protocol/LeftBelow.Sim.Protocol.csproj" />
+  </ItemGroup>
+</Project>

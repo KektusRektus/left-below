@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Locomotion;
+namespace LeftBelow.Sim.Robots.Locomotion;
 
 /// <summary>
 /// Splits a wanted force and torque on the body over its ground contacts, each of which can only push, within its

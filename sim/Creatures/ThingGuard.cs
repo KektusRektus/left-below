@@ -1,9 +1,9 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
 
-namespace Saltopto.Sim.Creatures;
+namespace LeftBelow.Sim.Creatures;
 
 /// <summary>The sentry: a gun on a pan and tilt head. It looks from side to side; what it finds it asks who it is, over the
 /// radio, and gives it <see cref="GraceTime"/> s to answer or to be gone. Nobody has the answer any more.</summary>

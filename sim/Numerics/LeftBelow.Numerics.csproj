@@ -3,8 +3,8 @@
        JS-compatible helpers and the seeded RNG. No physics, no world, no truth. References nothing. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <RootNamespace>Saltopto.Sim.Numerics</RootNamespace>
-    <!-- Hot in the 20 kHz loop and the mapper; see Saltopto.Sim.csproj. -->
+    <RootNamespace>LeftBelow.Sim.Numerics</RootNamespace>
+    <!-- Hot in the 20 kHz loop and the mapper; see LeftBelow.Sim.csproj. -->
     <Optimize>true</Optimize>
   </PropertyGroup>
 </Project>

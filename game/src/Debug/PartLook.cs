@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>Patrik's drawings of single parts (<see cref="PartModel"/>): solid in the truth view, on units and in the editor,
 /// and their edges on the map.</summary>

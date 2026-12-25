@@ -1,4 +1,4 @@
-namespace Saltopto.Sim.Protocol;
+namespace LeftBelow.Sim.Protocol;
 
 /// <summary>The mark of a return that came from something a unit can push about (one of the dead): which thing it was and which of the
 /// places it has lain in, in one number. 0: from something that stays.</summary>

@@ -1,10 +1,10 @@
 using System;
 using Godot;
-using Saltopto.Base;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots.Payloads;
+using LeftBelow.Base;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Payloads;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// The small instruments of the unit on one panel: a scope (what the radar, the sonar and the microphones say about
@@ -37,7 +37,7 @@ public partial class InstrumentPanel : VBoxContainer
         _pictures.AddChild(_heat);
         _finder = new HBoxContainer { Visible = false };
         _finder.AddThemeConstantOverride("separation", 10);
-        _strength = new DashBar { CustomMinimumSize = new Vector2(170, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, Colour = Saltopto.Game.Debug.InstrumentMarksView.ColourOf(MarkKind.Beacon) };
+        _strength = new DashBar { CustomMinimumSize = new Vector2(170, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, Colour = LeftBelow.Game.Debug.InstrumentMarksView.ColourOf(MarkKind.Beacon) };
         _signal = TerminalStyle.Text("", TerminalStyle.Type.Kpi, TerminalStyle.Ink);
         _finder.AddChild(_strength);
         _finder.AddChild(_signal);
@@ -151,7 +151,7 @@ public partial class InstrumentPanel : VBoxContainer
                 foreach (RadarTarget t in radar)
                     DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), TerminalStyle.Bad);
             foreach (RadarTarget t in _log.RadarUnits)
-                DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), Saltopto.Game.Debug.HopperDebugView.UnitColour);
+                DrawRect(new Rect2(At(t.Bearing, r * (float)Math.Min(1, t.Range / Metres)) - new Vector2(3, 3), new Vector2(6, 6)), LeftBelow.Game.Debug.HopperDebugView.UnitColour);
             DrawColoredPolygon(new[] { c + new Vector2(0, -5), c + new Vector2(4, 4), c + new Vector2(-4, 4) }, TerminalStyle.Ink);
         }
     }

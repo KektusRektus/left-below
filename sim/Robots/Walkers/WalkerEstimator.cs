@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>
 /// The walker's navigation filter: one error-state Kalman filter (ESKF) with 15 error states — position, velocity,

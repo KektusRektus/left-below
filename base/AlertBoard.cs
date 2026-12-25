@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 public enum AlertLevel { Caution, Warning, Critical }
 

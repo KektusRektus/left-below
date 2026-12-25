@@ -1,14 +1,14 @@
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Editor;
-using Saltopto.Game.Intro;
-using Saltopto.Game.Lang;
-using Saltopto.Game.Menu;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Editor;
+using LeftBelow.Game.Intro;
+using LeftBelow.Game.Lang;
+using LeftBelow.Game.Menu;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game;
+namespace LeftBelow.Game;
 
 /// <summary>
 /// The game's flow: main menu → intro cutscene → field terminal (Esc goes back to the menu). Owns the sound bank and
@@ -33,8 +33,8 @@ public partial class Main : Node
 
     public override void _Ready()
     {
-        GD.Print($"Saltopto boot OK (sim: {typeof(Saltopto.Sim.Numerics.Rng).Assembly.GetName().Name}, " +
-                 $"base: {typeof(Saltopto.Base.AssemblyMarker).Assembly.GetName().Name})");
+        GD.Print($"Left Below boot OK (sim: {typeof(LeftBelow.Sim.Numerics.Rng).Assembly.GetName().Name}, " +
+                 $"base: {typeof(LeftBelow.Base.AssemblyMarker).Assembly.GetName().Name})");
         _sounds = new SoundBank { Name = "Sounds" };
         AddChild(_sounds);
         _music = new MusicDirector { Name = "Music" };
@@ -97,13 +97,14 @@ public partial class Main : Node
             }
             else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
-            else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<Saltopto.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
+            else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<LeftBelow.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
             else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";
         // the clean-up of memory works beside the game instead of stopping it, where it can
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+        BringOldFiles();
         _levels = new AudioLevels();
         Language.Start(_lang, _untranslated is not null);
         switch (start)
@@ -116,6 +117,16 @@ public partial class Main : Node
             case "career-run": OpenDepot(); (_screen as Depot)?.DeployNow(); break; // smoke runs
             default: ShowMenu(); break;
         }
+    }
+
+    /// <summary>Saves, career and settings from when the game had another name (not when a run brings its own files).</summary>
+    private static void BringOldFiles()
+    {
+        if (CareerFile.Path != "user://career.json" || SaveSlots.Folder != "user://saves" || AudioLevels.Path != "user://settings.cfg" || DesignStore.Folder != "user://designs") return;
+        string to = OS.GetUserDataDir();
+        int n = OldFolder.Bring(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(to.TrimEnd('/', '\\'))!, OldFolder.Name), to, out string? why);
+        if (n > 0) GD.Print($"{n} files copied from {OldFolder.Name}");
+        if (why is not null) GD.PushWarning($"old files not copied: {why}");
     }
 
     /// <summary>"what@seconds,what@seconds": does each at its time.</summary>

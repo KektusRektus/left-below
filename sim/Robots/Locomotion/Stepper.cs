@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Locomotion;
+namespace LeftBelow.Sim.Robots.Locomotion;
 
 /// <summary>A leg of a stepping unit: hip and where the foot stands under (or beside) it, both in the body frame with
 /// the foot at standing height; legs of one <paramref name="Group"/> swing together.</summary>

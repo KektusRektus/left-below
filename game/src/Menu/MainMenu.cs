@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Editor;
-using Saltopto.Game.Lang;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Editor;
+using LeftBelow.Game.Lang;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>
 /// The main menu in the Cassette Terminal look. For now only Play: three independent settings (difficulty, debris,
@@ -54,7 +54,7 @@ public partial class MainMenu : Control
         center.AddChild(column);
 
         var title = new HBoxContainer();
-        title.AddChild(TerminalStyle.Text("SALTOPTO ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
+        title.AddChild(TerminalStyle.Text("LEFT BELOW ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
         title.AddChild(TerminalStyle.Text("FT-2", TerminalStyle.Type.Title, TerminalStyle.Acc, glow: true));
         column.AddChild(title);
         column.AddChild(TerminalStyle.Text("FIELD TERMINAL · OPERATOR CONSOLE · SELECT OPERATION", TerminalStyle.Type.Micro, TerminalStyle.Muted));

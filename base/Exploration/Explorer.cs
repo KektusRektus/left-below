@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base.Exploration;
+namespace LeftBelow.Base.Exploration;
 
 /// <summary>What became of the last order.</summary>
 public enum LegOutcome { Done, Blocked, LostSignal }

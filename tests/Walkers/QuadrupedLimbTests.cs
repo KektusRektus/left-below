@@ -1,11 +1,11 @@
 using System;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The quadruped's legs as limbs: joint limits, free legs that push on things, getting up after a fall,
 /// climbing onto a box, rearing up against a wall, and the trot catching itself after a shove.</summary>

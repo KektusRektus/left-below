@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>Something put down, where the operator has it on the map (in the picture's axes).</summary>
 public sealed record LaidMark(string Part, string Colour, float X, float Y, float Z, double Yaw);

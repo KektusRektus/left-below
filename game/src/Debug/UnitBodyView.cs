@@ -1,12 +1,12 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>A unit as it really is: its body, legs and what is mounted on it, posed from the simulation. In the truth view
 /// and in the intro, where the operator sees it go in.</summary>

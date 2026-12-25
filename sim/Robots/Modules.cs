@@ -1,7 +1,7 @@
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>The LED next to the camera lens, as its own module: when it lights and how bright.</summary>
 public sealed record LedParams

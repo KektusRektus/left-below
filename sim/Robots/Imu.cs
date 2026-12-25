@@ -1,11 +1,11 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>
 /// 6-axis IMU on the body: gyro and accelerometer with constant bias, bias random walk, white noise and clipping.
-/// Sensor model half of <c>Estimator</c> in reference/core.js (the estimator half is in Saltopto.Sim.Firmware).
+/// Sensor model half of <c>Estimator</c> in reference/core.js (the estimator half is in LeftBelow.Sim.Firmware).
 /// Reads the truth; firmware only ever sees <see cref="Gyro"/> and <see cref="Acc"/>.
 /// </summary>
 public sealed class Imu

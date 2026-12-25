@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base.Exploration;
+namespace LeftBelow.Base.Exploration;
 
 /// <summary>
 /// What the base station knows of one floor from above, in squares of <see cref="Cell"/>: where a sensor's ray went

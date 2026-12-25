@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace Saltopto.Game.Lang;
+namespace LeftBelow.Game.Lang;
 
 /// <summary>
 /// The game's texts in another language. Everything in the code stays English; a text is looked up when it is about to be shown.

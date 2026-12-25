@@ -2,7 +2,7 @@
 
 How the base station and the robot know where the robot is, and how well. Design goal (DESIGN.md pillar 5, Patrik
 2026-12-04): the dToF (and later other sensors) is the primary source of the pose; IMU dead reckoning only gives a
-rough prior. The reference's matcher (`Saltopto.Base.Mapping.Matcher`, golden-tested) is the baseline; every
+rough prior. The reference's matcher (`LeftBelow.Base.Mapping.Matcher`, golden-tested) is the baseline; every
 improvement is a separate, measured step.
 
 ## Benchmark
@@ -20,9 +20,9 @@ truth. Missions:
 Each variant (the reference matcher, then each improvement switched on) runs every mission. Run (32 seeds per
 mission, about 2.5 min):
 ```powershell
-$env:SALTOPTO_BENCH=32; dotnet test tests -c Release --filter LocalizationBenchmark --logger "console;verbosity=detailed"
+$env:LEFTBELOW_BENCH=32; dotnet test tests -c Release --filter LocalizationBenchmark --logger "console;verbosity=detailed"
 ```
-Without `SALTOPTO_BENCH` the test runs two seeds as a smoke test.
+Without `LEFTBELOW_BENCH` the test runs two seeds as a smoke test.
 
 ## Results (median over 32 seeds of each run's value; worst z is the worst run)
 
@@ -108,7 +108,7 @@ out-and-back-scans). It does not help where no anchor reaches (the corridor and 
 in room-laps, but no gain in max xy and one height loss of 22 cm).
 
 ### 3. Pose graph (2026-12-04)
-`Saltopto.Base.Mapping.PoseGraph`: robot poses (x, y, z, yaw) as nodes, measurements as edges, solved by
+`LeftBelow.Base.Mapping.PoseGraph`: robot poses (x, y, z, yaw) as nodes, measurements as edges, solved by
 Gauss-Newton with preconditioned conjugate gradients (deterministic order). Every recorded batch is a node; the
 edge to the previous node is the relative pose as placed (odometry plus the sequential scan matching), with a
 standard deviation of 4 mm plus 3 % of the distance hopped (yaw: 0.1 degree, 0.5 degree per metre, 1 % of the angle
@@ -181,7 +181,7 @@ Left open for after VS1. Meanwhile the operator should get manual tools to fix w
 misplaced scan, a doubled wall): see ROADMAP.md.
 
 ## 6. Long trips and loop closure (2026-12-06)
-`LoopClosureBenchmarkTests` (opt-in: `SALTOPTO_LOOPS=1 tools/t.sh LoopClosureBenchmark`) drives the unit along an
+`LoopClosureBenchmarkTests` (opt-in: `LEFTBELOW_LOOPS=1 tools/t.sh LoopClosureBenchmark`) drives the unit along an
 open-cell route to a room 6-16 m away and back the same way, with the game's settings (stance floor, spin scans,
 pose graph, assist faces the target). Error back at the start (final xy, 2 seeds):
 

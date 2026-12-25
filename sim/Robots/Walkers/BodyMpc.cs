@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>One foot as the MPC sees it: where it is, the surface it pushes on, its friction, and over the horizon
 /// how hard it may push along the normal (0 where it is in the air).</summary>

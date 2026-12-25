@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>OV2640 output size: QQVGA 160x120 (fast) or QVGA 320x240.</summary>
 public enum CameraResolution { Qqvga, Qvga }

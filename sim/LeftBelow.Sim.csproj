@@ -2,7 +2,7 @@
   <!-- The simulation: world, physics, robots, sensors, firmware, link. Knows the truth. Must never reference Godot. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <RootNamespace>Saltopto.Sim</RootNamespace>
+    <RootNamespace>LeftBelow.Sim</RootNamespace>
     <!-- Always optimised: Godot and `dotnet test` build Debug, and the 20 kHz physics needs the JIT's optimiser.
          RyuJIT does not change floating-point results when optimising, so golden tests are unaffected. -->
     <Optimize>true</Optimize>
@@ -14,10 +14,10 @@
     <EmbeddedResource Remove="Protocol/**;Numerics/**" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Looks/*.look" LogicalName="Saltopto.Sim.Looks.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Looks/*.look" LogicalName="LeftBelow.Sim.Looks.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="Numerics/Saltopto.Numerics.csproj" />
-    <ProjectReference Include="Protocol/Saltopto.Sim.Protocol.csproj" />
+    <ProjectReference Include="Numerics/LeftBelow.Numerics.csproj" />
+    <ProjectReference Include="Protocol/LeftBelow.Sim.Protocol.csproj" />
   </ItemGroup>
 </Project>

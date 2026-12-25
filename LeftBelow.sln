@@ -5,17 +5,17 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "sim", "sim", "{4A169B08-E6E7-48AC-A997-353417FE341A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Sim.Protocol", "sim\Protocol\Saltopto.Sim.Protocol.csproj", "{BA9C19C7-2C54-4F84-A6CB-141DE32609B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Sim.Protocol", "sim\Protocol\LeftBelow.Sim.Protocol.csproj", "{BA9C19C7-2C54-4F84-A6CB-141DE32609B0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Sim", "sim\Saltopto.Sim.csproj", "{99C6D9D8-A142-431F-9623-8677FF4146B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Sim", "sim\LeftBelow.Sim.csproj", "{99C6D9D8-A142-431F-9623-8677FF4146B0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Base", "base\Saltopto.Base.csproj", "{3DB28165-5596-4FED-B851-50F7B18EAA43}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Base", "base\LeftBelow.Base.csproj", "{3DB28165-5596-4FED-B851-50F7B18EAA43}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Tests", "tests\Saltopto.Tests.csproj", "{306B1D9A-51A0-4D34-996B-838C1DEBADE5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Tests", "tests\LeftBelow.Tests.csproj", "{306B1D9A-51A0-4D34-996B-838C1DEBADE5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Game", "game\Saltopto.Game.csproj", "{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Game", "game\LeftBelow.Game.csproj", "{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Numerics", "sim\Numerics\Saltopto.Numerics.csproj", "{0E45983F-BD62-44C9-9226-D4565125D1C2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeftBelow.Numerics", "sim\Numerics\LeftBelow.Numerics.csproj", "{0E45983F-BD62-44C9-9226-D4565125D1C2}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

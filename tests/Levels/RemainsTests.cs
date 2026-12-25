@@ -3,17 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Levels;
+namespace LeftBelow.Tests.Levels;
 
 /// <summary>The dead: how they come to lie, where, and what happens when something comes against them.</summary>
 public class RemainsTests
@@ -185,7 +185,7 @@ public class RemainsTests
         var next = new World(l.Terrain);
         next.AddFixtures(l);
         Assert.True((next.Remains[0].Middle - lay).Length < 1e-9);
-        next.Recall(s, new Saltopto.Sim.Radio.LinkParams(), new Rng(1), l);
+        next.Recall(s, new LeftBelow.Sim.Radio.LinkParams(), new Rng(1), l);
         Assert.True((next.Remains[0].Middle - r.Middle).Length < 0.002);
     }
 

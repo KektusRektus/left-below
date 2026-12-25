@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>A loose object: an upright crate that slides and turns on the floor, or a stone that rolls.</summary>
 public enum PropShape { Crate, Stone }

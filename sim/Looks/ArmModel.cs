@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 /// <summary>The arm's drawing (assets-src/Uarm.obj), folded in the file: a base that turns about the vertical through
 /// the origin and four equal links side by side, each with a level axis at the end of the one before it, then the gripper.

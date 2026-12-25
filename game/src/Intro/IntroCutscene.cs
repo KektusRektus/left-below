@@ -1,9 +1,9 @@
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Intro;
+namespace LeftBelow.Game.Intro;
 
 /// <summary>
 /// The opening cutscene (scenes/Intro.tscn): the operator looks out of the APC's hatch, watches the
@@ -101,7 +101,7 @@ public partial class IntroCutscene : Node3D
     {
         var codes = new System.Collections.Generic.List<string>();
         foreach (Crew c in setup.Team) codes.Add(c.Unit.Code);
-        return $"SALTOPTO FT-2 - {(codes.Count == 1 ? "UNIT" : "UNITS")}\n> {string.Join("  ", codes)}\n> LINK UP   -61 dBm\n> AWAITING FIRST FRAME_";
+        return $"LEFT BELOW FT-2 - {(codes.Count == 1 ? "UNIT" : "UNITS")}\n> {string.Join("  ", codes)}\n> LINK UP   -61 dBm\n> AWAITING FIRST FRAME_";
     }
 
     public override void _Process(double delta)

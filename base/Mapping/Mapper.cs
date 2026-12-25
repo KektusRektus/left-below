@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>Local plane fit around a cell (PCA of its neighbours). <see cref="Normal"/> is null where the neighbourhood
 /// is not planar (grass, edges, too few points). Reference: the entries of <c>nrmCache</c> / <c>mgN</c>.</summary>

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Locomotion;
+namespace LeftBelow.Sim.Robots.Locomotion;
 
 /// <summary>A wheel (or a track's road wheel) in the body frame.</summary>
 public readonly record struct Wheel(Vec3 Position, double Radius, double Width);

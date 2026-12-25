@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Base.Exploration;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 /// <summary>
 /// The one map of a site: what every unit on it has seen, whichever sensor saw it (dToF cells, lidar, a sounder's

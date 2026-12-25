@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
-using Saltopto.Game.Audio;
+using LeftBelow.Game.Audio;
 
-namespace Saltopto.Game.Lang;
+namespace LeftBelow.Game.Lang;
 
 /// <summary>
 /// Which language the terminal speaks: English, or Czech from <c>game/lang/cs.txt</c>. Godot asks a <see cref="Translation"/> for

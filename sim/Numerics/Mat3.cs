@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>
 /// 3x3 matrix, row-major like the reference's flat 9-element arrays (M01 = row 0, column 1).

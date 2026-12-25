@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>The country round the depot on the operator's screen: contour lines and the bunkers that are known. Those
 /// nobody knows of are not on it. A click chooses one.</summary>

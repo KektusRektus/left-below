@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>Camera mode used for the laser line. Reference: <c>LASER_MODES</c>.</summary>
 public enum LaserMode { Cif, Svga, Uxga }

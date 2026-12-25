@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Sim.Radio;
+namespace LeftBelow.Sim.Radio;
 
 /// <summary>Where a hop's signal comes from: received power [dBm], obstruction loss [dB], distance [m].</summary>
 public readonly record struct HopLoss(double Rssi, double Obstruction, double Distance);

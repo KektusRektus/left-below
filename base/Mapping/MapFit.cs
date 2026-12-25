@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>A rigid move of a piece of map: a turn about the vertical through the origin, then a shift. (Which way is up
 /// every unit knows from gravity.)</summary>

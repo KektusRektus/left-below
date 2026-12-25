@@ -1,7 +1,7 @@
 using Godot;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>What appears when the mouse rests on something. One text, line by line: the first line of an explanation is its title, a
 /// line that begins with "+ " is a strong side and one with "− " a weak one.</summary>

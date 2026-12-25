@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Levels;
+namespace LeftBelow.Sim.Levels;
 
 /// <summary>Deepest penetration of a point into the ground or a solid primitive.</summary>
 /// <param name="Depth">Penetration depth [m], positive.</param>

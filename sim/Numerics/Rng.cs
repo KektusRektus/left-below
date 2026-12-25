@@ -1,6 +1,6 @@
 using System;
 
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>
 /// Seeded random number generator: mulberry32, bit-identical to <c>mulberry32</c> in reference/core.js.

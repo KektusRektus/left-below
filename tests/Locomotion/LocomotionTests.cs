@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Locomotion;
+namespace LeftBelow.Tests.Locomotion;
 
 /// <summary>Wheels, tracks, six legs, two legs, rotors: each drives, turns, stops at what it cannot pass, gets back up
 /// after a knock, and its odometry keeps the unit's estimate close.</summary>
@@ -235,9 +235,9 @@ public class LocomotionTests
     [InlineData(7)]
     public void A_biped_comes_to_rest_wherever_it_stops(int seed)
     {
-        var x = new Saltopto.Sim.Play.Expedition(Saltopto.Sim.Play.PlaySetup.Default(seed) with { Hazards = Saltopto.Sim.Play.HazardLevel.None, Pits = Saltopto.Sim.Play.PitLevel.None, Unit = Saltopto.Sim.Play.UnitKind.Biped });
-        Saltopto.Sim.World w = x.Team[0].Site.World;
-        var r = (Saltopto.Sim.Robots.Walkers.WalkerRobot)x.Team[0].Robot;
+        var x = new LeftBelow.Sim.Play.Expedition(LeftBelow.Sim.Play.PlaySetup.Default(seed) with { Hazards = LeftBelow.Sim.Play.HazardLevel.None, Pits = LeftBelow.Sim.Play.PitLevel.None, Unit = LeftBelow.Sim.Play.UnitKind.Biped });
+        LeftBelow.Sim.World w = x.Team[0].Site.World;
+        var r = (LeftBelow.Sim.Robots.Walkers.WalkerRobot)x.Team[0].Robot;
         var rng = new Rng(seed + 4);
         for (int k = 0; k < 12; k++)
         {

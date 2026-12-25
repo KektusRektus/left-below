@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>A robot pose with yaw only (roll and pitch come from gravity) [m, rad].</summary>
 public readonly record struct Pose4(Vec3 P, double Yaw)

@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace Saltopto.Game.Audio;
+namespace LeftBelow.Game.Audio;
 
 /// <summary>
 /// How loud the operator wants it: everything, the effects and the music, 0 to 1 each, kept in the game's user folder.

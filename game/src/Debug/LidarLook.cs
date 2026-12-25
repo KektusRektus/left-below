@@ -1,8 +1,8 @@
 using Godot;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>Patrik's drawings of what is mounted on a unit, in the colours the simulated cameras see too
 /// (<see cref="Paints"/>).</summary>

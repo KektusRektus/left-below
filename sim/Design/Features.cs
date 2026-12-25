@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 public enum UndercarriageKind { Wheels, Tracks, Quadruped, Hexapod, Biped, Rotors, Heavy }
 /// <summary>Where a sketch lies: seen from above, from the front (nose) or from the left side.</summary>

@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>Which ST multizone dToF chip. L8 (VL53L8CX) has a stronger VCSEL: ~285 vs ~170 cm under ambient light.</summary>
 public enum TofModel { L5, L8 }

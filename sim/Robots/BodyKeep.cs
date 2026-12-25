@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 
 // What a unit writes into a save and takes back from it (docs: see RunState).
-namespace Saltopto.Sim.Radio
+namespace LeftBelow.Sim.Radio
 {
     public sealed partial class RadioLink
     {
@@ -24,7 +24,7 @@ namespace Saltopto.Sim.Radio
     }
 }
 
-namespace Saltopto.Sim.Robots
+namespace LeftBelow.Sim.Robots
 {
     public sealed partial class Hopper
     {
@@ -53,7 +53,7 @@ namespace Saltopto.Sim.Robots
     }
 }
 
-namespace Saltopto.Sim.Robots.Locomotion
+namespace LeftBelow.Sim.Robots.Locomotion
 {
     public sealed partial class Scout
     {
@@ -70,7 +70,7 @@ namespace Saltopto.Sim.Robots.Locomotion
     }
 }
 
-namespace Saltopto.Sim.Robots.Walkers
+namespace LeftBelow.Sim.Robots.Walkers
 {
     public sealed partial class WalkerRobot
     {
@@ -111,7 +111,7 @@ namespace Saltopto.Sim.Robots.Walkers
             }
             if (s.Folds) Limp?.Fold();
             if (s.Asleep && Limp is { } l) l.Asleep = true;
-            Fibre = s.Fibre is { } f ? Saltopto.Sim.Fibre.Of(f) : null;
+            Fibre = s.Fibre is { } f ? LeftBelow.Sim.Fibre.Of(f) : null;
             if (Fibre is null && Radio is { } r) r.Wired = false;
             Pilot?.Retrace(s.Track);
         }

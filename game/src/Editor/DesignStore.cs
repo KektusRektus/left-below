@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Editor;
+namespace LeftBelow.Game.Editor;
 
 /// <summary>The robots built in the editor, one JSON file each in the game's user folder.</summary>
 public static class DesignStore

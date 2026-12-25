@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Tests.Golden;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Tests.Golden;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>A frame of the golden map scenario (tools/golden/export.js section 10): the packet and the pose it carries.</summary>
 internal sealed record MapFrame(TofPacket Packet, Vec3 Position, Quat Attitude);

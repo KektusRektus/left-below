@@ -1,9 +1,9 @@
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>The laser map's cell size is the minimum spacing of the cloud.</summary>
 public class LaserMapSpacingTests

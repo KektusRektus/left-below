@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Sim.Levels;
-using SimMaterials = Saltopto.Sim.Levels.Materials;
+using LeftBelow.Sim.Levels;
+using SimMaterials = LeftBelow.Sim.Levels.Materials;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// Debug "truth" view of a generated bunker: heightfield coloured by material, primitives as plain shapes,
@@ -17,14 +17,14 @@ public partial class LevelDebugView : Node3D
 {
     [Export] public int Seed = 7;
     /// <summary>The run's settings from the Play menu (size, debris, difficulty); the seed above wins.</summary>
-    public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
+    public LeftBelow.Sim.Play.PlaySetup Setup { get; set; } = LeftBelow.Sim.Play.PlaySetup.Default(7);
     /// <summary>Start with the true level hidden (only the base station's map) and without the help text.</summary>
     [Export] public bool OperatorView;
 
     /// <summary>What is drawn of one floor.</summary>
     private sealed class Storey
     {
-        public required Saltopto.Sim.Play.Site Site;
+        public required LeftBelow.Sim.Play.Site Site;
         public required Node3D Root;
         public readonly List<Node3D> Ceiling = new();
         /// <summary>The true geometry (heightfield and prims other than the ceiling).</summary>
@@ -39,12 +39,12 @@ public partial class LevelDebugView : Node3D
         /// <summary>The dead.</summary>
         public readonly List<RemainsView> Dead = new();
         /// <summary>Who was left here, with the label on the map (it goes when somebody takes them along).</summary>
-        public readonly List<(Saltopto.Sim.Play.TeamUnit Unit, Label3D Tag)> Left = new();
+        public readonly List<(LeftBelow.Sim.Play.TeamUnit Unit, Label3D Tag)> Left = new();
         /// <summary>Where a call sign says it is that is not one of ours.</summary>
         public Label3D? Stray;
         public double Accumulator;
         /// <summary>The one map of the floor, from every unit on it.</summary>
-        public readonly SiteMapView Cloud = new(new Saltopto.Base.SiteMap());
+        public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
     }
 
     private const int MaxStepsPerFrame = 4000;
@@ -52,11 +52,11 @@ public partial class LevelDebugView : Node3D
     /// <summary>The unit the operator drives now (replaced on a new seed, another unit, another floor).</summary>
     public HopperDebugView? Hopper => _hopper;
     /// <summary>The run: floors, units, what was brought out.</summary>
-    public Saltopto.Sim.Play.Expedition Run => _run;
+    public LeftBelow.Sim.Play.Expedition Run => _run;
     /// <summary>Raised after a new level was built or the operator's view went to another unit or floor.</summary>
     public event System.Action? Rebuilt;
     /// <summary>Raised when a unit came to another floor.</summary>
-    public event System.Action<Saltopto.Sim.Play.TeamUnit>? Arrived;
+    public event System.Action<LeftBelow.Sim.Play.TeamUnit>? Arrived;
     public bool TruthShown => _showTruth;
     /// <summary>The instructor still talks: nothing runs, and no key reaches a unit.</summary>
     public bool Held => _run.At(0).Mission.Held;
@@ -70,7 +70,7 @@ public partial class LevelDebugView : Node3D
     /// <summary>Simulated seconds per real second.</summary>
     public double TimeScale { get; set; } = 1.0;
 
-    private Saltopto.Sim.Play.Expedition _run = null!;
+    private LeftBelow.Sim.Play.Expedition _run = null!;
     private Node3D? _levelRoot;
     private readonly List<Storey> _storeys = new();
     private readonly Dictionary<(int Unit, int Floor), HopperDebugView> _views = new();
@@ -105,7 +105,7 @@ public partial class LevelDebugView : Node3D
     /// <summary>The simulation's own thread.</summary>
     public SimThread Runner { get; } = new();
     private double _owed, _ran;
-    private Saltopto.Sim.Missions.MissionResult _resultSeen;
+    private LeftBelow.Sim.Missions.MissionResult _resultSeen;
     /// <summary>Time for the point cloud after each piece of simulation [ms].</summary>
     private const double CloudShare = 5;
 
@@ -119,10 +119,10 @@ public partial class LevelDebugView : Node3D
                 if (!f.Site.Peopled) continue; // nobody there: it stands still
                 f.Accumulator += delta;
                 int steps = 0;
-                while (f.Accumulator >= Saltopto.Sim.World.Dt && steps < MaxStepsPerFrame)
+                while (f.Accumulator >= LeftBelow.Sim.World.Dt && steps < MaxStepsPerFrame)
                 {
                     f.Site.World.Step();
-                    f.Accumulator -= Saltopto.Sim.World.Dt;
+                    f.Accumulator -= LeftBelow.Sim.World.Dt;
                     steps++;
                 }
                 if (steps == MaxStepsPerFrame) f.Accumulator = 0; // too slow: drop time rather than spiral
@@ -183,7 +183,7 @@ public partial class LevelDebugView : Node3D
 
     private void ShowStray(Storey f)
     {
-        (Saltopto.Sim.Protocol.StrayPacket Call, double At)? last = null;
+        (LeftBelow.Sim.Protocol.StrayPacket Call, double At)? last = null;
         foreach (HopperDebugView v in On(f.Site)) if (v.Station.Stray is { } s && (last is null || s.At > last.Value.At)) last = s;
         double age = last is { } l ? f.Site.World.Time - l.At : 99;
         if (age > 12) { if (f.Stray is not null) f.Stray.Visible = false; return; }
@@ -199,13 +199,13 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>The views of the units that are or were on a floor.</summary>
-    public IEnumerable<HopperDebugView> On(Saltopto.Sim.Play.Site site)
+    public IEnumerable<HopperDebugView> On(LeftBelow.Sim.Play.Site site)
     {
         foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) yield return v;
     }
 
     /// <summary>What the base station has of a floor, from every unit that was on it.</summary>
-    private Saltopto.Sim.Missions.MissionEvidence Evidence(Saltopto.Sim.Play.Site site)
+    private LeftBelow.Sim.Missions.MissionEvidence Evidence(LeftBelow.Sim.Play.Site site)
     {
         var on = new List<HopperDebugView>();
         foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) on.Add(v);
@@ -214,12 +214,12 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) area = f.Cloud.Map.FloorArea();
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
-        { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == Saltopto.Sim.Protocol.Sighting.Hostile && d.Confidence >= Saltopto.Sim.Missions.Mission.Certain))),
+        { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == LeftBelow.Sim.Protocol.Sighting.Hostile && d.Confidence >= LeftBelow.Sim.Missions.Mission.Certain))),
             Erased = on.Sum(v => v.Station.Erasures),
             Signal = on.Max(v => v.Station.Instruments.Strongest),
             Readings = k => on.Sum(v => v.Station.Instruments.CountOf(k switch
             {
-                Saltopto.Sim.Levels.HazardKind.Radiation => Saltopto.Base.MarkKind.Dose, Saltopto.Sim.Levels.HazardKind.Gas => Saltopto.Base.MarkKind.Gas, _ => Saltopto.Base.MarkKind.Magnetic,
+                LeftBelow.Sim.Levels.HazardKind.Radiation => LeftBelow.Base.MarkKind.Dose, LeftBelow.Sim.Levels.HazardKind.Gas => LeftBelow.Base.MarkKind.Gas, _ => LeftBelow.Base.MarkKind.Magnetic,
             })),
         };
     }
@@ -235,7 +235,7 @@ public partial class LevelDebugView : Node3D
     public bool Once { get; set; }
 
     /// <summary>Floor on the base station's map of a level, what was there before included [m²].</summary>
-    public double Mapped(Saltopto.Sim.Play.Site site) => Evidence(site).MappedFloorArea;
+    public double Mapped(LeftBelow.Sim.Play.Site site) => Evidence(site).MappedFloorArea;
 
     /// <summary>The file with the map of a floor from earlier runs (null: there are none).</summary>
     public System.Func<int, string>? Survey { get; set; }
@@ -264,8 +264,8 @@ public partial class LevelDebugView : Node3D
         if (was.On(f.Site.Floor) is { } left)
             foreach (var r in left.Relays)
             {
-                Node3D mark = PartLook.OnMap(Saltopto.Sim.Design.PartCatalogue.Relay, new Color("#5f86a0"), 0);
-                mark.Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(r.X, r.Y), r.Z - 0.06);
+                Node3D mark = PartLook.OnMap(LeftBelow.Sim.Design.PartCatalogue.Relay, new Color("#5f86a0"), 0);
+                mark.Position = SimConvert.ToGodot(new LeftBelow.Sim.Numerics.Vec2(r.X, r.Y), r.Z - 0.06);
                 f.Root.AddChild(mark);
             }
         foreach (var u in _run.Wrecks)
@@ -274,7 +274,7 @@ public partial class LevelDebugView : Node3D
             var tag = new Label3D
             {
                 Text = w.Foreign ? "UNKNOWN UNIT" : $"{w.Unit.Called.ToUpperInvariant()} LAST CONTACT", FontSize = 34, PixelSize = 0.004f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FixedSize = false,
-                Modulate = new Color("#ff5823"), OutlineSize = 8, Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(w.X, w.Y), 0.35),
+                Modulate = new Color("#ff5823"), OutlineSize = 8, Position = SimConvert.ToGodot(new LeftBelow.Sim.Numerics.Vec2(w.X, w.Y), 0.35),
             };
             f.Root.AddChild(tag);
             f.Left.Add((u, tag));
@@ -294,7 +294,7 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>One unit onto another, or down again; the operator stays with the one that drives.</summary>
-    public string Dock(Saltopto.Sim.Play.TeamUnit u)
+    public string Dock(LeftBelow.Sim.Play.TeamUnit u)
     {
         var before = _run.Aboard(u);
         string said = _run.Dock(u);
@@ -303,19 +303,19 @@ public partial class LevelDebugView : Node3D
         return said;
     }
 
-    private Storey StoreyOf(Saltopto.Sim.Play.Site site)
+    private Storey StoreyOf(LeftBelow.Sim.Play.Site site)
     {
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) return f;
         return BuildStorey(site);
     }
 
     /// <summary>The map of a floor.</summary>
-    public SiteMapView CloudOf(Saltopto.Sim.Play.Site site) => StoreyOf(site).Cloud;
+    public SiteMapView CloudOf(LeftBelow.Sim.Play.Site site) => StoreyOf(site).Cloud;
 
     /// <param name="on">Its view of another floor than the one it is on (null: of that one).</param>
-    private HopperDebugView ViewOf(Saltopto.Sim.Play.TeamUnit u, Saltopto.Sim.Play.Site? on = null)
+    private HopperDebugView ViewOf(LeftBelow.Sim.Play.TeamUnit u, LeftBelow.Sim.Play.Site? on = null)
     {
-        Saltopto.Sim.Play.Site site = on ?? u.Site;
+        LeftBelow.Sim.Play.Site site = on ?? u.Site;
         if (_views.TryGetValue((u.Index, site.Floor), out HopperDebugView? v)) return v;
         Storey f = StoreyOf(site);
         bool first = true;
@@ -391,7 +391,7 @@ public partial class LevelDebugView : Node3D
     private void Rebuild()
     {
         Runner.Settle();
-        (_owed, _ran, _resultSeen) = (0, 0, Saltopto.Sim.Missions.MissionResult.Running);
+        (_owed, _ran, _resultSeen) = (0, 0, LeftBelow.Sim.Missions.MissionResult.Running);
         _levelRoot?.QueueFree();
         _storeys.Clear();
         _views.Clear();
@@ -403,7 +403,7 @@ public partial class LevelDebugView : Node3D
         ulong t0 = Time.GetTicksUsec();
         ResumedRun? resumed = Resumed;
         Resumed = null;
-        _run = resumed?.Run ?? new Saltopto.Sim.Play.Expedition(Setup with { Seed = Seed });
+        _run = resumed?.Run ?? new LeftBelow.Sim.Play.Expedition(Setup with { Seed = Seed });
         ulong t1 = Time.GetTicksUsec();
         BunkerLevel level = _run.At(0).Level;
         if (resumed is null) foreach (var u in _run.Team) ViewOf(u);
@@ -414,7 +414,7 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>The true level of a floor as meshes.</summary>
-    private Storey BuildStorey(Saltopto.Sim.Play.Site site)
+    private Storey BuildStorey(LeftBelow.Sim.Play.Site site)
     {
         BunkerLevel level = site.Level;
         var f = new Storey { Site = site, Root = new Node3D { Name = "Floor" + site.Floor } };
@@ -453,16 +453,16 @@ public partial class LevelDebugView : Node3D
                 Mesh = new CylinderMesh { TopRadius = (float)System.Math.Min(h.Radius, 2.5), BottomRadius = (float)System.Math.Min(h.Radius, 2.5), Height = 0.02f },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = zone, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(h.At.X, h.At.Y), 0.03),
+                Position = SimConvert.ToGodot(new LeftBelow.Sim.Numerics.Vec2(h.At.X, h.At.Y), 0.03),
             };
             f.Root.AddChild(TrueLayer.Put(ball));
             f.Truth.Add(ball);
             if (h.Kind == HazardKind.LiveWater) f.Live.Add(ball);
         }
         f.Root.AddChild(f.Targets);
-        double tall = new Saltopto.Sim.Radio.LinkParams().BaseAntennaHeight;
-        f.Targets.Mast(new Saltopto.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), "ANT 1");
-        if (level.Antenna is { } more) f.Targets.Mast(new Saltopto.Sim.Numerics.Vec3(more.X, more.Y, tall), "ANT 2");
+        double tall = new LeftBelow.Sim.Radio.LinkParams().BaseAntennaHeight;
+        f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), "ANT 1");
+        if (level.Antenna is { } more) f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(more.X, more.Y, tall), "ANT 2");
         AddMarker(f, level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(f, level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
         if (level.Lift is { } lift) AddMarker(f, level.Terrain, lift, new Color(1f, 0.7f, 0.1f), "lift");
@@ -534,7 +534,7 @@ public partial class LevelDebugView : Node3D
                 else
                 {
                     _camera.Follow = null;
-                    _camera.Target = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(F(0), F(1)), 0.6);
+                    _camera.Target = SimConvert.ToGodot(new LeftBelow.Sim.Numerics.Vec2(F(0), F(1)), 0.6);
                 }
                 (_camera.Distance, _camera.PitchDeg, _camera.YawDeg) = (F(2), F(3), F(4));
                 _camera.UpdateTransform();
@@ -636,13 +636,13 @@ public partial class LevelDebugView : Node3D
         var normals = new List<Vector3>();
         foreach (var (n, d) in p.Faces)
         {
-            var on = new List<Saltopto.Sim.Numerics.Vec3>();
-            foreach (var c in p.Corners) if (System.Math.Abs(Saltopto.Sim.Numerics.Vec3.Dot(n, c) - d) < 1e-6) on.Add(c);
+            var on = new List<LeftBelow.Sim.Numerics.Vec3>();
+            foreach (var c in p.Corners) if (System.Math.Abs(LeftBelow.Sim.Numerics.Vec3.Dot(n, c) - d) < 1e-6) on.Add(c);
             if (on.Count < 3) continue;
-            var mid = Saltopto.Sim.Numerics.Vec3.Zero;
+            var mid = LeftBelow.Sim.Numerics.Vec3.Zero;
             foreach (var c in on) mid += c * (1.0 / on.Count);
-            Saltopto.Sim.Numerics.Vec3 u = (on[0] - mid).Normalized(), v = Saltopto.Sim.Numerics.Vec3.Cross(n, u);
-            double Angle(Saltopto.Sim.Numerics.Vec3 c) => System.Math.Atan2(Saltopto.Sim.Numerics.Vec3.Dot(c - mid, v), Saltopto.Sim.Numerics.Vec3.Dot(c - mid, u));
+            LeftBelow.Sim.Numerics.Vec3 u = (on[0] - mid).Normalized(), v = LeftBelow.Sim.Numerics.Vec3.Cross(n, u);
+            double Angle(LeftBelow.Sim.Numerics.Vec3 c) => System.Math.Atan2(LeftBelow.Sim.Numerics.Vec3.Dot(c - mid, v), LeftBelow.Sim.Numerics.Vec3.Dot(c - mid, u));
             on.Sort((a, b) => Angle(a).CompareTo(Angle(b)));
             for (int i = 1; i + 1 < on.Count; i++)
                 foreach (var c in new[] { on[0], on[i + 1], on[i] }) // clockwise from outside
@@ -698,7 +698,7 @@ public partial class LevelDebugView : Node3D
         return new MeshInstance3D { Name = "Heightfield", Mesh = mesh, MaterialOverride = ground };
     }
 
-    private static void AddMarker(Storey f, Terrain t, Saltopto.Sim.Numerics.Vec2 at, Color color, string text)
+    private static void AddMarker(Storey f, Terrain t, LeftBelow.Sim.Numerics.Vec2 at, Color color, string text)
     {
         double floor = t.Height(at.X, at.Y);
         var marker = new MeshInstance3D

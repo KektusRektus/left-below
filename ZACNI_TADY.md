@@ -13,7 +13,7 @@ dělat. Ty potřebuješ jednou nainstalovat nástroje.
 6. (Doporučeno) **GitHub účet** a **VS Code** jako editor na prohlížení kódu.
 
 ## 2. Založ projekt
-1. Rozbal tenhle balík do složky, např. `C:\dev\saltopto-game`.
+1. Rozbal tenhle balík do složky, např. `C:\dev\left-below`.
 2. Otevři v ní PowerShell (v Průzkumníku: pravé tlačítko → Otevřít v terminálu).
 3. Spusť `claude` a napiš třeba:
    > Přečti si CLAUDE.md a docs/. Začneme milníkem M0. Než cokoli uděláš, vysvětli mi plán.

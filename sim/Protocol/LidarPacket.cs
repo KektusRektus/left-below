@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Protocol;
+namespace LeftBelow.Sim.Protocol;
 
 /// <summary>
 /// How a two-axis rotating lidar points its beam: a mirror spins the beam fast in a plane (the fast axis is tilted

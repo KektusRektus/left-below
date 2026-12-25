@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 /// <summary>One simple shape of a machine on joints.</summary>
 /// <param name="Joint">What it is fixed to; 0 is the body.</param>

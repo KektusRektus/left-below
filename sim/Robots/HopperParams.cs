@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>How the robot hops from one hop to the next. Reference: <c>P.gait</c>.</summary>
 public enum Gait

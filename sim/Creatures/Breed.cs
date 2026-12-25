@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Saltopto.Sim.Creatures;
+namespace LeftBelow.Sim.Creatures;
 
 /// <summary>How one of them goes about it.</summary>
 public enum Mind

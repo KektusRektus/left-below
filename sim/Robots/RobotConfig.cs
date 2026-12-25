@@ -1,6 +1,6 @@
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>
 /// The settings an operator may change on a running robot (sent over the radio, applied by

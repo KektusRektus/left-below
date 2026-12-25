@@ -23,7 +23,7 @@ expression, and changing an early step works everything out again. Model: `sim/D
 | Timeline | steps in order; the bar is the marker: roll back and new steps go in there; right click leaves a step out |
 
 Expressions: numbers in mm, `+ - * / ( )`, units `mm cm m in deg`, names of parameters.
-Files: JSON in the user folder, `designs/` (Windows: `%APPDATA%/Godot/app_userdata/Saltopto/designs`).
+Files: JSON in the user folder, `designs/` (Windows: `%APPDATA%/Godot/app_userdata/Left Below/designs`).
 
 ## What the simulation makes of it
 - Weight and balance come from the real shapes (cuts included) and parts. Everything bolted on collides, as boxes and

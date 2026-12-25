@@ -1,9 +1,9 @@
 using System;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>Something a unit can do here and now.</summary>
 /// <param name="Id">The same as long as it is the same thing.</param>

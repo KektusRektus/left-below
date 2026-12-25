@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Creatures;
+namespace LeftBelow.Tests.Creatures;
 
 /// <summary>The loader, the ticks, the rigger and the sentry.</summary>
 public class BreedTests
@@ -194,7 +194,7 @@ public class BreedTests
             }, new Rng(4));
         }
         WalkerRobot u = w.AddWalker(UnitKind.Rover.Design!, new Rng(3), new Vec2(away, 0), 0);
-        w.FitRadio(u, new Saltopto.Sim.Radio.LinkParams(), new Rng(8), level.Base);
+        w.FitRadio(u, new LeftBelow.Sim.Radio.LinkParams(), new Rng(8), level.Base);
         w.AddPack(level, new Rng(5), new ThingParams { Breed = Breed.Sentry }, new Vec2(0, 0));
         return (w, u, w.Things[0]);
     }

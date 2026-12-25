@@ -1,8 +1,8 @@
 using System;
 using Godot;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>Coarse textures for bare concrete, made here instead of loaded: 2.5 cm to a dot, laid on in world coordinates, so
 /// no wall needs coordinates of its own. They only darken the colour underneath.</summary>

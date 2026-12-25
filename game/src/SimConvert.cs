@@ -1,7 +1,7 @@
 using Godot;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game;
+namespace LeftBelow.Game;
 
 /// <summary>
 /// Converts simulation coordinates (x east, y north, z up; doubles) to Godot (X right, Y up, -Z forward; floats).

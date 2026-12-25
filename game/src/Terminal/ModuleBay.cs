@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// The settings ribbon (ct-ribbon): one group per module the unit carries, on pages (sensors that map and see, small

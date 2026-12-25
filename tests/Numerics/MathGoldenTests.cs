@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using Saltopto.Sim.Numerics;
-using Saltopto.Tests.Golden;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Tests.Golden;
 using Xunit;
 
-namespace Saltopto.Tests.Numerics;
+namespace LeftBelow.Tests.Numerics;
 
 /// <summary>
 /// Compares the C# math helpers with reference/core.js on 200 reproducible random cases (golden file math_seed2024,

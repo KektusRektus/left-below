@@ -1,17 +1,17 @@
 using System;
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Tools;
+namespace LeftBelow.Tests.Tools;
 
 /// <summary>The arm drags other units: out of pits, out of furniture, out of the bunker.</summary>
 public class TowTests
@@ -141,7 +141,7 @@ public class TowTests
     {
         PlaySetup s = PlaySetup.Default(7) with
         {
-            Floors = 2, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Difficulty = new Difficulty("Empty", 0, new Saltopto.Sim.Creatures.ThingParams()),
+            Floors = 2, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Difficulty = new Difficulty("Empty", 0, new LeftBelow.Sim.Creatures.ThingParams()),
             Unit = UnitKind.Tracks, Pack = Pack.Of("arm"), Mates = new[] { new Crew(UnitKind.Hopper, Pack.Empty), new Crew(UnitKind.Quadruped, Pack.Empty) },
         };
         var x = new Expedition(s);

@@ -1,16 +1,16 @@
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>What can be unlocked, in what order, and what lies in the cabinets of the further bunkers.</summary>
 public class TechTreeTests(ITestOutputHelper o)
@@ -181,7 +181,7 @@ public class TechTreeTests(ITestOutputHelper o)
             {
                 WalkerRobot b = w.AddWalker(s.OutfitOf(crew)!, new Rng(3), new Vec2(-8, 0), 0);
                 u = b;
-                w.Run(b.Params.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams ? 3 : 1);
+                w.Run(b.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams ? 3 : 1);
                 b.Input.Velocity = new Vec2(b.Params.Chassis.TopSpeed, 0);
             }
             double before = u.Battery.UsedMah;

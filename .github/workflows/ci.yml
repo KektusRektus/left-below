@@ -19,7 +19,7 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Test
-        run: dotnet test Saltopto.sln --configuration Release
+        run: dotnet test LeftBelow.sln --configuration Release
 
   godot-smoke:
     name: Godot headless smoke run
@@ -38,10 +38,10 @@ jobs:
           chmod +x "$bin"
           echo "GODOT=$bin" >> "$GITHUB_ENV"
       - name: Build C# assemblies
-        run: dotnet build game/Saltopto.Game.csproj
+        run: dotnet build game/LeftBelow.Game.csproj
       - name: Import project
         run: '"$GODOT" --headless --path game --import'
       - name: Smoke run (300 frames)
         run: |
           "$GODOT" --headless --path game --quit-after 300 2>&1 | tee godot.log
-          grep -q "Saltopto boot OK" godot.log
+          grep -q "Left Below boot OK" godot.log

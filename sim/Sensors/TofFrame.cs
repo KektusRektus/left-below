@@ -1,6 +1,6 @@
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Sensors;
+namespace LeftBelow.Sim.Sensors;
 
 /// <summary>
 /// One dToF frame: per zone (row-major, row 0 at the top, column 0 on the left) up to <see cref="MaxTargets"/>

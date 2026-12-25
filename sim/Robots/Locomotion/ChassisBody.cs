@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Sim.Robots.Locomotion;
+namespace LeftBelow.Sim.Robots.Locomotion;
 
 /// <summary>
 /// A rigid body with six degrees of freedom, a shell that bumps into things, and getting back up after a fall; the

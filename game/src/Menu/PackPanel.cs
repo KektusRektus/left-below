@@ -1,11 +1,11 @@
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Robots.Walkers;
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>What a unit takes along, item by item, and how much of its load that is. A click takes one more, a right click
 /// (or the − beside it) puts one back; what it could not carry any more is dim. Used in the main menu and the depot.</summary>

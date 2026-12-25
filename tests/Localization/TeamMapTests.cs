@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 /// <summary>The master map: other units' maps are fitted to it, however far off they are.</summary>
 public class TeamMapTests
@@ -98,7 +98,7 @@ public class TeamMapTests
     [Fact]
     public void A_great_jump_does_not_go_into_the_gyro_bias()
     {
-        var r = new Saltopto.Sim.World(new Saltopto.Sim.Levels.Terrain(8, 0.05)).AddWalker(UnitKind.Rover.Design!, new Rng(1), new Vec2(0, 0), 0);
+        var r = new LeftBelow.Sim.World(new LeftBelow.Sim.Levels.Terrain(8, 0.05)).AddWalker(UnitKind.Rover.Design!, new Rng(1), new Vec2(0, 0), 0);
         WalkerEstimator e = r.Estimator;
         for (int i = 0; i < 2000; i++) r.Step(i * 1e-3);
         Vec3 bias = e.GyroBias;

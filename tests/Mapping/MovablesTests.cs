@@ -1,18 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>The dead are on the picture and nowhere else: the map is what it would be without them.</summary>
 public class MovablesTests
@@ -27,7 +27,7 @@ public class MovablesTests
         var w = new World(level.Terrain);
         w.AddFixtures(level);
         WalkerRobot u = w.AddWalker(UnitKind.Rover.Design!, new Rng(3), level.Spawn, tofRng: new Rng(4), lidarRng: new Rng(5));
-        var link = w.FitRadio(u, new Saltopto.Sim.Radio.LinkParams(), new Rng(6), level.Base);
+        var link = w.FitRadio(u, new LeftBelow.Sim.Radio.LinkParams(), new Rng(6), level.Base);
         link.Ideal = true;
         var station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }, new MapBounds(level.Terrain.Origin, level.Terrain.Size));
         var map = new SiteMap();

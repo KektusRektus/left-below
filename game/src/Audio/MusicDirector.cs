@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 
-namespace Saltopto.Game.Audio;
+namespace LeftBelow.Game.Audio;
 
 /// <summary>
 /// The music and long ambiences (game/assets/audio/music): one track at a time on the main channel with

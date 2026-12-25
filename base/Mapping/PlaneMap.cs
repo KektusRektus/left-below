@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>A lidar point to be fitted: where it lies now and how far it was measured.</summary>
 public readonly record struct SweepPoint(Vec3 P, double Range);

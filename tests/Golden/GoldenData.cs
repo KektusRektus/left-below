@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Tests.Golden;
+namespace LeftBelow.Tests.Golden;
 
 /// <summary>
 /// Loads golden JSON written by tools/golden/export.js from the JS reference simulation.
@@ -36,9 +36,9 @@ public static class GoldenData
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Saltopto.sln")))
+            if (File.Exists(Path.Combine(dir.FullName, "LeftBelow.sln")))
                 return Path.Combine(dir.FullName, "tools", "golden", "data");
         }
-        throw new DirectoryNotFoundException("Repository root (Saltopto.sln) not found above " + AppContext.BaseDirectory);
+        throw new DirectoryNotFoundException("Repository root (LeftBelow.sln) not found above " + AppContext.BaseDirectory);
     }
 }

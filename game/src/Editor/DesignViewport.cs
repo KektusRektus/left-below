@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Game.Debug;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Game.Editor;
+namespace LeftBelow.Game.Editor;
 
 /// <summary>
 /// The editor's 3D workspace: the unit on a 50 mm grid, its bodies as solid geometry (cuts really cut), the middle of

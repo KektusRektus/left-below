@@ -1,6 +1,6 @@
 using Godot;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>What is really there is drawn on a layer of its own. The operator's camera leaves it out, so the instructor's drone
 /// on the training ground can film it (<see cref="Terminal.EscortPlate"/>) without anything of it showing on the map.</summary>

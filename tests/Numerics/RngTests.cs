@@ -1,9 +1,9 @@
 using System;
-using Saltopto.Sim.Numerics;
-using Saltopto.Tests.Golden;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Tests.Golden;
 using Xunit;
 
-namespace Saltopto.Tests.Numerics;
+namespace LeftBelow.Tests.Numerics;
 
 public class RngTests
 {

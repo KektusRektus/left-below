@@ -1,18 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Play;
+namespace LeftBelow.Tests.Play;
 
 /// <summary>Big units carry small ones.</summary>
 public class CarryingTests
@@ -24,7 +24,7 @@ public class CarryingTests
     {
         var team = new List<Crew> { new(big, Pack.Empty) };
         foreach (UnitKind k in small) team.Add(new Crew(k, Pack.Empty));
-        return new Expedition((PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new Saltopto.Sim.Creatures.ThingParams()) }).With(team));
+        return new Expedition((PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new LeftBelow.Sim.Creatures.ThingParams()) }).With(team));
     }
 
     private static double Gap(TeamUnit a, TeamUnit b) => MathUtil.Hypot(a.Robot.Position.X - b.Robot.Position.X, a.Robot.Position.Y - b.Robot.Position.Y);
@@ -149,7 +149,7 @@ public class CarryingTests
     public void Loaded_before_the_run_they_go_in_on_its_back()
     {
         var team = new List<Crew> { new(UnitKind.Heavy, Pack.Empty), new(UnitKind.Scout, Pack.Empty) { On = 0 }, new(UnitKind.Hopper, Pack.Empty) { On = 0 } };
-        PlaySetup s = (PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new Saltopto.Sim.Creatures.ThingParams()) }).With(team);
+        PlaySetup s = (PlaySetup.Default(7) with { Floors = 2, Return = true, Difficulty = new Difficulty("Empty", 0, new LeftBelow.Sim.Creatures.ThingParams()) }).With(team);
         // a saved run knows it too
         s = SetupState.Of(s).Build(UnitKind.All, out _)!;
         Assert.Equal(new int?[] { null, 0, 0 }, s.Team.Select(c => c.On));

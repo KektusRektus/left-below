@@ -1,9 +1,9 @@
 using System;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The convex MPC of the walker's body: the forces it plans for simple situations.</summary>
 public class BodyMpcTests

@@ -1,15 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// The operator's field terminal, in the Cassette Terminal design system (docs/UI.md): a slim header with live
@@ -23,13 +23,13 @@ public partial class TerminalView : Control
     /// <summary>The run chosen in the Play menu (set before the view enters the tree).</summary>
     /// <summary>A run of the career: no second try, and its end leads back to the depot.</summary>
     public bool Career { get; set; }
-    public Saltopto.Sim.Play.Expedition Run => _level.Run;
+    public LeftBelow.Sim.Play.Expedition Run => _level.Run;
     /// <summary>Floor on the maps, all levels together [m²].</summary>
-    public double Mapped(Saltopto.Sim.Play.Site site) => _level.Mapped(site);
+    public double Mapped(LeftBelow.Sim.Play.Site site) => _level.Mapped(site);
     /// <summary>The file with the map of a floor from earlier runs (null: there are none).</summary>
     public System.Func<int, string>? Survey { get; set; }
     public void KeepSurveys(System.Func<int, string> file) => _level.KeepSurveys(file);
-    public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
+    public LeftBelow.Sim.Play.PlaySetup Setup { get; set; } = LeftBelow.Sim.Play.PlaySetup.Default(7);
     /// <summary>The operator abandoned the run from the pause menu.</summary>
     public event System.Action? QuitToMenu;
     /// <summary>The operator wants to save or load.</summary>
@@ -39,13 +39,13 @@ public partial class TerminalView : Control
     /// <summary>Adds the run, as it is now, to a save's parts.</summary>
     public void Save(Dictionary<string, byte[]> parts) => _level.Save(parts);
     /// <summary>Music and ambience (set by Main; null = silent).</summary>
-    public Saltopto.Game.Audio.MusicDirector? Music { get; set; }
+    public LeftBelow.Game.Audio.MusicDirector? Music { get; set; }
     /// <summary>The game's sounds (set by Main; null = silent).</summary>
-    public Saltopto.Game.Audio.SoundBank? Sounds { get; set; }
+    public LeftBelow.Game.Audio.SoundBank? Sounds { get; set; }
     /// <summary>The volumes, for the pause menu.</summary>
-    public Saltopto.Game.Audio.AudioLevels? Levels { get; set; }
-    private Saltopto.Game.Audio.UnitAudio _audio = null!;
-    private Saltopto.Game.Menu.PauseMenu? _pause;
+    public LeftBelow.Game.Audio.AudioLevels? Levels { get; set; }
+    private LeftBelow.Game.Audio.UnitAudio _audio = null!;
+    private LeftBelow.Game.Menu.PauseMenu? _pause;
     private readonly AlertBoard _board = new();
     private AlertStrip _alerts = null!;
     private object? _boardOf;
@@ -85,7 +85,7 @@ public partial class TerminalView : Control
         // numbers with a decimal point, whatever the PC's language; the UI is in English
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         ReadArgs();
-        _audio = new Saltopto.Game.Audio.UnitAudio(Sounds);
+        _audio = new LeftBelow.Game.Audio.UnitAudio(Sounds);
         AddChild(_audio);
 
         var ground = new Panel { MouseFilter = MouseFilterEnum.Ignore };
@@ -237,14 +237,14 @@ public partial class TerminalView : Control
     }
 
     /// <summary>A transmitter is looked for: the units say how strong they hear it.</summary>
-    private bool Finds => Setup.Kind == Saltopto.Sim.Missions.JobKind.Signal;
-    private static string PhaseName(Saltopto.Sim.Firmware.HopPhase p) => p switch
+    private bool Finds => Setup.Kind == LeftBelow.Sim.Missions.JobKind.Signal;
+    private static string PhaseName(LeftBelow.Sim.Firmware.HopPhase p) => p switch
     {
-        Saltopto.Sim.Firmware.HopPhase.Locked => "standing", Saltopto.Sim.Firmware.HopPhase.Compress => "landing", Saltopto.Sim.Firmware.HopPhase.Push => "taking off",
-        Saltopto.Sim.Firmware.HopPhase.Flight => "in the air", _ => "down",
+        LeftBelow.Sim.Firmware.HopPhase.Locked => "standing", LeftBelow.Sim.Firmware.HopPhase.Compress => "landing", LeftBelow.Sim.Firmware.HopPhase.Push => "taking off",
+        LeftBelow.Sim.Firmware.HopPhase.Flight => "in the air", _ => "down",
     };
 
-    private static Saltopto.Sim.Robots.Payloads.Loadout LoadOf(IRobot r) => r is WalkerRobot w ? w.Params.Loadout : r is Saltopto.Sim.Robots.Hopper h ? h.Params.Loadout : new();
+    private static LeftBelow.Sim.Robots.Payloads.Loadout LoadOf(IRobot r) => r is WalkerRobot w ? w.Params.Loadout : r is LeftBelow.Sim.Robots.Hopper h ? h.Params.Loadout : new();
 
     private const int Edge = 12, LeftWide = 300;
     /// <summary>The panels that can be put away, with their keys.</summary>
@@ -378,7 +378,7 @@ public partial class TerminalView : Control
     }
 
     /// <summary>The keys that do something on this unit.</summary>
-    private Control Keys(Saltopto.Sim.Play.TeamUnit unit)
+    private Control Keys(LeftBelow.Sim.Play.TeamUnit unit)
     {
         var row = new GridContainer { Columns = 3 };
         row.AddThemeConstantOverride("h_separation", 14);
@@ -387,18 +387,18 @@ public partial class TerminalView : Control
         if (unit.Outfit is { } o)
         {
             keys.AddRange(new[] { ("WASD", "move"), ("Q/E", "turn"), ("SHIFT", "slow") });
-            if (o.Chassis is QuadrupedParams or HeavyParams or Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("CTRL", "force"));
+            if (o.Chassis is QuadrupedParams or HeavyParams or LeftBelow.Sim.Robots.Locomotion.StepperParams) keys.Add(("CTRL", "force"));
             // what the same keys do differs with the undercarriage
             if (o.Chassis is QuadrupedParams or HeavyParams) keys.AddRange(new[] { ("G", "gait"), ("H", "raise"), ("SPACE", "rear") });
-            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
-            else if (o.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "raise"));
+            else if (o.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams) keys.Add(("H", "land"));
+            else if (o.Chassis is LeftBelow.Sim.Robots.Locomotion.StepperParams) keys.Add(("H", "raise"));
             keys.AddRange(new[] { ("C", "spin"), ("X", "relay"), ("N", "return") });
-            if (o.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
+            if (o.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
         }
         else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("RMB", "go to"), ("C", "spin"), ("X", "relay") });
         if (unit.Robot.StrobeRange > 0) keys.Add(("L", "strobe"));
-        if (unit.Robot is Saltopto.Sim.Robots.Hopper { Laser: not null }) keys.Add(("Z", "laser"));
+        if (unit.Robot is LeftBelow.Sim.Robots.Hopper { Laser: not null }) keys.Add(("Z", "laser"));
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
@@ -433,24 +433,24 @@ public partial class TerminalView : Control
         _help.Content.AddChild(_keys);
         Report(h.Unit.ResetCount > 0 && h.World.Time > 1 ? $"{h.Member.Kind.Code} selected" : h.Mission.Final ? "Unit online. " + h.Mission.Kind switch
             {
-                Saltopto.Sim.Missions.JobKind.Cabinet => "Locate cabinet, " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Recover => "Locate disabled unit, " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.BlackBox => "Locate flight recorder, " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Power => "First breaker " + h.Mission.Hint,
-                Saltopto.Sim.Missions.JobKind.Survey => "Map this level",
-                Saltopto.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
-                Saltopto.Sim.Missions.JobKind.Signal => "Follow signal strength",
-                Saltopto.Sim.Missions.JobKind.Training => "Training site. Nothing lives here",
-                Saltopto.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
+                LeftBelow.Sim.Missions.JobKind.Cabinet => "Locate cabinet, " + h.Mission.Hint,
+                LeftBelow.Sim.Missions.JobKind.Recover => "Locate disabled unit, " + h.Mission.Hint,
+                LeftBelow.Sim.Missions.JobKind.BlackBox => "Locate flight recorder, " + h.Mission.Hint,
+                LeftBelow.Sim.Missions.JobKind.Power => "First breaker " + h.Mission.Hint,
+                LeftBelow.Sim.Missions.JobKind.Survey => "Map this level",
+                LeftBelow.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
+                LeftBelow.Sim.Missions.JobKind.Signal => "Follow signal strength",
+                LeftBelow.Sim.Missions.JobKind.Training => "Training site. Nothing lives here",
+                LeftBelow.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
-        if (!LoadOf(h.Unit).Has(Saltopto.Sim.Robots.Payloads.InstrumentKind.Microphone)) Report("No microphones, no sound"); // (or it looks like a fault)
+        if (!LoadOf(h.Unit).Has(LeftBelow.Sim.Robots.Payloads.InstrumentKind.Microphone)) Report("No microphones, no sound"); // (or it looks like a fault)
     }
 
     private Control? _instrumentPanel, _keys;
-    private Saltopto.Sim.Play.LiftUse _offered;
+    private LeftBelow.Sim.Play.LiftUse _offered;
 
-    private void OnArrived(Saltopto.Sim.Play.TeamUnit u)
+    private void OnArrived(LeftBelow.Sim.Play.TeamUnit u)
     {
         Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. Antenna lowered through shaft");
     }
@@ -494,16 +494,16 @@ public partial class TerminalView : Control
     /// <summary>Tells the operator once when the unit stands on the lift or at the way in.</summary>
     private void OfferLift(HopperDebugView h)
     {
-        var now = h.Present ? _level.Run.Offers(h.Member) : Saltopto.Sim.Play.LiftUse.None;
-        bool grate = h.Present && Saltopto.Sim.Play.Expedition.AtGrate(h.Member);
+        var now = h.Present ? _level.Run.Offers(h.Member) : LeftBelow.Sim.Play.LiftUse.None;
+        bool grate = h.Present && LeftBelow.Sim.Play.Expedition.AtGrate(h.Member);
         if (grate && !_atGrate) Report(_grates++ == 0 ? "Grate locked from outside. Nothing leaves unescorted. Extraction: U" : "Grate still locked. Extraction: U");
         _atGrate = grate;
         if (now == _offered) return;
         _offered = now;
         if (h.World.Time < 3) return;
-        if (now == Saltopto.Sim.Play.LiftUse.Down) Report("Freight lift. Descend: U");
-        else if (now == Saltopto.Sim.Play.LiftUse.Up) Report("Freight lift. Ascend: U");
-        else if (now == Saltopto.Sim.Play.LiftUse.Out && Setup.Return) Report("Entry. Deliver salvage, swap battery: U");
+        if (now == LeftBelow.Sim.Play.LiftUse.Down) Report("Freight lift. Descend: U");
+        else if (now == LeftBelow.Sim.Play.LiftUse.Up) Report("Freight lift. Ascend: U");
+        else if (now == LeftBelow.Sim.Play.LiftUse.Out && Setup.Return) Report("Entry. Deliver salvage, swap battery: U");
     }
 
     private void Report(string text)
@@ -601,7 +601,7 @@ public partial class TerminalView : Control
         _lesson.Show(h.Mission, _pause is null ? delta : 0);
         _plate.Visible = !h.Mission.Held; // (nothing of it runs yet: "no link" would look like a fault)
         _curtain.Visible = h.Mission.Now is { Id: "hello" };
-        _missionPlate.Visible = h.Mission.Kind != Saltopto.Sim.Missions.JobKind.Training || h.Mission.Objectives.Count > 0;
+        _missionPlate.Visible = h.Mission.Kind != LeftBelow.Sim.Missions.JobKind.Training || h.Mission.Objectives.Count > 0;
         bool filmed = _escort.Visible;
         _escort.Follow(h, _level, delta);
         if (filmed != _escort.Visible) Fit();
@@ -649,8 +649,8 @@ public partial class TerminalView : Control
     private bool _wasFallen, _wasTrapped, _wasLinked = true;
     private int _hitsSeen;
     private bool _spinAsked;
-    private Saltopto.Sim.Firmware.RecoveryState? _recoverySeen;
-    private Saltopto.Sim.Firmware.PilotState? _pilotSeen;
+    private LeftBelow.Sim.Firmware.RecoveryState? _recoverySeen;
+    private LeftBelow.Sim.Firmware.PilotState? _pilotSeen;
     private object? _robotSeen;
 
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
@@ -701,8 +701,8 @@ public partial class TerminalView : Control
         if (rs != _recoverySeen && _recoverySeen is not null)
             Report(rs switch
             {
-                Saltopto.Sim.Firmware.RecoveryState.Retracing => "Link lost. Backtracking",
-                Saltopto.Sim.Firmware.RecoveryState.Exhausted => "End of track, no link. Holding",
+                LeftBelow.Sim.Firmware.RecoveryState.Retracing => "Link lost. Backtracking",
+                LeftBelow.Sim.Firmware.RecoveryState.Exhausted => "End of track, no link. Holding",
                 _ => "Link restored. Holding",
             });
         _recoverySeen = rs;
@@ -710,15 +710,15 @@ public partial class TerminalView : Control
         if (ps != _pilotSeen && _pilotSeen is not null && ps is not null)
             Report(ps switch // (an order done or taken over: the explorer says so)
             {
-                Saltopto.Sim.Firmware.PilotState.ToSignal => "Link lost. Backtracking",
-                Saltopto.Sim.Firmware.PilotState.Home => "Returning to start. Cancel: N",
-                Saltopto.Sim.Firmware.PilotState.Lost => "Backtrack blocked, no link. Holding",
-                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.ToSignal => "Link restored. Holding",
-                _ when _pilotSeen == Saltopto.Sim.Firmware.PilotState.Home => "Return ended",
+                LeftBelow.Sim.Firmware.PilotState.ToSignal => "Link lost. Backtracking",
+                LeftBelow.Sim.Firmware.PilotState.Home => "Returning to start. Cancel: N",
+                LeftBelow.Sim.Firmware.PilotState.Lost => "Backtrack blocked, no link. Holding",
+                _ when _pilotSeen == LeftBelow.Sim.Firmware.PilotState.ToSignal => "Link restored. Holding",
+                _ when _pilotSeen == LeftBelow.Sim.Firmware.PilotState.Home => "Return ended",
                 _ => _event,
             });
         _pilotSeen = ps;
-        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Mind == Saltopto.Sim.Creatures.Mind.Swarm ? t.Attacks : 0);
+        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), bites = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Mind == LeftBelow.Sim.Creatures.Mind.Swarm ? t.Attacks : 0);
         if (hits > _hitsSeen) Report("Impact. Radio down");
         else if (bites > _bitesSeen && h.World.Time > _bittenAt + 6)
         {
@@ -726,7 +726,7 @@ public partial class TerminalView : Control
             Report("Multiple contacts on hull. Strobe: L");
         }
         (_hitsSeen, _bitesSeen) = (hits, bites);
-        if (h.Paused && !_pauseSaid && _level.Run.Result == Saltopto.Sim.Missions.MissionResult.Running) Report(Resumed is null ? "Paused" : "Run restored. Paused, resume with P");
+        if (h.Paused && !_pauseSaid && _level.Run.Result == LeftBelow.Sim.Missions.MissionResult.Running) Report(Resumed is null ? "Paused" : "Run restored. Paused, resume with P");
         _pauseSaid = h.Paused;
         if (!h.Paused) Resumed = null; // (seen)
     }
@@ -749,11 +749,11 @@ public partial class TerminalView : Control
         ShowTools(h);
         ShowTeam(h);
         var known = b.LastFrame is PlacedFrame lf ? lf.Position : default;
-        Saltopto.Sim.Numerics.Vec2 home = h.Level.Spawn;
+        LeftBelow.Sim.Numerics.Vec2 home = h.Level.Spawn;
         double hx = home.X - known.X, hy = home.Y - known.Y, away = System.Math.Sqrt(hx * hx + hy * hy);
         if (b.LastFrame is PlacedFrame at) _tape.Show(90 - Mathf.RadToDeg(at.Attitude.Yaw), away > 1.5 ? (90 - Mathf.RadToDeg(System.Math.Atan2(hy, hx)), away) : null);
         _targetsNow.Clear();
-        foreach (Saltopto.Sim.Missions.ObjectiveMark goal in _level.Run.Told(h.Site))
+        foreach (LeftBelow.Sim.Missions.ObjectiveMark goal in _level.Run.Told(h.Site))
         {
             double mx = goal.Center.X - known.X, my = goal.Center.Y - known.Y, off = System.Math.Sqrt(mx * mx + my * my);
             if (goal.Name != "ENTRY") _targetsNow.Add((goal.Name, 90 - Mathf.RadToDeg(System.Math.Atan2(my, mx)), off, !goal.Rough ? 0 : off > goal.Area ? Mathf.RadToDeg(System.Math.Asin(goal.Area / off)) : 180));
@@ -826,7 +826,7 @@ public partial class TerminalView : Control
     }
 
     /// <summary>What a folded unit is at.</summary>
-    private static string Folded(Saltopto.Sim.Robots.Locomotion.LimpBody l) =>
+    private static string Folded(LeftBelow.Sim.Robots.Locomotion.LimpBody l) =>
         (l.Asleep ? "deep sleep, network only" : l.Folded || l.By is not null ? "standby, drive off" : "folding") + (l.By is not null ? ", in tow" : "");
 
     private void ShowTeam(HopperDebugView h)
@@ -874,12 +874,12 @@ public partial class TerminalView : Control
             if (o.Flashbangs > 0) Stock("9", "FLASH", w.FlashbangsLeft);
             if (o.Launcher is not null) Stock("0", "GRENADE", w.GrenadesLeft);
             if (o.Utility is not null) Add("J", "REPAIR", w.PatchDone is double pd ? $"{System.Math.Max(0, pd - now):F0}" : "", w.PatchDone is not null, w.UtilitySpent);
-            if (w.Pilot is not null) Add("N", "RETURN", on: w.Pilot.State is Saltopto.Sim.Firmware.PilotState.Home or Saltopto.Sim.Firmware.PilotState.ToSignal);
-            if (w.Params.Chassis is Saltopto.Sim.Robots.Locomotion.ScoutParams) Add("I", "EXPLORE", on: h.Exploring);
+            if (w.Pilot is not null) Add("N", "RETURN", on: w.Pilot.State is LeftBelow.Sim.Firmware.PilotState.Home or LeftBelow.Sim.Firmware.PilotState.ToSignal);
+            if (w.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams) Add("I", "EXPLORE", on: h.Exploring);
         }
         if (h.Member.Kind.Berths > 0 || h.Member.Kind.Rides)
             if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) Add("O", "CARRY", on: _level.Run.Team.Any(o => o.Carrier == h.Member));
-        if (_offered is not Saltopto.Sim.Play.LiftUse.None) Add("U", _offered is Saltopto.Sim.Play.LiftUse.Out ? "ENTRY" : "LIFT", on: true);
+        if (_offered is not LeftBelow.Sim.Play.LiftUse.None) Add("U", _offered is LeftBelow.Sim.Play.LiftUse.Out ? "ENTRY" : "LIFT", on: true);
         _bar.Show(_tools);
     }
 
@@ -925,7 +925,7 @@ public partial class TerminalView : Control
         Music?.SetPaused(paused);
         if (paused)
         {
-            _pause = new Saltopto.Game.Menu.PauseMenu { Career = Career, Levels = Levels, Sounds = Sounds };
+            _pause = new LeftBelow.Game.Menu.PauseMenu { Career = Career, Levels = Levels, Sounds = Sounds };
             _pause.Resume += () => SetPaused(false);
             _pause.Abandon += () => QuitToMenu?.Invoke();
             _pause.OpenSaves += () => OpenSaves?.Invoke();
@@ -948,7 +948,7 @@ public partial class TerminalView : Control
         int attacks = 0;
         foreach (var t in h.Things)
         {
-            stalked |= t.State is Saltopto.Sim.Creatures.ThingState.Stalk;
+            stalked |= t.State is LeftBelow.Sim.Creatures.ThingState.Stalk;
             if (t.StrikeAt is double at && (strike is null || at < strike)) strike = at;
             if (t.Breed.Contact) attacks += t.Attacks;
         }
@@ -960,7 +960,7 @@ public partial class TerminalView : Control
         if (attacks > _attacksHeard) _stingHit = true; // after a hit the sting plays out its tail
         else if (!Music.StingPlaying) _stingHit = false;
         _attacksHeard = attacks;
-        if (strike is double s) Music.StartSting(Saltopto.Sim.Creatures.Thing.StrikeLead - (s - now));
+        if (strike is double s) Music.StartSting(LeftBelow.Sim.Creatures.Thing.StrikeLead - (s - now));
         else if (!_stingHit) Music.StopSting(); // called off before the hit
     }
 
@@ -974,7 +974,7 @@ public partial class TerminalView : Control
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
-                GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new Saltopto.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
+                GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new LeftBelow.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
         }

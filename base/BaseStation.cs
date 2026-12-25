@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 /// <summary>One chirp's echoes on the map: where the unit stood and the points that answered.</summary>
 public sealed record EchoSounding(Vec3 From, IReadOnlyList<Vec3> Points, int Serial);

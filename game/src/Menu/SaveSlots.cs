@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
-using Saltopto.Game.Audio;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Play;
+using LeftBelow.Game.Audio;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Play;
 
-namespace Saltopto.Game.Menu;
+namespace LeftBelow.Game.Menu;
 
 /// <summary>The three files saves are kept in (docs/SAVES.md).</summary>
 public static class SaveSlots

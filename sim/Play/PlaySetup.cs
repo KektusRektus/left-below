@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>Difficulty of a run: how many Things live in the bunker and how dangerous each one is.</summary>
 public sealed record Difficulty(string Name, int Things, ThingParams Thing)
@@ -226,7 +226,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         // (a hopper of the depot has no rack: it takes the relays it was given)
         bool rack = !Bare || c.Unit.Design is not null;
-        int packed = c.Unit.Design is null ? c.Pack.For(c.Unit.RackOf(Bare)).Count(Saltopto.Sim.Design.PartCatalogue.Relay) : 0;
+        int packed = c.Unit.Design is null ? c.Pack.For(c.Unit.RackOf(Bare)).Count(LeftBelow.Sim.Design.PartCatalogue.Relay) : 0;
         // (the course is about them as well: whoever forgot them gets two, as many as it takes)
         if (Kind == Missions.JobKind.Training && !rack) packed = Math.Max(2, packed);
         return RadioOf(c.Unit) with { MaxRelays = (rack ? c.Unit.Relays + 2 * StepOf(Upgrade.Relays) : 0) + packed };

@@ -1,4 +1,4 @@
-namespace Saltopto.Sim.Radio;
+namespace LeftBelow.Sim.Radio;
 
 /// <summary>
 /// The robot's radio (ESP-NOW-like, 2.4 GHz) and the base station antenna. A tech-tree part: a weak transmitter at the

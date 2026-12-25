@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 // The building round the gate and the field before it, as the operator sees them through the binoculars.
 public sealed partial record Entrance

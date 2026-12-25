@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 /// <summary>Designs to start from: one ready unit on every undercarriage.</summary>
 public static class DesignTemplates

@@ -1,8 +1,8 @@
 using Godot;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Looks;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Looks;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>A hostile machine in the true view: the shapes and joints of <see cref="MachineModel"/>, the same that the
 /// units' cameras see.</summary>

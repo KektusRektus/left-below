@@ -1,4 +1,4 @@
-namespace Saltopto.Base.Mapping;
+namespace LeftBelow.Base.Mapping;
 
 /// <summary>
 /// The volume the base station maps: a square of <paramref name="Size"/> metres starting at

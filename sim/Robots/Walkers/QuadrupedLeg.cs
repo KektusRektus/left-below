@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>Stance: the foot is down and carries. Swing: it steps along an arc. Free: off the ground (lost its
 /// footing, or the robot fell); the leg drives its foot to where it is told and pushes on whatever it meets.</summary>

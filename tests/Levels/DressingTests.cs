@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Levels;
+namespace LeftBelow.Tests.Levels;
 
 /// <summary>Furniture, rubble, pipework and litter: always the same for a seed, never the same twice, and never in the way.</summary>
 public class DressingTests

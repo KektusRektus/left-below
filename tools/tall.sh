@@ -26,6 +26,6 @@ wait
 # speed is measured with nothing else running
 part "$N~.Performance."
 ran=$(grep -oE "(Celkem|Total): +[0-9]+" "$SUM" | awk '{n += $2} END {print n + 0}')
-all=$(dotnet test tests -c Release --no-build --list-tests 2>/dev/null | grep -c "^ *Saltopto\.Tests\.")
+all=$(dotnet test tests -c Release --no-build --list-tests 2>/dev/null | grep -c "^ *LeftBelow\.Tests\.")
 rm -f "$SUM"
 if [ "$ran" = "$all" ]; then echo "all $all tests were run"; else echo "NOT ALL TESTS WERE RUN: $ran of $all"; fi

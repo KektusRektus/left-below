@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 /// <summary>A part that can be bolted on: what it weighs [kg], draws [W], how big it is [m] and what it is for.</summary>
 /// <param name="Most">How many of it make sense on one unit.</param>

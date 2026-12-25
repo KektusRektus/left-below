@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>
 /// The walker as a whole unit: the quadruped body plus the same electronics the hopper carries (ESP32, 6-axis IMU,

@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Levels;
+namespace LeftBelow.Tests.Levels;
 
 /// <summary>Forts: laid out like real ones, the same for a seed, every room reachable.</summary>
 public class FortTests

@@ -1,13 +1,13 @@
 using System;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
 using Xunit;
 
-namespace Saltopto.Tests.Creatures;
+namespace LeftBelow.Tests.Creatures;
 
 /// <summary>The Thing: still while watched, walks the open cells to the robot, knocks it over; the strobe drives it off.</summary>
 public class ThingTests

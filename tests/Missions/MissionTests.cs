@@ -1,17 +1,17 @@
 using System;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Sensors;
 using Xunit;
 
-namespace Saltopto.Tests.Missions;
+namespace LeftBelow.Tests.Missions;
 
 /// <summary>The VS1 mission: a cabinet deep in the bunker to sweep with the laser, floor to map, ways to fail.</summary>
 public class MissionTests
@@ -55,7 +55,7 @@ public class MissionTests
     {
         BunkerLevel level = BunkerGenerator.Generate(7);
         var world = new World(level.Terrain);
-        var w = world.AddWalker(new Saltopto.Sim.Robots.Walkers.WalkerParams(), new Rng(4242), level.Spawn);
+        var w = world.AddWalker(new LeftBelow.Sim.Robots.Walkers.WalkerParams(), new Rng(4242), level.Spawn);
         var m = new Mission(level, new Rng(77), laser: false);
         Aabb c = m.Cabinet;
         Vec3? lowest = null;

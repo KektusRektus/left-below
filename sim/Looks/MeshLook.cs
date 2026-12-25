@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 /// <summary>A body drawn in CAD, as triangles a ray can meet (metres, the CAD file's axes). Made from the .obj by
 /// tools/models/obj_to_look.py and built into the simulation, so that the simulated camera sees the same part as the
@@ -32,7 +32,7 @@ public sealed class MeshLook
     /// <param name="paint">Colour (<see cref="Paints"/>) of a body's material.</param>
     public static Dictionary<string, MeshLook> Load(string part, Func<string, string, int> paint)
     {
-        using Stream s = typeof(MeshLook).Assembly.GetManifestResourceStream($"Saltopto.Sim.Looks.{part}.look") ?? throw new FileNotFoundException(part);
+        using Stream s = typeof(MeshLook).Assembly.GetManifestResourceStream($"LeftBelow.Sim.Looks.{part}.look") ?? throw new FileNotFoundException(part);
         using var r = new StreamReader(s);
         var bodies = new Dictionary<string, List<Tri>>();
         List<Tri> to = new();

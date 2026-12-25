@@ -1,15 +1,15 @@
 using System;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
 using Xunit;
 
-namespace Saltopto.Tests.Mapping;
+namespace LeftBelow.Tests.Mapping;
 
 /// <summary>The base station flags returns from something that steps into space it has seen through.</summary>
 public class MotionDetectorTests
@@ -60,7 +60,7 @@ public class MotionDetectorTests
         foreach (double d in new[] { 1.2, 0.0, 1.2, 0.0 })
         {
             h.Assist.GoTo(level.Spawn + new Vec2(Math.Cos(yaw) * d, Math.Sin(yaw) * d), world.Time);
-            for (int i = 0; i < 300 && h.Assist.State == Saltopto.Sim.Firmware.GoToState.Going; i++) world.Run(0.05);
+            for (int i = 0; i < 300 && h.Assist.State == LeftBelow.Sim.Firmware.GoToState.Going; i++) world.Run(0.05);
             world.Run(1);
         }
         int returns = bs.FramesReceived * 40;

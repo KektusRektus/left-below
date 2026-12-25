@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// The site's one point cloud (<see cref="SiteMap"/>): everything any unit's sensors saw, in one colour scheme by

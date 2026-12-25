@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using Saltopto.Base.Exploration;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base.Exploration;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Base;
+namespace LeftBelow.Base;
 
 /// <summary>The map of a floor from one run to the next: it is kept in a file, and the next time it is there until somebody
 /// sees better. It is a picture and a plan only; units are not fitted to it.</summary>

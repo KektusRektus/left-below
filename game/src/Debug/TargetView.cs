@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Game.Terminal;
-using Saltopto.Sim.Missions;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Sim.Missions;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>On the map of a floor: a box round everything of the job that a unit has seen, with its name and how far the unit is from
 /// it; a faint circle where the rest is presumed; and the base station's antennas, which hang where no sensor looks.</summary>

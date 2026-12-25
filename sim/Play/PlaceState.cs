@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>A spot on a floor [m].</summary>
 public readonly record struct Spot(double X, double Y, double Z);

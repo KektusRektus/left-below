@@ -1,12 +1,12 @@
 using System;
 using System.Linq;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The passage check: a walker squeezes through a hole hardly bigger than its body and stops at one that is
 /// smaller.</summary>
@@ -217,7 +217,7 @@ public class PassageTests
             var t = new Terrain(10, 0.05);
             t.AddAabb(-3, -2, 0, 0, 2, 0.25, Materials.Concrete, "ledge");
             t.BuildGrid();
-            var s = new Saltopto.Sim.Robots.Locomotion.Stepper(Saltopto.Sim.Robots.Locomotion.StepperParams.Hexapod, t, new Vec2(-0.8, 0), 0);
+            var s = new LeftBelow.Sim.Robots.Locomotion.Stepper(LeftBelow.Sim.Robots.Locomotion.StepperParams.Hexapod, t, new Vec2(-0.8, 0), 0);
             s.Input.Force = force;
             s.Input.Velocity = new Vec2(0.2, 0);
             for (int i = 0; i < 12000; i++) s.Step();

@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 
-namespace Saltopto.Tests.Numerics;
+namespace LeftBelow.Tests.Numerics;
 
 /// <summary>The dense QP solver against problems with known answers and against brute force (every combination of
 /// active constraints of a small problem, solved exactly).</summary>

@@ -1,4 +1,4 @@
-namespace Saltopto.Sim.Numerics;
+namespace LeftBelow.Sim.Numerics;
 
 /// <summary>
 /// 3D vector of doubles (SI units). World frame: x east, y north, z up.

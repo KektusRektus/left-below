@@ -1,24 +1,24 @@
 using Godot;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Game.Terminal;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim;
-using Saltopto.Sim.Firmware;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Design;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Robots.Locomotion;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Game.Terminal;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Firmware;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Design;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// Debug "truth" view of one unit (a hopper, or with <c>walker</c> the quadruped) driven by the simulation: body, props (glow = thrust), leg and foot (green on the
@@ -104,10 +104,10 @@ public partial class HopperDebugView : Node3D
     public IRobot Unit => _unit;
     public RadioLink Link => _link;
     /// <summary>The first Thing (debug panel); all of them are in <see cref="Things"/>.</summary>
-    public Saltopto.Sim.Creatures.Thing? Thing => _world.Things.Count > 0 ? _world.Things[0] : null;
-    public IReadOnlyList<Saltopto.Sim.Creatures.Thing> Things => _world.Things;
-    public Saltopto.Sim.Missions.Mission Mission => _mission;
-    private Saltopto.Sim.Missions.Mission _mission = null!;
+    public LeftBelow.Sim.Creatures.Thing? Thing => _world.Things.Count > 0 ? _world.Things[0] : null;
+    public IReadOnlyList<LeftBelow.Sim.Creatures.Thing> Things => _world.Things;
+    public LeftBelow.Sim.Missions.Mission Mission => _mission;
+    private LeftBelow.Sim.Missions.Mission _mission = null!;
     public BaseStation Station => _station;
     public BunkerLevel Level => _level;
     /// <summary>The unit did something on command that has a sound (its cue, SoundBank.Cues).</summary>
@@ -120,7 +120,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>The run from the start (T).</summary>
     public void Reset() => _host.Restart();
     /// <summary>The unit this view belongs to, on this view's floor.</summary>
-    public Saltopto.Sim.Play.TeamUnit Member { get; }
+    public LeftBelow.Sim.Play.TeamUnit Member { get; }
     /// <summary>What one press takes back [s].</summary>
     private const double EraseSeconds = 5;
 
@@ -138,7 +138,7 @@ public partial class HopperDebugView : Node3D
     private void TiltCamera(double degrees)
     {
         if (_unit.Modules.Camera is not { } cam) { CommandReport = "CAMERA not fitted"; return; }
-        double max = Saltopto.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(cam.Tilt + degrees * MathUtil.Deg, -max, max);
+        double max = LeftBelow.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(cam.Tilt + degrees * MathUtil.Deg, -max, max);
         if (System.Math.Abs(to - cam.Tilt) < 1e-6) { CommandReport = "CAMERA at tilt limit"; return; }
         if (!_link.SendCommand()) { CommandReport = "CAMERA tilt failed, no ack"; return; }
         _unit.Configure(_unit.Modules with { Camera = cam with { Tilt = to } });
@@ -147,13 +147,13 @@ public partial class HopperDebugView : Node3D
     }
 
     /// <summary>What the terminal calls the unit this radio is on.</summary>
-    public string NameOf(Saltopto.Sim.Radio.RadioLink link)
+    public string NameOf(LeftBelow.Sim.Radio.RadioLink link)
     {
         foreach (HopperDebugView v in _host.On(Site)) if (ReferenceEquals(v._link, link)) return v.Member.Kind.Code;
         return "another unit";
     }
-    public IReadOnlyList<Saltopto.Sim.Play.TeamUnit> Team => _host.Run.Team;
-    public Saltopto.Sim.Play.Site Site { get; }
+    public IReadOnlyList<LeftBelow.Sim.Play.TeamUnit> Team => _host.Run.Team;
+    public LeftBelow.Sim.Play.Site Site { get; }
     /// <summary>The unit is on this floor now.</summary>
     public bool Present => ReferenceEquals(Member.Site, Site) && !Member.Out;
     /// <summary>It goes by itself, not on the back of another one.</summary>
@@ -209,7 +209,7 @@ public partial class HopperDebugView : Node3D
     private readonly InstrumentMarksView _marksView = new();
 
     /// <param name="primary">The first unit on this floor: draws the creatures too.</param>
-    public HopperDebugView(LevelDebugView host, Saltopto.Sim.Play.TeamUnit member, Saltopto.Sim.Play.Site site, Camera3D camera, bool primary)
+    public HopperDebugView(LevelDebugView host, LeftBelow.Sim.Play.TeamUnit member, LeftBelow.Sim.Play.Site site, Camera3D camera, bool primary)
     {
         _host = host;
         Member = member;
@@ -226,7 +226,7 @@ public partial class HopperDebugView : Node3D
     public override void _Ready()
     {
         Connect();
-        _bodyView = new UnitBodyView(_unit) { Diagnostic = _mission.Kind != Saltopto.Sim.Missions.JobKind.Training };
+        _bodyView = new UnitBodyView(_unit) { Diagnostic = _mission.Kind != LeftBelow.Sim.Missions.JobKind.Training };
         AddChild(_bodyView);
         ShowBody();
         BuildOverlays();
@@ -259,10 +259,10 @@ public partial class HopperDebugView : Node3D
         if (_walker is { } body)
         {
             Vec3 size = body.Params.Chassis.BodySize;
-            bool legs = body.Params.Chassis is Saltopto.Sim.Robots.Locomotion.StepperParams { Balancing: false };
+            bool legs = body.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.StepperParams { Balancing: false };
             _station.Reach = 0.5 * MathUtil.Hypot(size.X, size.Y) + (legs ? 0.12 : 0.05);
             _station.Stands = body.Params.Chassis.RideHeight;
-            _station.Rolls = body.Params.Chassis is Saltopto.Sim.Robots.Locomotion.RoverParams;
+            _station.Rolls = body.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.RoverParams;
         }
         else (_station.Reach, _station.Stands) = (0.1, 0.1);
         _host.CloudOf(Site).Map.Join(_station);
@@ -281,8 +281,8 @@ public partial class HopperDebugView : Node3D
         // --meet=loader: one of that kind 2.2 m ahead (smoke runs)
         if (_primary && Site.Floor == 0)
             foreach (string a in OS.GetCmdlineUserArgs())
-                if (a.StartsWith("--meet=") && System.Array.Find(Saltopto.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
-                    _world.AddPack(_level, new Rng(5), new Saltopto.Sim.Creatures.ThingParams { Breed = kind }, new Vec2(_unit.Position.X, _unit.Position.Y + 1.4));
+                if (a.StartsWith("--meet=") && System.Array.Find(LeftBelow.Sim.Creatures.Breed.All, b => b.Name.Equals(a["--meet=".Length..], System.StringComparison.OrdinalIgnoreCase)) is { } kind)
+                    _world.AddPack(_level, new Rng(5), new LeftBelow.Sim.Creatures.ThingParams { Breed = kind }, new Vec2(_unit.Position.X, _unit.Position.Y + 1.4));
         _marksView.Attach(_station);
         _marksView.Runner = _host.Runner;
 
@@ -748,7 +748,7 @@ public partial class HopperDebugView : Node3D
         if (!Afoot || _link.Wired || _station.LastFrame is not { } at || _mapView is { Shown: BaseMapView.Mode.Off }) { _pathView.Visible = false; return; } // (a fibre is drawn as such)
         var points = new List<Vector3> { SimConvert.ToGodot(at.Position) };
         var rssi = new List<double>();
-        foreach (Saltopto.Sim.Radio.RadioHop h in _link.Route()) { points.Add(NodeOnMap(h.Node)); rssi.Add(h.Rssi); }
+        foreach (LeftBelow.Sim.Radio.RadioHop h in _link.Route()) { points.Add(NodeOnMap(h.Node)); rssi.Add(h.Rssi); }
         _pathView.Draw(points, rssi, _world.Time - _link.LastAckTime < 0.5, ReferenceEquals(_host.Hopper, this), GetProcessDeltaTime());
     }
 
@@ -772,7 +772,7 @@ public partial class HopperDebugView : Node3D
         shared -= _link.SharedRelays.Count;
         if (shared < _link.Mates.Count)
         {
-            Saltopto.Sim.Radio.RadioMate mate = _link.Mates[shared];
+            LeftBelow.Sim.Radio.RadioMate mate = _link.Mates[shared];
             foreach (HopperDebugView v in _host.On(Site))
                 if (ReferenceEquals(v._link, mate.Link) && v._station.LastFrame is { } seen) return SimConvert.ToGodot(seen.Position);
             return SimConvert.ToGodot(mate.At);
@@ -826,7 +826,7 @@ public partial class HopperDebugView : Node3D
         for (int i = 0; i < _world.Things.Count; i++) UpdateThing(_world.Things[i], i);
     }
 
-    private void UpdateThing(Saltopto.Sim.Creatures.Thing thing, int index)
+    private void UpdateThing(LeftBelow.Sim.Creatures.Thing thing, int index)
     {
         if (index >= _thingViews.Count)
         {
@@ -871,7 +871,7 @@ public partial class HopperDebugView : Node3D
         if (_hopper is null) return;
         HopperInput input = _hopper.Input;
         // retracing after a link loss: the unit steers itself (and the operator's keys would not reach it anyway)
-        if (_hopper.Recovery is { State: Saltopto.Sim.Firmware.RecoveryState.Retracing }) return;
+        if (_hopper.Recovery is { State: LeftBelow.Sim.Firmware.RecoveryState.Retracing }) return;
         if (_world.Time < _spinUntil)
         {
             // a scan spin: one slow turn on the spot (the base registers it against its anchors)

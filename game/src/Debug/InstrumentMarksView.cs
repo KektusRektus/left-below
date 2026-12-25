@@ -1,8 +1,8 @@
 using Godot;
-using Saltopto.Base;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>What the small instruments said, drawn on the base station's map: moving radar targets, the way sounds came
 /// from, rings where dose, gas or the magnetic field were high, and how strong a transmitter was heard.</summary>

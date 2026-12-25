@@ -7,19 +7,19 @@ using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Localization;
+namespace LeftBelow.Tests.Localization;
 
 /// <summary>
 /// Report of the localization benchmark. By default two seeds per mission (a smoke run); set the environment variable
-/// <c>SALTOPTO_BENCH</c> to the number of seeds for a real measurement, e.g.
-/// <c>$env:SALTOPTO_BENCH=8; dotnet test --filter LocalizationBenchmark --logger "console;verbosity=detailed"</c>.
+/// <c>LEFTBELOW_BENCH</c> to the number of seeds for a real measurement, e.g.
+/// <c>$env:LEFTBELOW_BENCH=8; dotnet test --filter LocalizationBenchmark --logger "console;verbosity=detailed"</c>.
 /// </summary>
 public class LocalizationBenchmarkTests
 {
     private readonly ITestOutputHelper _out;
     public LocalizationBenchmarkTests(ITestOutputHelper output) => _out = output;
 
-    internal static int Seeds => int.TryParse(Environment.GetEnvironmentVariable("SALTOPTO_BENCH"), out int n) && n > 0 ? n : 2;
+    internal static int Seeds => int.TryParse(Environment.GetEnvironmentVariable("LEFTBELOW_BENCH"), out int n) && n > 0 ? n : 2;
 
     internal static string Report(IEnumerable<ScenarioResult> results)
     {
@@ -49,7 +49,7 @@ public class LocalizationBenchmarkTests
         return sb.ToString();
     }
 
-    internal static List<ScenarioResult> RunAll(Saltopto.Base.BaseStationParams? p = null, Saltopto.Sim.Robots.HopperParams? robot = null)
+    internal static List<ScenarioResult> RunAll(LeftBelow.Base.BaseStationParams? p = null, LeftBelow.Sim.Robots.HopperParams? robot = null)
     {
         var jobs = LocalizationScenario.Missions.SelectMany(m => Enumerable.Range(0, Seeds).Select(s => (m.Name, m.Steps, s))).ToList();
         var results = new ScenarioResult[jobs.Count];
@@ -60,10 +60,10 @@ public class LocalizationBenchmarkTests
     /// <summary>The variants measured: the reference matcher, then each improvement on top (docs/LOCALIZATION.md).</summary>
     public static TheoryData<string> Variants => new() { "reference", "stance-floor", "spin-scan", "pose-graph", "face-target" };
 
-    internal static Saltopto.Sim.Robots.HopperParams? Robot(string variant) =>
-        variant == "face-target" ? new Saltopto.Sim.Robots.HopperParams { AssistFacesTarget = true } : null;
+    internal static LeftBelow.Sim.Robots.HopperParams? Robot(string variant) =>
+        variant == "face-target" ? new LeftBelow.Sim.Robots.HopperParams { AssistFacesTarget = true } : null;
 
-    internal static Saltopto.Base.BaseStationParams Params(string variant) => variant switch
+    internal static LeftBelow.Base.BaseStationParams Params(string variant) => variant switch
     {
         "reference" => new(),
         "stance-floor" => new() { StanceFloor = true },

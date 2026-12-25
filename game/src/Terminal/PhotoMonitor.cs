@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Base;
+using LeftBelow.Base;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// The camera monitor: the newest still the base station received, as it arrived (80x60, nearest-neighbour, no

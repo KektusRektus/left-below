@@ -1,8 +1,8 @@
 using Godot;
-using Saltopto.Game.Debug;
-using Saltopto.Sim.Protocol;
+using LeftBelow.Game.Debug;
+using LeftBelow.Sim.Protocol;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>Over the still: a box around everything the unit's recogniser made out, in the colour of what it takes it for,
 /// with how sure it is. It can be wrong.</summary>

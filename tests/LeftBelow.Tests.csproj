@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <RootNamespace>Saltopto.Tests</RootNamespace>
+    <RootNamespace>LeftBelow.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -16,8 +16,8 @@
     <None Include="../game/lang/cs.txt" Link="Lang/cs.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../sim/Saltopto.Sim.csproj" />
-    <ProjectReference Include="../sim/Protocol/Saltopto.Sim.Protocol.csproj" />
-    <ProjectReference Include="../base/Saltopto.Base.csproj" />
+    <ProjectReference Include="../sim/LeftBelow.Sim.csproj" />
+    <ProjectReference Include="../sim/Protocol/LeftBelow.Sim.Protocol.csproj" />
+    <ProjectReference Include="../base/LeftBelow.Base.csproj" />
   </ItemGroup>
 </Project>

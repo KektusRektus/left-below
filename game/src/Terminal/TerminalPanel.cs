@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// A panel (ct-panel): panel ground, a quiet 1 px outline, a 7 px accent corner tick at the top left and a "▌ LEGEND"

@@ -1,6 +1,6 @@
 using Godot;
 
-namespace Saltopto.Game.Terminal;
+namespace LeftBelow.Game.Terminal;
 
 /// <summary>
 /// The terminal's look: the "Cassette Terminal" design system (docs/UI.md). One phosphor accent on near-black, every

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Locomotion;
 
-namespace Saltopto.Sim.Robots.Walkers;
+namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>
 /// The quadruped as a unit in the game: body and gait (<see cref="Quadruped"/>), the hopper's IMU, the navigation

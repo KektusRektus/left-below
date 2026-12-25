@@ -1,22 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Hazards;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Robots.Locomotion;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Hazards;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Robots.Locomotion;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Payloads;
+namespace LeftBelow.Tests.Payloads;
 
 /// <summary>Small instruments and what a unit drops, throws and fires.</summary>
 public class PayloadTests
@@ -43,7 +43,7 @@ public class PayloadTests
     private static (World W, WalkerRobot U, BaseStation B) Go(BunkerLevel level, Loadout l, ShotgunParams? gun = null, ChassisParams? drive = null)
     {
         var w = new World(level.Terrain);
-        WalkerRobot u = w.AddWalker((drive is null ? new WalkerParams() : Saltopto.Sim.Play.UnitKind.Mounted(drive, 2, 0.07)) with { Loadout = l, Shotgun = gun }, new Rng(3), level.Spawn, 0, instrumentRng: new Rng(12));
+        WalkerRobot u = w.AddWalker((drive is null ? new WalkerParams() : LeftBelow.Sim.Play.UnitKind.Mounted(drive, 2, 0.07)) with { Loadout = l, Shotgun = gun }, new Rng(3), level.Spawn, 0, instrumentRng: new Rng(12));
         w.AddHazards(level, new Rng(4));
         var b = new BaseStation(new BaseStationParams(), new MapBounds(level.Terrain.Origin, level.Terrain.Size));
         RadioLink radio = w.FitRadio(u, new LinkParams(), new Rng(8), level.Base);
@@ -105,7 +105,7 @@ public class PayloadTests
     [InlineData("Biped")]
     public void The_sonar_does_not_take_the_floor_for_something_ahead(string unit)
     {
-        var d = Array.Find(Saltopto.Sim.Play.UnitKind.All, u => u.Name == unit)!.Design!;
+        var d = Array.Find(LeftBelow.Sim.Play.UnitKind.All, u => u.Name == unit)!.Design!;
         var (w, _, b) = Go(Room(), All, null, d.Chassis);
         w.Run(1);
         Assert.True(b.Instruments.Sonar > 1.5, $"{unit}: {b.Instruments.Sonar}");

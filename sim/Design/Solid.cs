@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Design;
+namespace LeftBelow.Sim.Design;
 
 /// <summary>An extrusion with its numbers worked out [m]: a profile on a plane between two depths along the normal.</summary>
 public sealed record Solid

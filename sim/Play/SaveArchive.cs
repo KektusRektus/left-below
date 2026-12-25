@@ -4,7 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 
-namespace Saltopto.Sim.Play;
+namespace LeftBelow.Sim.Play;
 
 /// <summary>What a slot shows of its save.</summary>
 /// <param name="When">Written by whoever saved it: the simulation knows no calendar.</param>

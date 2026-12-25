@@ -1,16 +1,16 @@
 using System;
 using System.Linq;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Sensors;
 using Xunit;
 
-namespace Saltopto.Tests.Sensors;
+namespace LeftBelow.Tests.Sensors;
 
 /// <summary>The line laser: frames triangulate back onto the surfaces they lit; a sweep turns through its sector.</summary>
 public class LaserTests

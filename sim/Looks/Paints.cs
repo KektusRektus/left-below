@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Looks;
+namespace LeftBelow.Sim.Looks;
 
 /// <summary>Colours of things that are no level material (units and what is mounted on them), one place for the
 /// simulated camera and for the game's own view. A paint is 0xRRGGBB with a bit on top, so 0 means none.</summary>

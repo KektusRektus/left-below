@@ -1,16 +1,16 @@
 using System;
-using Saltopto.Base;
-using Saltopto.Base.Mapping;
-using Saltopto.Sim;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Robots.Walkers;
+using LeftBelow.Base;
+using LeftBelow.Base.Mapping;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Walkers;
+namespace LeftBelow.Tests.Walkers;
 
 /// <summary>The walker as a unit: its Kalman filter (IMU, leg odometry, the base's SLAM correction), and the world
 /// running its dToF, camera, radio, strobe and the creatures' hearing.</summary>
@@ -147,7 +147,7 @@ public class WalkerRobotTests
             for (int i = 0; i < 4; i++)
             {
                 if ((t.FeetStance & (1 << i)) == 0) { swinging++; continue; }
-                if (w.Body.Legs[i].Phase != Saltopto.Sim.Robots.Walkers.LegPhase.Stance) continue; // lifted since
+                if (w.Body.Legs[i].Phase != LeftBelow.Sim.Robots.Walkers.LegPhase.Stance) continue; // lifted since
                 worst = System.Math.Max(worst, (t.EstimatedPosition + r * t.Feet[i] - w.Body.Legs[i].Foot).Length);
                 checkedFeet++;
             }

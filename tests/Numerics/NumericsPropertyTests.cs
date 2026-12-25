@@ -1,8 +1,8 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 using Xunit;
 
-namespace Saltopto.Tests.Numerics;
+namespace LeftBelow.Tests.Numerics;
 
 public class NumericsPropertyTests
 {

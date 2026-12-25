@@ -1,8 +1,8 @@
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Play;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 
 // What a creature and the unrest of a floor write into a save and take back from it (docs/SAVES.md).
-namespace Saltopto.Sim.Creatures;
+namespace LeftBelow.Sim.Creatures;
 
 public sealed partial class Thing
 {

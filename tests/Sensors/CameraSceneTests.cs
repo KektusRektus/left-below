@@ -1,20 +1,20 @@
 using System;
 using System.Linq;
-using Saltopto.Sim;
-using Saltopto.Sim.Creatures;
-using Saltopto.Sim.Levels;
-using Saltopto.Sim.Looks;
-using Saltopto.Sim.Numerics;
-using Saltopto.Sim.Radio;
-using Saltopto.Sim.Play;
-using Saltopto.Sim.Protocol;
-using Saltopto.Sim.Robots.Payloads;
-using Saltopto.Sim.Robots.Walkers;
-using Saltopto.Sim.Sensors;
+using LeftBelow.Sim;
+using LeftBelow.Sim.Creatures;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Radio;
+using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Payloads;
+using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Sensors;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Saltopto.Tests.Sensors;
+namespace LeftBelow.Tests.Sensors;
 
 /// <summary>What the cameras see beyond the bare level: units in their colours, fire, and boxes around what matters.</summary>
 public class CameraSceneTests
@@ -251,7 +251,7 @@ public class CameraSceneTests
     [Fact]
     public void The_target_and_the_finds_in_a_bunker_get_boxes()
     {
-        var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Saltopto.Sim.Play.Pack.Empty, Fauna = Fauna.Stalkers });
+        var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = LeftBelow.Sim.Play.Pack.Empty, Fauna = Fauna.Stalkers });
         Site site = x.At(0);
         Aabb c = site.Mission.Cabinet;
         CameraStill target = Look(site, new Vec3((c.X0 + c.X1) / 2, (c.Y0 + c.Y1) / 2, 0.2), 50);

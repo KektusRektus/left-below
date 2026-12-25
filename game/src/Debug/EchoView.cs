@@ -1,8 +1,8 @@
 using Godot;
-using Saltopto.Base;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Base;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Game.Debug;
+namespace LeftBelow.Game.Debug;
 
 /// <summary>
 /// What a sounder does, made visible: a ring runs out from the unit over the floor, and every place that answered

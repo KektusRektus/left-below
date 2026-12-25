@@ -1,7 +1,7 @@
 using System;
-using Saltopto.Sim.Numerics;
+using LeftBelow.Sim.Numerics;
 
-namespace Saltopto.Sim.Robots;
+namespace LeftBelow.Sim.Robots;
 
 /// <summary>One prop: position and thrust direction in the body frame, spin sense (reaction torque sign).</summary>
 public readonly record struct Prop(string Name, Vec3 Position, Vec3 Direction, double Spin);
