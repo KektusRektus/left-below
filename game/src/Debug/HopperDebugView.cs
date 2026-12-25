@@ -190,10 +190,19 @@ public partial class HopperDebugView : Node3D
         {
             _truthShown = value;
             if (_mapView is not null) _mapView.Filled = !value;
-            if (_bodyView is not null) _bodyView.Shown = value;
+            ShowBody();
         }
     }
     private bool _truthShown = true;
+    /// <summary>The true robot is there for a camera other than the operator's (<see cref="TrueLayer"/>).</summary>
+    public bool Filmed { get => _filmed; set { _filmed = value; ShowBody(); } }
+    private bool _filmed;
+    private void ShowBody()
+    {
+        if (_bodyView is null) return;
+        _bodyView.Shown = _truthShown || _filmed;
+        TrueLayer.Put(_bodyView);
+    }
     /// <summary>Whether the creatures and the cabinet are drawn (they stay when this unit leaves the floor).</summary>
     public bool SharedShown { get; set; } = true;
 
@@ -217,8 +226,9 @@ public partial class HopperDebugView : Node3D
     public override void _Ready()
     {
         Connect();
-        _bodyView = new UnitBodyView(_unit) { Shown = _truthShown };
+        _bodyView = new UnitBodyView(_unit) { Diagnostic = _mission.Kind != Saltopto.Sim.Missions.JobKind.Training };
         AddChild(_bodyView);
+        ShowBody();
         BuildOverlays();
         _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis, Filled = !_truthShown };
         AddChild(_mapView);
@@ -290,7 +300,7 @@ public partial class HopperDebugView : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!Controlled) return;
+        if (!Controlled || _host.Held) return;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } click)
         {
             PickTarget(click.Position);
@@ -379,7 +389,7 @@ public partial class HopperDebugView : Node3D
         Vec3 here = _unit.Position;
         Node3D marker = PartLook.OnMap(PartCatalogue.Relay, RelayColour, yaw), body = PartLook.Standing(PartCatalogue.Relay, new Vec3(here.X, here.Y, _world.Terrain.Height(here.X, here.Y)), yaw);
         marker.Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
-        AddChild(body);
+        AddChild(TrueLayer.Put(body));
         _relayBodies.Add(body);
         AddChild(marker);
         _relayMarkers.Add(marker);
@@ -466,7 +476,7 @@ public partial class HopperDebugView : Node3D
         AddChild(marker);
         _laid.Add(new LaidMark(part, colour.ToHtml(), marker.Position.X, marker.Position.Y, marker.Position.Z, yaw));
         Node3D body = PartLook.Standing(part, new Vec3(truth.X, truth.Y, _world.Terrain.Height(truth.X, truth.Y)), yaw);
-        AddChild(body);
+        AddChild(TrueLayer.Put(body));
         _leftBodies.Add((body, gone));
     }
 
@@ -719,7 +729,7 @@ public partial class HopperDebugView : Node3D
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
-        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", "loud", () => _host.Run.Throw(Member));
+        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", _walker is { Armed: true } ? "loud" : "arm required", () => _host.Run.Throw(Member));
         if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
         if (here != LiftUse.None && Member.Ride is null)
@@ -821,7 +831,7 @@ public partial class HopperDebugView : Node3D
         if (index >= _thingViews.Count)
         {
             var made = CreatureView.Build(thing.Breed, index);
-            AddChild(made);
+            AddChild(TrueLayer.Put(made));
             _thingViews.Add(made);
         }
         CreatureView view = _thingViews[index];
@@ -1001,7 +1011,7 @@ public partial class HopperDebugView : Node3D
             if (i >= _flying.Count)
             {
                 var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.03f, Height = 0.06f, RadialSegments = 10, Rings = 6 }, MaterialOverride = ModelNodes.Paint(Paints.Limb) };
-                AddChild(m);
+                AddChild(TrueLayer.Put(m));
                 _flying.Add(m);
             }
             _flying[i].Visible = SharedShown && i < _world.Thrown.Count;

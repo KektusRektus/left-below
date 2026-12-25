@@ -24,7 +24,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
     {
         get
         {
-            if (Kind != JobKind.Signal) return Kind switch { JobKind.Recover or JobKind.BlackBox => "ARM", JobKind.Evidence => "CAMERA", JobKind.Survey => "LIDAR or LASER", JobKind.Clear => "WEAPON", _ => null };
+            if (Kind != JobKind.Signal) return Kind switch { JobKind.Recover or JobKind.BlackBox or JobKind.Power => "ARM", JobKind.Evidence => "CAMERA", JobKind.Survey => "LIDAR or LASER", JobKind.Clear => "WEAPON", _ => null };
             if (Where.Wanted.Count == 0) return null;
             var l = new List<string>();
             foreach (HazardKind h in Where.Wanted) l.Add(InstrumentParams.Of(ProbeOf(h)).Name.ToUpperInvariant());
@@ -45,7 +45,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
         }
         return Kind switch
         {
-            JobKind.Recover or JobKind.BlackBox => Anybody(c => Where.OutfitOf(c)?.Loadout.Arm is not null),
+            JobKind.Recover or JobKind.BlackBox or JobKind.Power => Anybody(c => Where.OutfitOf(c)?.Loadout.Arm is not null),
             JobKind.Evidence => Anybody(Where.CameraOn),
             JobKind.Survey => Anybody(Where.Sweeps),
             JobKind.Clear => Anybody(c => Where.OutfitOf(c) is { } p && (p.Shotgun is not null || p.Loadout is { Turret: not null } or { Launcher: not null } or { Flamer: not null } or { Mines: > 0 } or { Charges: > 0 })),
@@ -274,7 +274,7 @@ public sealed record Career
             List<JobKind> kinds = Jobs();
             JobKind kind = Runs == 0 && id == 0 ? JobKind.Cabinet : kinds[(int)(rng.NextDouble() * kinds.Count)];
             // (what is nearly all on the plan needs no survey)
-            if (kind == JobKind.Survey && was.On(p.Where.TargetFloor) is { Mapped: > 90 }) kind = JobKind.Power;
+            if (kind == JobKind.Survey && was.On(p.Where.TargetFloor) is { Mapped: > 90 }) kind = kinds.Contains(JobKind.Power) ? JobKind.Power : JobKind.Cabinet;
             pay *= kind switch { JobKind.Survey => 1.1, JobKind.Power => 1.2, JobKind.Evidence => 1.1, JobKind.Recover => 1.35, JobKind.BlackBox => 1.3, JobKind.Clear => 1.15 + 0.08 * where.ContactsAt(where.TargetFloor), JobKind.Signal => 1.1, _ => 1 };
             if (kind == JobKind.Signal)
             {
@@ -294,11 +294,14 @@ public sealed record Career
     /// <summary>The jobs the depot has the means for: what is unlocked, on a unit that can carry it.</summary>
     public List<JobKind> Jobs()
     {
-        var l = new List<JobKind> { JobKind.Cabinet, JobKind.Power, JobKind.Signal };
+        bool arm = Can(PartCatalogue.Arm);
+        var l = new List<JobKind> { JobKind.Cabinet };
+        if (arm) l.Add(JobKind.Power); // (a lever takes a hand)
+        l.Add(JobKind.Signal);
         if (Someone(u => u.Lidar) || Can(PartCatalogue.Laser)) l.Add(JobKind.Survey);
         if (Can(PartCatalogue.Camera) || Someone(u => u.RackOf(true).Camera)) l.Add(JobKind.Evidence);
         if (Array.Exists(Weapons, Can)) l.Add(JobKind.Clear);
-        if (Can(PartCatalogue.Arm)) { l.Add(JobKind.Recover); l.Add(JobKind.BlackBox); }
+        if (arm) { l.Add(JobKind.Recover); l.Add(JobKind.BlackBox); }
         return l;
     }
 

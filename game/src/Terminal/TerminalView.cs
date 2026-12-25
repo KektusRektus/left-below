@@ -60,6 +60,9 @@ public partial class TerminalView : Control
     private MissionPanel _mission = null!;
     private ReviewPanel _review = null!;
     private LessonPlate _lesson = null!;
+    private EscortPlate _escort = null!;
+    private Panel _curtain = null!;
+    private HudPlate _missionPlate = null!;
     private InstrumentPanel? _instruments;
     private string? _warned;
     private double _strain;
@@ -118,8 +121,7 @@ public partial class TerminalView : Control
         _team.Chosen += i => { _level.Runner.Settle(); _level.Select(i); };
         var mission = new HudPlate();
         mission.Content.AddChild(_mission = new MissionPanel());
-        left.AddChild(mission);
-        left.AddChild(_lesson = new LessonPlate());
+        left.AddChild(_missionPlate = mission);
         _telemetry = new HudPlate { Visible = false };
         _telemetry.Content.AddChild(BuildTelemetry());
         left.AddChild(_telemetry);
@@ -131,6 +133,7 @@ public partial class TerminalView : Control
         _right.GrowHorizontal = GrowDirection.Begin;
         (_right.OffsetTop, _right.OffsetRight) = (Edge, -Edge);
         mapArea.AddChild(_right);
+        _right.AddChild(_escort = new EscortPlate());
         _cam = new HudPlate(4);
         _photos = new PhotoMonitor { Runner = _level.Runner, SizeFlagsVertical = SizeFlags.ExpandFill };
         _photos.NewPhoto += () => _camFlash = 0.25;
@@ -198,6 +201,20 @@ public partial class TerminalView : Control
         (_help.OffsetLeft, _help.OffsetRight, _help.OffsetTop, _help.OffsetBottom) = (-Edge, -Edge, -Edge - 34, -Edge - 34);
         mapArea.AddChild(_help);
 
+        // before the training begins there is nothing but the voice
+        _curtain = new Panel { Visible = false };
+        _curtain.SetAnchorsPreset(LayoutPreset.FullRect);
+        _curtain.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Bg));
+        mapArea.AddChild(_curtain);
+        _lesson = new LessonPlate();
+        _lesson.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        _lesson.Next += NextLesson;
+        var voice = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End }; // (it grows upwards from the tool bar)
+        voice.SetAnchorsPreset(LayoutPreset.FullRect);
+        voice.OffsetBottom = -Edge - 38 - 72;
+        voice.AddChild(_lesson);
+        mapArea.AddChild(voice);
+
         _menu = new ActionMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.Choose(slot); });
         mapArea.AddChild(_menu);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -260,6 +277,20 @@ public partial class TerminalView : Control
         float w = Mathf.Clamp(Size.X * (_bigCam ? 0.5f : 0.27f), 340, 1100);
         _right.OffsetLeft = -Edge - w;
         _cam.CustomMinimumSize = new Vector2(w, w * 0.75f + 62);
+        _right.OffsetTop = _bigCam && _escort.Visible ? Edge + 44 : Edge; // (under the compass)
+        if (!_escort.Visible) return;
+        // (the drone's picture has to be looked at while driving: more of the window, and the unit's own camera under it)
+        w = Mathf.Clamp(Size.X * (_bigCam ? 0.46f : 0.36f), 340, 1100);
+        _right.OffsetLeft = -Edge - w;
+        _escort.CustomMinimumSize = new Vector2(w, Mathf.Min(w * 0.68f, Size.Y * 0.62f));
+        _cam.CustomMinimumSize = new Vector2(w, Size.Y * 0.32f);
+    }
+
+    /// <summary>The operator has read what the instructor said.</summary>
+    private void NextLesson()
+    {
+        _level.Runner.Settle();
+        _level.Hopper?.Mission.Next();
     }
 
     /// <summary>A tool on the bar was clicked: the same as its key.</summary>
@@ -502,6 +533,9 @@ public partial class TerminalView : Control
                 if (Career) QuitToMenu?.Invoke();
                 else _level.NextSeed(1);
                 break;
+            case Key.Enter or Key.KpEnter when _lesson.Visible && _level.Hopper?.Mission.Waits == true:
+                NextLesson();
+                break;
             case Key.Y:
                 _board.Silence();
                 Report("Alarms muted");
@@ -564,7 +598,13 @@ public partial class TerminalView : Control
         _debug.Apply(h);
         _menu.Show(h);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
-        _lesson.Show(h.Mission);
+        _lesson.Show(h.Mission, _pause is null ? delta : 0);
+        _plate.Visible = !h.Mission.Held; // (nothing of it runs yet: "no link" would look like a fault)
+        _curtain.Visible = h.Mission.Now is { Id: "hello" };
+        _missionPlate.Visible = h.Mission.Kind != Saltopto.Sim.Missions.JobKind.Training || h.Mission.Objectives.Count > 0;
+        bool filmed = _escort.Visible;
+        _escort.Follow(h, _level, delta);
+        if (filmed != _escort.Visible) Fit();
         _review.Show(h, _level.Run);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);

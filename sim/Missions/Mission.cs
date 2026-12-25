@@ -50,6 +50,8 @@ public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, in
     public double? Signal { get; init; }
     /// <summary>Places on the map where an instrument measured a hazard of this kind.</summary>
     public Func<HazardKind, int>? Readings { get; init; }
+    /// <summary>How often the operator took scans back.</summary>
+    public int Erased { get; init; }
 }
 
 /// <summary>
@@ -113,12 +115,6 @@ public sealed partial class Mission
         Cabinet = _terrain.Prims[_prim].Bounds;
         _cabinetYaw = yaw;
         Hint = Way(c);
-        if (kind == JobKind.Training)
-        {
-            // a breaker in the other of the two rooms
-            Room other = far[^1];
-            AddSwitch(FreeSpot(level, ReferenceEquals(other, room) ? far[0].Center : other.Center), rng);
-        }
     }
 
     /// <summary>Rooms a good way from the entry one can walk to.</summary>
@@ -430,7 +426,7 @@ public sealed partial class Mission
             yield return new ObjectiveMark("CABINET", new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, (b.Z0 + b.Z1) / 2), CabinetSize * 0.5, _cabinetYaw);
         }
         for (int i = 0; i < Switches.Count; i++)
-            if (!Switches[i].On && (Kind != JobKind.Training || Now is { Id: "breaker" })) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
+            if (!Switches[i].On) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
         if (Kind == JobKind.Signal && _locked && !Traced && Goal is { } sends) yield return new ObjectiveMark("SOURCE", sends, MissionProps.TransmitterSize * 0.5 + new Vec3(0.05, 0.05, 0.05));
         // (what the geophones heard, to two metres)
         if (_heardAtAll is { } last) yield return new ObjectiveMark("LAST CONTACT", last + new Vec3(0, 0, 0.5), new Vec3(1, 1, 0.5), Area: 2.5);

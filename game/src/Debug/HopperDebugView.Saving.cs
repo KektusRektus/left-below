@@ -50,7 +50,7 @@ public partial class HopperDebugView
             AddChild(marker);
             _relayMarkers.Add(marker);
             Node3D body = PartLook.Standing(PartCatalogue.Relay, new Vec3(at.X, at.Y, _world.Terrain.Height(at.X, at.Y)), i < s.Relays.Count ? s.Relays[i].Yaw : 0);
-            AddChild(body);
+            AddChild(TrueLayer.Put(body));
             _relayBodies.Add(body);
         }
         foreach (LaidMark m in s.Laid) { AddChild(OnMap(m)); _laid.Add(m); }
@@ -72,7 +72,7 @@ public partial class HopperDebugView
         void Lay(string part, Vec3 at, double yaw, Func<bool>? gone)
         {
             Node3D body = PartLook.Standing(part, new Vec3(at.X, at.Y, _world.Terrain.Height(at.X, at.Y)), yaw);
-            AddChild(body);
+            AddChild(TrueLayer.Put(body));
             _leftBodies.Add((body, gone));
         }
         foreach (Decoy d in _world.Decoys) Lay(PartCatalogue.Decoy, d.At, 0, null);

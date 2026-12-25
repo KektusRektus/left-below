@@ -7,9 +7,12 @@ over. The rules are in `sim/Play/Career.cs`, the screen in `game/src/Menu/Depot.
 A new career has a bare hopper (it carries 30 g), two relays and the training site next to the depot. The relays are the one
 thing besides the hopper because no target in any bunker is within reach of the radio at the entry.
 
-The **training site** (`Mission.Course`, `Drill`) is a small bunker with nothing alive in it, no traps and no losses: moving, turning
-to fill in the map, a relay, the target, the way out, each with its text on the left of the screen. It can be repeated; it pays
-once. Units that stay in it come back.
+The **training site** (`Mission.Course`, `Drill`) is a small bunker with nothing alive in it, no traps, no bodies and no losses. An
+instructor talks the operator through it (`LessonPlate`): the empty map, the model of the drone, turning, moving, a relay, taking scans
+back, the cabinet, the way out. A line goes on with ENTER, or when what it asks for is done; what was done before it was asked for is
+read all the same. Until the model appears nothing runs. From the eighth line on the instructor's own small drone follows the unit
+(`EscortPlate`): the unit as it really is, in the middle of the picture, seen from the side the map is seen from. It exists only here. The
+course can be repeated; it pays once. Units that stay in it come back.
 
 ## The tech tree
 T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.cs` for the screen). Every box is one of these:
@@ -66,7 +69,7 @@ shown dimmed until somebody sees better. The machines have moved. Lost units lie
 | Survey | 80 % of the floor one can reach is on the map | lidar or laser |
 | Recover | the foreign unit is at the way in | arm |
 | Black box | the recorder (2 kg) is at the way in | arm |
-| Power | both switches are closed (R). Then nothing sleeps any more | |
+| Power | both switches are closed (R). Then nothing sleeps any more | arm |
 | Clear the floor | nothing hostile is left on the floor. Ammunition is restocked at the way in (U), on this job only; the last contact's rough place is told | a weapon |
 | Signal | the transmitter is found and identified (R beside it), 60 m² are mapped, and the hazards asked for are logged with the right instrument (three readings each) | nothing; instruments only if hazards are asked for |
 | Evidence | a still on which the recogniser is 65 % sure of something hostile | camera |

@@ -268,14 +268,14 @@ public sealed partial class Expedition
     /// <summary>The box of the tech tree whose drawings were found in this run (null: none).</summary>
     public string? Archived => _sites[Setup.TargetFloor] is { Mission.ArchiveRead: true } ? Setup.Archive : null;
 
-    /// <summary>The unit sets about the lever: with its arm if it has one, or it leans on it. With the last one the current is on
+    /// <summary>The unit sets about the lever with its arm; without one it cannot. With the last one the current is on
     /// and nothing sleeps any more.</summary>
     public string Throw(TeamUnit u)
     {
         if (SwitchBy(u) is not { } s) return "No breaker in reach";
-        if (u.Robot is WalkerRobot { Params.Loadout.Arm: { } arm, Towing: null } w)
-            return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, arm.Turn, () => s.On ? "Breaker already closed" : Close(u.Site, s));
-        return Close(u.Site, s);
+        if (u.Robot is not WalkerRobot { Params.Loadout.Arm: { } arm } w) return "ARM not fitted";
+        if (w.Towing is not null) return "ARM holds the tow. Release it first";
+        return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, arm.Turn, () => s.On ? "Breaker already closed" : Close(u.Site, s));
     }
 
     private static string Close(Site site, Mission.Switch s)
@@ -285,7 +285,6 @@ public sealed partial class Expedition
         w.Report(new WorldEvent(w.Time, "switch", s.At));
         w.Noise(s.At, 14);
         if (!site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
-        if (site.Mission.Kind == JobKind.Training) return "Breaker closed";
         site.Mains = true;
         w.Report(new WorldEvent(w.Time, "power", s.At));
         w.Unrest?.Wake(80);

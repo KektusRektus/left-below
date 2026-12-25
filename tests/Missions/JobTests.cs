@@ -50,7 +50,13 @@ public class JobTests
     [Fact]
     public void The_current_comes_back_with_two_switches_and_wakes_everything()
     {
-        Expedition x = Go(JobKind.Power, Pack.Empty);
+        // a lever takes an arm
+        Expedition bare = Go(JobKind.Power, Pack.Empty);
+        Beside(bare.Team[0], bare.Team[0].Site.Mission.Switches[0].At, 0.65);
+        Assert.Contains("not fitted", bare.Throw(bare.Team[0]));
+        Assert.False(bare.Team[0].Site.Mission.Switches[0].On);
+
+        Expedition x = Go(JobKind.Power);
         TeamUnit u = x.Team[0];
         Mission m = u.Site.Mission;
         Assert.Equal(2, m.Switches.Count);
@@ -63,6 +69,9 @@ public class JobTests
             Beside(u, m.Switches[i].At, 0.65);
             Assert.Same(m.Switches[i], x.SwitchBy(u));
             _out.WriteLine("> " + x.Throw(u));
+            var w = (WalkerRobot)u.Robot;
+            for (double end = u.Site.World.Time + 12; u.Site.World.Time < end && w.ArmJob is not null;) u.Site.World.Step();
+            Assert.True(m.Switches[i].On, w.ArmReport);
         }
         x.Check(Nothing);
         Assert.True(x.GoalMet);
@@ -222,12 +231,15 @@ public class JobTests
         for (int r = 0; r < 60; r++)
             foreach (Contract o in (c with { Runs = r }).Offers()) { kinds[o.Kind] = kinds.GetValueOrDefault(o.Kind) + 1; Assert.NotEmpty(Briefing.Task(o)); Assert.InRange(Briefing.Hearsay(o).Count, 1, 3); }
         Assert.False(kinds.ContainsKey(JobKind.Recover) || kinds.ContainsKey(JobKind.BlackBox));
-        Assert.Equal(new[] { JobKind.Own, JobKind.Cabinet, JobKind.Power, JobKind.Signal }, kinds.Keys); // a bare hopper
+        Assert.Equal(new[] { JobKind.Own, JobKind.Cabinet, JobKind.Signal }, kinds.Keys); // a bare hopper
         Career armed = c with { Units = new[] { new Owned("Rover") }, Techs = new[] { "hopper", "rover", "camera", "shotgun", "arm" } };
         for (int r = 0; r < 60; r++) foreach (Contract o in (armed with { Runs = r }).Offers()) kinds[o.Kind] = kinds.GetValueOrDefault(o.Kind) + 1;
         _out.WriteLine("> " + string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}")));
         Assert.Equal(Enum.GetValues<JobKind>().Length - 1, kinds.Count); // (the training is not on offer among them)
         foreach (Contract o in armed.Offers().Take(4)) _out.WriteLine($"> {Briefing.Task(o)} They spoke of {string.Join(", ", Briefing.Hearsay(o))}.");
+        Contract mains = Enumerable.Range(0, 60).SelectMany(r => (armed with { Runs = r }).Offers()).First(o => o.Kind == JobKind.Power);
+        Assert.Equal("ARM", mains.Needs);
+        Assert.False(mains.Equipped(new[] { new Crew(UnitKind.Rover, Pack.Empty) }));
         Contract tow = Enumerable.Range(0, 60).SelectMany(r => (armed with { Runs = r }).Offers()).First(o => o.Kind == JobKind.Recover);
         Assert.False(tow.Equipped(new[] { new Crew(UnitKind.Rover, Pack.Empty) }));
         Assert.True(tow.Equipped(new[] { new Crew(UnitKind.Hopper, Pack.Empty), new Crew(UnitKind.Rover, Pack.Of("arm")) }));

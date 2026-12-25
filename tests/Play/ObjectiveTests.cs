@@ -221,7 +221,7 @@ public class ObjectiveTests(ITestOutputHelper o)
     {
         for (int seed = 1; seed < 60; seed++)
         {
-            PlaySetup s = PlaySetup.Default(seed) with { Unit = UnitKind.Rover, Hazards = HazardLevel.Cursed, Kind = JobKind.Power, Fauna = Fauna.Stalkers, Difficulty = Difficulty.Calm, Return = true };
+            PlaySetup s = PlaySetup.Default(seed) with { Unit = UnitKind.Rover, Pack = Pack.Of("arm"), Hazards = HazardLevel.Cursed, Kind = JobKind.Power, Fauna = Fauna.Stalkers, Difficulty = Difficulty.Calm, Return = true };
             var run = new Expedition(s);
             Site site = run.At(0);
             if (site.Level.Hazards.FirstOrDefault(h => h.Kind == HazardKind.LiveWater) is not { } wet) continue;
@@ -237,6 +237,7 @@ public class ObjectiveTests(ITestOutputHelper o)
             {
                 StandAt(site, run.Team[0], w.At);
                 run.Throw(run.Team[0]);
+                for (double end = site.World.Time + 12; site.World.Time < end && ((WalkerRobot)run.Team[0].Robot).ArmJob is not null;) site.World.Step();
             }
             Assert.True(site.Mains);
             StandAt(site, run.Team[0], wet.At, 0);

@@ -104,67 +104,108 @@ public sealed partial class Mission
 
     // ---------------------------------------------------------------- the training ground
 
-    /// <summary>One thing to try there.</summary>
-    /// <param name="Text">For the list.</param>
-    /// <param name="How">What to do and why, in two or three sentences.</param>
-    public sealed record Lesson(string Id, string Text, string How);
+    /// <summary>One thing the instructor says there.</summary>
+    /// <param name="Say">The words themselves.</param>
+    /// <param name="Task">What is to be done before it goes on, for the list (null: it goes on when the operator has read it).</param>
+    /// <param name="Keys">The keys for it, in a line of their own.</param>
+    public sealed record Lesson(string Id, string Say, string? Task = null, string? Keys = null);
 
     public static readonly IReadOnlyList<Lesson> Course = new Lesson[]
     {
-        new("move", "Go 3 m into the bunker (WASD)", "Hold W A S D: a hopper jumps that way on the screen, others drive. A right click on the map sends a hopper there by itself. The unit sees a few metres ahead with its dToF and nothing else."),
-        new("map", "Get 12 m² on the map", "What the unit measures comes back by radio and is drawn on the map. There is no other view. C turns the unit once around: do it in every new room."),
-        new("relay", "Drop a relay (X)", "Radio dies behind walls, a relay passes it on. Drop it at a corner before the signal is gone, not after. U at the entry gives new ones. Whatever is dropped stays there for the next visit."),
-        new("strobe", "Fire the strobe (L)", "It stops what hunts by eye, within 4 m, for a few seconds. Then it charges again. Nothing lives here: try it."),
-        new("cabinet", "Scan the cabinet", "The map shows a circle: the target is somewhere in it. Once the unit sees it, it gets a box. Drive up to it and face it from less than a metre, then from another side. The bar shows how much is in. With a laser: Z."),
-        new("breaker", "Close the breaker (R, then the key shown)", "Stand next to it and press R. The menu lists everything that can be done here, and the keys that do it. Documents, doors and signal sources work the same way."),
-        new("home", "Return to entry and extract (U twice)", "Nothing is paid until a unit is out. The first U at the entry swaps the battery and takes over what was found, the second one takes the unit out."),
+        new("hello", "Welcome to the unmanned systems operator training grounds. This training covers the basics of drone controls, tasks and dangers."),
+        new("view", "This is the operator view. Notice that nothing is here yet. Each drone has some form of sensors and sends what they measure by radio. The base station joins it all into one point cloud, the one you are about to see."),
+        new("model", "This model represents your drone. It stands where the drone believes it is, in relation to the map it built."),
+        new("spin", "To start a map, a good strategy is to first rotate on the spot. This goes for any type of drone. It also builds a picture of the entrance, which the map will use as a reference.",
+            "Turn once around (C)", "C: one full turn. Q and E: turn by hand."),
+        new("move", "As you move forward and scan more surfaces, they are added to the map. Go 3 m into the bunker.",
+            "Go 3 m into the bunker (WASD)", "W A S D: move, as seen on the screen. Right mouse button: a hopper goes there by itself."),
+        new("relay", "The line on the map is the link between the drone and the base station. Concrete walls block it, so you must use relays, which resend the signal. Drones also resend it for each other. Place a relay before the signal is gone, not after.",
+            "Drop a relay (X)", "X: drop a relay."),
+        new("anchor", "Relays do not move. The map uses them as fixed points, and that helps to keep it true to reality."),
+        new("drone", "Now I realise that this may be overwhelming, and controlling a hopper by the map alone is no easy task. So, for this training only, I sent a small drone behind you to give you a visual reference.",
+            null, "F10: larger picture."),
+        new("rollback", "You may notice that the point cloud is not entirely true to reality. When a drone gets knocked over, its sensors saturate, the odometry gets lost and the map falls apart. The best way to avoid it is prevention: keep enough overlap between scans. If it happens anyway, roll back the last few seconds of scans. Try it now.",
+            "Roll back the scans (BACKSPACE)", "BACKSPACE: erase the last 5 seconds. C: turn around, so that the drone finds its place again."),
+        new("cabinet", "Keep a good eye on the state of your map. It is your main tool as an operator. Now try to find the cabinet and scan it.",
+            "Scan the cabinet", "It is somewhere in the dashed circle. Drop your second relay at the next corner on the way. Face it from less than a metre, then from another side."),
+        new("home", "That is the main objective done. Now get back before your battery runs out. Before you extract, you may want to take a look at the modules and telemetry tabs.",
+            "Return to entry and extract (U twice)", "U at the entry: fresh battery. U again: extract. F6: modules. F7: telemetry."),
     };
 
+    private static readonly int Escort = Index("drone");
+    private static int Index(string id) { for (int i = 0; i < Course.Count; i++) if (Course[i].Id == id) return i; return -1; }
+
     private int _step;
-    private List<Lesson>? _course;
-    /// <summary>What is to be tried now (null: not a training ground, or all done).</summary>
-    public Lesson? Now => _course is { } c && _step < c.Count ? c[_step] : null;
+    /// <summary>What it asks for was done before it was asked: it is read all the same.</summary>
+    private bool _early;
+    private int _judged = -1;
+    /// <summary>How far the units have turned since they were asked to [rad], and where they faced last.</summary>
+    private double[] _turned = Array.Empty<double>(), _faced = Array.Empty<double>();
+
+    /// <summary>What the instructor says now (null: not a training ground, or all said).</summary>
+    public Lesson? Now => Kind == JobKind.Training && _step < Course.Count ? Course[_step] : null;
     /// <summary>Which one of how many.</summary>
-    public (int At, int Of) Step => (_step + 1, _course?.Count ?? 0);
+    public (int At, int Of) Step => (_step + 1, Course.Count);
+    /// <summary>It goes on when the operator says so (<see cref="Next"/>), not by something done.</summary>
+    public bool Waits => Now is { } now && (now.Task is null || _early && _judged == _step && now.Id != "home");
+    /// <summary>Nothing runs yet: it is still being told what one will see.</summary>
+    public bool Held => Now is { Id: "hello" or "view" };
+    /// <summary>The instructor's drone follows the unit and shows it as it is.</summary>
+    public bool Escorted => Kind == JobKind.Training && _step >= Escort;
+
+    /// <summary>The operator has read it.</summary>
+    public bool Next()
+    {
+        if (!Waits) return false;
+        _step++;
+        return true;
+    }
 
     private (List<Objective>, bool) JudgeCourse(MissionEvidence seen, IReadOnlyList<IRobot> units)
     {
-        if (_course is null)
-        {
-            bool strobe = false;
-            foreach (IRobot u in units) strobe |= u is Hopper h ? h.Params.StrobeRange > 0 : u is Robots.Walkers.WalkerRobot w && w.Params.Electronics.StrobeRange > 0;
-            _course = new List<Lesson>();
-            foreach (Lesson s in Course) if (s.Id != "strobe" || strobe) _course.Add(s);
-        }
         (int has, int goal) = Swept(seen, Cabinet);
-        // one after the other; what was done before its turn counts at once
-        while (Now is { } now && Did(now.Id)) _step++;
-        var l = new List<Objective>();
-        for (int i = 0; i < _course.Count && i <= _step; i++)
+        Turn();
+        if (Now is { Task: not null } now)
         {
-            bool done = i < _step;
-            string note = done ? "done" : _course[i].Id switch { "map" => $"{seen.MappedFloorArea:F0}/12 m²", "cabinet" => $"{has}/{goal}", _ => "" };
-            double share = done ? 1 : _course[i].Id switch { "map" => Math.Min(1, seen.MappedFloorArea / 12), "cabinet" => Math.Min(1, (double)has / goal), _ => 0 };
-            l.Add(new Objective(_course[i].Text, done, share, note));
+            bool did = Did(now.Id);
+            if (_judged != _step) (_judged, _early) = (_step, did);
+            else if (did && !_early) _step++;
         }
-        return (l, _step >= _course.Count - 1);
+        var l = new List<Objective>();
+        for (int i = 0; i < Course.Count && i <= _step; i++)
+        {
+            if (Course[i].Task is not { } task) continue;
+            bool done = i < _step, scan = Course[i].Id == "cabinet";
+            l.Add(new Objective(task, done, done ? 1 : scan ? Math.Min(1, (double)has / goal) : 0, done ? "done" : scan ? $"{has}/{goal}" : ""));
+        }
+        return (l, _step >= Course.Count - 1);
+
+        void Turn()
+        {
+            bool first = _judged != _step || _faced.Length != units.Count;
+            if (first) (_turned, _faced) = (new double[units.Count], new double[units.Count]);
+            for (int i = 0; i < units.Count; i++)
+            {
+                Vec3 ahead = Mat3.FromQuat(units[i].Attitude) * new Vec3(1, 0, 0);
+                double yaw = Math.Atan2(ahead.Y, ahead.X);
+                if (!first) _turned[i] += Math.IEEERemainder(yaw - _faced[i], 2 * Math.PI);
+                _faced[i] = yaw;
+            }
+        }
 
         bool Did(string id)
         {
             switch (id)
             {
+                case "spin": return Array.Exists(_turned, t => Math.Abs(t) > 5.5);
                 case "move":
                     foreach (IRobot u in units) if (MathUtil.Hypot(u.Position.X - _spawn.X, u.Position.Y - _spawn.Y) > 3) return true;
                     return false;
-                case "map": return seen.MappedFloorArea >= 12;
                 case "relay":
                     foreach (IRobot u in units) if (u.Radio is { Relays.Count: > 0 }) return true;
                     return false;
+                case "rollback": return seen.Erased > 0;
                 case "cabinet": return has >= goal;
-                case "breaker": return Switches.TrueForAll(s => s.On);
-                case "strobe":
-                    foreach (IRobot u in units) if (u.StrobeFlashes > 0) return true;
-                    return false;
                 default: return false; // (out is out)
             }
         }

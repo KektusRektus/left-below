@@ -33,10 +33,13 @@ public class DrillTests(ITestOutputHelper o)
         Assert.Empty(s.Level.Pits);
         double To(Vec3 p) => MathUtil.Hypot(p.X - s.Level.Spawn.X, p.Y - s.Level.Spawn.Y);
         Aabb b = s.Mission.Cabinet;
-        double cabinet = To(new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, 0)), breaker = To(Assert.Single(s.Mission.Switches).At);
-        o.WriteLine($"> cabinet {cabinet:F1} m, breaker {breaker:F1} m from the entry, level {s.Level.Terrain.Size:F0} m");
+        double cabinet = To(new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, 0));
+        o.WriteLine($"> cabinet {cabinet:F1} m from the entry, level {s.Level.Terrain.Size:F0} m");
         Assert.InRange(cabinet, 3, 14);
-        Assert.InRange(breaker, 3, 14);
+        Assert.Empty(s.Mission.Switches);
+        // somebody keeps the place tidy
+        Assert.Empty(s.Level.Remains);
+        Assert.Empty(s.World.Remains);
     }
 
     [Fact]
@@ -48,39 +51,53 @@ public class DrillTests(ITestOutputHelper o)
         TeamUnit u = x.Team[0];
         Site s = u.Site;
         var h = (Hopper)u.Robot;
-        double area = 0;
-        int cells = 0;
-        var seen = new List<string>();
-        string Step(int most = 1)
-        {
-            x.Check(_ => new MissionEvidence(area, (_, _) => 0, (_, _) => cells));
-            string id = s.Mission.Now?.Id ?? "done";
-            Assert.True(s.Mission.Objectives.Count == s.Mission.Step.At);
-            seen.Add(id);
-            return id;
-        }
+        int cells = 0, erased = 0;
+        Mission m = s.Mission;
+        MissionEvidence Seen(Site _) => new(0, (_, _) => 0, (_, _) => cells) { Erased = erased };
+        string Step() { x.Check(Seen); return m.Now?.Id ?? "done"; }
+        // the talk before anything runs
+        Assert.Equal("hello", m.Now!.Id);
+        Assert.True(m.Held && m.Waits && m.Next());
+        Assert.Equal("view", m.Now.Id);
+        Assert.True(m.Held && m.Next());
+        Assert.Equal("model", Step());
+        Assert.False(m.Held);
+        Assert.True(m.Next());
+        h.Reset(s.Level.Spawn, 0);
+        Assert.Equal("spin", Step());
+        Assert.False(m.Waits);
+        Assert.False(m.Next()); // it has to be done, not read
+        for (int i = 1; i < 11; i++) { h.Reset(s.Level.Spawn, i * 0.5); Assert.Equal("spin", Step()); }
+        h.Reset(s.Level.Spawn, 6.2);
         Assert.Equal("move", Step());
-        Vec2 way = s.Level.NearestWalked(new Vec2((s.Mission.Cabinet.X0 + s.Mission.Cabinet.X1) / 2, (s.Mission.Cabinet.Y0 + s.Mission.Cabinet.Y1) / 2));
+        Vec2 way = s.Level.NearestWalked(new Vec2((m.Cabinet.X0 + m.Cabinet.X1) / 2, (m.Cabinet.Y0 + m.Cabinet.Y1) / 2));
+        Assert.Equal("move", Step());
         h.Reset(way, 0);
-        Assert.Equal("map", Step());
-        area = 13;
         Assert.Equal("relay", Step());
-        Assert.Equal(1, h.Radio!.RelaysLeft); // one was issued
+        Assert.Equal("relay", Step());
+        Assert.False(m.Escorted);
+        Assert.Equal(2, h.Radio!.RelaysLeft); // they were issued
         h.Radio.DropRelay(h.Position);
-        Assert.Equal("cabinet", Step()); // no strobe, no lesson about it
-        Assert.Contains(x.Marks(s), m => m.Name == "CABINET");
-        Assert.DoesNotContain(x.Marks(s), m => m.Name.StartsWith("BREAKER"));
+        Assert.Equal("anchor", Step());
+        Assert.True(m.Next());
+        Assert.Equal("drone", Step());
+        Assert.True(m.Escorted);
+        // what was done before it was asked for is read all the same
+        erased = 1;
+        Assert.True(m.Next());
+        Assert.Equal("rollback", Step());
+        Assert.Equal("rollback", Step());
+        Assert.True(m.Waits && m.Next());
+        Assert.Equal("cabinet", Step());
+        Assert.Contains(x.Marks(s), k => k.Name == "CABINET");
+        Assert.Equal(5, m.Objectives.Count);
         cells = 50;
-        Assert.Equal("breaker", Step());
-        Vec3 at = s.Mission.Switches[0].At;
-        h.Reset(s.Level.NearestWalked(new Vec2(at.X, at.Y)), 0);
-        s.World.Run(1.5);
-        Assert.Contains("closed", x.Throw(u));
         Assert.Equal("home", Step());
+        Assert.False(m.Waits);
         Assert.True(x.GoalMet);
         // in the middle of a save as well
         Expedition again = Expedition.Resume(RunState.Parse(x.Save().Write())!, UnitKind.All, out _)!;
-        again.Check(_ => new MissionEvidence(area, (_, _) => 0, (_, _) => cells));
+        again.Check(_ => new MissionEvidence(0, (_, _) => 0, (_, _) => cells));
         Assert.Equal("home", again.At(0).Mission.Now!.Id);
         h.Reset(s.Level.Spawn, 0);
         s.World.Run(1.5);
@@ -99,6 +116,42 @@ public class DrillTests(ITestOutputHelper o)
         Assert.Equal(c.Write(), same.Write());
     }
 
+    /// <summary>The first relay is dropped where the lesson about it comes, a few metres in. One more brings the signal to the
+    /// cabinet, so nobody gets stuck in the course.</summary>
+    [Fact]
+    public void Its_relays_reach_the_cabinet()
+    {
+        var c = new Career();
+        var x = new Expedition(c.Go(c.Course(), Bare));
+        BunkerLevel l = x.At(0).Level;
+        Aabb b = x.At(0).Mission.Cabinet;
+        Vec2 t = l.NearestWalked(new Vec2((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2));
+        var at = new Vec3(t.X, t.Y, 0.1);
+        var link = new Saltopto.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base) { SecondAntenna = l.Antenna };
+        Assert.Equal(2, link.Params.MaxRelays);
+        bool[] walk = l.Walk();
+        var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 23 == 0)
+            .Select(k => new Vec3(l.Terrain.Origin + (k % l.OpenN + 0.5) * l.OpenCell, l.Terrain.Origin + (k / l.OpenN + 0.5) * l.OpenCell, 0.1)).ToList();
+        double Off(Vec3 p) => MathUtil.Hypot(p.X - l.Spawn.X, p.Y - l.Spawn.Y);
+        double Level(params Vec3[] relays)
+        {
+            link.Relays.Clear();
+            link.Relays.AddRange(relays);
+            link.RelayVersion++;
+            link.UpdateChannel(0, at);
+            return link.Rssi - link.Fade;
+        }
+        // (places in the room the unit starts in)
+        var first = cells.Where(p => Off(p) is > 3 and < 3.6 && p.Y < l.Spawn.Y + 3).Take(6).ToList();
+        Assert.NotEmpty(first);
+        foreach (Vec3 one in first)
+        {
+            var best = cells.Where(p => Off(p) < 12).Select(p => (At: p, Rssi: Level(one, p))).MaxBy(p => p.Rssi);
+            o.WriteLine($"> first at {one.X:F1} {one.Y:F1}: alone {Level(one):F0} dBm, with one at {best.At.X:F1} {best.At.Y:F1} {best.Rssi:F0} dBm");
+            Assert.True(best.Rssi > -84);
+        }
+    }
+
     /// <summary>The first bunkers have to be possible with what everybody starts with. Without relays there is no signal at any
     /// target; two, as many as a hopper lifts, are enough for each of them when they stand well.</summary>
     [Fact]
@@ -109,7 +162,7 @@ public class DrillTests(ITestOutputHelper o)
         foreach (int seed in new[] { 1, 9, 77, 2026 })
         {
             var c = new Career { Seed = seed };
-            foreach (Contract job in c.Offers()) foreach (JobKind kind in new[] { JobKind.Cabinet, JobKind.Power, JobKind.Signal }) work.Add((seed, job, kind));
+            foreach (Contract job in c.Offers()) foreach (JobKind kind in new[] { JobKind.Cabinet, JobKind.Signal }) work.Add((seed, job, kind));
         }
         System.Threading.Tasks.Parallel.ForEach(work, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 6 }, w =>
         {
@@ -118,7 +171,6 @@ public class DrillTests(ITestOutputHelper o)
             Site s = x.At(x.Setup.TargetFloor);
             var goals = new List<Vec3>();
             if (kind is JobKind.Cabinet) goals.Add(new Vec3((s.Mission.Cabinet.X0 + s.Mission.Cabinet.X1) / 2, (s.Mission.Cabinet.Y0 + s.Mission.Cabinet.Y1) / 2, 0));
-            foreach (Mission.Switch q in s.Mission.Switches) goals.Add(q.At);
             if (s.Mission.Goal is { } g) goals.Add(g);
             var link = new Saltopto.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Hopper), s.Level.Terrain, new Rng(1), s.Level.Base) { SecondAntenna = s.Level.Antenna };
             bool[] walk = s.Level.Walk();

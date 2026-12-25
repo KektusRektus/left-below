@@ -241,6 +241,8 @@ public sealed partial class BaseStation
 
     /// <summary>Raised after <see cref="Erase"/>.</summary>
     public event Action? Erased;
+    /// <summary>How often that was done.</summary>
+    public int Erasures { get; private set; }
     private readonly List<(double From, double To)> _erased = new();
     private double _newest;
     private MapCorrection _before;
@@ -297,6 +299,7 @@ public sealed partial class BaseStation
         BatchDone(true);
         _since.Clear();
         _relocate = Map.Count >= 200 ? RelocateBatches : 0;
+        Erasures++;
         Erased?.Invoke();
         return (frames, points);
     }

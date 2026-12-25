@@ -69,28 +69,56 @@ public partial class MissionPanel : VBoxContainer
     }
 }
 
-/// <summary>On the training ground: what is to be tried now, and how.</summary>
+/// <summary>On the training ground: what the instructor says, over the tool bar. It goes on when it was read, or when what it asks
+/// for is done.</summary>
 public partial class LessonPlate : HudPlate
 {
-    private readonly Label _title, _how;
+    public const float Wide = 660;
+    /// <summary>Letters a second.</summary>
+    private const double Pace = 90;
 
-    public LessonPlate() : base(6)
+    private readonly Label _title, _say, _keys;
+    private readonly RibbonKey _next;
+    private Mission.Lesson? _shown;
+    private double _said;
+
+    /// <summary>The key or the button for the next one.</summary>
+    public event System.Action? Next;
+
+    public LessonPlate() : base(7)
     {
         Visible = false;
-        _title = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.WsEdit);
-        _how = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
-        _how.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        Content.AddChild(_title);
-        Content.AddChild(_how);
         Tone = TerminalStyle.WsEdit;
+        CustomMinimumSize = new Vector2(Wide, 0);
+        _title = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.WsEdit);
+        _say = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
+        _say.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        // (the plate has its size from the first letter on)
+        _say.VisibleCharactersBehavior = TextServer.VisibleCharactersBehavior.CharsAfterShaping;
+        _keys = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Acc);
+        _keys.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _next = new RibbonKey("ENTER continue") { SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
+        _next.Pressed += () => Next?.Invoke();
+        foreach (Control c in new Control[] { _title, _say, _keys, _next }) Content.AddChild(c);
     }
 
-    public void Show(Mission m)
+    public void Show(Mission m, double delta)
     {
-        Visible = m.Kind == JobKind.Training && m.Now is not null && m.Result == MissionResult.Running;
+        Visible = m.Now is not null && m.Result == MissionResult.Running;
         if (m.Now is not { } now) return;
-        _title.Text = $"TRAINING {m.Step.At}/{m.Step.Of}";
-        _how.Text = now.How;
+        if (!ReferenceEquals(now, _shown))
+        {
+            _shown = now;
+            _said = 0;
+            _title.Text = $"TRAINING {m.Step.At}/{m.Step.Of}";
+            _say.Text = now.Say;
+            _keys.Text = now.Keys ?? "";
+            _keys.Visible = now.Keys is not null;
+        }
+        _said += delta * Pace;
+        int all = _say.GetTotalCharacterCount();
+        _say.VisibleCharacters = _said >= all ? -1 : (int)_said;
+        _next.Visible = m.Waits;
     }
 }
 
@@ -141,7 +169,7 @@ public partial class ReviewPanel : PanelContainer
         int contacts = System.Linq.Enumerable.Sum(h.Things, t => t.Breed.Contact ? t.Attacks : 0), sightings = System.Linq.Enumerable.Sum(h.Things, t => t.SeenCount);
         var lines = new List<string>();
         if (!ok) lines.Add("> " + run.FailReason);
-        foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}{(o.Note.Length > 0 ? $"  ({o.Note})" : "")}");
+        foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}{(o.Note.Length > 0 && o.Note != "done" ? $"  ({o.Note})" : "")}");
         lines.Add("");
         lines.Add($"Time            T+{m.EndTime ?? h.World.Time:F0} s");
         lines.Add(h.Walker is { } wk ? $"Steps           {wk.Drive.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");

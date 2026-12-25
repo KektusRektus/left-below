@@ -227,8 +227,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         // (a hopper of the depot has no rack: it takes the relays it was given)
         bool rack = !Bare || c.Unit.Design is not null;
         int packed = c.Unit.Design is null ? c.Pack.For(c.Unit.RackOf(Bare)).Count(Saltopto.Sim.Design.PartCatalogue.Relay) : 0;
-        // (the course is about them as well: whoever forgot them gets one)
-        if (Kind == Missions.JobKind.Training && !rack) packed = Math.Max(1, packed);
+        // (the course is about them as well: whoever forgot them gets two, as many as it takes)
+        if (Kind == Missions.JobKind.Training && !rack) packed = Math.Max(2, packed);
         return RadioOf(c.Unit) with { MaxRelays = (rack ? c.Unit.Relays + 2 * StepOf(Upgrade.Relays) : 0) + packed };
     }
 
@@ -328,6 +328,6 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Dead = Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Dead = Kind == Missions.JobKind.Training ? 0 : Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
     };
 }

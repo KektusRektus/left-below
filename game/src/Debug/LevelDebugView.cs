@@ -58,6 +58,14 @@ public partial class LevelDebugView : Node3D
     /// <summary>Raised when a unit came to another floor.</summary>
     public event System.Action<Saltopto.Sim.Play.TeamUnit>? Arrived;
     public bool TruthShown => _showTruth;
+    /// <summary>The instructor still talks: nothing runs, and no key reaches a unit.</summary>
+    public bool Held => _run.At(0).Mission.Held;
+    /// <summary>Where the map is seen from [deg].</summary>
+    public float MapYaw => _camera.YawDeg;
+    /// <summary>What is really there is drawn: for the truth view, or for the instructor's drone alone.</summary>
+    private bool Filmed => _showTruth || _run.At(0).Mission.Escorted;
+    private bool _filmed;
+    private DirectionalLight3D _sun = null!;
     public bool Paused { get; set; }
     /// <summary>Simulated seconds per real second.</summary>
     public double TimeScale { get; set; } = 1.0;
@@ -134,7 +142,9 @@ public partial class LevelDebugView : Node3D
         if (Runner.Busy || Runner.Waiting) { _owed += delta; return; } // (what is shown stays as it is; the time is made up for)
         delta += _owed;
         _owed = 0;
-        if (!Paused)
+        bool still = Paused || Held;
+        if (Filmed != _filmed) ApplyTruthVisibility();
+        if (!still)
         {
             foreach (HopperDebugView v in _views.Values) if (v.Present) v.StepAutonomy(_ran);
             var moved = _run.Step();
@@ -149,7 +159,7 @@ public partial class LevelDebugView : Node3D
             _resultSeen = _run.Result;
         }
         foreach (HopperDebugView v in _views.Values) if (v.Afoot) v.ReadKeyboard();
-        _ran = Paused ? 0 : delta * TimeScale;
+        _ran = still ? 0 : delta * TimeScale;
         double ahead = _ran;
         Runner.Next(() => Simulate(ahead));
         if (_hopper is { Station.LastFrame: { } seen }) CloudOf(_hopper.Site).Centre = seen.Position;
@@ -163,7 +173,7 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) ShowStray(f);
         foreach (Storey f in _storeys)
             if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
-        if (!_showTruth) return;
+        if (!Filmed) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
@@ -205,6 +215,7 @@ public partial class LevelDebugView : Node3D
         return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
         { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == Saltopto.Sim.Protocol.Sighting.Hostile && d.Confidence >= Saltopto.Sim.Missions.Mission.Certain))),
+            Erased = on.Sum(v => v.Station.Erasures),
             Signal = on.Max(v => v.Station.Instruments.Strongest),
             Readings = k => on.Sum(v => v.Station.Instruments.CountOf(k switch
             {
@@ -414,13 +425,13 @@ public partial class LevelDebugView : Node3D
         Remember(f);
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
-        f.Root.AddChild(field);
+        f.Root.AddChild(TrueLayer.Put(field));
         f.Truth.Add(field);
         foreach (Prim p in level.Terrain.Prims)
         {
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
-            f.Root.AddChild(mi);
+            f.Root.AddChild(TrueLayer.Put(mi));
             if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
@@ -429,6 +440,7 @@ public partial class LevelDebugView : Node3D
         {
             var body = RemainsView.Build(r);
             f.Root.AddChild(body);
+            TrueLayer.Put(body);
             f.Truth.Add(body);
             f.Dead.Add(body);
         }
@@ -443,7 +455,7 @@ public partial class LevelDebugView : Node3D
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Position = SimConvert.ToGodot(new Saltopto.Sim.Numerics.Vec2(h.At.X, h.At.Y), 0.03),
             };
-            f.Root.AddChild(ball);
+            f.Root.AddChild(TrueLayer.Put(ball));
             f.Truth.Add(ball);
             if (h.Kind == HazardKind.LiveWater) f.Live.Add(ball);
         }
@@ -489,15 +501,20 @@ public partial class LevelDebugView : Node3D
 
     private void ApplyTruthVisibility()
     {
+        _filmed = Filmed;
+        _camera.CullMask = _showTruth ? TrueLayer.All : TrueLayer.All & ~TrueLayer.Bit;
+        // (a camera sees only the lights of its layers: the drone has a lamp of its own. What it films throws no shadow on the map)
+        _sun.ShadowEnabled = _showTruth;
         foreach (Storey f in _storeys)
         {
-            foreach (Node3D n in f.Truth) n.Visible = _showTruth;
-            foreach (Node3D n in f.Ceiling) n.Visible = _showTruth && _showCeiling;
+            foreach (Node3D n in f.Truth) n.Visible = _filmed;
+            foreach (Node3D n in f.Ceiling) n.Visible = _showTruth ? _showCeiling : _filmed;
         }
         foreach (HopperDebugView v in _views.Values)
         {
             v.TruthShown = _showTruth && v.Present;
-            v.SharedShown = _showTruth;
+            v.Filmed = _filmed && v.Present;
+            v.SharedShown = _filmed;
             v.HudVisible = !OperatorView && ReferenceEquals(v, _hopper);
         }
     }
@@ -559,6 +576,8 @@ public partial class LevelDebugView : Node3D
         if (!_materials.TryGetValue(index, out var mat))
         {
             mat = new StandardMaterial3D { AlbedoColor = SimConvert.ToColor(SimMaterials.All[index].Color), Roughness = 0.9f };
+            if (index == SimMaterials.Concrete) Surfaces.Lay(mat, Surfaces.Wall);
+            else if (index == SimMaterials.ConcreteFloor) Surfaces.Lay(mat, Surfaces.Floor);
             if (SimMaterials.All[index].Glows) mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             _materials[index] = mat;
         }
@@ -663,8 +682,8 @@ public partial class LevelDebugView : Node3D
             {
                 int k = iy * n + ix;
                 // Godot treats clockwise triangles (seen from the front) as front faces.
-                indices[w++] = k; indices[w++] = k + 1; indices[w++] = k + n;
-                indices[w++] = k + 1; indices[w++] = k + n + 1; indices[w++] = k + n;
+                indices[w++] = k; indices[w++] = k + n; indices[w++] = k + 1;
+                indices[w++] = k + 1; indices[w++] = k + n; indices[w++] = k + n + 1;
             }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -674,12 +693,9 @@ public partial class LevelDebugView : Node3D
         arrays[(int)Mesh.ArrayType.Index] = indices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return new MeshInstance3D
-        {
-            Name = "Heightfield",
-            Mesh = mesh,
-            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
-        };
+        var ground = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        Surfaces.Lay(ground, Surfaces.Floor);
+        return new MeshInstance3D { Name = "Heightfield", Mesh = mesh, MaterialOverride = ground };
     }
 
     private static void AddMarker(Storey f, Terrain t, Saltopto.Sim.Numerics.Vec2 at, Color color, string text)
@@ -714,7 +730,7 @@ public partial class LevelDebugView : Node3D
         };
         _environment = env;
         AddChild(new WorldEnvironment { Environment = env });
-        AddChild(new DirectionalLight3D
+        AddChild(_sun = new DirectionalLight3D
         {
             ShadowEnabled = true,
             RotationDegrees = new Vector3(-60, 35, 0),
