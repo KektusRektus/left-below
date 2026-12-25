@@ -130,8 +130,8 @@ public sealed class Rover : ChassisBody
     // drive force of each side in the last step, cut when it is over what the motors have
     private double _pushLeft, _pushRight;
 
-    // what the motors push with along the body, less what of it is felt as acceleration [m/s²], smoothed; what holds it
-    private double _held, _stuckFor;
+    // what the motors push with along the body, and what is felt of it as acceleration [m/s²], smoothed
+    private double _effort, _felt, _stuckFor;
     private Vec3 _was;
     private const double HeldTime = 0.05, HeldFrom = 1.5;
 
@@ -146,7 +146,7 @@ public sealed class Rover : ChassisBody
     public (double Left, double Right) WheelSpeed => (_left, _right);
     /// <summary>A side is pushing with all it has and not getting anywhere.</summary>
     public bool Straining { get; private set; }
-    public override bool HeldBack => Math.Abs(_held) > HeldFrom;
+    public override bool HeldBack => Math.Abs(_effort) > HeldFrom && Math.Sign(_effort) * (_effort - _felt) > HeldFrom;
     /// <summary>A flap on the back levers it over its own wheels.</summary>
     protected override double RightingTorque => 1.4 * _p.BodyMass * G * (_p.HalfTrack + 0.02);
     public override double StepLoudness => _p.Tracked ? 1.0 : 0.4;
@@ -155,7 +155,7 @@ public sealed class Rover : ChassisBody
 
     protected override void OnReset()
     {
-        _speed = _turn = _turnFix = _left = _right = _pushLeft = _pushRight = _held = _stuckFor = 0;
+        _speed = _turn = _turnFix = _left = _right = _pushLeft = _pushRight = _effort = _felt = _stuckFor = 0;
         _was = Vec3.Zero;
         Array.Clear(_bristle);
     }
@@ -247,7 +247,8 @@ public sealed class Rover : ChassisBody
         Vec3 fore = r * Vec3.UnitX;
         double felt = Vec3.Dot(Velocity - _was, fore) / Dt + G * fore.Z;
         _was = Velocity;
-        _held += (drive / _p.BodyMass - felt - _held) * (Dt / HeldTime);
+        _effort += (drive / _p.BodyMass - _effort) * (Dt / HeldTime);
+        _felt += (felt - _felt) * (Dt / HeldTime);
         Straining = strain && Math.Abs(_speed) > 0.05 && Math.Abs(Vec3.Dot(Velocity, r * Vec3.UnitX)) < 0.25 * Math.Abs(_speed);
         // (spinning its wheels is no better than straining)
         _stuckFor = Math.Abs(_speed) > 0.05 && Math.Abs(Vec3.Dot(Velocity, fore)) < 0.25 * Math.Abs(_speed) ? _stuckFor + Dt : 0;

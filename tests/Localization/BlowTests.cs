@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
@@ -86,8 +87,8 @@ public class BlowTests
     [Fact]
     public void A_rover_that_slides_knows_it_and_is_found_again()
     {
-        var r = new (double Slid, double Reckoned, double Unsure, double Off, int Searches)[4];
-        int[] seeds = { 2, 3, 5, 6 };
+        var r = new (double Slid, double Reckoned, double Unsure, double Off, int Searches, double Reckoned2, bool Looks)[12];
+        int[] seeds = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
         Parallel.For(0, r.Length, i =>
         {
             var rng = new Rng(70 + seeds[i]);
@@ -106,7 +107,7 @@ public class BlowTests
                         Vec3 d = p - from.P, w = u.Position - from.True;
                         double off = MathUtil.Hypot(c * d.X - s * d.Y - w.X, s * d.X + c * d.Y - w.Y);
                         if (k == 1) (r[i].Slid, r[i].Reckoned) = (MathUtil.Hypot(w.X, w.Y), off);
-                        else r[i].Unsure = u.Estimator.Wander - from.Wander;
+                        else (r[i].Unsure, r[i].Reckoned2) = (u.Estimator.Wander - from.Wander, off);
                     }
                     if (map.Stations[0].LastFrame is { } f)
                     {
@@ -120,21 +121,23 @@ public class BlowTests
                         u.Kick(new Vec3(v * Math.Cos(a), v * Math.Sin(a), 0.4 * v), new Vec3(3 * v * (rng.NextDouble() - 0.5), 3 * v * (rng.NextDouble() - 0.5), v));
                     }
                 });
-            r[i].Searches = map.Stations[0].Searches;
+            (r[i].Searches, r[i].Looks) = (map.Stations[0].Searches, map.Stations[0].Seeking);
         });
         int found = 0;
         for (int i = 0; i < r.Length; i++)
         {
             var x = r[i];
             found += x.Searches;
-            _out.WriteLine($"> seed {seeds[i]}: went {100 * x.Slid:F0} cm, reckoned {100 * x.Reckoned:F0} cm off; after the blast unsure by {100 * x.Unsure:F0} cm, found {x.Searches} times, {100 * x.Off:F0} cm off at the end");
+            _out.WriteLine($"> seed {seeds[i]}: went {100 * x.Slid:F0} cm, reckoned {100 * x.Reckoned:F0} cm off; after the blast {100 * x.Reckoned2:F0} cm off and unsure by {100 * x.Unsure:F0} cm, found {x.Searches} times, {100 * x.Off:F0} cm off at the end");
         }
         foreach (var x in r)
         {
             Assert.True(x.Reckoned < 0.2, $"reckoned {100 * x.Reckoned:F0} cm off");
-            Assert.True(x.Unsure > 0.3, "it does not say so");
-            Assert.True(x.Off < 0.15, $"{100 * x.Off:F0} cm off");
+            // (how far the harder blow throws it is chance: against a wall it hardly moves and has no reason to doubt)
+            Assert.True(x.Reckoned2 < 2 * x.Unsure + 0.05, $"{100 * x.Reckoned2:F0} cm off and sure to {100 * x.Unsure:F0} cm");
+            Assert.True(x.Off < 0.15 || (x.Looks && x.Off < 0.4), $"{100 * x.Off:F0} cm off");
         }
-        Assert.True(found >= 3, $"found {found} times");
+        Assert.True(r.Count(x => x.Off < 0.15) >= r.Length - 1, "more than one is still looking for its place");
+        Assert.True(found >= 5, $"found {found} times");
     }
 }

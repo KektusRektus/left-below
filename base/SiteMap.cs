@@ -163,7 +163,8 @@ public sealed partial class SiteMap
         {
             var (agree, known) = reference.Agree(pts, default);
             if (to == last && from == 0) s.Fit = known > 0.3 ? MathUtil.Clamp(agree / known, 0, 1) : null;
-            if (agree < 0.55)
+            // (where nearly all it sees is new nothing says that it is wrong, and rooms look alike)
+            if (agree < 0.55 && (known > KnownGround || Fell(s, last)))
             {
                 FitResult r = reference.Find(pts, 1.2, 60 * MathUtil.Deg);
                 if (!Good(r)) r = reference.Find(pts, 3, Math.PI);
@@ -210,6 +211,16 @@ public sealed partial class SiteMap
             return null;
         }
         return null;
+    }
+
+    /// <summary>With less than this share of what a unit sees on any map it has come somewhere new.</summary>
+    private const double KnownGround = 0.2;
+
+    /// <summary>It tipped over since the piece its own map is held against ends: it may be anywhere.</summary>
+    private static bool Fell(BaseStation s, int last)
+    {
+        for (int n = Math.Max(0, last - Fresh); n <= last; n++) if (s.Lean(n) > 0.3) return true;
+        return false;
     }
 
     private static bool Good(FitResult r) => r.Near > 0.6 && r.After > 0.5 && r.After > r.Before + 0.15 && r.Rival < 0.85 * r.After;

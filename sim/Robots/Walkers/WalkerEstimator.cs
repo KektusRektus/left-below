@@ -131,8 +131,9 @@ public sealed class WalkerEstimator
     /// from the joint encoders). As a body-frame measurement it also depends on the attitude: y = Rᵀv, so the
     /// filter does not mistake a heading error for a velocity error.</summary>
     /// <param name="slips">Wheels or feet, which may slip; a camera that watches the floor go by does not.</param>
+    /// <param name="calm">The inertial sensors feel nothing but gravity: it does not slide or tumble.</param>
     /// <param name="held">Something holds the unit against its motors (<see cref="Locomotion.ILocomotion.HeldBack"/>).</param>
-    public void UpdateBodyVelocity(Vec3 vBody, double sigma, bool slips = true, bool held = false)
+    public void UpdateBodyVelocity(Vec3 vBody, double sigma, bool slips = true, bool held = false, bool calm = true)
     {
         Mat3 r = Mat3.FromQuat(Attitude);
         Vec3 pred = r.TransposeMultiply(Velocity);
@@ -151,11 +152,12 @@ public sealed class WalkerEstimator
             }
         Span<double> res = stackalloc double[] { vBody.X - pred.X, vBody.Y - pred.Y, vBody.Z - pred.Z };
         var off = new Vec3(res[0], res[1], res[2]);
+        if (!held || !calm) _heldFor = 0;
         if (!slips) Believe(off.Length, sigma);
         else if (held && !Fits(off.Length, sigma))
         {
-            // the wheels turn on the spot, however evenly
-            UpdateStill(0.1);
+            // the wheels turn on the spot, however evenly (a blow feels like that too, for a moment)
+            if ((_heldFor += SpeedPeriod) > HeldFor) UpdateStill(0.1);
             (Adrift, _drift0, _steady, _adriftFor) = (true, r * off, 0, 0);
             return;
         }
@@ -209,7 +211,9 @@ public sealed class WalkerEstimator
     /// <summary>It slides or was hit hard: it goes by its inertial sensors alone.</summary>
     public bool Adrift { get; private set; }
     private Vec3 _drift0;
-    private double _steady, _adriftFor;
+    private double _steady, _adriftFor, _heldFor;
+    /// <summary>Held for so long it stands [s].</summary>
+    private const double HeldFor = 0.3;
     /// <summary>Beyond so many standard deviations a speed does not fit.</summary>
     private const double Gate = 3;
     /// <summary>Time between speed measurements, how long and within what [m/s] the difference has to stay the same, and after what time

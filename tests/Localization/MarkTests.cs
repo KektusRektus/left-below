@@ -20,19 +20,23 @@ public class MarkTests
     [Fact]
     public void Relays_put_a_unit_that_lost_its_place_back()
     {
-        int[] seeds = { 2, 7, 8 };
-        var off = new double[6];
-        System.Threading.Tasks.Parallel.For(0, 6, i =>
+        // (bunkers in which it has a relay in sight after the knock)
+        int[] seeds = { 1, 2, 4, 6, 7, 8 };
+        var off = new double[12];
+        System.Threading.Tasks.Parallel.For(0, 12, i =>
         {
             TeamMapResult r = TeamMapScenario.Run(seeds[i / 2], 2, 60, (m, st) => { foreach (var b in st) m.Join(b); },
                 kinds: new[] { UnitKind.Rover, UnitKind.Scout }, jolt: 0.7, relays: 10, marks: i % 2 == 1);
             off[i] = r.Units[1];
         });
-        for (int i = 0; i < 6; i += 2)
+        int lost = 0;
+        for (int i = 0; i < 12; i += 2)
         {
             _out.WriteLine($"> seed {seeds[i / 2]}: {off[i] * 100:F0} cm off without, {off[i + 1] * 100:F0} cm with relays");
-            Assert.True(off[i + 1] < 0.25 && off[i + 1] < off[i]);
+            Assert.True(off[i + 1] < 0.25);
+            if (off[i] > 1) lost++;
         }
+        Assert.True(lost >= 4, "without relays it finds back too: the test shows nothing");
     }
 
     /// <summary>What goes over the radio is a measurement from the unit, right within its stated error, and only of relays that

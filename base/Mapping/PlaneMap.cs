@@ -111,6 +111,8 @@ public sealed class PlaneMap
         var few = new List<SweepPoint>();
         for (int i = 0; i < pts.Count; i += 1 + pts.Count / TryPoints) few.Add(pts[i]);
         if (few.Count < 60) return null;
+        Vec3 cen = Vec3.Zero;
+        foreach (SweepPoint s in few) cen += s.P * (1.0 / few.Count);
         int n = (int)Math.Ceiling(reach / TryStep);
         var starts = new List<Vec3>();
         for (int i = -n; i <= n; i++)
@@ -124,8 +126,14 @@ public sealed class PlaneMap
         static double Score(SweepFit f) => f.Rms < 0.07 && f.Used >= 30 ? f.On * Math.Min(1, f.Known / 0.6) : 0;
         var tried = new SweepFit[starts.Count];
         System.Threading.Tasks.Parallel.For(0, tried.Length, i => tried[i] = From(starts[i], few));
+        // of places that look alike the nearer one is the likelier: the reckoning is off by a third of the reach, more or less
+        double Likely(int i)
+        {
+            Vec3 d = tried[i].Move.Apply(cen) - cen;
+            return Score(tried[i]) * Math.Exp(-0.5 * (d.X * d.X + d.Y * d.Y) / (4 * reach * reach / 9));
+        }
         int best = 0;
-        for (int i = 1; i < tried.Length; i++) if (Score(tried[i]) > Score(tried[best])) best = i;
+        for (int i = 1; i < tried.Length; i++) if (Likely(i) > Likely(best)) best = i;
         if (Score(tried[best]) < 0.55) return null;
         // all the points from there
         MapMove m = tried[best].Move;

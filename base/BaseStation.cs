@@ -123,7 +123,7 @@ public sealed class BaseStation
         _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear(); Sweeps.Clear();
         _wait.Clear(); _loose.Clear(); _lost = 0; LostSince = null; Surfaces = new PlaneMap(); Held = false;
         _erased.Clear(); _since.Clear(); _relocate = 0; _seeking = 0; _votes.Clear(); _unplaced.Clear(); _heldBack.Clear();
-        _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
+        _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); _wary.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
         _sole = null;
         Movables.Clear();
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
@@ -288,7 +288,7 @@ public sealed class BaseStation
             AnchorScans = _anchorNodes.Count;
             if (AnchorScans == 0) Anchors = null;
         }
-        LostSince = null; _lost = 0;
+        LostSince = null; _lost = 0; _wary.Clear();
         (_markFine, _markGood, _solvedAt) = (Math.Min(_markFine, Matcher.LastNode), Math.Min(_markGood, Matcher.LastNode), Math.Min(_solvedAt, Matcher.LastNode));
         if (LastSpinPath > Matcher.Path) LastSpinPath = null;
         ChangedFrom = (Math.Min(ChangedFrom.Frames, Matcher.Log.Count), Math.Min(ChangedFrom.Scans, _lidarLog.Count));
@@ -466,7 +466,7 @@ public sealed class BaseStation
         Matcher.MoveFrom(node, move);
         _sole += move.Shift.Z;
         Changed(Matcher.NodeFrames(node).First);
-        _loose.Clear(); _lost = 0; LostSince = null; _markErr.Clear();
+        _loose.Clear(); _lost = 0; LostSince = null; _markErr.Clear(); _wary.Clear();
         if (_seeking > 0 && _lidarLog.Count > 0) (_sure, _seeking) = (_lidarLog[^1].Wander, 0);
         _votes.Clear(); _unplaced.Clear();
         _spin.Clear(); _spinFix.Clear();
@@ -1248,6 +1248,8 @@ public sealed class BaseStation
     private bool _solve;
     /// <summary>Nodes between two sights of one relay on record, and between two solves for them.</summary>
     private const int MarkNodes = 3, SolveNodes = 25;
+    /// <summary>Sights that contradict each other are waited with for so many nodes (about 4 s): by then those from before a jump are gone.</summary>
+    private const int ClearNodes = 12;
     /// <summary>So far off [m] (beside what the measurement itself may be off) the map is mended.</summary>
     private const double MarkSlack = 0.05;
 
@@ -1282,7 +1284,7 @@ public sealed class BaseStation
             if (_markNode.TryGetValue(s.Id, out int was) && n - was < MarkNodes && was <= n) continue;
             _markNode[s.Id] = n;
             Vec3 seen = Pose4.Compose(step, Pose4.Between(here, new Pose4(at, here.Yaw))).P;
-            graph.AddSight(n, s.At, seen, Math.Max(0.03, s.Sigma));
+            _wary.Add((n, s.Id, s.At, seen, Math.Max(0.03, s.Sigma)));
         }
         double ex = 0, ey = 0, w = 0;
         foreach (var e in _markErr) { ex += (e.At.X - e.Seen.X) * e.Weight; ey += (e.At.Y - e.Seen.Y) * e.Weight; w += e.Weight; }
@@ -1292,20 +1294,49 @@ public sealed class BaseStation
             _markBad = 0;
             _markFine = n;
             if (apart > 1.5) _markGood = n;
+            Trust(0);
         }
         else if (++_markBad >= 2)
         {
-            _markBad = 0;
-            if (Astray() is { } move) MoveFrom(Slip(Math.Min(_markFine + 1, n), n), move);
-            else _solve = true;
+            int cut = Slip(Math.Min(_markFine + 1, n), n);
+            if (Astray(out bool clear) is { } move)
+            {
+                _markBad = 0;
+                Trust(cut);
+                MoveFrom(cut, move);
+            }
+            else if (clear || n - _markFine > ClearNodes)
+            {
+                // it drifted, or one relay is all there is; what still contradicts itself is from about a jump
+                _markBad = 0;
+                Trust(clear ? 0 : cut);
+                _solve = true;
+            }
         }
+    }
+
+    /// <summary>Sights that did not fit and are not in the graph yet. When it was thrown some of them hang on a node from before
+    /// that, turned by all that it was thrown: they would pull the graph out of shape.</summary>
+    private readonly List<(int Node, int Id, Vec3 At, Vec3 Seen, double Sigma)> _wary = new();
+
+    /// <summary>The waiting sights go into the graph, those from before node <paramref name="from"/> do not.</summary>
+    private void Trust(int from)
+    {
+        foreach (var s in _wary)
+        {
+            if (s.Node >= from) Matcher.Graph!.AddSight(s.Node, s.At, s.Seen, s.Sigma);
+            else if (_markNode.TryGetValue(s.Id, out int at) && at == s.Node) _markNode.Remove(s.Id);
+        }
+        _wary.Clear();
     }
 
     /// <summary>It is far off (it fell, it was knocked about): the move that puts it right, from the last sights. One relay
     /// alone gives the shift, two the turn too. Done at once and as one piece: it is a jump, or its wheels spin and it slides on
     /// while a solve is still under way.</summary>
-    private MapMove? Astray()
+    /// <param name="clear">The sights agree with each other.</param>
+    private MapMove? Astray(out bool clear)
     {
+        clear = false;
         double w = 0, apart = 0;
         Vec3 a = default, b = default;
         foreach (var e in _markErr)
@@ -1315,20 +1346,24 @@ public sealed class BaseStation
         }
         if (_markErr.Count < 4) return null;
         (a, b) = (a * (1 / w), b * (1 / w));
-        double c = 0, s = 0;
+        double c = 0, s = 0, spread = 0;
         foreach (var e in _markErr)
         {
             Vec3 p = e.Seen - a, q = e.At - b;
+            spread += e.Weight * (q.X * q.X + q.Y * q.Y);
             c += e.Weight * (p.X * q.X + p.Y * q.Y);
             s += e.Weight * (p.X * q.Y - p.Y * q.X);
         }
-        double turn = apart < 1.5 ? 0 : Math.Atan2(s, c), left = 0;
+        // relays that stand close together tell the turn too, if it is a large one for how well they were measured
+        double turn = Math.Atan2(s, c), left = 0, unsure = spread > 0 ? 1 / Math.Sqrt(spread) : double.PositiveInfinity;
+        if (apart < 1.5 && (unsure > 4 * MathUtil.Deg || Math.Abs(turn) < 4 * unsure)) turn = 0;
         Vec3 turned = new(Math.Cos(turn) * a.X - Math.Sin(turn) * a.Y, Math.Sin(turn) * a.X + Math.Cos(turn) * a.Y, 0);
         var move = new MapMove(new Vec3(b.X - turned.X, b.Y - turned.Y, b.Z - a.Z), turn);
         foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.At; left += e.Weight * Vec3.Dot(d, d); }
         double far = 0;
         foreach (var e in _markErr) { Vec3 d = move.Apply(e.Seen) - e.Seen; far = Math.Max(far, d.Length); }
-        return Math.Sqrt(left / w) < 0.15 && (far > 0.35 || Math.Abs(turn) > 8 * MathUtil.Deg) ? move : null;
+        clear = Math.Sqrt(left / w) < 0.15;
+        return clear && (far > 0.35 || Math.Abs(turn) > 8 * MathUtil.Deg) ? move : null;
     }
 
     /// <summary>Where between two nodes it most likely lost its place: where it leaned or was moved most.</summary>
@@ -1586,6 +1621,12 @@ public sealed class BaseStation
         }
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
+        if (_wary.Count > 0 && m.LastNode - _wary[^1].Node > ClearNodes)
+        {
+            // the relays went out of sight before it was clear
+            (_markBad, _solve) = (0, true);
+            Trust(Slip(Math.Min(_markFine + 1, _wary[^1].Node), _wary[^1].Node));
+        }
         if (TakeOver() || (_solve && _making is null && m.LastNode - _solvedAt >= SolveNodes && ApplyGraph()))
         {
             Committed?.Invoke();

@@ -248,7 +248,7 @@ The filter was wrongly sure of itself: a rover slid 0.3-4 m and believed to be 5
   difference since it last knew the place.
 - **The search** (`BaseStation.HoldByLidar`, `PlaneMap.Search`): from 20 cm of doubt on nothing is drawn and the scan is tried all
   around, up to three times the doubt (1-4 m). A place counts when 3 searches, and more than half of them, agree: places that only
-  look alike change from scan to scan. After 4 s without one the slower search over the whole map helps. One search takes 7 ms at most.
+  look alike change from scan to scan. Of places that fit about as well the one nearer to the reckoning is taken. After 4 s without one the slower search over the whole map helps. One search takes 7 ms at most.
 
 Error 14 s after a blow, median of 8 runs [cm] and runs over 30 cm:
 
