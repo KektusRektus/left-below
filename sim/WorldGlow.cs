@@ -24,8 +24,8 @@ public sealed partial class World
     private readonly List<Glow> _glows = new();
     public IReadOnlyList<Glow> Glows => _glows;
 
-    /// <summary>The mission's target, for the recogniser.</summary>
-    public Aabb? Marked { get; set; }
+    /// <summary>What the job is about on this floor, for the recogniser (null: nothing).</summary>
+    public Func<IEnumerable<Missions.ObjectiveMark>>? Marked { get; set; }
 
     private CameraSensor Eye(CameraSensor cam, IRobot owner)
     {
@@ -142,13 +142,11 @@ public sealed partial class World
         if (_ground is not null) foreach (SalvageItem s in _salvage)
         {
             Prim p = _ground.Prims[s.Prim];
-            if ((p.Center - from).Length < far) l.Add(Target.Box(Sighting.Item, p.Center, p.Type == PrimType.Box ? p.HalfExtents : s.Kind.Size * 0.5, p.Type == PrimType.Box ? p.Rotation : Mat3.Identity));
+            if ((p.Center - from).Length < far) l.Add(Target.Box(s.Kind == Play.Site.Recorder ? Sighting.Objective : Sighting.Item, p.Center, p.Type == PrimType.Box ? p.HalfExtents : s.Kind.Size * 0.5, p.Type == PrimType.Box ? p.Rotation : Mat3.Identity));
         }
-        if (Marked is { } m)
-        {
-            var c = new Vec3((m.X0 + m.X1) / 2, (m.Y0 + m.Y1) / 2, (m.Z0 + m.Z1) / 2);
-            if ((c - from).Length < far) l.Add(Target.Box(Sighting.Objective, c, new Vec3(m.X1 - m.X0, m.Y1 - m.Y0, m.Z1 - m.Z0) * 0.5, Mat3.Identity));
-        }
+        if (Marked is { } marks)
+            foreach (Missions.ObjectiveMark m in marks())
+                if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Objective, m.Center, m.Half, Mat3.FromYawPitchRoll(m.Yaw, 0, 0)));
         return l;
     }
 }

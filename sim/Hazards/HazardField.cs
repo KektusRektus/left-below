@@ -36,6 +36,8 @@ public sealed class HazardField
     }
 
     public IReadOnlyList<Hazard> Hazards { get; }
+    /// <summary>The breakers are closed: without them a cable in the water is only a cable.</summary>
+    public bool Mains { get; internal set; } = true;
     /// <summary>Set off or used up.</summary>
     public bool Spent(Hazard h) => _spent.Contains(h);
     /// <summary>Electronics upsets by radiation so far.</summary>
@@ -203,7 +205,7 @@ public sealed class HazardField
                 }
                 else if (h.Kind == HazardKind.Lianas && near < 1.3) Tangle(r, h);
                 else if (h.Kind == HazardKind.Steam && Blows(h, time)) Scald(r, h);
-                else if (h.Kind == HazardKind.LiveWater && r.Position.Z < 0.5 && _terrain.MaterialAt(r.Position.X, r.Position.Y) == Materials.Water && near < 1.4 * h.Radius && time >= _shockAt[u])
+                else if (h.Kind == HazardKind.LiveWater && Mains && r.Position.Z < 0.5 && _terrain.MaterialAt(r.Position.X, r.Position.Y) == Materials.Water && near < 1.4 * h.Radius && time >= _shockAt[u])
                 {
                     _shockAt[u] = time + 0.7;
                     r.Hurt(ShockHarm);

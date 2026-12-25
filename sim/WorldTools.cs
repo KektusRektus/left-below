@@ -31,17 +31,25 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
-public sealed record ArmJob(ArmTask Task, string What, int Index, double Started, double Done, Vec3 From, Robots.IRobot? Unit = null, Vec3 Was = default);
+public sealed record ArmJob(ArmTask Task, string What, int Index, double Started, double Done, Vec3 From, Robots.IRobot? Unit = null, Vec3 Was = default)
+{
+    /// <summary>Where the gripper works (null: on the unit itself).</summary>
+    public Vec3? At { get; init; }
+    /// <summary>What comes of it, and what is said then (<see cref="ArmTask.Operate"/>).</summary>
+    internal Func<string>? Finish { get; init; }
+}
 
 /// <summary>Something the arm could do from where the unit stands.</summary>
 /// <param name="Index">Which door, find or trap (-1: a unit).</param>
 /// <param name="Away">How far it is from the arm [m], and <paramref name="Bearing"/> to the left of straight ahead [rad].</param>
 public sealed record ArmOption(ArmTask Task, string What, int Index, double Away, double Bearing, Robots.IRobot? Unit = null)
 {
+    /// <summary>The point it would work at.</summary>
+    public Vec3 At { get; init; }
     public bool SameAs(ArmOption o) => Task == o.Task && Index == o.Index && ReferenceEquals(Unit, o.Unit);
 }
 
@@ -101,7 +109,7 @@ public sealed partial class World
         {
             double dx = at.X - s.X, dy = at.Y - s.Y, away = MathUtil.Hypot(dx, dy), ahead = dx * fwd.X + dy * fwd.Y;
             if (away > arm.Reach + extra || Math.Abs(at.Z - s.Z) > arm.Reach + (unit is { Trapped: true } ? 0.6 : 0.25) || ahead < -0.05 - 0.3 * away) return;
-            l.Add(new(t, what, index, away, Math.Atan2(fwd.X * dy - fwd.Y * dx, ahead), unit));
+            l.Add(new(t, what, index, away, Math.Atan2(fwd.X * dy - fwd.Y * dx, ahead), unit) { At = at });
         }
         if (_hazards is { } hz)
             for (int i = 0; i < hz.Hazards.Count; i++)
@@ -199,7 +207,7 @@ public sealed partial class World
                 time = arm.Grab;
                 break;
         }
-        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero);
+        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero) { At = ReferenceEquals(now.Unit, w) ? null : now.At };
         return task switch
         {
             ArmTask.OpenDoor => $"ARM: opening {what}, {time:F0} s. Hold position",
@@ -211,6 +219,16 @@ public sealed partial class World
             ArmTask.Repair => $"ARM: repairing {(now.Unit == w ? "self" : what)}, {time:F0} s. Hold position",
             _ => $"ARM: picking up {what}, {time:F0} s. Hold position",
         };
+    }
+
+    /// <summary>The arm works on something that is not the world's (a breaker, a drawer).</summary>
+    /// <param name="finish">What comes of it when it is done, and what is said then.</param>
+    internal string Operate(WalkerRobot w, string what, string doing, Vec3 at, double time, Func<string> finish)
+    {
+        if (!w.Armed || w.Fallen || w.Airborne) return "ARM: unit not upright";
+        if (w.ArmJob is { } busy) return $"ARM: busy, {busy.What}";
+        w.ArmJob = new ArmJob(ArmTask.Operate, what, -1, Time, Time + time, w.Position) { At = at, Finish = finish };
+        return $"ARM: {doing}, {time:F0} s. Hold position";
     }
 
     private void StepArm(WalkerRobot w)
@@ -251,6 +269,9 @@ public sealed partial class World
                 _site!.Vents[j.Index].Sealed = true;
                 Report(new WorldEvent(Time, "door", _site.Vents[j.Index].Middle));
                 w.ArmReport = "ARM: vent sealed";
+                break;
+            case ArmTask.Operate:
+                w.ArmReport = j.Finish!();
                 break;
             case ArmTask.Upright:
                 SetUpright(w, j.Unit!);

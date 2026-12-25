@@ -104,29 +104,6 @@ public partial class HopperDebugView : Node3D
     public IReadOnlyList<Saltopto.Sim.Creatures.Thing> Things => _world.Things;
     public Saltopto.Sim.Missions.Mission Mission => _mission;
     private Saltopto.Sim.Missions.Mission _mission = null!;
-    private MeshInstance3D? _cabinetView;
-
-    /// <summary>The cabinet in the truth view (the level's meshes were built before the mission placed it).</summary>
-    private void UpdateCabinet()
-    {
-        if (_cabinetView is null)
-        {
-            Vec3 s = Saltopto.Sim.Missions.Mission.CabinetSize;
-            _cabinetView = new MeshInstance3D
-            {
-                Name = "Cabinet",
-                Mesh = new BoxMesh { Size = new Vector3((float)s.X, (float)s.Z, (float)s.Y) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.32f, 0.28f), Roughness = 0.7f },
-            };
-            AddChild(_cabinetView);
-        }
-        Prim? cab = null;
-        foreach (Prim p in _level.Terrain.Prims) if (p.Kind == "cabinet") cab = p;
-        if (cab is null) return;
-        _cabinetView.Position = SimConvert.ToGodot(cab.Center);
-        _cabinetView.Basis = new Basis(Vector3.Up, (float)System.Math.Atan2(cab.Rotation.M10, cab.Rotation.M00));
-        _cabinetView.Visible = SharedShown;
-    }
     public BaseStation Station => _station;
     public BunkerLevel Level => _level;
     /// <summary>The unit did something on command that has a sound (its cue, SoundBank.Cues).</summary>
@@ -287,7 +264,6 @@ public partial class HopperDebugView : Node3D
             _lastFrameAt = _world.Time;
             _cloudDirty = true;
         };
-        if (_primary) UpdateCabinet();
         // --meet=loader: one of that kind 2.2 m ahead (smoke runs)
         if (_primary && Site.Floor == 0)
             foreach (string a in OS.GetCmdlineUserArgs())
@@ -722,7 +698,7 @@ public partial class HopperDebugView : Node3D
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
         if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", "loud", () => _host.Run.Throw(Member));
-        if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "box on floor", () => _host.Run.ReadPapers(Member));
+        if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
         if (here != LiftUse.None && Member.Ride is null)
             Add("lift", here switch { LiftUse.Down => "lift down", LiftUse.Up => "lift up", _ => "entry" }, here == LiftUse.Out ? "deliver, 2x extract" : "freight lift", () => _host.Run.Use(Member));
@@ -1076,7 +1052,6 @@ public partial class HopperDebugView : Node3D
         UpdateFibre();
         UpdateEcho();
         UpdateMovers();
-        if (_cabinetView is not null) _cabinetView.Visible = SharedShown;
         if (_walker is { } w)
         {
             if (w.ArmReport is { } said) { CommandReport = said; w.ArmReport = null; }

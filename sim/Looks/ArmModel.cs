@@ -40,14 +40,27 @@ public static class ArmModel
         return s * s * (3 - 2 * s);
     }
 
-    /// <summary>Where the gripper goes for a job, from the base.</summary>
-    public static Vec3 Goal(ArmJob? job, ChassisParams c) => job?.Task is ArmTask.PickUp or ArmTask.Upright or ArmTask.Repair ? new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z) : new Vec3(0.26, 0, 0.05);
+    /// <summary>Where the gripper goes for its job, from the base: to what it works on, or as near as it comes.</summary>
+    private static Vec3 Goal(WalkerRobot w, double time)
+    {
+        ChassisParams c = w.Params.Chassis;
+        if (w.ArmJob is not { At: { } at } job) return new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z);
+        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - Mount(c);
+        // it works: to and fro, up and down
+        double t = time - job.Started, far = Math.Max(1e-6, d.Length), k = Math.Min(0.96 * Links * Link, far) / far;
+        Vec3 goal = d * k, eye = w.Params.Tof.Position - Mount(c);
+        // it keeps its hand where its camera sees it, however high the thing is
+        double before = goal.X - eye.X;
+        if (before < 0.12) (before, goal) = (0.12, goal with { X = eye.X + 0.12 }); // (over the deck, or it would be under the lens)
+        goal = goal with { Z = MathUtil.Clamp(goal.Z, eye.Z - 0.55 * before, eye.Z - 0.12 * before) };
+        return goal + new Vec3(0, 0.012 * Math.Sin(5.1 * t), 0.016 * Math.Sin(3.4 * t));
+    }
 
     /// <summary>What the arm is at now: how far out, and where the gripper goes.</summary>
     public static (double Out, Vec3 Goal) Now(WalkerRobot w, double time)
     {
         ChassisParams c = w.Params.Chassis;
-        if (w.Towing?.Limp is not { } l) return (Stretch(w.ArmJob, time), Goal(w.ArmJob, c));
+        if (w.Towing?.Limp is not { } l) return (Stretch(w.ArmJob, time), Goal(w, time));
         // it points at what hangs on the strap, over the deck
         Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(l.HookAt - w.Position) - Mount(c);
         double far = Math.Max(1e-6, MathUtil.Hypot(d.X, d.Y)), k = Math.Min(0.24, far) / far;

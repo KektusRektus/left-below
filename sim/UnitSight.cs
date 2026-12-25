@@ -53,12 +53,22 @@ public sealed class UnitSight : ITerrain
             }
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
         }
+        if (OwnArm() is { } mine) hit = Hand(mine, hit, origin, dir, tMax);
         if (!PastRemains && _world.HitRemains(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
         if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;
         return hit;
     }
+
+    /// <summary>The arm of the unit the camera is on, while it works before it.</summary>
+    private Looks.UnitLook? OwnArm() => Detailed && Owner is WalkerRobot { ArmJob: not null } w ? _world.ArmOf(w).Now() : null;
+
+    /// <summary>With its nose on the thing it works on the hand is still seen on it, not lost in it [m].</summary>
+    private const double Into = 0.25;
+
+    private static RayHit? Hand(Looks.UnitLook arm, RayHit? hit, Vec3 origin, Vec3 dir, double tMax) =>
+        arm.Hit(origin, dir, Math.Min(tMax, (hit?.T ?? tMax) + Into)) is not { } on ? hit : hit is { } h && h.T < on.T ? on with { T = h.T } : on;
 
     /// <summary>A camera sees the machine itself, not the cylinder it is for everything else: on through that one.</summary>
     private static RayHit? Past(RayHit? hit, Vec3 origin, Vec3 dir, double tMax, ITerrain? terrain, IRayBatch? batch, RayNotes? notes, Rng? rng)
@@ -77,19 +87,20 @@ public sealed class UnitSight : ITerrain
     public IRayBatch? Batch()
     {
         if (_t.Batch() is not { } batch) return null;
-        if (_world.Units.Count < Least && _world.Remains.Count == 0 && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
+        Looks.UnitLook? arm = OwnArm();
+        if (arm is null && _world.Units.Count < Least && _world.Remains.Count == 0 && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, _world.Dropped(), _world.Machines(), _world.RemainsSeen());
+            return new WithLooks(batch, looks, arm, _world.Dropped(), _world.Machines(), _world.RemainsSeen());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others, _world.RemainsSeen());
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, Looks.UnitLook? arm, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
@@ -102,6 +113,7 @@ public sealed class UnitSight : ITerrain
             foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             foreach (Looks.RemainsSight b in dead) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } lies) hit = lies;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
+            if (arm is not null) hit = Hand(arm, hit, origin, dir, tMax);
             return hit;
         }
     }
@@ -238,6 +250,16 @@ public sealed partial class World
         _looks.Add(look);
         return look;
     }
+
+    /// <summary>The arm of a unit as its own camera sees it.</summary>
+    internal Looks.UnitLook ArmOf(WalkerRobot w)
+    {
+        foreach (Looks.UnitLook l in _arms) if (ReferenceEquals(l.Unit, w)) return l;
+        var look = new Looks.UnitLook(this, w, armOnly: true);
+        _arms.Add(look);
+        return look;
+    }
+    private readonly List<Looks.UnitLook> _arms = new();
 
     /// <summary>The body of a unit as the others' sensors meet it.</summary>
     internal UnitShape ShapeOf(IRobot r)

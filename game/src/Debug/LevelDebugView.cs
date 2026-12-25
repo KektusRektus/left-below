@@ -33,6 +33,9 @@ public partial class LevelDebugView : Node3D
         public readonly List<Node3D> Markers = new();
         /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
         public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
+        /// <summary>Water that is live while the breakers are closed.</summary>
+        public readonly List<Node3D> Live = new();
+        public readonly TargetView Targets = new();
         /// <summary>The dead.</summary>
         public readonly List<RemainsView> Dead = new();
         /// <summary>Who was left here, with the label on the map (it goes when somebody takes them along).</summary>
@@ -158,9 +161,12 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys)
             foreach (var (unit, tag) in f.Left) tag.Visible &= !unit.Out && unit.Robot.Limp?.By is null;
         foreach (Storey f in _storeys) ShowStray(f);
+        foreach (Storey f in _storeys)
+            if (f.Root.Visible) f.Targets.Show(_run.Marks(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
+        foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (RemainsView r in f.Dead) r.Refresh();
     }
@@ -404,7 +410,7 @@ public partial class LevelDebugView : Node3D
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             f.Root.AddChild(mi);
-            if (p.Kind is "door" or "salvage" or "barricade" or "prop") f.Loose.Add((mi, p));
+            if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
         }
@@ -428,7 +434,12 @@ public partial class LevelDebugView : Node3D
             };
             f.Root.AddChild(ball);
             f.Truth.Add(ball);
+            if (h.Kind == HazardKind.LiveWater) f.Live.Add(ball);
         }
+        f.Root.AddChild(f.Targets);
+        double tall = new Saltopto.Sim.Radio.LinkParams().BaseAntennaHeight;
+        f.Targets.Mast(new Saltopto.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), "ANT 1");
+        if (level.Antenna is { } more) f.Targets.Mast(new Saltopto.Sim.Numerics.Vec3(more.X, more.Y, tall), "ANT 2");
         AddMarker(f, level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(f, level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
         if (level.Lift is { } lift) AddMarker(f, level.Terrain, lift, new Color(1f, 0.7f, 0.1f), "lift");

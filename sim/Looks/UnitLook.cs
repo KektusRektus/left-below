@@ -27,11 +27,15 @@ public sealed class UnitLook
     private Vec3 _position;
     private Mat3 _attitude;
 
-    internal UnitLook(World world, IRobot unit)
+    private readonly bool _armOnly;
+
+    /// <param name="armOnly">Only what its own camera has before it: the arm while it works.</param>
+    internal UnitLook(World world, IRobot unit, bool armOnly = false)
     {
+        _armOnly = armOnly;
         _world = world;
         _unit = unit;
-        _model = unit is WalkerRobot r ? new ChassisModel(r.Params.Chassis) : unit is Hopper hop ? new ChassisModel(hop.Params) : null;
+        _model = armOnly ? null : unit is WalkerRobot r ? new ChassisModel(r.Params.Chassis) : unit is Hopper hop ? new ChassisModel(hop.Params) : null;
         if (_model is not null) (_joints, _turns) = (new Vec3[_model.Joints], new Mat3[_model.Joints]);
         Reach = unit is WalkerRobot w ? 0.20 + 0.5 * w.Params.Chassis.BodySize.Length + w.Params.Chassis.RideHeight + (w.Params.Loadout.Arm is { } a ? 0.6 * a.Reach : 0) : 0.16;
     }
@@ -49,7 +53,8 @@ public sealed class UnitLook
         _attitude = Mat3.FromQuat(_unit.Attitude);
         _parts.Clear();
         _meshes.Clear();
-        if (_unit is WalkerRobot w) Walker(w);
+        if (_armOnly) Arm((WalkerRobot)_unit);
+        else if (_unit is WalkerRobot w) Walker(w);
         else if (_unit is Hopper h) Hopper(h);
         return this;
     }
@@ -65,12 +70,7 @@ public sealed class UnitLook
         foreach (MountedPart m in _mounted ??= MountedPart.On(w))
             if (m.StillOn(w)) _meshes.Add(new(m.Model.Mesh, m.At, m.Turn));
         if (w.Gun is { } gun) _parts.Add((BodyPart.Box(gun.Params.Muzzle - new Vec3(0.07, 0, 0), new Vec3(0.14, 0.022, 0.022)), Paints.Tube));
-        if (w.Params.Loadout.Arm is not null)
-        {
-            var pose = ArmModel.Pose(ArmModel.Mount(c), ArmModel.Now(w, _world.Time).Out, ArmModel.Now(w, _world.Time).Goal);
-            for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
-            if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb));
-        }
+        Arm(w);
         if (w.Lidar is { } lidar)
         {
             double t = w.Armed && lidar.Params.On ? _world.Time : 0;
@@ -88,6 +88,15 @@ public sealed class UnitLook
             _meshes.Add(new(TurretModel.Bodies[TurretModel.Base], at, turn));
             _meshes.Add(new(TurretModel.Bodies[TurretModel.HeadBody], at + turn * (TurretModel.Pivot - raise * TurretModel.Pivot), turn * raise));
         }
+    }
+
+    private void Arm(WalkerRobot w)
+    {
+        if (w.Params.Loadout.Arm is null) return;
+        var (out_, goal) = ArmModel.Now(w, _world.Time);
+        var pose = ArmModel.Pose(ArmModel.Mount(w.Params.Chassis), out_, goal);
+        for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
+        if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb));
     }
 
     private void Hopper(Hopper h)

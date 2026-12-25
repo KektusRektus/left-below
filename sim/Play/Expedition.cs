@@ -30,7 +30,8 @@ public sealed class Site
         var otherRng = new Rng(unchecked(Level.Seed * 41 + 19 + again));
         foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
         Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind);
-        World.Marked = Mission.Cabinet;
+        World.Marked = Marks;
+        Mains = Mission is { Kind: JobKind.Power, Final: true } ? false : setup.Before?.On(floor)?.Mains ?? new Rng(unchecked(Level.Seed * 83 + 29)).NextDouble() < 0.5;
         if (Mission is { Kind: JobKind.BlackBox, Goal: { } spot })
         {
             var at = spot + new Vec3(0, 0, Recorder.Size.Z / 2);
@@ -56,6 +57,16 @@ public sealed class Site
         NewWall = World.WallUp(Level, odd, keep);
     }
 
+    /// <summary>The breakers are closed: what hangs in the water is live. A job about the breakers finds them open.</summary>
+    public bool Mains { get => World.Mains; internal set => World.Mains = value; }
+
+    /// <summary>What still stands to be done on this floor, with a box round each.</summary>
+    public IEnumerable<ObjectiveMark> Marks()
+    {
+        foreach (ObjectiveMark m in Mission.Marks()) yield return m;
+        if (Papers is { } p && !PapersRead) yield return new ObjectiveMark("DOCUMENTS", new Vec3(p.X, p.Y, p.Z), new Vec3(0.28, 0.28, MissionProps.FileSize.Z / 2 + 0.02));
+    }
+
     /// <summary>A wall that was not there the last time, and will not be the next (truth).</summary>
     public Vec3? NewWall { get; }
 
@@ -72,7 +83,7 @@ public sealed class Site
         {
             var those = new List<Room>();
             for (int i = 0; i < Level.Rooms.Count && i < Level.Uses.Count; i++)
-                if (Level.Uses[i] == use && !Level.IsSealed(Level.Rooms[i]) && i != Level.StartRoom) those.Add(Level.Rooms[i]);
+                if (Level.Uses[i] == use && !Level.IsSealed(Level.Rooms[i]) && i != Level.StartRoom && Level.CanWalkIn(Level.Rooms[i])) those.Add(Level.Rooms[i]);
             if (those.Count == 0) continue;
             room = those[(int)(rng.NextDouble() * those.Count)];
             PapersIn = use.ToString().ToLowerInvariant();
@@ -80,14 +91,16 @@ public sealed class Site
         }
         if (room is null) return;
         Vec2 at = Mission.FreeSpot(Level, new Vec2(room.Center.X + 0.8 * (rng.NextDouble() - 0.5), room.Center.Y + 0.8 * (rng.NextDouble() - 0.5)));
-        at = Level.NearestOpen(at);
         double z = Level.Terrain.Height(at.X, at.Y);
-        Papers = new Vec3(at.X, at.Y, z + 0.06);
-        Level.Terrain.AddBox(Papers.Value, new Vec3(0.34, 0.26, 0.12), Materials.Wood, "papers", rng.NextDouble() * Math.PI);
+        Papers = new Vec3(at.X, at.Y, z + MissionProps.FileSize.Z / 2);
+        _drawer = MissionProps.Files(Level.Terrain, new Vec3(at.X, at.Y, z), rng.NextDouble() * Math.PI);
     }
 
-    /// <summary>A box of papers that tell of another bunker (null: none on this floor), and in what kind of room it is.</summary>
+    /// <summary>A filing cabinet with papers that tell of another bunker (null: none on this floor), and in what kind of room it is.</summary>
     public Vec3? Papers { get; private set; }
+    private Vec3 _drawer;
+    /// <summary>Where a hand goes through them.</summary>
+    internal Vec3 Drawer => _drawer;
     public string PapersIn { get; private set; } = "";
     public bool PapersRead { get; internal set; }
 
@@ -211,18 +224,50 @@ public sealed partial class Expedition
         return null;
     }
 
-    /// <summary>The unit leans on the lever. With the last one the current is on and nothing sleeps any more.</summary>
+    /// <summary>The unit sets about the lever: with its arm if it has one, or it leans on it. With the last one the current is on
+    /// and nothing sleeps any more.</summary>
     public string Throw(TeamUnit u)
     {
         if (SwitchBy(u) is not { } s) return "No breaker in reach";
+        if (u.Robot is WalkerRobot { Params.Loadout.Arm: { } arm, Towing: null } w)
+            return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, arm.Turn, () => s.On ? "Breaker already closed" : Close(u.Site, s));
+        return Close(u.Site, s);
+    }
+
+    private static string Close(Site site, Mission.Switch s)
+    {
         s.On = true;
-        World w = u.Site.World;
+        World w = site.World;
         w.Report(new WorldEvent(w.Time, "switch", s.At));
         w.Noise(s.At, 14);
-        if (!u.Site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
+        if (!site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
+        site.Mains = true;
         w.Report(new WorldEvent(w.Time, "power", s.At));
         w.Unrest?.Wake(80);
-        return "Mains restored. Everything on this level heard it";
+        bool wet = false;
+        foreach (Hazard h in site.Level.Hazards) wet |= h.Kind == HazardKind.LiveWater;
+        return "Mains restored. Everything on this level heard it" + (wet ? ". Standing water is live" : "");
+    }
+
+    /// <summary>What stands to be done on a floor, with a box round each: the job's things, a unit to be fetched, and the way there
+    /// or back.</summary>
+    public List<ObjectiveMark> Marks(Site site)
+    {
+        var l = new List<ObjectiveMark>(site.Marks());
+        Mission m = site.Mission;
+        BunkerLevel level = site.Level;
+        ObjectiveMark Stand(string name, Vec2 at) => new(name, new Vec3(at.X, at.Y, level.Terrain.Height(at.X, at.Y) + 0.4), new Vec3(0.7, 0.7, 0.4));
+        if (m is { Final: true, GoalMet: false })
+        {
+            if (m.Kind == JobKind.BlackBox)
+                for (int i = 0; i < site.World.Salvage.Count; i++)
+                    if (site.World.Salvage[i].Kind == Site.Recorder && !site.World.Taken(i)) l.Add(new ObjectiveMark("RECORDER", site.World.Salvage[i].At, Site.Recorder.Size * 0.5 + new Vec3(0.05, 0.05, 0.05)));
+            if (m.Kind == JobKind.Recover && _wrecks.Find(u => u.Was is { Foreign: true } && !u.Out && ReferenceEquals(u.Site, site)) is { } lost && !_team.Exists(u => !u.Out && ReferenceEquals(Towed(u), lost)))
+                l.Add(new ObjectiveMark("UNIT", lost.Robot.Position, new Vec3(0.3, 0.3, 0.2)));
+        }
+        if (!GoalMet && site.Floor < Setup.TargetFloor && level.Lift is { } down) l.Add(Stand("LIFT DOWN", down));
+        if (GoalMet && Setup.Return) l.Add(Stand(site.Floor > 0 ? "LIFT UP" : "ENTRY", level.Base));
+        return l;
     }
 
     /// <summary>A wreck's body on a floor.</summary>
@@ -344,7 +389,7 @@ public sealed partial class Expedition
         return _team.Find(It) ?? _wrecks.Find(It);
     }
 
-    /// <summary>A unit this near can go through a box of papers [m].</summary>
+    /// <summary>A unit this near can go through the papers [m].</summary>
     public const double PapersReach = 0.9;
     private readonly List<int> _read = new();
     /// <summary>Floors whose papers were read in this run.</summary>
@@ -356,9 +401,17 @@ public sealed partial class Expedition
     public string ReadPapers(TeamUnit u)
     {
         if (!CanRead(u)) return "No documents in reach";
-        u.Site.PapersRead = true;
-        _read.Add(u.Site.Floor);
-        u.Site.World.Report(new WorldEvent(u.Site.World.Time, "papers", u.Site.Papers!.Value));
+        Site site = u.Site;
+        if (u.Robot is WalkerRobot { Params.Loadout.Arm: { } arm, Towing: null } w)
+            return site.World.Operate(w, "documents", "leafing through documents", site.Drawer, arm.Turn, () => site.PapersRead ? "Documents already scanned" : Scan(site));
+        return Scan(site);
+    }
+
+    private string Scan(Site site)
+    {
+        site.PapersRead = true;
+        _read.Add(site.Floor);
+        site.World.Report(new WorldEvent(site.World.Time, "papers", site.Papers!.Value));
         return "Documents scanned. New site located";
     }
 
@@ -515,7 +568,7 @@ public sealed partial class Expedition
             if (here.Count == 0 && !s.Mission.Handed) continue;
             if (here.Count == 0) { GoalMet = true; continue; }
             if (s.Papers is not null)
-                s.Mission.Side = new Objective($"Scan site documents (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
+                s.Mission.Side = new Objective($"Scan filing cabinet (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;
             s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
             GoalMet |= s.Mission.GoalMet;

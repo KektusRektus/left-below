@@ -25,6 +25,8 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<Lying> Dead { get; init; } = Array.Empty<Lying>();
     /// <summary>Where barricades and doors were blown up.</summary>
     public IReadOnlyList<Spot> Blasts { get; init; } = Array.Empty<Spot>();
+    /// <summary>The mains were on (null: nobody has been here to tell).</summary>
+    public bool? Mains { get; init; }
     /// <summary>The papers were read.</summary>
     public bool Read { get; init; }
     /// <summary>Floor on the plan so far, paid for [m²].</summary>

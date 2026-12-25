@@ -122,7 +122,7 @@ public sealed partial class World
                 int k = q.Dequeue();
                 c++;
                 foreach (int m in new[] { k - 1, k + 1, k - n, k + n })
-                    if (m >= 0 && m < seen.Length && !seen[m] && level.Open[m] && shut?.Contains(m) != true) { seen[m] = true; q.Enqueue(m); }
+                    if (m >= 0 && m < seen.Length && !seen[m] && level.Open[m] && !level.Furnished(m) && shut?.Contains(m) != true) { seen[m] = true; q.Enqueue(m); }
             }
             return c;
         }

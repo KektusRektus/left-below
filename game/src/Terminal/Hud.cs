@@ -312,12 +312,24 @@ public partial class HeadingTape : Control
 {
     private double _heading;
     private (double Bearing, double Away)? _home;
+    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away)> _targets = new();
     private const float PerDegree = 2.6f;
 
     public HeadingTape()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         CustomMinimumSize = new Vector2(400, 34);
+    }
+
+    /// <summary>What the job is about on this floor (bearing in compass degrees).</summary>
+    public void Targets(System.Collections.Generic.IReadOnlyList<(string Name, double Bearing, double Away)> now)
+    {
+        bool same = now.Count == _targets.Count;
+        for (int i = 0; same && i < now.Count; i++) same = now[i].Name == _targets[i].Name && Math.Abs(Wrap(now[i].Bearing - _targets[i].Bearing)) < 0.4 && Math.Abs(now[i].Away - _targets[i].Away) < 0.5;
+        if (same) return;
+        _targets.Clear();
+        _targets.AddRange(now);
+        QueueRedraw();
     }
 
     /// <param name="heading">Compass degrees, 0 = north, clockwise.</param>
@@ -346,6 +358,17 @@ public partial class HeadingTape : Control
             if (d % 45 != 0) continue;
             string t = d switch { 0 => "N", 45 => "NE", 90 => "E", 135 => "SE", 180 => "S", 225 => "SW", 270 => "W", _ => "NW" };
             DrawString(f, new Vector2(x - 20, 12), t, HorizontalAlignment.Center, 40, s, (main ? TerminalStyle.Ink : TerminalStyle.MutedStrong) with { A = a });
+        }
+        var used = new System.Collections.Generic.List<float>();
+        if (_home is { } b) used.Add(Math.Clamp(mid + (float)Wrap(b.Bearing - _heading) * PerDegree, 10, w - 10));
+        foreach (var (name, bearing, away) in _targets)
+        {
+            // a frame like the one on the map; at the edge it says which way to turn
+            float x = Math.Clamp(mid + (float)Wrap(bearing - _heading) * PerDegree, 8, w - 8);
+            DrawRect(new Rect2(x - 4, 14, 8, 8), TerminalStyle.Acc, false, 1.5f);
+            if (used.Exists(u => Math.Abs(u - x) < 84)) continue;
+            used.Add(x);
+            DrawString(f, new Vector2(x - 80, 33), $"{name} {away:F0} M", HorizontalAlignment.Center, 160, s - 1, TerminalStyle.Acc);
         }
         if (_home is { } h)
         {

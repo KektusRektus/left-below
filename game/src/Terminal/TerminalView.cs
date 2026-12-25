@@ -222,6 +222,7 @@ public partial class TerminalView : Control
     private VBoxContainer _right = null!;
     private Control _legend = null!;
     private HeadingTape _tape = null!;
+    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away)> _targetsNow = new();
     private LogFeed _log = null!;
     private HotBar _bar = null!;
     private bool _bigCam;
@@ -387,7 +388,7 @@ public partial class TerminalView : Control
                 Saltopto.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
                 Saltopto.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
-            } : "Unit online. Lift down " + h.Mission.Hint);
+            } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
     }
 
     private Control? _instrumentPanel, _keys;
@@ -682,6 +683,14 @@ public partial class TerminalView : Control
         Saltopto.Sim.Numerics.Vec2 home = h.Level.Spawn;
         double hx = home.X - known.X, hy = home.Y - known.Y, away = System.Math.Sqrt(hx * hx + hy * hy);
         if (b.LastFrame is PlacedFrame at) _tape.Show(90 - Mathf.RadToDeg(at.Attitude.Yaw), away > 1.5 ? (90 - Mathf.RadToDeg(System.Math.Atan2(hy, hx)), away) : null);
+        _targetsNow.Clear();
+        foreach (Saltopto.Sim.Missions.ObjectiveMark goal in _level.Run.Marks(h.Site))
+        {
+            double mx = goal.Center.X - known.X, my = goal.Center.Y - known.Y, off = System.Math.Sqrt(mx * mx + my * my);
+            if (goal.Name != "ENTRY") _targetsNow.Add((goal.Name, 90 - Mathf.RadToDeg(System.Math.Atan2(my, mx)), off));
+        }
+        _targetsNow.Sort((a, b) => a.Away.CompareTo(b.Away));
+        _tape.Targets(_targetsNow);
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
@@ -723,6 +732,8 @@ public partial class TerminalView : Control
         Set("CAM", $"{b.Photos.Count} images" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
     }
 
+    private bool _antennaTold;
+
     private void ShowUnit(HopperDebugView h, bool linked)
     {
         IRobot r = h.Unit;
@@ -730,7 +741,12 @@ public partial class TerminalView : Control
         double soc = r.Battery.Soc;
         _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
         _plate.Show(1, soc, $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
-        string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : "";
+        string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : l.LastAntenna == l.SecondAntenna ? " ANT 2" : "";
+        if (linked && !_antennaTold && l is { Via: 0, Wired: false } && l.LastAntenna == l.SecondAntenna)
+        {
+            _antennaTold = true;
+            Report("On antenna 2, ceiling mount past gas lock");
+        }
         _plate.Show(2, linked ? (l.Rssi + 100) / 60 : 0, linked ? $"{l.Rssi:F0} dBm{over}" : "NO LINK", !linked || l.PacketErrorRate > 0.35);
         _plate.Show(3, l.Down ? 1 : l.Load, l.Down ? $"RESTART {l.DownUntil - h.World.Time:F0} s" : $"{l.Load * 100:F0} %", l.Down || l.Load > 0.9);
         _plate.State(_rows["UNIT"].Value.Text, r.Fallen || r.Trapped || r.Integrity <= 0);

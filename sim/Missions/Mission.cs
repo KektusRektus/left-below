@@ -98,7 +98,7 @@ public sealed partial class Mission
             Hint = Place(level, rng, room, far);
             return;
         }
-        Vec2 at = FreeSpot(level, room.Center);
+        Vec2 at = SpotIn(level, ref room, far);
         double yaw = rng.NextDouble() * Math.PI;
         var c = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y) + CabinetSize.Z / 2);
         _prim = -1;
@@ -106,10 +106,12 @@ public sealed partial class Mission
             if (_terrain.Prims[i].Kind == "cabinet") { _prim = i; break; }
         if (_prim < 0) _prim = _terrain.AddBox(c, CabinetSize, Materials.PaintedSteel, "cabinet", yaw);
         Cabinet = _terrain.Prims[_prim].Bounds;
+        _cabinetYaw = yaw;
         Vec2 d = new(at.X - level.Base.X, at.Y - level.Base.Y);
         Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
     }
 
+    private readonly double _cabinetYaw;
     private readonly bool _back;
     /// <summary>The target is on this floor (false: this floor only leads further down).</summary>
     public bool Final { get; }
@@ -143,21 +145,22 @@ public sealed partial class Mission
                 Floor = Reachable(level);
                 return "";
             case JobKind.Recover or JobKind.BlackBox:
-                Vec2 at = FreeSpot(level, room.Center);
+                Vec2 at = SpotIn(level, ref room, far);
                 Goal = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y));
                 return Way(Goal.Value);
             case JobKind.Power:
+                Vec2 first = SpotIn(level, ref room, far);
                 // the second as far from the first as there is
                 Room other = room;
-                foreach (Room r in far) if ((r.Center - room.Center).Length > (other.Center - room.Center).Length) other = r;
+                double Off(Room r) => (r.Center - room.Center).Length;
+                foreach (Room r in far) if (Off(r) > Off(other) && level.CanWalkIn(r)) other = r;
                 if (ReferenceEquals(other, room))
-                    foreach (Room r in level.Rooms) if (!level.IsSealed(r) && (r.Center - room.Center).Length > (other.Center - room.Center).Length) other = r;
-                foreach (Room r in new[] { room, other })
+                    foreach (Room r in level.Rooms) if (!level.IsSealed(r) && Off(r) > Off(other) && level.CanWalkIn(r)) other = r;
+                foreach (Vec2 p in new[] { first, FreeSpot(level, other.Center) })
                 {
-                    Vec2 p = level.NearestOpen(FreeSpot(level, r.Center));
-                    double z = _terrain.Height(p.X, p.Y), yaw = rng.NextDouble() * Math.PI;
-                    _terrain.AddBox(new Vec3(p.X, p.Y, z + SwitchSize.Z / 2), SwitchSize, Materials.PaintedSteel, "switchgear", yaw);
-                    Switches.Add(new Switch(new Vec3(p.X, p.Y, z), Way(new Vec3(p.X, p.Y, 0))));
+                    var foot = new Vec3(p.X, p.Y, _terrain.Height(p.X, p.Y));
+                    MissionProps.Lever lever = MissionProps.Breaker(_terrain, foot, rng.NextDouble() * Math.PI);
+                    Switches.Add(new Switch(foot, Way(new Vec3(p.X, p.Y, 0)), lever, _terrain));
                 }
                 return Switches[0].Way;
             default: return "";
@@ -167,31 +170,40 @@ public sealed partial class Mission
     /// <summary>Floor one can stand on without opening anything [m²].</summary>
     private static double Reachable(BunkerLevel level)
     {
-        int n = level.OpenN, start = (int)((level.Spawn.Y - level.Terrain.Origin) / level.OpenCell) * n + (int)((level.Spawn.X - level.Terrain.Origin) / level.OpenCell);
-        var seen = new bool[level.Open.Length];
-        var next = new Queue<int>();
-        next.Enqueue(start);
-        seen[start] = true;
         int count = 0;
-        while (next.Count > 0)
-        {
-            int k = next.Dequeue();
-            count++;
-            foreach (int m in new[] { k - 1, k + 1, k - n, k + n })
-                if (m >= 0 && m < seen.Length && !seen[m] && level.Open[m] && !level.Furnished(m)) { seen[m] = true; next.Enqueue(m); }
-        }
+        foreach (bool b in level.Walk()) if (b) count++;
         return count * level.OpenCell * level.OpenCell;
     }
 
-    /// <summary>A box with a big switch, as tall as a man's chest.</summary>
-    public static readonly Vec3 SwitchSize = new(0.45, 0.28, 0.95);
+    /// <summary>A place in <paramref name="room"/> to put something, or in the next of <paramref name="rooms"/> that can be
+    /// walked to: nothing the job is about stands behind a barricade or walled in by furniture.</summary>
+    private static Vec2 SpotIn(BunkerLevel level, ref Room room, IReadOnlyList<Room> rooms)
+    {
+        int from = 0;
+        for (int i = 0; i < rooms.Count; i++) if (ReferenceEquals(rooms[i], room)) from = i;
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            Room r = rooms[(from + i) % rooms.Count];
+            if (!level.CanWalkIn(r)) continue;
+            room = r;
+            break;
+        }
+        return FreeSpot(level, room.Center);
+    }
+
     /// <summary>A unit this near throws it [m].</summary>
     public const double SwitchReach = 0.85;
-    public sealed class Switch(Vec3 at, string way)
+    public sealed class Switch
     {
-        public Vec3 At { get; } = at;
-        public string Way { get; } = way;
-        public bool On { get; internal set; }
+        private readonly MissionProps.Lever _lever;
+        private readonly Terrain _terrain;
+        private bool _on;
+        internal Switch(Vec3 at, string way, MissionProps.Lever lever, Terrain terrain) => (At, Way, _lever, _terrain) = (at, way, lever, terrain);
+        public Vec3 At { get; }
+        /// <summary>The grip of its lever.</summary>
+        public Vec3 Grip => _lever.Grip;
+        public string Way { get; }
+        public bool On { get => _on; internal set { if (_on != value) _lever.Set(_terrain, _on = value); } }
     }
     public List<Switch> Switches { get; } = new();
     /// <summary>Where the recorder or the foreign unit is (truth).</summary>
@@ -239,7 +251,11 @@ public sealed partial class Mission
                 // the last one can hide for ever: the client's geophones help out, coarsely and now and then
                 if (!met && all - down == 1)
                 {
-                    if (time >= _heardAt) (_heard, _heardAt) = (Last(things), time + HeardEvery);
+                    if (time >= _heardAt)
+                    {
+                        (_heard, _heardAt) = (Last(things), time + HeardEvery);
+                        foreach (Thing t in things) if (!t.Dead) _heardAtAll = new Vec3(2 * Math.Round(t.Position.X / 2), 2 * Math.Round(t.Position.Y / 2), 0);
+                    }
                     l.Add(new Objective($"Last contact, seismic fix: {_heard}", false, 0, $"{HeardEvery:F0} s interval"));
                 }
                 break;
@@ -299,10 +315,15 @@ public sealed partial class Mission
 
     /// <summary>An open spot near <paramref name="c"/> where the cabinet stands clear of walls and furniture; in a crowded
     /// room one that is just big enough for a unit.</summary>
-    internal static Vec2 FreeSpot(BunkerLevel level, Vec2 c) => Spot(level, c, 0.45, 2.5) ?? Spot(level, c, 0.30, 4) ?? c;
+    internal static Vec2 FreeSpot(BunkerLevel level, Vec2 c)
+    {
+        bool[] walk = level.Walk();
+        return Spot(level, c, 0.45, 2.5, walk) ?? Spot(level, c, 0.30, 4, walk) ?? level.NearestWalked(c);
+    }
 
     /// <param name="half">Half of what has to be free each way [m].</param>
-    private static Vec2? Spot(BunkerLevel level, Vec2 c, double half, double far)
+    /// <param name="walk">Where one can get to.</param>
+    private static Vec2? Spot(BunkerLevel level, Vec2 c, double half, double far, bool[] walk)
     {
         Terrain t = level.Terrain;
         for (double r = 0; r < far; r += 0.25)
@@ -311,7 +332,7 @@ public sealed partial class Mission
                 double a = k * Math.Tau / Math.Max(1, (int)(r * 12));
                 var p = new Vec2(c.X + Math.Cos(a) * r, c.Y + Math.Sin(a) * r);
                 int cell = (int)((p.Y - t.Origin) / level.OpenCell) * level.OpenN + (int)((p.X - t.Origin) / level.OpenCell);
-                bool clear = cell >= 0 && cell < level.Open.Length && level.Open[cell];
+                bool clear = cell >= 0 && cell < level.Open.Length && walk[cell];
                 foreach (Remains d in level.Remains) foreach (Vec3 q in d.Points) clear &= MathUtil.Hypot(q.X - p.X, q.Y - p.Y) > half + 0.08;
                 foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.05;
                 for (double dx = -half; dx <= half + 1e-9 && clear; dx += 0.15)
@@ -326,6 +347,23 @@ public sealed partial class Mission
             }
         return null;
     }
+
+    /// <summary>What of the job still stands to be done here, with a box round it.</summary>
+    public IEnumerable<ObjectiveMark> Marks()
+    {
+        if (!Final || Beyond || GoalMet) yield break;
+        if (Kind == JobKind.Cabinet)
+        {
+            Aabb b = Cabinet;
+            yield return new ObjectiveMark("CABINET", new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, (b.Z0 + b.Z1) / 2), CabinetSize * 0.5, _cabinetYaw);
+        }
+        for (int i = 0; i < Switches.Count; i++)
+            if (!Switches[i].On) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
+        // (what the geophones heard, to two metres)
+        if (_heardAtAll is { } last) yield return new ObjectiveMark("LAST CONTACT", last + new Vec3(0, 0, 0.5), new Vec3(1, 1, 0.5), Rough: true);
+    }
+
+    private Vec3? _heardAtAll;
 
     private static readonly Objective Home = new("Return to entry and extract (U)", false, 0, "salvage counts on delivery");
 

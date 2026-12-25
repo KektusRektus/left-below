@@ -80,9 +80,14 @@ public class PlaceTests
         Assert.All(f.Doors, d => Assert.Equal(Door.Shut, d));
         if (doors > 0) { DoorState d = w.Doors[0]; w.Blast(d.Door.At + new Vec3(0, 0, 0.1), World.ChargeSize, kind: "breach"); Assert.Equal(Door.Blown, d.State); }
         Assert.False(x.CanRead(u));
-        Put(u, new Vec2(papers.X + 0.6, papers.Y));
+        // (somewhere before it with nothing under or over the unit)
+        Vec2 by = Enumerable.Range(0, 24).Select(k => new Vec2(papers.X + 0.6 * Math.Cos(k * Math.Tau / 24), papers.Y + 0.6 * Math.Sin(k * Math.Tau / 24)))
+            .First(q => new[] { -0.2, 0, 0.2 }.All(a => new[] { -0.2, 0, 0.2 }.All(b => u.Site.Level.Terrain.TopAt(q.X + a, q.Y + b) < 0.05)));
+        Put(u, by);
         Assert.True(x.CanRead(u));
-        Assert.Contains("New site", x.ReadPapers(u));
+        x.ReadPapers(u); // (it has an arm: that takes it a moment)
+        w.Run(8);
+        Assert.True(u.Site.PapersRead, ((WalkerRobot)u.Robot).ArmReport);
         Assert.False(x.CanRead(u));
         Vec2 home = u.Site.Level.Spawn;
         Put(u, home);

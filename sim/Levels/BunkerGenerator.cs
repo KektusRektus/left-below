@@ -65,6 +65,65 @@ public sealed class BunkerLevel
         }
         return best;
     }
+    private bool[]? _walk;
+
+    /// <summary>Open cells one gets to on foot from the way in: through no shut door, no barricade and no furniture, and with
+    /// something to spare on both sides. Looked up once; <see cref="Changed"/> forgets it.</summary>
+    public bool[] Walk()
+    {
+        if (_walk is not null) return _walk;
+        int n = OpenN;
+        bool Free(int k) => k >= 0 && k < Open.Length && Open[k] && !Furnished(k);
+        bool[] From(Func<int, bool> on)
+        {
+            var seen = new bool[Open.Length];
+            var next = new Queue<int>();
+            Vec2 s = NearestOpen(Spawn);
+            int start = (int)((s.Y - Terrain.Origin) / OpenCell) * n + (int)((s.X - Terrain.Origin) / OpenCell);
+            next.Enqueue(start);
+            seen[start] = true;
+            while (next.Count > 0)
+            {
+                int k = next.Dequeue();
+                foreach (int m in new[] { k - 1, k + 1, k - n, k + n })
+                    if (m >= 0 && m < seen.Length && !seen[m] && on(m)) { seen[m] = true; next.Enqueue(m); }
+            }
+            return seen;
+        }
+        // room to spare: at least two cells wide (one is less than some units)
+        return _walk = From(k => Free(k) && (Free(k - 1) || Free(k + 1)) && (Free(k - n) || Free(k + n)));
+    }
+
+    /// <summary>One can get well into this room on foot.</summary>
+    public bool CanWalkIn(Room r)
+    {
+        bool[] walk = Walk();
+        int there = 0;
+        for (double y = r.Center.Y - 1; y <= r.Center.Y + 1; y += OpenCell)
+            for (double x = r.Center.X - 1; x <= r.Center.X + 1; x += OpenCell)
+            {
+                int i = (int)((x - Terrain.Origin) / OpenCell), j = (int)((y - Terrain.Origin) / OpenCell);
+                if (i >= 0 && j >= 0 && i < OpenN && j < OpenN && walk[j * OpenN + i]) there++;
+            }
+        return there >= 12;
+    }
+
+    /// <summary>The middle of the cell nearest to <paramref name="p"/> one can walk to.</summary>
+    public Vec2 NearestWalked(Vec2 p)
+    {
+        bool[] walk = Walk();
+        Vec2 best = Spawn;
+        double bd = double.MaxValue;
+        for (int k = 0; k < walk.Length; k++)
+        {
+            if (!walk[k]) continue;
+            var c = new Vec2(Terrain.Origin + (k % OpenN + 0.5) * OpenCell, Terrain.Origin + (k / OpenN + 0.5) * OpenCell);
+            double d = MathUtil.Hypot(c.X - p.X, c.Y - p.Y);
+            if (d < bd) (bd, best) = (d, c);
+        }
+        return best;
+    }
+
     public required IReadOnlyList<Puddle> Puddles { get; init; }
     public required IReadOnlyList<LevelLabel> Labels { get; init; }
     /// <summary>Rebar pits (none in the reference bunker).</summary>
@@ -107,10 +166,10 @@ public sealed class BunkerLevel
     }
 
     private static bool Bulky(Prim p) =>
-        p.Material != Levels.Materials.Unknown && p.Kind is not ("liana" or "cable" or "wire" or "rag" or "pipe" or "duct" or "lamp" or "mine" or "source" or "rebar" or "door" or "door frame");
+        p.Material != Levels.Materials.Unknown && p.Kind is not ("liana" or "cable" or "wire" or "rag" or "pipe" or "duct" or "lamp" or "mine" or "source" or "antenna" or "rebar" or "door" or "door frame");
 
     /// <summary>Something was moved, opened or blown up.</summary>
-    public void Changed() => _standing = null;
+    public void Changed() => (_standing, _walk) = (null, null);
 
     private Vec3[]? _homes;
     private bool[]? _openThen;
@@ -420,6 +479,17 @@ public static class BunkerGenerator
         return Finish(ter, open, lanes, n, g, rooms, startRoom, uses, puddles, pits, options, seed, null);
     }
 
+    /// <summary>The second antenna on its cable from the ceiling. It ends a hand over the point the radio reckons with, so that it
+    /// is in nobody's way, not even its own.</summary>
+    private static void HangAntenna(Terrain ter, Vec2 at)
+    {
+        const double foot = 1.09, top = 1.32;
+        ter.AddCylinder(new Vec3(at.X, at.Y, (top + WallHeight) / 2), Vec3.UnitZ, 0.004, WallHeight - top, Materials.Rubber, "antenna");
+        ter.AddCylinder(new Vec3(at.X, at.Y, (top + foot) / 2 + 0.03), Vec3.UnitZ, 0.007, top - foot - 0.06, Materials.Concrete, "antenna");
+        ter.AddCylinder(new Vec3(at.X, at.Y, foot + 0.03), Vec3.UnitZ, 0.018, 0.06, Materials.Sign, "antenna");
+        ter.AddBox(new Vec3(at.X, at.Y, WallHeight - 0.03), new Vec3(0.10, 0.10, 0.05), Materials.PaintedSteel, "antenna");
+    }
+
     /// <summary>Traps, doors, the lift and finds, and the level put together.</summary>
     /// <param name="hall">Where the lift belongs (null: anywhere far).</param>
     private static BunkerLevel Finish(Terrain ter, bool[] open, bool[]? lanes, int n, double g, List<Room> rooms, Room startRoom, IReadOnlyList<RoomUse> uses, List<Puddle> puddles, List<Pit> pits,
@@ -427,6 +497,7 @@ public static class BunkerGenerator
     {
         var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes, hall);
         var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed, hall);
+        if (antenna is { } hung) HangAntenna(ter, hung);
         Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed, hall) : null;
         List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
         // (after the rest and each from its own random stream: what was there before stays where it was)

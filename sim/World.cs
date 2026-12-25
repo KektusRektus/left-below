@@ -116,6 +116,9 @@ public sealed partial class World
     private readonly List<Hazards.WorldEvent> _events = new();
     /// <summary>The level's traps and bad places (null: none).</summary>
     public Hazards.HazardField? Hazards => _hazards;
+    private bool _mains = true;
+    /// <summary>The current is on.</summary>
+    public bool Mains { get => _mains; internal set { _mains = value; if (_hazards is { } h) h.Mains = value; } }
     /// <summary>What happened so far that makes a sound or a light (truth side), oldest first.</summary>
     public IReadOnlyList<Hazards.WorldEvent> Events => _events;
     internal void Report(Hazards.WorldEvent e) => _events.Add(e);
