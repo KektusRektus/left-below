@@ -234,7 +234,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 
     public Radio.LinkParams RadioOf(UnitKind u)
     {
-        var p = new Radio.LinkParams { MaxRelays = u.Relays, Marks = Marks };
+        var p = new Radio.LinkParams { MaxRelays = u.Relays, Marks = Marks, CatchUp = 1.5 };
         if (DearData) p = p with { DataCost = 7, OverloadFor = 6 };
         return Fort ? p with { WallLossPerMetre = 55 } : p;
     }

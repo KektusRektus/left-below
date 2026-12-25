@@ -122,7 +122,7 @@ public partial class HopperDebugView
     /// <summary>Just set down: a drone stays on the floor until it is told to fly.</summary>
     public void SetDown()
     {
-        _sitUp = true;
+        _sitUp = _walker?.Drive is Scout;
         StopExploring();
     }
 

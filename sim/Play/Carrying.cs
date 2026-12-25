@@ -63,6 +63,7 @@ public sealed partial class Expedition
     {
         if (carrier.Ride is not null) return "Lift in motion";
         int n = 0;
+        bool flies = false;
         foreach (TeamUnit s in Aboard(carrier))
         {
             if (Room(carrier) is not Vec2 at)
@@ -71,9 +72,11 @@ public sealed partial class Expedition
                 at = new Vec2(carrier.Robot.Position.X, carrier.Robot.Position.Y); // thrown off a wreck
             }
             PutDown(carrier, s, at);
+            flies |= s.Robot is WalkerRobot { Drive: Robots.Locomotion.Scout };
             n++;
         }
-        return n == 1 ? "Undocked. Control: TAB" : $"{n} units undocked. Control: TAB";
+        string fly = flies ? ". Drone takeoff: H or W" : "";
+        return n == 1 ? $"Undocked. Control: TAB{fly}" : $"{n} units undocked. Control: TAB{fly}";
     }
 
     private static void PutDown(TeamUnit carrier, TeamUnit s, Vec2 at)

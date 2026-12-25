@@ -56,6 +56,10 @@ public sealed partial class Scout : ChassisBody
     private Vec2 _hold;
     private Vec2 _vel;
     private double _floor, _yaw, _flown, _spool;
+    /// <summary>How surely something is in its way, 0 to 1.</summary>
+    private double _held;
+    /// <summary>The speed it leans on what is in its way with [m/s].</summary>
+    private const double Lean = 0.2;
     private bool _landed;
 
     public Scout(ScoutParams p, ITerrain terrain, Vec2 spawn, double yaw) : base(p, terrain)
@@ -79,6 +83,7 @@ public sealed partial class Scout : ChassisBody
     {
         _landed = true;
         _spool = 0;
+        _held = 0;
         _foulUntil = 0;
         _vel = new Vec2(0, 0);
         _hold = new Vec2(Position.X, Position.Y);
@@ -125,7 +130,12 @@ public sealed partial class Scout : ChassisBody
         Vec2 v = Input.Velocity;
         if (v.Length > _p.Speed) v *= _p.Speed / v.Length;
         var want = new Vec2(c * v.X - s * v.Y, s * v.X + c * v.Y);
-        _vel = Slew(_vel, want, 1.6 * Dt);
+        // held up by something: it leans on it no more than lightly (at full tilt its ducts catch on the wall and it goes over)
+        double asked = _vel.Length;
+        bool stuck = want.Length > 0.1 && asked > 0.15 && Velocity.X * _vel.X + Velocity.Y * _vel.Y < 0.1 * asked * asked;
+        _held = MathUtil.Clamp(_held + (stuck ? Dt : -Dt) / 0.15, 0, 1);
+        if (_held >= 1 && _vel.Length > Lean) _vel *= Lean / _vel.Length;
+        else _vel = Slew(_vel, want, 1.6 * Dt);
         _yaw += MathUtil.Clamp(Input.TurnRate, -_p.Turn, _p.Turn) * Dt;
         _yaw = Attitude.Yaw + MathUtil.Clamp(WrapAngle(_yaw - Attitude.Yaw), -0.4, 0.4);
         _hold += _vel * Dt;

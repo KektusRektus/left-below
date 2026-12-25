@@ -71,6 +71,10 @@ public partial class HopperDebugView : Node3D
     private IRobot _unit = null!;
     private WalkerGait _walkerGait = WalkerGait.Auto;
     private bool _sitUp;
+    /// <summary>No movement key was held since the drone sat down.</summary>
+    private bool _keysFree;
+    private bool Seated => _sitUp && _walker?.Drive is Scout { Landed: true };
+    private void TakeOff() { _sitUp = false; CommandReport = "Taking off"; }
     private RadioLink _link = null!;
     private BaseStation _station = null!;
     private BaseMapView? _mapView;
@@ -919,6 +923,7 @@ public partial class HopperDebugView : Node3D
             input.Velocity = new Vec2(0, 0);
             input.TurnRate = SpinRate;
             input.RearUp = false;
+            if (Seated && Heard) TakeOff(); // (it cannot turn on the floor)
             return;
         }
         if (_spinUntil > 0) { input.TurnRate = 0; _spinUntil = 0; }
@@ -947,15 +952,20 @@ public partial class HopperDebugView : Node3D
         }
         double fwd = (Pressed(Key.W, Key.Up) ? 1 : 0) - (Pressed(Key.S, Key.Down) ? 1 : 0);
         double left = (Pressed(Key.A, Key.Left) ? 1 : 0) - (Pressed(Key.D, Key.Right) ? 1 : 0);
+        double turn = (Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0);
+        bool moved = fwd != 0 || left != 0 || turn != 0;
+        // a drone on the floor takes off when it is told to go somewhere (not by the key that was held while it landed)
+        if (!Seated) _keysFree = false;
+        else if (!moved) _keysFree = true;
+        else if (_keysFree && Heard) TakeOff();
         bool slow = Input.IsKeyPressed(Key.Shift) || _walkerGait == WalkerGait.Crawl;
         double v = slow ? p.CarefulSpeed : p.TopSpeed;
-        double turn = (Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0);
         // what cannot step sideways steers with those keys
         if (!p.Strafes) { turn = System.Math.Clamp(turn + left, -1, 1); left = 0; }
         if (w.Pilot is { Steering: true } pilot)
         {
             // it drives itself; the sticks take over again, if they reach it
-            if ((fwd == 0 && left == 0 && turn == 0) || !Heard) return;
+            if (!moved || !Heard) return;
             pilot.Release();
             StopExploring();
         }

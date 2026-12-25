@@ -40,7 +40,7 @@ public sealed partial class RadioLink
     private readonly LinkParams _p;
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
-    private readonly Queue<Entry> _queue = new();
+    private readonly LinkedList<Entry> _queue = new();
     private readonly Queue<(double T, int Bytes)> _rxLog = new();
     private InFlight? _inflight;
     private int _relayVersionSeen = -1;
@@ -320,13 +320,61 @@ public sealed partial class RadioLink
     {
         if (Down) { Lost++; return; }
         _asked += Air(packet.Bytes);
-        _queue.Enqueue(new Entry { Packet = packet });
+        _queue.AddLast(new Entry { Packet = packet });
+        _waiting += Air(packet.Bytes);
         if (_queue.Count > _p.MaxQueue)
         {
-            _queue.Dequeue();
+            TakeFirst();
             Lost++;
         }
+        while (_waiting > _p.CatchUp && Thin()) { }
     }
+
+    /// <summary>Air time of all that waits [s].</summary>
+    private double _waiting;
+
+    private void TakeFirst()
+    {
+        _waiting = _queue.Count > 1 ? _waiting - Air(_queue.First!.Value.Packet.Bytes) : 0;
+        _queue.RemoveFirst();
+    }
+
+    /// <summary>What a kind of data is worth on record, by the air it takes: frames that hold the way together before the lidar's
+    /// points, and those before pictures. Single small ones (call signs, bearings on relays) are left alone.</summary>
+    private static readonly double[] Worth = { 2, 1, 0.5, 1 };
+    private static int KindOf(Packet p) => p switch { TofPacket => 0, LidarPacket { Echo: false } or LaserPacket => 1, CameraPacket => 2, InstrumentPacket => 3, _ => -1 };
+
+    /// <summary>More waits than can be sent in a moment: one packet of the kind that takes most is dropped, the one whose neighbours in
+    /// time are nearest to each other. So however long it takes, what is left is spread evenly over it.</summary>
+    private bool Thin()
+    {
+        Span<double> air = stackalloc double[Worth.Length];
+        air.Clear();
+        foreach (Entry e in _queue) if (KindOf(e.Packet) is >= 0 and var k) air[k] += Air(e.Packet.Bytes) / Worth[k];
+        int most = 0;
+        for (int k = 1; k < air.Length; k++) if (air[k] > air[most]) most = k;
+        LinkedListNode<Entry>? before = null, middle = null, drop = null;
+        double least = double.PositiveInfinity;
+        // (the first of all may be on the air already)
+        for (LinkedListNode<Entry>? n = _queue.First?.Next; n is not null; n = n.Next)
+        {
+            if (KindOf(n.Value.Packet) != most) continue;
+            if (before is not null && middle is not null && n.Value.Packet.Time - before.Value.Packet.Time < least)
+            {
+                least = n.Value.Packet.Time - before.Value.Packet.Time;
+                drop = middle;
+            }
+            (before, middle) = (middle, n);
+        }
+        if (drop is null) return false;
+        _waiting -= Air(drop.Value.Packet.Bytes);
+        _queue.Remove(drop);
+        Thinned++;
+        return true;
+    }
+
+    /// <summary>Packets left out of the record of times without signal.</summary>
+    public int Thinned { get; private set; }
 
     /// <summary>Radio power draw at <paramref name="time"/> [W]. Reference: <c>Link.radioPower</c>.</summary>
     public double Power(double time) => time < _busyUntil ? _p.TxPowerDraw : 0.0;
@@ -363,6 +411,7 @@ public sealed partial class RadioLink
         if (_over < _p.OverloadFor) return true;
         Lost += _queue.Count;
         _queue.Clear();
+        _waiting = 0;
         _inflight = null;
         (_asked, Load, _over) = (0, 0, 0);
         (Down, DownUntil) = (true, t + _p.RestartTime);
@@ -400,7 +449,7 @@ public sealed partial class RadioLink
                 LastAckTime = t; // the robot sees the ESP-NOW ACK
                 _rxLog.Enqueue((t, bytes));
                 Delivered?.Invoke(f.Entry.Packet, t);
-                _queue.Dequeue();
+                TakeFirst();
             }
             else
             {
@@ -413,7 +462,7 @@ public sealed partial class RadioLink
                     if (_p.StoreForward) f.Entry.Backoff = t + 0.05;
                     else
                     {
-                        _queue.Dequeue();
+                        TakeFirst();
                         Lost++;
                     }
                 }
@@ -422,7 +471,7 @@ public sealed partial class RadioLink
         }
         if (_inflight is null && _queue.Count > 0 && t >= _busyUntil)
         {
-            Entry e = _queue.Peek();
+            Entry e = _queue.First!.Value;
             if (e.Backoff is { } bo && t < bo) return;
             int bytes = e.Packet.Bytes;
             double air = Air(bytes);

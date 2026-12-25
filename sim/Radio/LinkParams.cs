@@ -24,6 +24,9 @@ public sealed record LinkParams
     public bool StoreForward { get; init; } = true;
     /// <summary>Frames kept on board before the oldest is dropped.</summary>
     public int MaxQueue { get; init; } = 6000;
+    /// <summary>What waits is thinned out so that it can be sent within this much air time [s] (infinite: all of it is kept, as in the
+    /// reference). Without it a unit that was out of signal shows the past for longer than it was away.</summary>
+    public double CatchUp { get; init; } = double.PositiveInfinity;
     /// <summary>Radio power while transmitting [W].</summary>
     public double TxPowerDraw { get; init; } = 0.6;
     /// <summary>Relays the robot carries and can drop behind itself. Reference: <c>relays</c>.</summary>
