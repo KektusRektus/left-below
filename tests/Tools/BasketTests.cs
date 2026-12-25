@@ -156,6 +156,10 @@ public class BasketTests
         FloorState left = w.Keep(0);
         var z = new Expedition(setup with { Before = new PlaceState(0) { Floors = new[] { left } } });
         Assert.Equal(lies.At, Assert.Single(z.At(0).World.PutDown).At);
+        // also once: a save out of that run has it in it too
+        z = Expedition.Resume(RunState.Parse(z.Save().Write())!, UnitKind.All, out _)!;
+        Assert.Equal(lies.At, Assert.Single(z.At(0).World.PutDown).At);
+        Assert.Equal(1, z.At(0).Level.Terrain.Prims.Count(p => p.Kind == "salvage" && (p.Center - lies.At).Length < 0.01));
 
         // at the entry what it came with is there again
         Assert.Contains("restocked", x.Use(u));

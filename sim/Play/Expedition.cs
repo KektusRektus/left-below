@@ -61,6 +61,7 @@ public sealed class Site
         if (Mission.Goal is { } goal) keep.Add(goal);
         foreach (Mission.Switch s in Mission.Switches) keep.Add(s.At);
         foreach (Spot r in left.Relays) keep.Add(new Vec3(r.X, r.Y, 0));
+        foreach (DroppedState d in left.Dropped) keep.Add(d.At with { Z = 0 });
         foreach (Wreck k in was.Wrecks) if (k.Floor == floor) keep.Add(new Vec3(k.X, k.Y, 0));
         NewWall = World.WallUp(Level, odd, keep);
     }

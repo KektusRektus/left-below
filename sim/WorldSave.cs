@@ -42,6 +42,9 @@ public sealed partial class World
         _hazards?.Resume(Time);
         var blasts = new List<Spot>();
         for (int i = before; i < s.Floor.Blasts.Count; i++) blasts.Add(s.Floor.Blasts[i]);
+        // (what lay here when the run began is in the save as well, if nobody took it)
+        foreach (Dropped d in _put) ((Terrain)Terrain).MovePrim(d.Prim, d.At with { Z = -12 });
+        _put.Clear();
         Restore(s.Floor with { Blasts = blasts }, level);
         if (s.Floor.Mains is bool on) Mains = on;
         for (int i = 0; i < _doors.Count && i < s.Blows.Count; i++) _doors[i].Blows = s.Blows[i];
