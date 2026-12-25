@@ -32,7 +32,7 @@ public partial class SightBoxes : Control
     }
 
     /// <summary>A cross where the shot goes at the distance the sights are set to; round it what it covers there.</summary>
-    private void Sight(CameraPacket p, Aim aim, bool ready, Vector2 from, Vector2 whole, Font font)
+    private void Sight(CameraPacket p, Aim aim, bool ready, Vector2 from, Vector2 whole, Font font, bool dark)
     {
         if (p.Place(aim.At) is not { } at || at.X is < 0 or > 1 || at.Y is < 0 or > 1) return;
         Color c = ready ? TerminalStyle.Acc : TerminalStyle.Muted;
@@ -42,13 +42,19 @@ public partial class SightBoxes : Control
         void Line(Vector2 a, Vector2 b)
         {
             if (!picture.HasPoint(a) || !picture.HasPoint(b)) return;
-            DrawLine(a, b, Colors.Black with { A = 0.6f }, 3);
-            DrawLine(a, b, c, 1);
+            if (dark) DrawLine(a, b, Colors.Black with { A = 0.6f }, 3);
+            else DrawLine(a, b, c, 1.6f);
         }
-        foreach (Vector2 d in new[] { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right }) Line(m + d * 3, m + d * (r + 7));
+        foreach (Vector2 d in new[] { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right })
+        {
+            // (a grenade: a mark to drop it on; a wide one: only ticks on its ring)
+            if (aim.Spread == 0) { if (d.Y >= 0) Line(m, m + d * 9); }
+            else if (r > 30) Line(m + d * (r - 5), m + d * (r + 5));
+            else Line(m + d * 3, m + d * (r + 7));
+        }
         if (aim.Spread > 0)
             for (int i = 0; i < 24; i++) Line(m + r * Vector2.FromAngle(i * Mathf.Tau / 24), m + r * Vector2.FromAngle((i + 0.55f) * Mathf.Tau / 24));
-        DrawString(font, m + new Vector2(9, aim.Weapon == "GRENADE" ? 14 : -5), Tr(aim.Weapon), HorizontalAlignment.Left, -1, 10, c);
+        if (!dark) DrawString(font, m + (aim.Weapon == "GRENADE" ? new Vector2(24, 18) : new Vector2(r + 10, 4)), Tr(aim.Weapon), HorizontalAlignment.Left, -1, 10, c);
     }
 
     private static (string Name, Color Colour) Of(Sighting s) => s switch
@@ -67,7 +73,10 @@ public partial class SightBoxes : Control
         Vector2 whole = new Vector2(p.ThumbWidth, p.ThumbHeight) * k, from = (Size - whole) / 2;
         Font font = TerminalStyle.FontOf(TerminalStyle.Type.Control);
         const int size = 11;
-        if (p.Sequence > 0) foreach (var (aim, ready) in _aims) Sight(p, aim, ready, from, whole, font);
+        // (first the dark edges of all of them, so that none hides another)
+        if (p.Sequence > 0)
+            foreach (bool edge in new[] { true, false })
+                foreach (var (aim, ready) in _aims) Sight(p, aim, ready, from, whole, font, edge);
         for (int i = p.Detections.Length - 1; i >= 0; i--)
         {
             Detection d = p.Detections[i];
