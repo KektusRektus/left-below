@@ -125,6 +125,7 @@ public sealed class BaseStation
         _erased.Clear(); _since.Clear(); _relocate = 0; _seeking = 0; _votes.Clear(); _unplaced.Clear(); _heldBack.Clear();
         _markNode.Clear(); _markAt.Clear(); _markErr.Clear(); (_markBad, _markFine, _markGood, _solvedAt, _solve, MarkOff) = (0, -1, -1000, -1000, false, null);
         _sole = null;
+        Movables.Clear();
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); _shown = false; DisplaySerial++;
@@ -206,6 +207,36 @@ public sealed class BaseStation
         return packet;
     }
 
+    // ---- things that can be pushed about
+
+    /// <summary>What the sensors saw of them, for the picture.</summary>
+    public Movables Movables { get; } = new();
+
+    /// <summary>What a packet tells of them goes on the picture; the rest of it is as if they were not there.</summary>
+    private void SeeMovables(Packet packet)
+    {
+        if (packet is TofPacket { Movables: { } near } f)
+        {
+            var (p, q) = PlaceAt(f.Time, f.EstimatedPosition, f.EstimatedAttitude, f.AppliedCorrection);
+            var look = new Movables.Look(f.Time, f.EstimatedPosition, f.EstimatedAttitude, f.AppliedCorrection);
+            Mat3 r = Mat3.FromQuat(q);
+            foreach (var (thing, zone, range) in near)
+            {
+                Vec3 at = f.MountPosition + Mapper.ZoneDirection(f, zone) * range;
+                Movables.Add(thing, look, at, p + r * at);
+            }
+        }
+        else if (packet is LidarPacket { Movables: { } far })
+        {
+            LidarPacket d = far.Points;
+            var (p, q) = PlaceAt(d);
+            var look = new Movables.Look(d.Time, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+            Mat3 r = Mat3.FromQuat(q);
+            Vec3[] pts = d.Place(p, q);
+            for (int i = 0; i < pts.Length; i++) Movables.Add(far.Things[i], look, r.TransposeMultiply(pts[i] - p), pts[i]);
+        }
+    }
+
     // ---- taking back the last seconds
 
     /// <summary>Raised after <see cref="Erase"/>.</summary>
@@ -244,6 +275,7 @@ public sealed class BaseStation
         foreach (LidarPacket d in _lidarLog) if (d.Time > cut) { points += d.Count; if (d.Echo) LastEcho = null; }
         _laserLog.RemoveAll(l => l.Time > cut);
         _lidarLog.RemoveAll(d => d.Time > cut);
+        Movables.Forget(cut);
         _wait.RemoveAll(d => d.Time > cut);
         _votes.Clear(); _unplaced.Clear(); _heldBack.Clear();
         Instruments.Forget(cut);
@@ -531,6 +563,7 @@ public sealed class BaseStation
         _newest = Math.Max(_newest, packet.Time);
         Now = time;
         if (_erased.Count > 0 && packet.Time <= _erased[^1].To && packet.Time > _erased[^1].From && packet is not CameraPacket) return; // (it was still on its way)
+        SeeMovables(packet);
         if (Others.Count > 0) packet = WithoutUnits(packet, time);
         if (packet is TofPacket f)
         {
@@ -819,14 +852,16 @@ public sealed class BaseStation
 
     /// <summary>A lidar packet with the correction of the time it was made, once the record was moved in pieces; before that with
     /// the current one.</summary>
-    private (Vec3 P, Quat Q) PlaceAt(LidarPacket d)
+    private (Vec3 P, Quat Q) PlaceAt(LidarPacket d) => PlaceAt(d.Time, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+
+    internal (Vec3 P, Quat Q) PlaceAt(double time, Vec3 position, Quat attitude, MapCorrection? applied)
     {
-        if (!_p.ScanMatch) return (d.EstimatedPosition, d.EstimatedAttitude);
+        if (!_p.ScanMatch) return (position, attitude);
         List<Matcher.LogEntry> log = Matcher.Log;
-        if ((Refits == 0 && !_p.LidarMatch) || log.Count == 0 || d.Time >= log[^1].Frame.Time) return Matcher.Correct(d);
+        if ((Refits == 0 && !_p.LidarMatch) || log.Count == 0 || time >= log[^1].Frame.Time) return Matcher.Apply(Matcher.T, Matcher.Theta, position, attitude, applied);
         int a = 0, b = log.Count - 1;
-        while (a < b) { int m = (a + b) / 2; if (log[m].Frame.Time < d.Time) a = m + 1; else b = m; }
-        return Matcher.Apply(log[a].T.T, log[a].T.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+        while (a < b) { int m = (a + b) / 2; if (log[m].Frame.Time < time) a = m + 1; else b = m; }
+        return Matcher.Apply(log[a].T.T, log[a].T.Theta, position, attitude, applied);
     }
 
     /// <summary>After the map moved: every laser frame again with the current correction (the reference places each

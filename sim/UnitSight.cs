@@ -22,6 +22,9 @@ public sealed class UnitSight : ITerrain
     /// <summary>For a camera: the others in every detail and colour (<see cref="Looks.UnitLook"/>).</summary>
     public bool Detailed { get; init; }
 
+    /// <summary>For what the map is made of: it looks through the dead, who are pushed about and would drag the map with them.</summary>
+    public bool PastRemains { get; init; }
+
     /// <summary>With fewer units than this there is none to see (the owner does not see itself).</summary>
     private int Least => Owner is null ? 1 : 2;
 
@@ -50,7 +53,7 @@ public sealed class UnitSight : ITerrain
             }
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
         }
-        if (_world.Remains.Count > 0) foreach (Looks.RemainsSight b in _world.RemainsSeen()) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
+        if (!PastRemains && _world.HitRemains(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
         if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
             if (!ReferenceEquals(o, Owner) && (Detailed ? _world.LookOf(o).Now().Hit(origin, dir, hit?.T ?? tMax) : _world.ShapeOf(o).Hit(origin, dir, hit?.T ?? tMax)) is { } on) hit = on;

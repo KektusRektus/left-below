@@ -62,7 +62,7 @@ public partial class SiteMapView : MeshInstance3D
         },
     };
 
-    private int _oldFrom;
+    private int _oldFrom, _things = -1;
     private float _dot = 3;
     private bool _fineNear = true;
     private double _raster;
@@ -100,7 +100,9 @@ public partial class SiteMapView : MeshInstance3D
             if (System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds > ms) return;
         }
         bool moved = _budget > 0 && _snapped.Length / 3 > _budget && (Centre - _drawnAt).Length > 1;
-        if (!_fresh && !_stale && !moved) return;
+        int things = _map.MovablesVersion;
+        if (!_fresh && !_stale && !moved && things == _things) return;
+        _things = things;
         float floor = (float)(_map.FloorZ ?? 0);
         if (_fresh || _stale)
         {
@@ -124,6 +126,16 @@ public partial class SiteMapView : MeshInstance3D
             verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));
             Color c = BaseMapView.ColourOf(_palette, p[i * 3 + 2], floor);
             colors.Add(i < _oldFrom ? c : c.Darkened(0.55f)); // (from an earlier run)
+        }
+        // what can be pushed about is shown like the rest, though nothing is matched against it
+        List<Vec3> about = _map.Movables();
+        var loose = new float[3 * about.Count];
+        for (int i = 0; i < about.Count; i++) (loose[3 * i], loose[3 * i + 1], loose[3 * i + 2]) = ((float)about[i].X, (float)about[i].Y, (float)about[i].Z);
+        if (_raster > 0) loose = CloudRaster.Snap(loose, _raster, floor);
+        for (int i = 0; i < loose.Length; i += 3)
+        {
+            verts.Add(new Vector3(loose[i], loose[i + 2], -loose[i + 1]));
+            colors.Add(BaseMapView.ColourOf(_palette, loose[i + 2], floor));
         }
         _colours = colors.ToArray();
         _verts = verts.ToArray();

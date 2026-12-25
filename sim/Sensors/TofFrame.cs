@@ -40,6 +40,9 @@ public sealed class TofFrame
     public required Quat EstimatedAttitude { get; init; }
     public required double GyroRate { get; init; }
 
+    /// <summary>Things that can be pushed about in front of what was measured (<see cref="Protocol.TofPacket.Movables"/>).</summary>
+    public (ushort Thing, byte Zone, float Range)[]? Movables { get; init; }
+
     // ---- truth (debug and scoring only)
     public required Vec3 TrueOrigin { get; init; }
     public required Vec3 TruePosition { get; init; }
@@ -56,7 +59,7 @@ public sealed class TofFrame
         Vec3[]? feet = null, byte feetStance = 0, double wander = 0) => new()
     {
         Time = Time, Sequence = Sequence, Zones = Zones, FieldOfView = FieldOfView, Depression = Depression, MountPosition = MountPosition,
-        Ranges = Ranges, Valid = Valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma,
+        Movables = Movables, Ranges = Ranges, Valid = Valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma,
         TargetSignal = TargetSignal, TargetReflectance = TargetReflectance, EstimatedPosition = EstimatedPosition,
         EstimatedAttitude = EstimatedAttitude, GyroRate = GyroRate, ResetCount = resetCount, AppliedCorrection = appliedCorrection,
         StanceFoot = stanceFoot, Feet = feet, FeetStance = feetStance, Wander = wander,

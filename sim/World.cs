@@ -55,7 +55,7 @@ public sealed partial class World
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         var sight = new UnitSight(this) { Owner = h };
-        if (tofRng != null) h.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen, Air = Air };
+        if (tofRng != null) h.Tof = new TofSensor(p.Tof, new UnitSight(this) { Owner = h, PastRemains = true }, tofRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (cameraRng != null) h.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = h, Detailed = true }, cameraRng), h);
         if (laserRng != null) h.Laser = new LaserLine(p.Laser, sight, laserRng);
         _robots.Add(h);
@@ -73,9 +73,9 @@ public sealed partial class World
         Rng? cameraRng = null, Rng? lidarRng = null, Rng? instrumentRng = null)
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
-        var sight = new UnitSight(this) { Owner = w };
-        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, sight, lidarRng) { CreatureHit = ThingSeen, Air = Air };
-        if (tofRng != null) w.Tof = new TofSensor(p.Tof, sight, tofRng) { CreatureHit = ThingSeen, Air = Air };
+        UnitSight sight = new(this) { Owner = w }, forMap = new(this) { Owner = w, PastRemains = true };
+        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, forMap, lidarRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
+        if (tofRng != null) w.Tof = new TofSensor(p.Tof, forMap, tofRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (cameraRng != null) w.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = w, Detailed = true }, cameraRng), w);
         if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
             w.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
@@ -486,13 +486,15 @@ public sealed partial class World
         if (tick && w.Lidar is { } lidar && w.Armed && w.Limp is null && lidar.Tick(Time, w.Position, w.Attitude))
         {
             var (age, head, fast, range) = lidar.TakeWindow(Time);
-            w.Radio?.Push(new LidarPacket
+            var scan = new LidarPacket
             {
                 Time = Time, Sequence = lidar.Packets, Age = age, Head = head, Fast = fast, Range = range,
                 MountPosition = lidar.Params.Position, Tilt = lidar.Params.Tilt, EstimatedPosition = est.Position,
                 EstimatedAttitude = est.Attitude, EstimatedVelocity = est.Velocity, Gyro = est.Gyro, ResetCount = w.ResetCount,
                 AppliedCorrection = w.AppliedCorrection, Wander = est.Wander,
-            });
+            };
+            scan.Movables = lidar.MovablesOf(scan);
+            w.Radio?.Push(scan);
         }
         if (tick && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
         if (tick && w.Radio is { } eyes) LookForMarks(eyes, w.Position, w.Attitude, w.Estimator.Position, w.Estimator.Attitude, w.AppliedCorrection);

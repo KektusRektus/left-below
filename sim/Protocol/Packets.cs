@@ -41,6 +41,10 @@ public sealed class TofPacket : Packet
     /// nothing about the place.</summary>
     public const byte OnUnit = 2;
 
+    /// <summary>What was in the way that can be pushed about, for the picture: which thing (<see cref="Movable"/>), in which zone, how
+    /// far. The rest of the frame is as if it were not there. Null: nothing. (No part of what is counted as sent.)</summary>
+    public (ushort Thing, byte Zone, float Range)[]? Movables { get; init; }
+
     /// <summary>The same frame with other validity.</summary>
     public TofPacket With(byte[] valid) => new()
     {

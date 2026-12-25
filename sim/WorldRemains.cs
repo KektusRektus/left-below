@@ -33,7 +33,7 @@ public sealed partial class World
     {
         _remains = new Remains[level.Remains.Count];
         _remainsSight = new Looks.RemainsSight[_remains.Length];
-        for (int i = 0; i < _remains.Length; i++) _remainsSight[i] = new Looks.RemainsSight(_remains[i] = level.Remains[i].Copy());
+        for (int i = 0; i < _remains.Length; i++) _remainsSight[i] = new Looks.RemainsSight(_remains[i] = level.Remains[i].Copy(), i);
     }
 
     /// <summary>As sensors see them.</summary>
@@ -41,6 +41,14 @@ public sealed partial class World
     {
         foreach (Looks.RemainsSight s in _remainsSight) s.Now();
         return _remainsSight;
+    }
+
+    /// <summary>What a ray meets of the dead alone (null: nothing).</summary>
+    public RayHit? HitRemains(Vec3 origin, Vec3 dir, double tMax)
+    {
+        RayHit? hit = null;
+        if (_remains.Length > 0) foreach (Looks.RemainsSight b in RemainsSeen()) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
+        return hit;
     }
 
     /// <summary>Every <see cref="Levels.Remains.Dt"/>: only what is touched or still moves costs anything.</summary>

@@ -162,7 +162,7 @@ public sealed partial class World
         Mat3 r = Mat3.FromQuat(w.Attitude);
         var mount = new Vec3(0, 0, w.Params.Chassis.BodySize.Z / 2 + 0.05);
         Vec3 o = w.Position + r * mount;
-        var sight = new UnitSight(this) { Owner = w };
+        var sight = new UnitSight(this) { Owner = w, PastRemains = true };
         var head = new List<float>();
         var fast = new List<float>();
         var range = new List<float>();

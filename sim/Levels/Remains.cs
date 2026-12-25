@@ -206,6 +206,7 @@ public sealed class Remains
         _still = most < 0.0004 ? _still + 1 : 0;
         if (_still >= 20) Asleep = true;
         Version++;
+        Elsewhere(0.08);
         Measure();
     }
 
@@ -215,7 +216,19 @@ public sealed class Remains
     internal void Rest()
     {
         Asleep = true;
+        Elsewhere(0.02);
         _p.CopyTo(_was, 0);
+    }
+
+    /// <summary>How many places it has lain in: what sensors saw of it before the last change is out of date.</summary>
+    public int Place { get; private set; }
+    private Vec3 _lay;
+
+    private void Elsewhere(double least)
+    {
+        if ((Middle - _lay).Length < least) return;
+        _lay = Middle;
+        Place++;
     }
 
     /// <summary>A blow to one point: a velocity change [m/s].</summary>

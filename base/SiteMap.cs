@@ -25,6 +25,10 @@ public sealed partial class SiteMap
     /// <summary>The points (3 floats each) after the last <see cref="Refresh"/>.</summary>
     public float[] Points { get; private set; } = Array.Empty<float>();
     public int Count => Points.Length / 3;
+    /// <summary>What can be pushed about, for the picture only: no unit's place and no plan depends on it.</summary>
+    public List<Vec3> Movables() => Mapping.Movables.Together(_stations);
+    /// <summary>Changes when there is something new to be seen of them.</summary>
+    public int MovablesVersion { get { int v = 0; foreach (BaseStation s in _stations) v += s.Movables.Version; return v; } }
     /// <summary>Points that hang alone are left out and walls evened a little (<see cref="CloudFilter"/>).</summary>
     public bool Clean { get; set; } = true;
     /// <summary>So many points the cleaning left out of the last cloud.</summary>

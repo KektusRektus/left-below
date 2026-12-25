@@ -752,6 +752,13 @@ public sealed class Mapper
         }
     }
 
+    /// <summary>Where zone <paramref name="k"/> of a frame looks, in the unit's own axes.</summary>
+    internal static Vec3 ZoneDirection(TofPacket f, int k)
+    {
+        double zw = f.FieldOfView / f.Zones, half = (f.Zones - 1) / 2.0;
+        return RayDirection(Mat3.Identity, Math.Cos(f.Depression), Math.Sin(f.Depression), (k % f.Zones - half) * zw, (half - k / f.Zones) * zw);
+    }
+
     /// <summary>Unit direction of a ray at azimuth / elevation off the sensor axis, in the world.</summary>
     private static Vec3 RayDirection(Mat3 r, double cd, double sd, double az, double el)
     {

@@ -61,6 +61,8 @@ public sealed class Lidar
     public long Points { get; private set; }
     /// <summary>Called with the world point of a return from a creature.</summary>
     public Action<Vec3>? CreatureHit { get; set; }
+    /// <summary>What a ray meets before so many metres that can be pushed about: it measures what is behind that, and tells of it apart.</summary>
+    public Func<Vec3, Vec3, double, RayHit?>? Movables { get; set; }
     /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
     public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
@@ -90,6 +92,7 @@ public sealed class Lidar
             if (hit.T > p.Range * Math.Sqrt(Math.Clamp(refl / 0.9, 0.02, 1))) continue;
             double back = Air?.Invoke(o, d, hit.T) ?? hit.T;
             if (double.IsNaN(back)) continue;
+            if (back == hit.T && Movables?.Invoke(o, d, hit.T) is { } about && about.T > p.MinRange) _about.Add((ts, (float)head, (float)fast, (float)about.T, about.Movable));
             if (hit.Material == Materials.Unknown && back == hit.T) CreatureHit?.Invoke(o + d * hit.T);
             _time.Add(ts);
             _head.Add((float)head);
@@ -110,12 +113,29 @@ public sealed class Lidar
         var w = (age, _head.ToArray(), _fast.ToArray(), _range.ToArray());
         Packets++;
         Points += age.Length;
+        _taken = _about.ToArray();
         Clear();
         return w;
     }
 
+    /// <summary>What was in the way in the window taken last that can be pushed about (null: nothing); the window is <paramref name="of"/>.</summary>
+    public (Protocol.LidarPacket Points, ushort[] Things)? MovablesOf(Protocol.LidarPacket of)
+    {
+        if (_taken.Length == 0) return null;
+        return (new Protocol.LidarPacket
+        {
+            Time = of.Time, Sequence = of.Sequence, MountPosition = of.MountPosition, Tilt = of.Tilt, EstimatedPosition = of.EstimatedPosition, EstimatedAttitude = of.EstimatedAttitude,
+            EstimatedVelocity = of.EstimatedVelocity, Gyro = of.Gyro, ResetCount = of.ResetCount, AppliedCorrection = of.AppliedCorrection, Wander = of.Wander,
+            Age = Array.ConvertAll(_taken, a => (float)(of.Time - a.Time)), Head = Array.ConvertAll(_taken, a => a.Head), Fast = Array.ConvertAll(_taken, a => a.Fast), Range = Array.ConvertAll(_taken, a => a.Range),
+        }, Array.ConvertAll(_taken, a => a.Thing));
+    }
+
+    private (double Time, float Head, float Fast, float Range, ushort Thing)[] _taken = Array.Empty<(double, float, float, float, ushort)>();
+    private readonly List<(double Time, float Head, float Fast, float Range, ushort Thing)> _about = new();
+
     private void Clear()
     {
+        _about.Clear();
         _time.Clear(); _head.Clear(); _fast.Clear(); _range.Clear();
     }
 

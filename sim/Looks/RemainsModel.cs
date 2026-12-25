@@ -286,8 +286,12 @@ internal sealed class RemainsSight
     private readonly int _material;
     private int _version = -1;
 
-    public RemainsSight(R body)
+    private readonly int _index;
+
+    /// <param name="index">Which of the floor's it is.</param>
+    public RemainsSight(R body, int index)
     {
+        _index = index;
         _body = body;
         _model = new RemainsModel(body.Look);
         _shapes = new JointedShapes(_model.Parts);
@@ -308,6 +312,6 @@ internal sealed class RemainsSight
         if (along < -reach || along > tMax + reach || Vec3.Dot(c, c) - along * along > reach * reach) return null;
         double best = tMax;
         int paint = _shapes.Hit(_at, _turn, origin, dir, ref best, out Vec3 n);
-        return paint == 0 ? null : new RayHit(best, n, _material, false, paint);
+        return paint == 0 ? null : new RayHit(best, n, _material, false, paint, Protocol.Movable.Tag(_index, _body.Place));
     }
 }

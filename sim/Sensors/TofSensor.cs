@@ -49,6 +49,8 @@ public sealed class TofSensor
 
     /// <summary>Called with the world point of every sub-ray that hits a creature (reference: <c>sim.thingSeen</c>).</summary>
     public Action<Vec3>? CreatureHit { get; set; }
+    /// <summary>What a ray meets before so many metres that can be pushed about: it measures what is behind that, and tells of it apart.</summary>
+    public Func<Vec3, Vec3, double, RayHit?>? Movables { get; set; }
     /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
     public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
@@ -72,6 +74,7 @@ public sealed class TofSensor
         var tSnr = new float[n * n * mt];
         var tRefl = new float[n * n * mt];
         var tVeg = new byte[n * n * mt];
+        List<(ushort, byte, float)>? movables = null;
         int dropDark = 0, nv = 0;
         double mn = 99, mx = 0;
         TofOptics opt = Optics;
@@ -84,6 +87,8 @@ public sealed class TofSensor
                 double best = -1;
                 Vec3 bestP = Vec3.Zero;
                 int bestM = -1;
+                double near = double.MaxValue;
+                ushort thing = 0;
                 bool sawDark = false;
                 _returns.Clear();
                 int sub = 0;
@@ -99,6 +104,8 @@ public sealed class TofSensor
                         Vec3 os = o + truth.Velocity * tb;
                         if (_terrain.RayAll(os, d, MaxRay, _rng) is not { } hit) continue;
                         double t = Air?.Invoke(os, d, hit.T) ?? hit.T;
+                        if (t == hit.T && Movables?.Invoke(os, d, Math.Min(hit.T, Math.Min(4.0, opt.Range))) is { T: > 0.02 } about && about.T < near)
+                            (near, thing) = (about.T, about.Movable);
                         if (double.IsNaN(t)) continue;
                         Vec3 hp = os + d * t;
                         double cosI = Math.Max(0.05, Math.Abs(Vec3.Dot(hit.Normal, d)));
@@ -120,6 +127,7 @@ public sealed class TofSensor
                         }
                     }
                 int k = i * n + j;
+                if (thing != 0) (movables ??= new()).Add((thing, (byte)k, (float)near));
                 if (best > 0)
                 {
                     SortStable(_returns);
@@ -178,7 +186,7 @@ public sealed class TofSensor
         Last = new TofFrame
         {
             Time = time, Sequence = Frames, Zones = n, FieldOfView = fov, Depression = _p.Depression, MountPosition = _p.Position,
-            Ranges = ranges, Valid = valid, TargetCount = nT, TargetDistance = tD, TargetSigma = tSig, TargetSignal = tSnr,
+            Movables = movables?.ToArray(), Ranges = ranges, Valid = valid, TargetCount = nT, TargetDistance = tD, TargetSigma = tSig, TargetSignal = tSnr,
             TargetReflectance = tRefl, DroppedDark = dropDark, ValidCount = nv, MinRange = nv > 0 ? mn : 0, MaxRange = mx,
             EstimatedPosition = estimatedPosition, EstimatedAttitude = estimatedAttitude, GyroRate = gyroRate,
             TrueOrigin = o, TruePosition = truth.Position, TrueAttitude = truth.Attitude, TrueHits = hits, TrueMaterials = mats,

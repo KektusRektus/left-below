@@ -49,6 +49,9 @@ public sealed class LidarPacket : Packet
     public required MapCorrection? AppliedCorrection { get; init; }
     /// <summary>How far off the unit's own reckoning may have gone since it started [m]: it only grows, fast when it is hit or slides.</summary>
     public double Wander { get; init; }
+    /// <summary>What was in the way that can be pushed about, for the picture: points of the same window, each with its thing
+    /// (<see cref="Movable"/>). The packet's own points are as if it were not there. Null: nothing. (No part of what is counted as sent.)</summary>
+    public (LidarPacket Points, ushort[] Things)? Movables { get; set; }
     public int Count => Range.Length;
     /// <summary>Header and pose, how sure it is of it, then 7 bytes a point (age 1, two angles 2 each, range 2).</summary>
     public override int Bytes => 66 + Count * 7;
