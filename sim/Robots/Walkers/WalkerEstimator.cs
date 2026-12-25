@@ -54,6 +54,8 @@ public sealed class WalkerEstimator
     /// <summary>How far off its own reckoning may have gone so far [m]: the speed's standard deviation added up over the time. It only grows,
     /// corrections do not touch it, so the base sees from any two packets what may have gone wrong between them.</summary>
     public double Wander { get; private set; }
+    /// <summary>From a save.</summary>
+    internal void Recall(double wander) => Wander = wander;
     /// <summary>Measurement updates so far (leg odometry, standstill, SLAM).</summary>
     public int LegUpdates { get; private set; }
     public int StillUpdates { get; private set; }

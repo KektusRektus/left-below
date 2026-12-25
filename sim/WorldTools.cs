@@ -295,7 +295,8 @@ public sealed partial class World
         (Vec3 est, double estYaw) = by is WalkerRobot b ? (b.Estimator.Position, b.Estimator.Attitude.Yaw) : (by.Position, byYaw);
         double turn = estYaw - byYaw, c = Math.Cos(turn), sn = Math.Sin(turn), dx = at.X - by.Position.X, dy = at.Y - by.Position.Y;
         double height = o is Robots.Hopper h ? h.Params.LegExtended : ((WalkerRobot)o).Params.Chassis.RideHeight;
-        o.PutDown(at, yaw, new Vec3(est.X + c * dx - sn * dy, est.Y + sn * dx + c * dy, est.Z - by.Position.Z + Terrain.TopAt(at.X, at.Y) + height), yaw + turn);
+        double below = Math.Max(by.Position.Z, Terrain.Height(at.X, at.Y)) + 0.5; // (not on the duct over them)
+        o.PutDown(at, yaw, new Vec3(est.X + c * dx - sn * dy, est.Y + sn * dx + c * dy, est.Z - by.Position.Z + Terrain.TopAt(at.X, at.Y, below) + height), yaw + turn, below);
     }
 
     private double _creakClock;

@@ -22,7 +22,7 @@ public readonly record struct RadioMate(RadioLink Link, Vec3 At, double Loss);
 /// material on the line of sight, slow fading, packet error rate from RSSI, one packet in the air at a time with
 /// retries and store-and-forward. Owns its random stream. Reference: <c>class Link</c>.
 /// </summary>
-public sealed class RadioLink
+public sealed partial class RadioLink
 {
     private sealed class Entry
     {

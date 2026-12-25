@@ -168,9 +168,9 @@ public sealed partial class Quadruped : ILocomotion
         }
     }
 
-    public void Reset(Vec2 spawn, double yaw)
+    public void Reset(Vec2 spawn, double yaw, double? below = null)
     {
-        double z0 = _terrain.TopAt(spawn.X, spawn.Y);
+        double z0 = _terrain.TopAt(spawn.X, spawn.Y, below);
         Attitude = Quat.FromAxisAngle(Vec3.UnitZ, yaw);
         Position = new Vec3(spawn.X, spawn.Y, z0 + Params.StandHeight - Params.Hip.Z);
         Velocity = AngularVelocity = Vec3.Zero;
@@ -178,7 +178,7 @@ public sealed partial class Quadruped : ILocomotion
         foreach (QuadrupedLeg l in Legs)
         {
             Vec3 hw = Position + r * (l.Hip + new Vec3(0, l.Side * Params.Splay, 0));
-            l.Foot = new Vec3(hw.X, hw.Y, _terrain.TopAt(hw.X, hw.Y));
+            l.Foot = new Vec3(hw.X, hw.Y, _terrain.TopAt(hw.X, hw.Y, below));
             l.Phase = LegPhase.Stance;
             l.Force = Vec3.Zero;
             l.Load = 1;

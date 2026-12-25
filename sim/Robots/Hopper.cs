@@ -24,7 +24,7 @@ public readonly record struct StepClock(double T, bool EstimatorTick, bool Contr
 /// drag, 1S battery, IMU and its firmware. Reference: <c>class Robot</c> in reference/core.js; the step order and every
 /// expression follow it so the golden test can compare trajectories.
 /// </summary>
-public sealed class Hopper : IHopperSensors, IRobot
+public sealed partial class Hopper : IHopperSensors, IRobot
 {
     /// <summary>Hull contact points in the body frame [m]. Reference: <c>HULL</c>.</summary>
     public static readonly Vec3[] HullPoints =
@@ -248,19 +248,21 @@ public sealed class Hopper : IHopperSensors, IRobot
         FootPosition = position + Mat3.FromQuat(attitude) * new Vec3(0, 0, -_p.LegExtended);
     }
 
-    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw)
+    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw, double? below)
     {
         double whole = Integrity;
-        Reset(at, yaw);
+        Reset(at, yaw, below);
         Integrity = whole;
         var estimator = new Estimator(_p, believed, Quat.FromAxisAngle(Vec3.UnitZ, believedYaw), Imu.CalibrateGyro());
         Firmware = new HopperFirmware(_p, Props, this, estimator);
         Firmware.Reset();
     }
 
-    public void Reset(Vec2 xy, double yaw)
+    public void Reset(Vec2 xy, double yaw) => Reset(xy, yaw, null);
+
+    private void Reset(Vec2 xy, double yaw, double? below)
     {
-        double zg = _terrain.TopAt(xy.X, xy.Y);
+        double zg = _terrain.TopAt(xy.X, xy.Y, below);
         Position = new Vec3(xy.X, xy.Y, zg + _p.LegExtended + 0.003);
         Velocity = Vec3.Zero;
         Attitude = Quat.FromAxisAngle(Vec3.UnitZ, yaw);

@@ -15,7 +15,7 @@ namespace Saltopto.Sim.Robots.Walkers;
 /// enough over one step); everything that leaves the robot (packets, the operator's view) uses the filter's
 /// estimate.</para>
 /// </summary>
-public sealed class WalkerRobot : IRobot
+public sealed partial class WalkerRobot : IRobot
 {
     public const double Dt = Quadruped.Dt;
 
@@ -235,9 +235,11 @@ public sealed class WalkerRobot : IRobot
 
     /// <summary>Puts the walker standing at <paramref name="spawn"/>; the filter restarts from this pose and the gyro
     /// is calibrated again.</summary>
-    public void Reset(Vec2 spawn, double yaw)
+    public void Reset(Vec2 spawn, double yaw) => Reset(spawn, yaw, null);
+
+    private void Reset(Vec2 spawn, double yaw, double? below)
     {
-        Drive.Reset(spawn, yaw);
+        Drive.Reset(spawn, yaw, below);
         Limp = null;
         Integrity = 1;
         _kickLeft = 0;
@@ -254,10 +256,10 @@ public sealed class WalkerRobot : IRobot
 
     void IRobot.Place(Vec3 position, Quat attitude) => (Drive as Locomotion.ChassisBody)?.Place(position, attitude);
 
-    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw)
+    void IRobot.PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw, double? below)
     {
         double whole = Integrity;
-        Reset(at, yaw);
+        Reset(at, yaw, below);
         Integrity = whole;
         Estimator.Reset(believed, Quat.FromAxisAngle(Vec3.UnitZ, believedYaw), Estimator.GyroBias);
         _attPrev = Estimator.Attitude;

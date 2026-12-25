@@ -50,7 +50,7 @@ public sealed record ScoutParams : ChassisParams
 
 /// <summary>The scout in flight: thrust along its own axis, tilts to accelerate, bumps off walls with its ducts, flips
 /// itself over after a crash. H lands it (it rests without power), rearing up makes it climb.</summary>
-public sealed class Scout : ChassisBody
+public sealed partial class Scout : ChassisBody
 {
     private readonly ScoutParams _p;
     private Vec2 _hold;

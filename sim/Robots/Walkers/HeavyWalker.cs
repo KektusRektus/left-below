@@ -148,9 +148,17 @@ public sealed class HeavyWalker : ILocomotion
         Keep();
     }
 
-    public void Reset(Vec2 spawn, double yaw)
+    /// <summary>As <see cref="Quadruped.Topple"/>.</summary>
+    internal void Topple(Vec2 at, Quat attitude)
     {
-        _q.Reset(spawn * (1 / _s), yaw);
+        _q.Topple(at * (1 / _s), attitude);
+        _clock = 0;
+        Keep();
+    }
+
+    public void Reset(Vec2 spawn, double yaw, double? below = null)
+    {
+        _q.Reset(spawn * (1 / _s), yaw, below / _s);
         _clock = 0;
         Keep();
     }

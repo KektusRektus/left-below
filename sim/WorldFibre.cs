@@ -22,6 +22,14 @@ public sealed class Fibre
     /// <summary>What broke it.</summary>
     public string? Cut { get; internal set; }
 
+    /// <summary>From a save.</summary>
+    internal static Fibre Of(Play.FibreState s)
+    {
+        var f = new Fibre { Left = s.Left, Whole = s.Whole, Cut = s.Cut };
+        f._path.AddRange(s.Path);
+        return f;
+    }
+
     internal void Lay(Vec3 p)
     {
         if (_path.Count > 0)

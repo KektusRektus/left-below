@@ -21,7 +21,7 @@ public enum Mood
 /// is quiet, and when it has come to a hunt that is over it falls back. The operator never sees the number, only what
 /// comes of it: knocking pipes, a noisy radio, doors.
 /// </summary>
-public sealed class Unrest
+public sealed partial class Unrest
 {
     /// <summary>What it rises by for being there [1/s], and falls by when it has been quiet for <see cref="QuietAfter"/> [1/s].</summary>
     public const double Rise = 1 / 60.0, Fall = 3 / 60.0, QuietAfter = 20;

@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Play;
+
+// What a unit writes into a save and takes back from it (docs: see RunState).
+namespace Saltopto.Sim.Radio
+{
+    public sealed partial class RadioLink
+    {
+        internal RadioState Save() => new(Number, Relays.ToArray(), RelaysLeft, Down ? DownUntil : 0, Falls);
+
+        /// <param name="now">The floor's clock: the unit was not out of range meanwhile.</param>
+        internal void Restore(RadioState s, double now)
+        {
+            Relays.Clear();
+            Relays.AddRange(s.Relays);
+            Stock(s.Left);
+            RelayVersion++;
+            (Down, DownUntil, Falls) = (s.DownUntil > now, s.DownUntil, s.Falls);
+            LastAckTime = now;
+        }
+    }
+}
+
+namespace Saltopto.Sim.Robots
+{
+    public sealed partial class Hopper
+    {
+        BodyState IRobot.Save() => new()
+        {
+            At = Position, Attitude = Attitude, Believed = Firmware.Estimator.Position, BelievedYaw = Firmware.Estimator.Attitude.Yaw, Correction = AppliedCorrection, Resets = ResetCount,
+            Fallen = Fallen, Limp = Limp is not null, Folds = Limp is { Folds: true }, Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Broken = Broken, Modules = Modules,
+            StrobeReadyAt = StrobeReadyAt, Radio = Radio?.Save(),
+        };
+
+        void IRobot.Load(BodyState s)
+        {
+            (ResetCount, AppliedCorrection, Integrity, StrobeReadyAt) = (s.Resets, s.Correction, s.Integrity, s.StrobeReadyAt);
+            Battery.Set(s.Charge);
+            if (s.Modules is { } m) Configure(m);
+            if (s.Broken) Break(); else if (!s.Armed) Armed = false;
+            if (s.Folds) Limp?.Fold();
+        }
+    }
+}
+
+namespace Saltopto.Sim.Robots.Locomotion
+{
+    public sealed partial class Scout
+    {
+        /// <summary>In the air at once, where it is said to be.</summary>
+        internal void Hover(Vec3 at, double yaw)
+        {
+            Place(at, Quat.FromAxisAngle(Vec3.UnitZ, yaw));
+            _landed = false;
+            _spool = 1;
+            _hold = new Vec2(at.X, at.Y);
+            _floor = GroundBelow(at.X, at.Y, at.Z) ?? at.Z - _p.RideHeight;
+            _yaw = yaw;
+        }
+    }
+}
+
+namespace Saltopto.Sim.Robots.Walkers
+{
+    public sealed partial class WalkerRobot
+    {
+        BodyState IRobot.Save()
+        {
+            var basket = new List<string>();
+            foreach (SalvageKind k in Basket) basket.Add(k.Name);
+            return new BodyState
+            {
+                At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
+                Fallen = Fallen, Limp = Limp is not null, Folds = Limp is { Folds: true }, Aloft = Airborne, Sits = Input.SitUp,
+                Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
+                Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
+                FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
+                Basket = basket, Fibre = Fibre is { } f ? new FibreState(new List<Vec3>(f.Path), f.Left, f.Whole, f.Cut) : null, Radio = Radio?.Save(),
+            };
+        }
+
+        void IRobot.Load(BodyState s)
+        {
+            Estimator.Reset(s.Believed, Quat.FromAxisAngle(Vec3.UnitZ, s.BelievedYaw), Estimator.GyroBias);
+            Estimator.Recall(s.Wander);
+            _attPrev = Estimator.Attitude;
+            if (s.Aloft && Limp is null) (Drive as Locomotion.Scout)?.Hover(s.At, s.Attitude.Yaw);
+            (ResetCount, AppliedCorrection, Integrity, Armed, StrobeReadyAt) = (s.Resets, s.Correction, s.Integrity, s.Armed, s.StrobeReadyAt);
+            Battery.Set(s.Charge);
+            if (s.Modules is { } m) Configure(m);
+            (DecoysLeft, MinesLeft, ChargesLeft, FlashbangsLeft, GrenadesLeft) = (s.Decoys, s.Mines, s.Charges, s.Flashbangs, s.Grenades);
+            (FlamerSpent, UtilitySpent, SirenOn, LauncherReadyAt, SounderReadyAt) = (s.FlamerSpent, s.UtilitySpent, s.SirenOn, s.LauncherReadyAt, s.SounderReadyAt);
+            if (Gun is { } g) g.Shells = s.Shells;
+            if (Turret is { } t) (t.Rounds, t.On) = (s.Rounds, s.TurretOn);
+            Basket.Clear();
+            foreach (string name in s.Basket)
+            {
+                if (name == Site.Recorder.Name) { Basket.Add(Site.Recorder); continue; }
+                foreach (SalvageKind k in SalvageKind.All) if (k.Name == name) { Basket.Add(k); break; }
+            }
+            if (s.Folds) Limp?.Fold();
+            Fibre = s.Fibre is { } f ? Saltopto.Sim.Fibre.Of(f) : null;
+            if (Fibre is null && Radio is { } r) r.Wired = false;
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using System;
 using Saltopto.Sim.Numerics;
 
 namespace Saltopto.Sim.Levels;
@@ -37,6 +38,9 @@ public interface ITerrain
     RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng);
     /// <summary>Top surface (ground or solid/leafy primitive, ignoring the ceiling) at (x, y) [m].</summary>
     double TopAt(double x, double y);
+    /// <summary>The same, but only what is under <paramref name="below"/> [m]: under a duct or a table that is the floor.</summary>
+    double TopAt(double x, double y, double? below) => below is not double z ? TopAt(x, y)
+        : RayAll(new Vec3(x, y, z), -Vec3.UnitZ, z + 6, null) is { } hit ? Math.Max(z - hit.T, Height(x, y)) : Height(x, y);
     /// <summary>For very many rays at one moment (a camera picture), from several threads: gives the same hits as
     /// <see cref="RayAll"/>. Null when rays need random numbers here (vegetation) and have to be cast one after
     /// another. Good only until something in the world moves.</summary>

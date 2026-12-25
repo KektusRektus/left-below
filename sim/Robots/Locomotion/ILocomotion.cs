@@ -30,7 +30,8 @@ public interface ILocomotion
     bool Stalled { get; }
     int Recoveries { get; }
 
-    void Reset(Vec2 spawn, double yaw);
+    /// <param name="below">It stands on what is under this height (null: on top of everything there).</param>
+    void Reset(Vec2 spawn, double yaw, double? below = null);
     void Step();
     void Shove(Vec3 dv, Vec3 dw);
     /// <summary>Where the legs begin in the body frame and how long they are (none: wheels, tracks, rotors).</summary>

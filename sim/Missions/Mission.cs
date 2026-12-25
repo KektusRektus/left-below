@@ -49,7 +49,7 @@ public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, in
 /// map it with the dToF), and map enough floor.
 /// Fails when the battery is flat or the Thing has hit the unit <see cref="MaxContacts"/> times. Not in the reference.
 /// </summary>
-public sealed class Mission
+public sealed partial class Mission
 {
     public const double AreaGoal = 40;
     public const int LaserGoal = 600;

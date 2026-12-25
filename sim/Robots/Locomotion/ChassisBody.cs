@@ -76,9 +76,9 @@ public abstract class ChassisBody : ILocomotion
         (Fallen, Trapped, Stalled) = (true, false, false);
     }
 
-    public void Reset(Vec2 spawn, double yaw)
+    public void Reset(Vec2 spawn, double yaw, double? below = null)
     {
-        double z0 = Terrain.TopAt(spawn.X, spawn.Y);
+        double z0 = Terrain.TopAt(spawn.X, spawn.Y, below);
         Attitude = Quat.FromAxisAngle(Vec3.UnitZ, yaw);
         Position = new Vec3(spawn.X, spawn.Y, z0 + Chassis.RideHeight) + Mat3.FromQuat(Attitude) * Chassis.CentreOfMass;
         Velocity = AngularVelocity = Vec3.Zero;

@@ -44,7 +44,12 @@ public interface IRobot
     internal void Place(Vec3 position, Quat attitude);
     /// <summary>Set down on the floor and started again: damage and battery stay, its odometry starts from where the
     /// carrier believes this is.</summary>
-    internal void PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw);
+    /// <param name="below">It stands on what is under this height, not on the duct above it.</param>
+    internal void PutDown(Vec2 at, double yaw, Vec3 believed, double believedYaw, double? below = null);
+    /// <summary>Its body, its odometry and all it has on it, for a save.</summary>
+    internal Play.BodyState Save();
+    /// <summary>As it was when it was saved. Its body is there already (<see cref="PutDown"/> or <see cref="GoLimp"/>).</summary>
+    internal void Load(Play.BodyState s);
     /// <summary>Its body while it is towed or lies there as a wreck that was (null: it moves by itself).</summary>
     Locomotion.LimpBody? Limp { get; }
     /// <summary>It goes limp where it is.</summary>
