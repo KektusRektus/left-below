@@ -191,7 +191,7 @@ public sealed class Mapper
     /// <summary>Adds the squares <see cref="FloorArea"/> counts.</summary>
     public void FloorSquares(HashSet<long> squares, double cell)
     {
-        if (FloorZ is not double fz) return;
+        if (FloorLevel() is not double fz) return;
         for (int s = 0; s < Count; s++)
         {
             if (!Occupied(s)) continue;
@@ -199,6 +199,40 @@ public sealed class Mapper
             if (p.Z > fz + 0.1) continue;
             squares.Add((long)Math.Floor(p.X / cell) * 1_000_003L + (long)Math.Floor(p.Y / cell));
         }
+    }
+
+    /// <summary>
+    /// The height most of the floor on the map lies at: the lowest height with many cells (walls are spread over all heights, a
+    /// ceiling is higher up). <see cref="FloorZ"/> is another thing: the floor under the unit at this moment, which goes down with
+    /// it when it lands, crouches or falls. Null before anything is on the map.
+    /// </summary>
+    public double? FloorLevel()
+    {
+        const double step = 0.025;
+        const int wide = 4; // (10 cm: the noise of the range and of the unit's own height)
+        var at = new int[(int)Math.Ceiling(Bounds.Height / step) + wide + 1];
+        int all = 0;
+        for (int s = 0; s < Count; s++)
+        {
+            if (!Occupied(s)) continue;
+            int i = (int)((Position(s).Z - _oz) / step);
+            if (i < 0 || i >= at.Length - wide) continue;
+            at[i]++;
+            all++;
+        }
+        if (all < 20) return FloorZ;
+        var sum = new int[at.Length - wide + 1];
+        int most = 0;
+        for (int i = 0; i < sum.Length; i++)
+        {
+            for (int k = 0; k < wide; k++) sum[i] += at[i + k];
+            most = Math.Max(most, sum[i]);
+        }
+        int low = 0;
+        while (sum[low] < 0.5 * most) low++;
+        int best = low;
+        for (int i = low + 1; i < sum.Length && i <= best + wide; i++) if (sum[i] > sum[best]) best = i; // (up to the top it belongs to)
+        return _oz + (best + 0.5 * wide) * step;
     }
 
     /// <summary>The cell at <paramref name="p"/> was seen and turned out to be empty.</summary>
