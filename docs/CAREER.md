@@ -70,7 +70,7 @@ shown dimmed until somebody sees better. The machines have moved. Lost units lie
 | Recover | the foreign unit is at the way in | arm |
 | Black box | the recorder (2 kg) is at the way in | arm |
 | Power | both switches are closed (R). Then nothing sleeps any more | arm |
-| Clear the floor | nothing hostile is left on the floor. Ammunition is restocked at the way in (U), on this job only; the last contact's rough place is told | a weapon |
+| Clear the floor | nothing hostile is left on the floor. The last contact's rough place is told | a weapon |
 | Signal | the transmitter is found and identified (R beside it), 60 m² are mapped, and the hazards asked for are logged with the right instrument (three readings each) | nothing; instruments only if hazards are asked for |
 | Evidence | a still on which the recogniser is 65 % sure of something hostile | camera |
 

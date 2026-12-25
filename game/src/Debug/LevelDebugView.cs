@@ -461,8 +461,7 @@ public partial class LevelDebugView : Node3D
         }
         f.Root.AddChild(f.Targets);
         double tall = new LeftBelow.Sim.Radio.LinkParams().BaseAntennaHeight;
-        f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), "ANT 1");
-        if (level.Antenna is { } more) f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(more.X, more.Y, tall), "ANT 2");
+        f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), site.Floor == 0 ? "ANT" : "SHAFT");
         AddMarker(f, level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(f, level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
         if (level.Lift is { } lift) AddMarker(f, level.Terrain, lift, new Color(1f, 0.7f, 0.1f), "lift");

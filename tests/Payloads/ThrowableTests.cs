@@ -7,6 +7,7 @@ using LeftBelow.Sim;
 using LeftBelow.Sim.Creatures;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Protocol;
 using LeftBelow.Sim.Radio;
 using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots.Walkers;
@@ -41,6 +42,38 @@ public class ThrowableTests
         w.Run(0.5);
         return (w, u, b, level);
     }
+
+    /// <summary>What the terminal draws over the picture is where the camera has it, however the camera is turned.</summary>
+    [Fact]
+    public void The_sights_are_where_the_camera_has_what_the_gun_hits()
+    {
+        var p = new WalkerParams { Loadout = new Loadout { Launcher = new LauncherParams(), Flamer = new FlamerParams() }, Shotgun = new ShotgunParams() };
+        List<Aim> aims = Aim.Of(p);
+        Assert.Equal(new[] { "GUN", "GRENADE", "FLAMER" }, aims.Select(a => a.Weapon));
+        foreach (double down in new[] { 0.35, 0, -0.4 })
+        {
+            CameraPacket c = Still(p.Tof.Position, down);
+            foreach (Aim a in aims)
+            {
+                Vec2 at = c.Place(a.At)!.Value;
+                // the ray of that pixel, as CameraSensor casts it
+                double th = Math.Tan(c.HorizontalFov / 2), tv = th * c.ThumbHeight / c.ThumbWidth, cd = Math.Cos(down), sd = Math.Sin(down);
+                Vec3 dc = new Vec3(1, -(at.X * 2 - 1) * th, -(at.Y * 2 - 1) * tv).Normalized();
+                Vec3 ray = new(dc.X * cd + dc.Z * sd, dc.Y, -dc.X * sd + dc.Z * cd), to = (a.At - p.Tof.Position).Normalized();
+                Assert.InRange(Vec3.Dot(ray, to), 1 - 1e-9, 1 + 1e-9);
+            }
+        }
+        Assert.Null(Still(p.Tof.Position, 0).Place(new Vec3(-1, 0, 0)));
+        // a gun without anything on the hull has none
+        Assert.Empty(Aim.Of(new WalkerParams { Shotgun = null }));
+    }
+
+    private static CameraPacket Still(Vec3 mount, double down) => new()
+    {
+        Time = 0, Sequence = 1, ThumbWidth = 80, ThumbHeight = 60, Thumb = Array.Empty<byte>(), TilesX = 0, TilesY = 0, Labels = Array.Empty<sbyte>(), Confidence = Array.Empty<float>(),
+        Gain = 1, Led = false, BlurPx = 0, HorizontalFov = 62 * MathUtil.Deg, Readout = 0, AtApex = false, MountPosition = mount, Depression = down,
+        EstimatedPosition = Vec3.Zero, EstimatedAttitude = Quat.Identity, Gyro = Vec3.Zero, ResetCount = 0, AppliedCorrection = null,
+    };
 
     [Fact]
     public void A_flashbang_blinds_what_sees_it()

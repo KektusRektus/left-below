@@ -85,6 +85,13 @@ map, dimmed, and sounds again only if it gets worse. Each goes off a little late
 edge does not chatter. Without a link the unit's own alarms stay as they were last known. The radar needs two looks
 within 2 s, as it now and then sees what is not there.
 
+## What was laid, and the sights
+A mine, a charge or a decoy is on the map in its colour while it works and grey (`#4a5058`) once it has gone off or fallen
+silent. A mine also has its arc on the floor: what comes in there sets it off; the arrow is the way it fires.
+Over the camera's still there is a cross for every weapon fixed to the hull (gun, grenade launcher, flamer), where the shot
+goes at 4 m (`Aim`), with a ring as wide as it scatters there. Grey: it cannot fire. The cross follows the camera's tilt and
+is not there when the camera looks elsewhere.
+
 ## Radio path on the map
 A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;
 the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:

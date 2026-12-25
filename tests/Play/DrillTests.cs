@@ -127,7 +127,7 @@ public class DrillTests(ITestOutputHelper o)
         Aabb b = x.At(0).Mission.Cabinet;
         Vec2 t = l.NearestWalked(new Vec2((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2));
         var at = new Vec3(t.X, t.Y, 0.1);
-        var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base) { SecondAntenna = l.Antenna };
+        var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base);
         Assert.Equal(2, link.Params.MaxRelays);
         bool[] walk = l.Walk();
         var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 23 == 0)
@@ -153,9 +153,10 @@ public class DrillTests(ITestOutputHelper o)
     }
 
     /// <summary>The first bunkers have to be possible with what everybody starts with. Without relays there is no signal at any
-    /// target; two, as many as a hopper lifts, are enough for each of them when they stand well.</summary>
+    /// target; two, as many as a hopper lifts, are
+    /// enough in the small ones when they stand well; in a bigger one it goes back to the way in for more once.</summary>
     [Fact]
-    public void Two_relays_reach_every_target_of_the_first_bunkers()
+    public void Relays_reach_every_target_of_the_first_bunkers()
     {
         var lines = new System.Collections.Concurrent.ConcurrentBag<string>();
         var work = new List<(int, Contract, JobKind)>();
@@ -172,7 +173,7 @@ public class DrillTests(ITestOutputHelper o)
             var goals = new List<Vec3>();
             if (kind is JobKind.Cabinet) goals.Add(new Vec3((s.Mission.Cabinet.X0 + s.Mission.Cabinet.X1) / 2, (s.Mission.Cabinet.Y0 + s.Mission.Cabinet.Y1) / 2, 0));
             if (s.Mission.Goal is { } g) goals.Add(g);
-            var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Hopper), s.Level.Terrain, new Rng(1), s.Level.Base) { SecondAntenna = s.Level.Antenna };
+            var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(UnitKind.Hopper), s.Level.Terrain, new Rng(1), s.Level.Base) { BaseLoss = PlaySetup.ShaftLoss(s.Floor) };
             bool[] walk = s.Level.Walk();
             var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 9 == 0).Select(k => new Vec3(s.Level.Terrain.Origin + (k % s.Level.OpenN + 0.5) * s.Level.OpenCell, s.Level.Terrain.Origin + (k / s.Level.OpenN + 0.5) * s.Level.OpenCell, 0.06)).ToList();
             foreach (Vec3 goal in goals)
@@ -192,12 +193,21 @@ public class DrillTests(ITestOutputHelper o)
                 var home = cells.Select(q => { link.Relays.Clear(); link.RelayVersion++; link.UpdateChannel(0, q); return link.Rssi - link.Fade; }).ToList();
                 var there = cells.Select(q => link.Hop(at, q, true).Rssi).ToList();
                 double one = System.Math.Max(none, Enumerable.Range(0, cells.Count).Max(k => System.Math.Min(home[k], there[k])));
-                double two = one;
-                var good = Enumerable.Range(0, cells.Count).Where(k => home[k] > -88).ToList();
-                foreach (int k in Enumerable.Range(0, cells.Count).Where(k => there[k] > -88))
-                    foreach (int j in good) if ((cells[j] - cells[k]).Length < 14) { double v = System.Math.Min(System.Math.Min(there[k], home[j]), link.Hop(cells[k], cells[j], true).Rssi); if (v > two) two = v; }
-                Assert.True(two > -84, $"{seed} {job.Site} {kind}: {two:F0} dBm");
-                lines.Add($"> {seed} {job.Site} {job.Where.Size.Name} level {s.Floor + 1} {kind}: none {none:F0}, one {one:F0}, two {two:F0} dBm; {MathUtil.Hypot(at.X - s.Level.Base.X, at.Y - s.Level.Base.Y):F0} m");
+                // two: as many as it lifts at once; three: it went back to the way in for more
+                double[] by = home.ToArray();
+                double With(double[] way) => System.Math.Max(none, Enumerable.Range(0, cells.Count).Max(k => System.Math.Min(way[k], there[k])));
+                double[] Next(double[] way)
+                {
+                    var better = (double[])way.Clone();
+                    for (int k = 0; k < cells.Count; k++)
+                        for (int j = 0; j < cells.Count; j++)
+                            if (way[j] > System.Math.Max(-88, better[k]) && (cells[j] - cells[k]).Length < 14) better[k] = System.Math.Max(better[k], System.Math.Min(way[j], link.Hop(cells[k], cells[j], true).Rssi));
+                    return better;
+                }
+                by = Next(by);
+                double two = With(by), three = two > -84 ? two : With(Next(by));
+                Assert.True((job.Where.Size == BunkerSize.Small ? two : three) > -84, $"{seed} {job.Site} {kind}: {two:F0}, {three:F0} dBm");
+                lines.Add($"> {seed} {job.Site} {job.Where.Size.Name} level {s.Floor + 1} {kind}: none {none:F0}, one {one:F0}, two {two:F0}, three {three:F0} dBm; {MathUtil.Hypot(at.X - s.Level.Base.X, at.Y - s.Level.Base.Y):F0} m");
             }
         });
         foreach (string l in lines.OrderBy(l => l)) o.WriteLine(l);

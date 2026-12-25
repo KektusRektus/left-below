@@ -238,6 +238,9 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         if (DearData) p = p with { DataCost = 7, OverloadFor = 6 };
         return Fort ? p with { WallLossPerMetre = 55 } : p;
     }
+    /// <summary>What a floor takes of the signal that comes down the lift shaft [dB].</summary>
+    public const double ShaftLossPerFloor = 15;
+    public static double ShaftLoss(int floor) => ShaftLossPerFloor * floor;
     /// <summary>The radio is slow: what a unit sends is a choice, and too much of it brings its network down.</summary>
     public bool DearData { get; init; } = true;
     /// <summary>What a unit goes in with: settings that leave a third of the channel free.</summary>

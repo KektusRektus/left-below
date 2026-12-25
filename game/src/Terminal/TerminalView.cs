@@ -452,7 +452,7 @@ public partial class TerminalView : Control
 
     private void OnArrived(LeftBelow.Sim.Play.TeamUnit u)
     {
-        Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. Antenna lowered through shaft");
+        Report($"{u.Kind.Code} on level {u.Site.Floor + 1}. Weak signal down the shaft");
     }
 
     private int _callsFrom;
@@ -592,6 +592,7 @@ public partial class TerminalView : Control
         if (_pause is null) UpdateAlerts(h);
         _photos.Attach(h.Station);
         _photos.Fitted = _cam.Visible = h.Unit.Modules.Camera is not null; // (without one the map has the room)
+        _photos.Sights(Sights(h.Walker));
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
@@ -805,7 +806,15 @@ public partial class TerminalView : Control
         Set("CAM", r.Camera is null ? "not fitted" : $"{b.Photos.Count} images" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
     }
 
-    private bool _antennaTold;
+    /// <summary>Where each weapon on the hull would hit, and whether it is loaded.</summary>
+    private static List<(LeftBelow.Sim.Robots.Payloads.Aim, bool)> Sights(WalkerRobot? w)
+    {
+        var l = new List<(LeftBelow.Sim.Robots.Payloads.Aim, bool)>();
+        if (w is not null)
+            foreach (LeftBelow.Sim.Robots.Payloads.Aim a in LeftBelow.Sim.Robots.Payloads.Aim.Of(w.Params))
+                l.Add((a, a.Weapon switch { "GUN" => w.Gun is { Loaded: true }, "GRENADE" => w.GrenadesLeft > 0, _ => !w.FlamerSpent }));
+        return l;
+    }
 
     private void ShowUnit(HopperDebugView h, bool linked)
     {
@@ -814,12 +823,7 @@ public partial class TerminalView : Control
         double soc = r.Battery.Soc;
         _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
         _plate.Show(1, soc, _bay.Minutes > 60000 ? $"{soc * 100:F0} %" : _bay.Minutes > 600 ? $"{soc * 100:F0} %  {_bay.Minutes / 60:F0} h" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
-        string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : l.LastAntenna == l.SecondAntenna ? " ANT 2" : "";
-        if (linked && !_antennaTold && l is { Via: 0, Wired: false } && l.LastAntenna == l.SecondAntenna)
-        {
-            _antennaTold = true;
-            Report("On antenna 2, ceiling mount past gas lock");
-        }
+        string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : "";
         _plate.Show(2, linked ? (l.Rssi + 100) / 60 : 0, linked ? $"{l.Rssi:F0} dBm{over}" : "NO LINK", !linked || l.PacketErrorRate > 0.35);
         _plate.Show(3, l.Down ? 1 : l.Load, l.Down ? $"RESTART {l.DownUntil - h.World.Time:F0} s" : $"{l.Load * 100:F0} %", l.Down || l.Load > 0.9);
         _plate.State(_rows["UNIT"].Value.Text, (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped || r.Integrity <= 0);

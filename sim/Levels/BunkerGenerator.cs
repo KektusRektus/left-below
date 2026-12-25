@@ -45,9 +45,6 @@ public sealed class BunkerLevel
     public required Vec2 Base { get; init; }
     /// <summary>The outer gate (null: none, as in the reference and further down).</summary>
     public Gate? Gate { get; init; }
-    /// <summary>The operator's second antenna, on a cable through the gas lock where the gallery begins (null: only the one at
-    /// the way in).</summary>
-    public Vec2? Antenna { get; init; }
 
     /// <summary>The middle of the open cell nearest to <paramref name="p"/>, or p itself when its own cell is open.</summary>
     public Vec2 NearestOpen(Vec2 p)
@@ -182,7 +179,7 @@ public sealed class BunkerLevel
     }
 
     private static bool Bulky(Prim p) =>
-        p.Material != Levels.Materials.Unknown && p.Kind is not ("liana" or "cable" or "wire" or "rag" or "pipe" or "duct" or "lamp" or "mine" or "source" or "antenna" or "rebar" or "door" or "door frame");
+        p.Material != Levels.Materials.Unknown && p.Kind is not ("liana" or "cable" or "wire" or "rag" or "pipe" or "duct" or "lamp" or "mine" or "source" or "rebar" or "door" or "door frame");
 
     /// <summary>Something was moved, opened or blown up.</summary>
     public void Changed() => (_standing, _walk) = (null, null);
@@ -308,7 +305,7 @@ public static class BunkerGenerator
         bool[]? lanes = null;
         if (options.Dressing > 0) lanes = BunkerDresser.Dress(ter, open, n, g, rooms, start!, options.Dressing, options.Debris, seed, uses).Lanes;
         ter.BuildGrid();
-        return Finish(ter, open, lanes, n, g, rooms, start!, uses, puddles, pits, options, seed, lift, new Vec2(o + plan.Inside.X * g, o + plan.Inside.Y * g));
+        return Finish(ter, open, lanes, n, g, rooms, start!, uses, puddles, pits, options, seed, lift);
     }
 
     private static void Floor(Terrain ter, Rng rng)
@@ -495,25 +492,13 @@ public static class BunkerGenerator
         return Finish(ter, open, lanes, n, g, rooms, startRoom, uses, puddles, pits, options, seed, null);
     }
 
-    /// <summary>The second antenna on its cable from the ceiling. It ends a hand over the point the radio reckons with, so that it
-    /// is in nobody's way, not even its own.</summary>
-    private static void HangAntenna(Terrain ter, Vec2 at)
-    {
-        const double foot = 1.09, top = 1.32;
-        ter.AddCylinder(new Vec3(at.X, at.Y, (top + WallHeight) / 2), Vec3.UnitZ, 0.004, WallHeight - top, Materials.Rubber, "antenna");
-        ter.AddCylinder(new Vec3(at.X, at.Y, (top + foot) / 2 + 0.03), Vec3.UnitZ, 0.007, top - foot - 0.06, Materials.Concrete, "antenna");
-        ter.AddCylinder(new Vec3(at.X, at.Y, foot + 0.03), Vec3.UnitZ, 0.018, 0.06, Materials.Sign, "antenna");
-        ter.AddBox(new Vec3(at.X, at.Y, WallHeight - 0.03), new Vec3(0.10, 0.10, 0.05), Materials.PaintedSteel, "antenna");
-    }
-
     /// <summary>Traps, doors, the lift and finds, and the level put together.</summary>
     /// <param name="hall">Where the lift belongs (null: anywhere far).</param>
     private static BunkerLevel Finish(Terrain ter, bool[] open, bool[]? lanes, int n, double g, List<Room> rooms, Room startRoom, IReadOnlyList<RoomUse> uses, List<Puddle> puddles, List<Pit> pits,
-        BunkerOptions options, int seed, Room? hall, Vec2? antenna = null)
+        BunkerOptions options, int seed, Room? hall)
     {
         var hazards = HazardPlanner.Place(ter, open, n, g, rooms, startRoom, pits, options.Hazards, seed, lanes, hall);
         var (doors, locked) = DoorPlanner.Place(ter, open, lanes, n, g, rooms, startRoom, hazards, options.Doors, seed, hall);
-        if (antenna is { } hung) HangAntenna(ter, hung);
         Vec2? lift = options.Lift ? LiftPlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, new Vec2(startRoom.Center.X, startRoom.Center.Y), hazards, seed, hall) : null;
         List<SalvageItem> salvage = SalvagePlanner.Place(ter, lanes ?? open, rooms, locked, startRoom, options.Salvage, options.Floor, seed);
         // (after the rest and each from its own random stream: what was there before stays where it was)
@@ -559,7 +544,7 @@ public static class BunkerGenerator
             Remains = dead, Gate = gate,
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
-            Lift = lift, Antenna = antenna, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,
+            Lift = lift, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         }.Keep();
     }

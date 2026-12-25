@@ -36,6 +36,8 @@ public sealed partial class World
     public IReadOnlyList<Claymore> Claymores => _claymores;
 
     public const double DecoyTime = 60, DecoyRange = 9, ClaymoreRange = 3.0, ClaymoreDelay = 4;
+    /// <summary>It covers what is in front of it within this much (cosine of the half-angle), and goes off when something is this near [m].</summary>
+    public const double ClaymoreCone = 0.8, ClaymoreTrigger = 0.8 * ClaymoreRange;
 
     public bool DropDecoy(WalkerRobot w)
     {
@@ -112,10 +114,10 @@ public sealed partial class World
             {
                 Vec3 d = th.Position - c.At;
                 double l = MathUtil.Hypot(d.X, d.Y);
-                return !th.Dead && (d.X * c.Facing.X + d.Y * c.Facing.Y) > 0.8 * l && Clear(c.At + new Vec3(0, 0, 0.05), th, ClaymoreRange);
+                return !th.Dead && (d.X * c.Facing.X + d.Y * c.Facing.Y) > ClaymoreCone * l && Clear(c.At + new Vec3(0, 0, 0.05), th, ClaymoreRange);
             }
             bool fire = false;
-            foreach (Thing th in _things) fire |= In(th) && MathUtil.Hypot(th.Position.X - c.At.X, th.Position.Y - c.At.Y) < 0.8 * ClaymoreRange;
+            foreach (Thing th in _things) fire |= In(th) && MathUtil.Hypot(th.Position.X - c.At.X, th.Position.Y - c.At.Y) < ClaymoreTrigger;
             if (!fire) continue;
             c.Spent = true;
             foreach (Thing th in _things) if (In(th)) th.Hurt(300, Time);

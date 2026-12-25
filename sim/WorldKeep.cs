@@ -46,7 +46,7 @@ public sealed partial class World
         Restore(s, level);
         _events.Clear(); // (none of that happens now)
         if (s.Relays.Count == 0) return;
-        OldNetwork = new RadioLink(radio, Terrain, rng, level.Base) { SecondAntenna = level.Antenna, Number = 255 };
+        OldNetwork = new RadioLink(radio, Terrain, rng, level.Base) { BaseLoss = PlaySetup.ShaftLoss(s.Floor), Number = 255 };
         foreach (Spot r in s.Relays) OldNetwork.Relays.Add(new Vec3(r.X, r.Y, r.Z));
         _links.Add(OldNetwork);
     }

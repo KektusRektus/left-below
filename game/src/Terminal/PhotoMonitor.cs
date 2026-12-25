@@ -75,6 +75,9 @@ public partial class PhotoMonitor : VBoxContainer
         }
     }
 
+    /// <summary>What is drawn over the picture for the weapons on the hull.</summary>
+    public void Sights(IReadOnlyList<(LeftBelow.Sim.Robots.Payloads.Aim Aim, bool Ready)> aims) => _boxes.Sights(aims);
+
     /// <summary>While it works nothing is read.</summary>
     public Debug.SimThread? Runner { get; set; }
 

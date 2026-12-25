@@ -1,6 +1,7 @@
 using Godot;
 using LeftBelow.Game.Debug;
 using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Payloads;
 
 namespace LeftBelow.Game.Terminal;
 
@@ -9,6 +10,15 @@ namespace LeftBelow.Game.Terminal;
 public partial class SightBoxes : Control
 {
     private CameraPacket? _still;
+    private System.Collections.Generic.IReadOnlyList<(Aim Aim, bool Ready)> _aims = System.Array.Empty<(Aim, bool)>();
+
+    /// <summary>The weapons fixed to the hull, and whether each could fire now.</summary>
+    public void Sights(System.Collections.Generic.IReadOnlyList<(Aim Aim, bool Ready)> aims)
+    {
+        if (System.Linq.Enumerable.SequenceEqual(aims, _aims)) return;
+        _aims = aims;
+        QueueRedraw();
+    }
 
     public void Show(CameraPacket? still)
     {
@@ -21,6 +31,26 @@ public partial class SightBoxes : Control
         if (what == NotificationResized) QueueRedraw();
     }
 
+    /// <summary>A cross where the shot goes at the distance the sights are set to; round it what it covers there.</summary>
+    private void Sight(CameraPacket p, Aim aim, bool ready, Vector2 from, Vector2 whole, Font font)
+    {
+        if (p.Place(aim.At) is not { } at || at.X is < 0 or > 1 || at.Y is < 0 or > 1) return;
+        Color c = ready ? TerminalStyle.Acc : TerminalStyle.Muted;
+        Vector2 m = from + new Vector2((float)at.X, (float)at.Y) * whole;
+        float r = p.Place(aim.At + new LeftBelow.Sim.Numerics.Vec3(0, aim.Spread, 0)) is { } edge ? Mathf.Max(5, (float)System.Math.Abs(edge.X - at.X) * whole.X) : 5;
+        var picture = new Rect2(from, whole);
+        void Line(Vector2 a, Vector2 b)
+        {
+            if (!picture.HasPoint(a) || !picture.HasPoint(b)) return;
+            DrawLine(a, b, Colors.Black with { A = 0.6f }, 3);
+            DrawLine(a, b, c, 1);
+        }
+        foreach (Vector2 d in new[] { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right }) Line(m + d * 3, m + d * (r + 7));
+        if (aim.Spread > 0)
+            for (int i = 0; i < 24; i++) Line(m + r * Vector2.FromAngle(i * Mathf.Tau / 24), m + r * Vector2.FromAngle((i + 0.55f) * Mathf.Tau / 24));
+        DrawString(font, m + new Vector2(9, aim.Weapon == "GRENADE" ? 14 : -5), Tr(aim.Weapon), HorizontalAlignment.Left, -1, 10, c);
+    }
+
     private static (string Name, Color Colour) Of(Sighting s) => s switch
     {
         Sighting.Unit => ("FRIEND", HopperDebugView.UnitColour),
@@ -31,12 +61,13 @@ public partial class SightBoxes : Control
 
     public override void _Draw()
     {
-        if (_still is not { Detections.Length: > 0 } p) return;
+        if (_still is not { } p) return;
         // the picture is centred and keeps its shape
         float k = Mathf.Min(Size.X / p.ThumbWidth, Size.Y / p.ThumbHeight);
         Vector2 whole = new Vector2(p.ThumbWidth, p.ThumbHeight) * k, from = (Size - whole) / 2;
         Font font = TerminalStyle.FontOf(TerminalStyle.Type.Control);
         const int size = 11;
+        if (p.Sequence > 0) foreach (var (aim, ready) in _aims) Sight(p, aim, ready, from, whole, font);
         for (int i = p.Detections.Length - 1; i >= 0; i--)
         {
             Detection d = p.Detections[i];

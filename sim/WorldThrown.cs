@@ -46,6 +46,9 @@ public sealed partial class World
         return true;
     }
 
+    /// <summary>Where a launcher sits on a body of this size.</summary>
+    internal static Vec3 LauncherMuzzle(Vec3 size) => new(size.X / 2, 0.04, size.Z / 2 + 0.03);
+
     /// <summary>One grenade out of the launcher.</summary>
     public bool FireLauncher(WalkerRobot w)
     {
@@ -54,7 +57,7 @@ public sealed partial class World
         w.LauncherReadyAt = Time + l.Reload;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 dir = r * new Vec3(Math.Cos(l.Elevation), 0, Math.Sin(l.Elevation)), size = w.Params.Chassis.BodySize;
-        Vec3 from = w.Position + r * new Vec3(size.X / 2, 0.04, size.Z / 2 + 0.03);
+        Vec3 from = w.Position + r * LauncherMuzzle(size);
         _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Of = l });
         w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "launch", from));

@@ -92,9 +92,9 @@ public sealed partial class World
     }
 
     /// <summary>Fits a radio to walker <paramref name="w"/> (see the hopper's overload).</summary>
-    public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition, Numerics.Vec2? second = null)
+    public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition, double baseLoss = 0)
     {
-        w.Radio = new RadioLink(p, Terrain, rng, basePosition) { SecondAntenna = second };
+        w.Radio = new RadioLink(p, Terrain, rng, basePosition) { BaseLoss = baseLoss };
         w.Radio.Number = _links.Count;
         _links.Add(w.Radio);
         if (w.Params.RetraceOnLinkLoss) w.Pilot = new Firmware.TrailPilot(w);
@@ -103,9 +103,9 @@ public sealed partial class World
 
     /// <summary>Fits a radio to <paramref name="h"/> talking to a base station at <paramref name="basePosition"/>; dToF
     /// frames then go out as packets. <paramref name="rng"/> is the link's own random stream.</summary>
-    public RadioLink FitRadio(Hopper h, LinkParams p, Rng rng, Numerics.Vec2 basePosition, Numerics.Vec2? second = null)
+    public RadioLink FitRadio(Hopper h, LinkParams p, Rng rng, Numerics.Vec2 basePosition, double baseLoss = 0)
     {
-        h.Radio = new RadioLink(p, Terrain, rng, basePosition) { SecondAntenna = second };
+        h.Radio = new RadioLink(p, Terrain, rng, basePosition) { BaseLoss = baseLoss };
         if (h.Params.RetraceOnLinkLoss) h.Recovery = new Firmware.LinkRecovery(h);
         h.Radio.Number = _links.Count;
         _links.Add(h.Radio);

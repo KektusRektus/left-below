@@ -130,13 +130,17 @@ public sealed partial class WalkerRobot : IRobot
     public Fibre? Fibre { get; internal set; }
 
     /// <summary>Everything that was fired, thrown or set down is there again.</summary>
-    internal void Rearm()
+    /// <returns>Something was missing.</returns>
+    internal bool Rearm()
     {
         Payloads.Loadout l = Params.Loadout;
+        bool missing = DecoysLeft < l.Decoys || MinesLeft < l.Mines || ChargesLeft < l.Charges || FlashbangsLeft < l.Flashbangs || FlamerSpent
+            || GrenadesLeft < (l.Launcher?.Rounds ?? 0) || Gun is { } old && old.Shells < old.Params.Shells || Turret is { } head && head.Rounds < head.Params.Rounds;
         (DecoysLeft, MinesLeft, ChargesLeft, FlamerSpent) = (l.Decoys, l.Mines, l.Charges, false);
         (FlashbangsLeft, GrenadesLeft) = (l.Flashbangs, l.Launcher?.Rounds ?? 0);
         if (Gun is { } g) g.Shells = g.Params.Shells;
         if (Turret is { } t) t.Rounds = t.Params.Rounds;
+        return missing;
     }
 
     /// <summary>Takes over what <paramref name="o"/> (the same unit on another floor) still had on it.</summary>

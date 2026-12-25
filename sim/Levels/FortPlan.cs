@@ -56,9 +56,6 @@ public sealed class FortPlan
     /// <summary>The freight lift's hall on a floor that has one below it (null: none).</summary>
     public Space? LiftHall { get; private set; }
 
-    /// <summary>A point in the gallery just behind the gas lock (a floor without one: where the gallery begins) [cells].</summary>
-    public Vec2 Inside { get; private set; }
-
     private FortPlan(Rng rng, int side) => (_rng, _side) = (rng, side);
 
     private int In(int a, int b) => a + (int)((b - a + 1) * _rng.NextDouble());
@@ -125,7 +122,6 @@ public sealed class FortPlan
             if (S - Start.Area.Y1 - Wall >= Least + 2) blocks.Add(new CellRect(0, Start.Area.Y1 + Wall, 12, S));
         }
         Space gallery = Add(new CellRect(from, gy, S, gy + gw), true);
-        Inside = new Vec2(from + 1, gy + gw / 2.0);
         Join(_spaces.Find(s => s.Use == RoomUse.GasLock) ?? Start, gallery);
 
         // cross passages every 7 to 11 m, the first one often where the gallery begins
@@ -402,11 +398,6 @@ public sealed class FortPlan
             int o = (side - _side) / 2;
             return new CellRect(r.X0 + o, r.Y0 + o, r.X1 + o, r.Y1 + o);
         }
-        Vec2 at = Inside;
-        if ((how & 1) != 0) at = new Vec2(_side - at.X, at.Y);
-        if ((how & 2) != 0) at = new Vec2(at.X, _side - at.Y);
-        if ((how & 4) != 0) at = new Vec2(at.Y, at.X);
-        Inside = at + new Vec2((side - _side) / 2, (side - _side) / 2);
         foreach (Space s in _spaces) s.Area = T(s.Area);
         for (int i = 0; i < _ways.Count; i++) _ways[i] = T(_ways[i]);
     }

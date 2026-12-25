@@ -266,6 +266,27 @@ public class PackTests
         Assert.Equal((2, 2), (y.Team[0].Link.RelaysLeft, y.Team[0].Link.Relays.Count));
     }
 
+    /// <summary>Not only where a floor has to be cleared, and relays for a unit with a rack too.</summary>
+    [Fact]
+    public void Everything_used_up_is_there_again_at_the_entry_on_every_job()
+    {
+        var x = new Expedition(PlaySetup.Default(7) with { Return = true, Kind = LeftBelow.Sim.Missions.JobKind.Cabinet, Unit = UnitKind.Tracks, Pack = Pack.Of("mine", "decoy") });
+        TeamUnit u = x.Team[0];
+        var r = (WalkerRobot)u.Robot;
+        World w = u.Site.World;
+        w.Run(0.3);
+        int mines = r.MinesLeft, decoys = r.DecoysLeft, relays = u.Link.RelaysLeft;
+        Assert.True(mines > 0 && decoys > 0 && relays > 0);
+        Assert.True(w.SetClaymore(r) && w.DropDecoy(r) && u.Link.DropRelay(r.Position));
+        string said = x.Use(u);
+        Assert.Contains("ammunition restocked", said);
+        Assert.Contains("1 relay restocked", said);
+        Assert.Equal((mines, decoys, relays), (r.MinesLeft, r.DecoysLeft, u.Link.RelaysLeft));
+        // nothing was missing: it does not say so
+        w.Run(6);
+        Assert.DoesNotContain("restocked", x.Use(u));
+    }
+
     [Fact]
     public void A_loaded_hopper_still_hops_and_its_instruments_are_heard()
     {

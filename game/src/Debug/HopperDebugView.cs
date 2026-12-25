@@ -468,13 +468,11 @@ public partial class HopperDebugView : Node3D
 
     /// <summary>Marks on the map where the base believes the unit left something, and shows it in the truth view where it is
     /// (until <paramref name="gone"/>).</summary>
-    private void Mark(string part, Color colour, Vec3 truth, double yaw, System.Func<bool>? gone = null)
+    private void Mark(string part, Color colour, Vec3 truth, double yaw, System.Func<bool> gone, int index = -1, double until = double.MaxValue)
     {
         Vec3 at = _station.LastFrame?.Position ?? _unit.Position;
-        Node3D marker = PartLook.OnMap(part, colour, yaw);
-        marker.Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
-        AddChild(marker);
-        _laid.Add(new LaidMark(part, colour.ToHtml(), marker.Position.X, marker.Position.Y, marker.Position.Z, yaw));
+        Vector3 on = SimConvert.ToGodot(new Vec2(at.X, at.Y), _station.Map.FloorZ ?? at.Z - 0.1);
+        Lay(new LaidMark(part, colour.ToHtml(), on.X, on.Y, on.Z, yaw) { Index = index, Until = until });
         Node3D body = PartLook.Standing(part, new Vec3(truth.X, truth.Y, _world.Terrain.Height(truth.X, truth.Y)), yaw);
         AddChild(TrueLayer.Put(body));
         _leftBodies.Add((body, gone));
@@ -513,7 +511,8 @@ public partial class HopperDebugView : Node3D
         if (_walker is not { DecoysLeft: > 0 } w) { CommandReport = "DECOY none left"; return; }
         if (!_link.SendCommand()) { CommandReport = "DECOY command lost, no link"; return; }
         if (!_world.DropDecoy(w)) { CommandReport = "DECOY jammed"; return; }
-        Mark(PartCatalogue.Decoy, new Color("#3fc6ff"), _world.Decoys[^1].At, 0);
+        Decoy lure = _world.Decoys[^1];
+        Mark(PartCatalogue.Decoy, new Color("#3fc6ff"), lure.At, 0, () => _world.Time > lure.Until, until: lure.Until);
         Acted?.Invoke("decoy_deploy");
         CommandReport = $"DECOY deployed, active 60 s. {w.DecoysLeft} left";
     }
@@ -525,7 +524,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "MINE command lost, no link"; return; }
         if (!_world.SetClaymore(w)) { CommandReport = "MINE not set, unit not upright"; return; }
         Claymore mine = _world.Claymores[^1];
-        Mark(PartCatalogue.Mine, new Color("#ff5823"), mine.At, w.Attitude.Yaw, () => mine.Spent);
+        Mark(PartCatalogue.Mine, new Color("#ff5823"), mine.At, w.Attitude.Yaw, () => mine.Spent, _world.Claymores.Count - 1);
         Acted?.Invoke("mine_deploy");
         CommandReport = $"MINE set, armed in {World.ClaymoreDelay:F0} s. Clear front arc";
     }
@@ -577,7 +576,7 @@ public partial class HopperDebugView : Node3D
         if (!_link.SendCommand()) { CommandReport = "CHARGE command lost, no link"; return; }
         if (!_world.DropCharge(w)) { CommandReport = "CHARGE not set, unit not upright"; return; }
         Charge charge = _world.Charges[^1];
-        Mark(PartCatalogue.Charge, new Color("#ff5823"), charge.At, charge.Yaw, () => charge.Spent);
+        Mark(PartCatalogue.Charge, new Color("#ff5823"), charge.At, charge.Yaw, () => charge.Spent, _world.Charges.Count - 1);
         CommandReport = $"CHARGE set, {World.ChargeDelay:F0} s. Take cover. {w.ChargesLeft} left";
     }
 
@@ -759,7 +758,7 @@ public partial class HopperDebugView : Node3D
     private Vector3 NodeOnMap(int node)
     {
         double floor = _station.Map.FloorZ ?? 0;
-        if (node == 0) return SimConvert.ToGodot(_link.LastAntenna, floor + _link.Params.BaseAntennaHeight);
+        if (node == 0) return SimConvert.ToGodot(_link.BasePosition, floor + _link.Params.BaseAntennaHeight);
         if (node <= _relayMarkers.Count) return _relayMarkers[node - 1].Position + Antenna;
         int shared = node - 1 - _link.Relays.Count;
         if (shared < _link.SharedRelays.Count)
@@ -1088,6 +1087,7 @@ public partial class HopperDebugView : Node3D
         UpdateTarget();
         _bodyView.Update(_world.Time);
         UpdateMenu();
+        UpdateLaid();
         UpdateRadioPath();
         foreach (Node3D m in _relayBodies) m.Visible = SharedShown;
         foreach (var (m, gone) in _leftBodies) m.Visible = SharedShown && gone?.Invoke() != true;

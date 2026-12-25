@@ -142,6 +142,17 @@ public sealed class CameraPacket : Packet
     /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>.</summary>
     public override int Bytes => 16 + TilesX * TilesY * 2 + 2500 + 6 * Detections.Length;
 
+    /// <summary>Where a point of the body frame is in the picture: 0..1 to the right and down, more or less when it is outside of it;
+    /// null behind the camera.</summary>
+    public Vec2? Place(Vec3 body)
+    {
+        Vec3 d = body - MountPosition;
+        double c = System.Math.Cos(Depression), s = System.Math.Sin(Depression), ahead = d.X * c - d.Z * s, up = d.X * s + d.Z * c;
+        if (ahead < 0.05) return null;
+        double th = System.Math.Tan(HorizontalFov / 2), tv = th * ThumbHeight / ThumbWidth;
+        return new Vec2(0.5 - 0.5 * d.Y / (ahead * th), 0.5 - 0.5 * up / (ahead * tv));
+    }
+
     /// <summary>What the unit's own recogniser made out in the picture.</summary>
     public Detection[] Detections { get; init; } = System.Array.Empty<Detection>();
 }

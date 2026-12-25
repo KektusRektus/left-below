@@ -423,7 +423,7 @@ public sealed partial class Expedition
         {
             WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
                 lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-            site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, PlaySetup.ShaftLoss(site.Floor));
             if (design.Loadout.Fibre is not null) site.World.TieFibre(w, new Vec3(level.Base.X, level.Base.Y, 0));
             body = w;
         }
@@ -432,7 +432,7 @@ public sealed partial class Expedition
             HopperParams p = u.Hopper! with { AssistFacesTarget = true, RetraceOnLinkLoss = true };
             Hopper h = site.World.AddHopper(p, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k),
                 cameraRng: p.HasCamera ? new Rng(CameraRngSeed + k) : null, laserRng: p.HasLaser ? new Rng(LaserRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
-            site.World.FitRadio(h, u.Radio, new Rng(LinkRngSeed + k), level.Base, level.Antenna);
+            site.World.FitRadio(h, u.Radio, new Rng(LinkRngSeed + k), level.Base, PlaySetup.ShaftLoss(site.Floor));
             body = h;
         }
         return u.Bodies[site.Floor] = body;
@@ -603,9 +603,8 @@ public sealed partial class Expedition
                 _outAsked = now;
                 int n = Unload(u);
                 u.Robot.Battery.Set(1);
-                int relays = Setup.Bare ? u.Link.Restock() : 0;
-                bool armed = Setup.Kind == JobKind.Clear && u.Robot is WalkerRobot;
-                if (armed) ((WalkerRobot)u.Robot).Rearm();
+                int relays = u.Link.Restock();
+                bool armed = u.Robot is WalkerRobot gun && gun.Rearm();
                 string got = "";
                 foreach (TeamUnit w in AtEntry(u))
                 {

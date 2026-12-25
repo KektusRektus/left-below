@@ -50,36 +50,25 @@ public sealed partial class RadioLink
     private double[] _nodeHears = [];
     private Dictionary<(Vec3, Vec3), double> _traced = new();
     private double _firstHop = -40;
-    private int _lastNode = -1, _lastVersion = -1;
-    private Vec2 _lastAt;
 
     public RadioLink(LinkParams p, ITerrain terrain, Rng rng, Vec2 basePosition)
     {
         _p = p;
         _terrain = terrain;
         _rng = rng;
-        BasePosition = LastAntenna = basePosition;
+        BasePosition = basePosition;
     }
 
     public LinkParams Params => _p;
     public Vec2 BasePosition { get; }
-    /// <summary>A second antenna of the base station, on a cable further in (null: none). Whichever hears better counts.</summary>
-    public Vec2? SecondAntenna { get; init; }
-    /// <summary>The antenna that hears <paramref name="from"/> better, and how well.</summary>
-    private HopLoss ToBase(Vec3 from, bool lowEnd, out Vec3 at)
+    /// <summary>What the way from the operator to <see cref="BasePosition"/> takes [dB]: on a lower floor nobody has put an antenna up,
+    /// and what is heard there comes down the lift shaft.</summary>
+    public double BaseLoss { get; init; }
+    private HopLoss ToBase(Vec3 from, bool lowEnd)
     {
-        Vec3 Top(Vec2 p) => new(p.X, p.Y, _terrain.Height(p.X, p.Y) + _p.BaseAntennaHeight);
-        at = Top(BasePosition);
-        HopLoss h = Hop(from, at, lowEnd);
-        if (SecondAntenna is not { } more) return h;
-        Vec3 other = Top(more);
-        HopLoss h2 = Hop(from, other, lowEnd);
-        if (h2.Rssi <= h.Rssi) return h;
-        at = other;
-        return h2;
+        HopLoss h = Hop(from, new Vec3(BasePosition.X, BasePosition.Y, _terrain.Height(BasePosition.X, BasePosition.Y) + _p.BaseAntennaHeight), lowEnd);
+        return h with { Rssi = h.Rssi - BaseLoss };
     }
-    /// <summary>The base station's antenna the way ends at now.</summary>
-    public Vec2 LastAntenna { get; private set; }
     /// <summary>Radio relays dropped by the robot (antenna positions). Bump <see cref="RelayVersion"/> after a change.</summary>
     public List<Vec3> Relays { get; } = new();
     public int RelayVersion { get; set; }
@@ -222,7 +211,7 @@ public sealed partial class RadioLink
             var traced = new Dictionary<(Vec3, Vec3), double>();
             double Between(Vec3 from, Vec3 to)
             {
-                if (!_traced.TryGetValue((from, to), out double v)) v = to == nodes[0] ? ToBase(from, true, out _).Rssi : from == nodes[0] ? ToBase(to, true, out _).Rssi : Hop(from, to, true).Rssi;
+                if (!_traced.TryGetValue((from, to), out double v)) v = to == nodes[0] ? ToBase(from, true).Rssi : from == nodes[0] ? ToBase(to, true).Rssi : Hop(from, to, true).Rssi;
                 return traced[(from, to)] = v;
             }
             double Loss(int i) => i >= mates && i < mates + _mates.Length ? _mates[i - mates].Loss : 0;
@@ -253,9 +242,7 @@ public sealed partial class RadioLink
             // (another unit and the end of its fibre are one antenna: then it is the fibre)
             double more = WiredNode is not null && i == _nodes.Length - 1 ? 3 : 0;
             if (i > 0 && Math.Min(_nodeBest[i], Clear((a - _nodes[i]).Length)) + more <= bestR) continue;
-            Vec3 heard = default;
-            HopLoss h = i == 0 ? ToBase(a, ground, out heard) : Hop(a, _nodes[i], ground);
-            if (i == 0) LastAntenna = new Vec2(heard.X, heard.Y);
+            HopLoss h = i == 0 ? ToBase(a, ground) : Hop(a, _nodes[i], ground);
             int u = i - 1 - Relays.Count - _shared.Length;
             if (u >= 0 && u < _mates.Length) h = h with { Rssi = h.Rssi - _mates[u].Loss };
             double v = Math.Min(h.Rssi, _nodeBest[i]);
@@ -266,14 +253,6 @@ public sealed partial class RadioLink
                 via = i;
                 hears = h.Rssi;
             }
-        }
-        if (via != 0 && SecondAntenna is not null)
-        {
-            int last = via;
-            for (int k = 0; k < _nodes.Length && _nodeNext[last] != 0 && last != 0; k++) last = _nodeNext[last];
-            if (last != _lastNode || _relayVersionSeen != _lastVersion) { ToBase(_nodes[last], true, out Vec3 end); _lastAt = new Vec2(end.X, end.Y); }
-            (_lastNode, _lastVersion) = (last, _relayVersionSeen);
-            LastAntenna = _lastAt;
         }
         Fade = Fade * 0.98 + _rng.NextGaussian() * _p.FadingSigma * Math.Sqrt(1 - 0.98 * 0.98);
         ObstructionLoss = h0.Obstruction;
