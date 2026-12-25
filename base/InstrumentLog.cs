@@ -20,7 +20,7 @@ public readonly record struct Mark(MarkKind Kind, Vec3 Point, Vec3 Direction, do
 /// The last reading of every small instrument, a minute of counts, and marks on the map: moving radar targets, sound
 /// bearings, and the places where dose, gas or field were high. From packets only.
 /// </summary>
-public sealed class InstrumentLog
+public sealed partial class InstrumentLog
 {
     public const int History = 60;
     private readonly List<Mark> _marks = new();

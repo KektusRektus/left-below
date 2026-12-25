@@ -15,7 +15,7 @@ public sealed record EchoSounding(Vec3 From, IReadOnlyList<Vec3> Points, int Ser
 /// floor frame by frame, checked for loop closure, and inserted. <see cref="Correction"/> is what the radio sends back
 /// to the robot. Port of <c>Sim.base_receive</c> in reference/core.js.
 /// </summary>
-public sealed class BaseStation
+public sealed partial class BaseStation
 {
     private readonly BaseStationParams _p;
 
@@ -1392,7 +1392,7 @@ public sealed class BaseStation
     /// <summary>Graph nodes between two saves (about 15 s).</summary>
     private const int SaveEvery = 40;
 
-    private void Save()
+    private void KeepMap()
     {
         if (!_p.LidarMatch || NavMap is not null || Matcher.Graph is null || _making is not null) return;
         int nodes = Matcher.LastNode + 1;
@@ -1632,7 +1632,7 @@ public sealed class BaseStation
             Committed?.Invoke();
             return true;
         }
-        Save();
+        KeepMap();
         BatchDone(false);
         Committed?.Invoke();
         return false;

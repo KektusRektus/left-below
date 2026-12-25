@@ -34,7 +34,7 @@ public readonly record struct PoseSigma(double Xy, double Z, double Yaw);
 /// by preconditioned conjugate gradients). Every new kind of sensor can add its own edges. Not in the reference
 /// (docs/LOCALIZATION.md).
 /// </summary>
-public sealed class PoseGraph
+public sealed partial class PoseGraph
 {
     private readonly List<Pose4> _x = new();
     private readonly List<(int I, int J, Pose4 Z, PoseSigma S)> _rel = new();

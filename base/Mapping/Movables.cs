@@ -9,7 +9,7 @@ namespace Saltopto.Base.Mapping;
 /// them, no way leads round them. Which return belongs to which thing the packets say, which no real sensor could (a cheat
 /// on purpose, docs/DECISIONS.md). A thing that lies elsewhere now loses the points from where it lay.
 /// </summary>
-public sealed class Movables
+public sealed partial class Movables
 {
     /// <summary>One point of a thing per cube of this size [m].</summary>
     private const double Cell = 0.03;

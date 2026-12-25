@@ -42,7 +42,7 @@ public sealed class MatchResult
 /// place passed long ago, the recent frames are registered to the old stretch and the correction is spread along the
 /// path, then the map is rebuilt. Port of <c>Matcher</c> in reference/core.js.
 /// </summary>
-public sealed class Matcher
+public sealed partial class Matcher
 {
     public sealed record LogEntry(TofPacket Frame, double S, double Dz)
     {

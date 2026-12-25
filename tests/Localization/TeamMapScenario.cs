@@ -41,7 +41,7 @@ public static class TeamMapScenario
     }
 
     /// <param name="turns">One unit drives at a time, 10 s each (a lone operator); else all at once.</param>
-    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null, bool fort = true, bool dear = true)
+    public static TeamMapResult Run(int seed, int units, double seconds, Action<SiteMap, IReadOnlyList<BaseStation>> join, bool turns = false, Action<double, SiteMap>? during = null, UnitKind[]? kinds = null, bool follow = false, bool rough = false, bool fast = false, double jolt = 0, Action<string>? log = null, int aside = 1200, double relays = 0, bool marks = true, Action<double, Expedition>? each = null, bool fort = true, bool dear = true, Action<int, Saltopto.Sim.Protocol.Packet, double>? heard = null)
     {
         kinds ??= Kinds;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -53,7 +53,8 @@ public static class TeamMapScenario
         {
             BaseStation b = Station(u, aside);
             stations.Add(b);
-            u.Link.Delivered = b.Receive;
+            int which = stations.Count - 1;
+            u.Link.Delivered = (p, t) => { b.Receive(p, t); heard?.Invoke(which, p, t); };
             u.Link.CorrectionSource = () => b.Correction;
         }
         var map = new SiteMap();
