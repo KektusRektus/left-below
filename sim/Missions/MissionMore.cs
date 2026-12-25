@@ -115,7 +115,7 @@ public sealed partial class Mission
         new("map", "Get 12 m² on the map", "What the unit measures comes back by radio and is drawn on the map. There is no other view. C turns the unit once around: do it in every new room."),
         new("relay", "Drop a relay (X)", "Radio dies behind walls, a relay passes it on. Drop it at a corner before the signal is gone, not after. U at the entry gives new ones. Whatever is dropped stays there for the next visit."),
         new("strobe", "Fire the strobe (L)", "It stops what hunts by eye, within 4 m, for a few seconds. Then it charges again. Nothing lives here: try it."),
-        new("cabinet", "Scan the cabinet", "The map shows a box around the target. Drive up to it and face it from less than a metre, then from another side. The bar shows how much is in. With a laser: Z."),
+        new("cabinet", "Scan the cabinet", "The map shows a circle: the target is somewhere in it. Once the unit sees it, it gets a box. Drive up to it and face it from less than a metre, then from another side. The bar shows how much is in. With a laser: Z."),
         new("breaker", "Close the breaker (R, then the key shown)", "Stand next to it and press R. The menu lists everything that can be done here, and the keys that do it. Documents, doors and signal sources work the same way."),
         new("home", "Return to entry and extract (U twice)", "Nothing is paid until a unit is out. The first U at the entry swaps the battery and takes over what was found, the second one takes the unit out."),
     };

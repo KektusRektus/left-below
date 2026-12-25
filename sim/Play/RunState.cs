@@ -128,6 +128,8 @@ public sealed record SiteState(FloorState Floor)
     public double Time { get; init; }
     public long Steps { get; init; }
     public bool PapersRead { get; init; }
+    /// <summary>What of the job has been seen (<see cref="Site.Spotted"/>).</summary>
+    public IReadOnlyList<string> Spotted { get; init; } = Array.Empty<string>();
     public MissionState Mission { get; init; } = new();
     public UnrestState? Unrest { get; init; }
     public HauntState? Haunt { get; init; }

@@ -6,8 +6,8 @@ using Saltopto.Sim.Numerics;
 
 namespace Saltopto.Game.Debug;
 
-/// <summary>On the map of a floor: a box round everything the job is about, where the contract says it is, with its name and
-/// how far the unit is from it; and the base station's antennas, which hang where no sensor looks.</summary>
+/// <summary>On the map of a floor: a box round everything of the job that a unit has seen, with its name and how far the unit is from
+/// it; a faint circle where the rest is presumed; and the base station's antennas, which hang where no sensor looks.</summary>
 public partial class TargetView : Node3D
 {
     private const double Every = 0.25;
@@ -46,9 +46,15 @@ public partial class TargetView : Node3D
             _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
             foreach (ObjectiveMark m in marks)
             {
+                if (m.Rough)
+                {
+                    Circle(m);
+                    Label(used++, new Vec3(m.Center.X, m.Center.Y, 0.05), $"{m.Name}, presumed", Presumed, 18);
+                    continue;
+                }
                 Box(m);
                 double far = from is { } f ? MathUtil.Hypot(m.Center.X - f.X, m.Center.Y - f.Y) : 0;
-                Label(used++, m.Center + new Vec3(0, 0, m.Half.Z + 0.06), $"{m.Name}{(m.Rough ? " ~" : "")}{(from is null ? "" : far < 9.95 ? $"  {far:F1} m" : $"  {far:F0} m")}", TerminalStyle.Acc, 34);
+                Label(used++, m.Center + new Vec3(0, 0, m.Half.Z + 0.06), $"{m.Name}{(from is null ? "" : far < 9.95 ? $"  {far:F1} m" : $"  {far:F0} m")}", TerminalStyle.Acc, 20);
             }
             foreach (var (at, name) in _masts)
             {
@@ -60,6 +66,16 @@ public partial class TargetView : Node3D
             _mesh.SurfaceEnd();
         }
         for (int i = used; i < _labels.Count; i++) _labels[i].Visible = false;
+    }
+
+    private static readonly Color Presumed = TerminalStyle.Acc with { A = 0.55f };
+
+    /// <summary>Dashes on the floor round where it may be.</summary>
+    private void Circle(ObjectiveMark m)
+    {
+        const int dashes = 36;
+        Vec3 At(double k) => new(m.Center.X + m.Area * System.Math.Cos(k * System.Math.Tau / dashes), m.Center.Y + m.Area * System.Math.Sin(k * System.Math.Tau / dashes), 0.03);
+        for (int k = 0; k < dashes; k++) Line(At(k), At(k + 0.5), Presumed);
     }
 
     private void Box(ObjectiveMark m)
@@ -74,7 +90,6 @@ public partial class TargetView : Node3D
                 foreach (var (from, to) in new[] { (At(-1, a, b), At(1, a, b)), (At(a, -1, b), At(a, 1, b)), (At(a, b, -1), At(a, b, 1)) })
                 {
                     Line(from, to, dim);
-                    if (m.Rough) continue;
                     // the corners
                     Vec3 k = (to - from) * 0.22;
                     Line(from, from + k, bright);

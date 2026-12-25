@@ -66,12 +66,13 @@ public sealed class Site
     }
 
     /// <summary>The floor in the middle of a run, for a save.</summary>
-    internal SiteState Save() => World.Save(Floor) with { PapersRead = PapersRead, Mission = Mission.Save() };
+    internal SiteState Save() => World.Save(Floor) with { PapersRead = PapersRead, Mission = Mission.Save(), Spotted = new List<string>(Spotted) };
 
     internal void Resume(SiteState s)
     {
         World.Resume(s, Level, Setup.Before?.On(Floor)?.Blasts.Count ?? 0);
         PapersRead = s.PapersRead;
+        Spotted.UnionWith(s.Spotted);
         Mission.Load(s.Mission);
     }
 
@@ -121,6 +122,8 @@ public sealed class Site
     internal Vec3 Drawer => _drawer;
     public string PapersIn { get; private set; } = "";
     public bool PapersRead { get; internal set; }
+    /// <summary>The names of the <see cref="Marks"/> a unit has had before it: from then on the operator knows exactly where they are.</summary>
+    public SortedSet<string> Spotted { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Somebody is there who can do something: its clock runs.</summary>
     public bool Peopled => World.Peopled;
@@ -310,6 +313,72 @@ public sealed partial class Expedition
         if (!GoalMet && site.Floor < Setup.TargetFloor && level.Lift is { } down) l.Add(Stand("LIFT DOWN", down));
         if (GoalMet && Setup.Return) l.Add(Stand(site.Floor > 0 ? "LIFT UP" : "ENTRY", level.Base));
         return l;
+    }
+
+    /// <summary>How far off a thing may be from where the client says it is [m].</summary>
+    public const double Presumed = 4.5;
+    /// <summary>From how far a unit knows a thing of the job for what it is [m]: by its dToF or lidar, and by its camera.</summary>
+    public const double KnowsAt = 2.5, SeesAt = 6;
+
+    /// <summary>What the operator is told of the <see cref="Marks"/>: what no unit has seen yet is somewhere in a circle, and not in the
+    /// middle of it. The way in, the lifts and a transmitter that was tracked down are where they are.</summary>
+    public List<ObjectiveMark> Told(Site site)
+    {
+        List<ObjectiveMark> l = Marks(site);
+        for (int i = 0; i < l.Count; i++)
+        {
+            ObjectiveMark m = l[i];
+            if (m.Rough || Certain(m) || site.Spotted.Contains(m.Name)) continue;
+            int seed = unchecked(Setup.Seed * 92821 + Setup.Job * 131 + site.Floor * 17);
+            foreach (char c in m.Name) seed = unchecked(seed * 31 + c);
+            var rng = new Rng(seed);
+            double a = rng.NextDouble() * Math.Tau, r = (0.35 + 0.5 * rng.NextDouble()) * Presumed;
+            l[i] = m with { Center = m.Center + new Vec3(r * Math.Cos(a), r * Math.Sin(a), 0), Yaw = 0, Area = Presumed };
+        }
+        return l;
+    }
+
+    private static bool Certain(ObjectiveMark m) => m.Name is "LIFT DOWN" or "LIFT UP" or "ENTRY" or "SOURCE";
+
+    /// <summary>What of the job stands in plain sight of a unit that can say so.</summary>
+    private void Spot(Site site)
+    {
+        foreach (ObjectiveMark m in Marks(site))
+        {
+            if (m.Rough || Certain(m) || site.Spotted.Contains(m.Name)) continue;
+            foreach (TeamUnit u in _team)
+                if (!u.Out && !u.Lost && u.Carrier is null && ReferenceEquals(u.Site, site) && Sees(u, m)) { site.Spotted.Add(m.Name); break; }
+        }
+    }
+
+    private static bool Sees(TeamUnit u, ObjectiveMark m)
+    {
+        IRobot r = u.Robot;
+        World w = u.Site.World;
+        if (!r.Armed || r.Limp is { Asleep: true } || w.Time - u.Link.LastAckTime > 0.5) return false;
+        Vec3 eye = r.Position + new Vec3(0, 0, 0.08), to = m.Center - eye;
+        double far = to.Length, off = Math.Abs(Math.IEEERemainder(Math.Atan2(to.Y, to.X) - r.Attitude.Yaw, Math.Tau));
+        bool ahead = off < 0.5 || far < 0.6;
+        if (far > SeesAt || !(ahead && (far < KnowsAt || r.Camera is not null) || far < KnowsAt && u.Kind.Lidar && r.Limp is null)) return false;
+        if (w.Hazards is { } air && air.Smoke(eye, m.Center) > 1.5) return false;
+        // furniture may hide a part of it: two of seven points on it are enough
+        Mat3 turn = Mat3.FromYawPitchRoll(m.Yaw, 0, 0);
+        Vec3 h = m.Half * 0.8;
+        int clear = 0;
+        foreach (Vec3 p in new[] { default, new Vec3(0, 0, h.Z), new(0, 0, -h.Z), new(h.X, 0, 0), new(-h.X, 0, 0), new(0, h.Y, 0), new(0, -h.Y, 0) })
+        {
+            Vec3 way = m.Center + turn * p - eye;
+            double d = way.Length;
+            // (what the ray ends on has to be the thing itself: its own box starts at most this far before the point)
+            if (d < 0.3 || w.Terrain.RayAll(eye, way * (1 / d), d, null) is not { } hit || Inside(eye + way * (hit.T / d))) clear++;
+        }
+        return clear >= 2;
+
+        bool Inside(Vec3 p)
+        {
+            Vec3 o = turn.TransposeMultiply(p - m.Center);
+            return Math.Abs(o.X) < m.Half.X + 0.06 && Math.Abs(o.Y) < m.Half.Y + 0.06 && Math.Abs(o.Z) < m.Half.Z + 0.06;
+        }
     }
 
     /// <summary>A wreck's body on a floor.</summary>
@@ -618,6 +687,7 @@ public sealed partial class Expedition
             foreach (TeamUnit u in _team) if (!u.Out && u.Carrier is null && ReferenceEquals(u.Site, s)) here.Add(u.Robot);
             if (here.Count == 0 && !s.Mission.Handed) continue;
             if (here.Count == 0) { GoalMet = true; continue; }
+            Spot(s);
             if (s.Papers is not null)
                 s.Mission.Side = new Objective($"Scan filing cabinet (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;

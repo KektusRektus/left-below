@@ -43,7 +43,7 @@ The map is the whole window; everything else floats over it (`Hud.cs`: dark plat
 | --- | --- |
 | top left | `UnitPlate`: hull, battery with the minutes left, link with the way it takes, network load, what the unit is doing; red when it is down |
 | under it | `TeamList` (hull and battery bars, state; a click takes the unit over), the contract's objectives |
-| top | `HeadingTape`: compass scale with the way back to the entry on it; alarms under it |
+| top | `HeadingTape`: compass scale with the way back to the entry on it, and what the job is about: a haze and "roughly this way" until a unit has seen it, then a frame and the distance; alarms under it |
 | top right | camera (**F10** enlarges it), instruments |
 | bottom | `HotBar`: one square per tool the unit really has, with its key and what is left; filled = running, covered = recharging, dim = spent. A click is the key |
 | bottom left | `LogFeed`: the last six reports with their time, trouble in red |

@@ -112,8 +112,7 @@ public sealed partial class Mission
         if (_prim < 0) _prim = _terrain.AddBox(c, CabinetSize, Materials.PaintedSteel, "cabinet", yaw);
         Cabinet = _terrain.Prims[_prim].Bounds;
         _cabinetYaw = yaw;
-        Vec2 d = new(at.X - level.Base.X, at.Y - level.Base.Y);
-        Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
+        Hint = Way(c);
         if (kind == JobKind.Training)
         {
             // a breaker in the other of the two rooms
@@ -373,7 +372,7 @@ public sealed partial class Mission
     internal string Way(Vec3 to)
     {
         Vec2 d = new(to.X - _entry.X, to.Y - _entry.Y);
-        return $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
+        return $"about {Math.Max(1, MathUtil.JsRound(d.Length / 5)) * 5:F0} m {Compass(Math.Atan2(d.Y, d.X))} of entry";
     }
     private readonly Vec2 _entry;
 
@@ -434,7 +433,7 @@ public sealed partial class Mission
             if (!Switches[i].On && (Kind != JobKind.Training || Now is { Id: "breaker" })) yield return new ObjectiveMark($"BREAKER {i + 1}", Switches[i].At + new Vec3(0, 0, MissionProps.BreakerSize.Z / 2), new Vec3(0.27, 0.27, MissionProps.BreakerSize.Z / 2));
         if (Kind == JobKind.Signal && _locked && !Traced && Goal is { } sends) yield return new ObjectiveMark("SOURCE", sends, MissionProps.TransmitterSize * 0.5 + new Vec3(0.05, 0.05, 0.05));
         // (what the geophones heard, to two metres)
-        if (_heardAtAll is { } last) yield return new ObjectiveMark("LAST CONTACT", last + new Vec3(0, 0, 0.5), new Vec3(1, 1, 0.5), Rough: true);
+        if (_heardAtAll is { } last) yield return new ObjectiveMark("LAST CONTACT", last + new Vec3(0, 0, 0.5), new Vec3(1, 1, 0.5), Area: 2.5);
     }
 
     private Vec3? _heardAtAll;

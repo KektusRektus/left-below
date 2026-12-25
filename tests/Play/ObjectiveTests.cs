@@ -56,6 +56,101 @@ public class ObjectiveTests(ITestOutputHelper o)
         Assert.Empty(shut);
     }
 
+    /// <summary>Patrik: no arrow at the cabinet, only roughly which way. It is somewhere in a circle, never in the middle of it.</summary>
+    [Theory]
+    [InlineData(JobKind.Cabinet)]
+    [InlineData(JobKind.Power)]
+    [InlineData(JobKind.BlackBox)]
+    [InlineData(JobKind.Recover)]
+    public void What_nobody_has_seen_is_only_presumed(JobKind kind)
+    {
+        for (int seed = 4; seed < 7; seed++)
+        {
+            var run = new Expedition(PlaySetup.Default(seed) with { Unit = UnitKind.Rover, Kind = kind, Fauna = Fauna.Stalkers, Difficulty = Difficulty.Calm, Hazards = HazardLevel.None, Return = true });
+            Site site = run.At(0);
+            run.Check(_ => new MissionEvidence(0, (_, _) => 0)); // (from the way in nothing of it is in sight)
+            List<ObjectiveMark> real = run.Marks(site), told = run.Told(site);
+            Assert.Equal(real.Select(m => m.Name), told.Select(m => m.Name));
+            Assert.Equal(told, run.Told(site)); // it does not wander
+            Assert.NotEmpty(real);
+            foreach (var (a, b) in real.Zip(told))
+            {
+                double off = MathUtil.Hypot(a.Center.X - b.Center.X, a.Center.Y - b.Center.Y);
+                o.WriteLine($"{kind} {seed} {a.Name}: {off:F1} m off");
+                Assert.True(b.Rough);
+                Assert.InRange(off, 0.3 * b.Area, 0.9 * b.Area);
+            }
+            foreach (Objective x in site.Mission.Objectives.Where(x => x.Text.Contains("of entry"))) Assert.Matches("about [0-9]*[05] m ", x.Text);
+        }
+    }
+
+    private static readonly PlaySetup Wired = PlaySetup.Default(4) with { Unit = UnitKind.Rover, Pack = Pack.Of("fibre"), Kind = JobKind.Power, Fauna = Fauna.Stalkers, Difficulty = Difficulty.Calm, Hazards = HazardLevel.None, Return = true };
+
+    [Fact]
+    public void Seeing_it_tells_where_it_is()
+    {
+        var run = new Expedition(Wired);
+        TeamUnit u = run.Team[0];
+        Site site = run.At(0);
+        void Look() => run.Check(_ => new MissionEvidence(0, (_, _) => 0));
+        bool Rough(int i) => run.Told(site).Single(m => m.Name == $"BREAKER {i + 1}").Rough;
+        Look();
+        Assert.True(Rough(0) && Rough(1));
+        StandAt(site, u, site.Mission.Switches[0].At, 1.0);
+        site.World.Run(0.6);
+        Assert.True(site.World.Time - u.Link.LastAckTime < 0.5, "it has a cable");
+        Look();
+        Assert.True(!Rough(0) && Rough(1));
+        ObjectiveMark there = run.Told(site).Single(m => m.Name == "BREAKER 1");
+        Assert.Equal(run.Marks(site).Single(m => m.Name == "BREAKER 1"), there);
+        // it stays known, after a save as well
+        ((WalkerRobot)u.Robot).Reset(site.Level.Spawn, 0);
+        site.World.Run(0.6);
+        Look();
+        Assert.False(Rough(0));
+        Expedition again = Expedition.Resume(RunState.Parse(run.Save().Write())!, UnitKind.All, out _)!;
+        Assert.Equal(run.Told(site), again.Told(again.At(0)));
+    }
+
+    [Fact]
+    public void A_wall_hides_it()
+    {
+        // near enough and with its nose to the breaker, but something stands in between
+        var run = new Expedition(Wired);
+        TeamUnit u = run.Team[0];
+        Site site = run.At(0);
+        Vec3 at = site.Mission.Switches[0].At;
+        BunkerLevel l = site.Level;
+        bool[] walk = l.Walk();
+        int hidden = 0;
+        // nothing of the breaker's whole width and height is to be seen from there
+        bool Shut(Vec3 p)
+        {
+            for (double x = -0.3; x < 0.31; x += 0.15)
+                for (double y = -0.3; y < 0.31; y += 0.15)
+                    for (double z = 0.05; z < 1; z += 0.15)
+                    {
+                        Vec3 way = new Vec3(at.X + x, at.Y + y, at.Z + z) - p;
+                        if (l.Terrain.RayAll(p, way * (1 / way.Length), way.Length, null) is not { } hit || hit.T > Off(p) - 0.6) return false;
+                    }
+            return true;
+        }
+        double Off(Vec3 p) => MathUtil.Hypot(at.X - p.X, at.Y - p.Y);
+        for (int k = 0; k < walk.Length && hidden < 3; k++)
+        {
+            var p = new Vec3(l.Terrain.Origin + (k % l.OpenN + 0.5) * l.OpenCell, l.Terrain.Origin + (k / l.OpenN + 0.5) * l.OpenCell, 0.15);
+            Vec3 there = new Vec3(at.X, at.Y, 0.15) - p;
+            if (!walk[k] || there.Length > 2.3 || there.Length < 1.2 || !Shut(p)) continue;
+            hidden++;
+            ((WalkerRobot)u.Robot).Reset(new Vec2(p.X, p.Y), Math.Atan2(there.Y, there.X));
+            site.World.Run(0.3);
+            Assert.True(site.World.Time - u.Link.LastAckTime < 0.5, "it has a cable");
+            run.Check(_ => new MissionEvidence(0, (_, _) => 0));
+            Assert.True(run.Told(site).Single(m => m.Name == "BREAKER 1").Rough, $"{p.X:F1} {p.Y:F1}");
+        }
+        Assert.Equal(3, hidden);
+    }
+
     [Fact]
     public void A_breaker_has_a_box_round_it_until_it_is_closed()
     {

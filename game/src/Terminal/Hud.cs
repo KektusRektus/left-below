@@ -294,7 +294,7 @@ public partial class LogFeed : Control
     public LogFeed()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        CustomMinimumSize = new Vector2(560, Most * Line);
+        CustomMinimumSize = new Vector2(660, Most * Line);
     }
 
     public void Add(string stamp, string text, bool bad)
@@ -335,7 +335,7 @@ public partial class HeadingTape : Control
 {
     private double _heading;
     private (double Bearing, double Away)? _home;
-    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away)> _targets = new();
+    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away, double Spread)> _targets = new();
     private const float PerDegree = 2.6f;
 
     public HeadingTape()
@@ -344,11 +344,12 @@ public partial class HeadingTape : Control
         CustomMinimumSize = new Vector2(400, 34);
     }
 
-    /// <summary>What the job is about on this floor (bearing in compass degrees).</summary>
-    public void Targets(System.Collections.Generic.IReadOnlyList<(string Name, double Bearing, double Away)> now)
+    /// <summary>What the job is about on this floor (bearing in compass degrees). Spread: it is only presumed, up to this far to either
+    /// side (180: somewhere round here; 0: it has been seen).</summary>
+    public void Targets(System.Collections.Generic.IReadOnlyList<(string Name, double Bearing, double Away, double Spread)> now)
     {
         bool same = now.Count == _targets.Count;
-        for (int i = 0; same && i < now.Count; i++) same = now[i].Name == _targets[i].Name && Math.Abs(Wrap(now[i].Bearing - _targets[i].Bearing)) < 0.4 && Math.Abs(now[i].Away - _targets[i].Away) < 0.5;
+        for (int i = 0; same && i < now.Count; i++) same = now[i].Name == _targets[i].Name && Math.Abs(now[i].Spread - _targets[i].Spread) < 0.4 && Math.Abs(Wrap(now[i].Bearing - _targets[i].Bearing)) < 0.4 && Math.Abs(now[i].Away - _targets[i].Away) < 0.5;
         if (same) return;
         _targets.Clear();
         _targets.AddRange(now);
@@ -386,8 +387,20 @@ public partial class HeadingTape : Control
         }
         var used = new System.Collections.Generic.List<float>();
         if (_home is { } b) used.Add(Math.Clamp(mid + (float)Wrap(b.Bearing - _heading) * PerDegree, 10, w - 10));
-        foreach (var (name, bearing, away) in _targets)
+        foreach (var (name, bearing, away, spread) in _targets)
         {
+            if (spread > 0)
+            {
+                // a haze over the bearings it may be at, no distance; past the edge the words stay on the side to turn to
+                float to = mid + (float)Wrap(bearing - _heading) * PerDegree, half = (float)spread * PerDegree;
+                float from = spread >= 180 ? 0 : Math.Clamp(to - half, 0, w - 6), until = spread >= 180 ? w : Math.Clamp(to + half, 6, w);
+                DrawRect(new Rect2(from, 17, until - from, 5), TerminalStyle.Acc with { A = 0.22f });
+                float middle = spread >= 180 ? mid : Math.Clamp(to, 70, w - 70);
+                if (used.Exists(u => Math.Abs(u - middle) < 150)) continue;
+                used.Add(middle);
+                DrawString(f, new Vector2(middle - 120, 33), Tr(spread >= 180 ? $"{name}: SEARCH THIS AREA" : $"{name} ROUGHLY THIS WAY"), HorizontalAlignment.Center, 240, s - 2, TerminalStyle.MutedStrong);
+                continue;
+            }
             // a frame like the one on the map; at the edge it says which way to turn
             float x = Math.Clamp(mid + (float)Wrap(bearing - _heading) * PerDegree, 8, w - 8);
             DrawRect(new Rect2(x - 4, 14, 8, 8), TerminalStyle.Acc, false, 1.5f);

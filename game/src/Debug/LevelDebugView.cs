@@ -162,7 +162,7 @@ public partial class LevelDebugView : Node3D
             foreach (var (unit, tag) in f.Left) tag.Visible &= !unit.Out && unit.Robot.Limp?.By is null;
         foreach (Storey f in _storeys) ShowStray(f);
         foreach (Storey f in _storeys)
-            if (f.Root.Visible) f.Targets.Show(_run.Marks(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
+            if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!_showTruth) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);

@@ -5,10 +5,13 @@ using Saltopto.Sim.Numerics;
 namespace Saltopto.Sim.Missions;
 
 /// <summary>Something the job is about and where the client says it is: a box round it, for the map and for the recogniser of
-/// the cameras. It comes from the contract, not from what the units have seen.</summary>
+/// the cameras. What the operator gets of it is <see cref="Play.Expedition.Told"/>.</summary>
 /// <param name="Half">Half of its size each way [m].</param>
-/// <param name="Rough">Only roughly there.</param>
-public sealed record ObjectiveMark(string Name, Vec3 Center, Vec3 Half, double Yaw = 0, bool Rough = false);
+/// <param name="Area">Not there but somewhere this near to it [m] (0: right there).</param>
+public sealed record ObjectiveMark(string Name, Vec3 Center, Vec3 Half, double Yaw = 0, double Area = 0)
+{
+    public bool Rough => Area > 0;
+}
 
 /// <summary>The things a unit has to find and work on. They are made of solids, so every sensor sees them, and none of the
 /// furniture looks like them.</summary>

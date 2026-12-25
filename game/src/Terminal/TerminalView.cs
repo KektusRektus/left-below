@@ -240,7 +240,8 @@ public partial class TerminalView : Control
     private VBoxContainer _right = null!;
     private Control _legend = null!;
     private HeadingTape _tape = null!;
-    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away)> _targetsNow = new();
+    private readonly System.Collections.Generic.List<(string Name, double Bearing, double Away, double Spread)> _targetsNow = new();
+    private readonly System.Collections.Generic.HashSet<string> _presumed = new();
     private LogFeed _log = null!;
     private HotBar _bar = null!;
     private bool _bigCam;
@@ -712,10 +713,13 @@ public partial class TerminalView : Control
         double hx = home.X - known.X, hy = home.Y - known.Y, away = System.Math.Sqrt(hx * hx + hy * hy);
         if (b.LastFrame is PlacedFrame at) _tape.Show(90 - Mathf.RadToDeg(at.Attitude.Yaw), away > 1.5 ? (90 - Mathf.RadToDeg(System.Math.Atan2(hy, hx)), away) : null);
         _targetsNow.Clear();
-        foreach (Saltopto.Sim.Missions.ObjectiveMark goal in _level.Run.Marks(h.Site))
+        foreach (Saltopto.Sim.Missions.ObjectiveMark goal in _level.Run.Told(h.Site))
         {
             double mx = goal.Center.X - known.X, my = goal.Center.Y - known.Y, off = System.Math.Sqrt(mx * mx + my * my);
-            if (goal.Name != "ENTRY") _targetsNow.Add((goal.Name, 90 - Mathf.RadToDeg(System.Math.Atan2(my, mx)), off));
+            if (goal.Name != "ENTRY") _targetsNow.Add((goal.Name, 90 - Mathf.RadToDeg(System.Math.Atan2(my, mx)), off, !goal.Rough ? 0 : off > goal.Area ? Mathf.RadToDeg(System.Math.Asin(goal.Area / off)) : 180));
+            string key = $"{h.Site.Floor} {goal.Name}";
+            if (goal.Rough) _presumed.Add(key);
+            else if (_presumed.Remove(key)) Report($"Located: {goal.Name.ToLowerInvariant()}");
         }
         _targetsNow.Sort((a, b) => a.Away.CompareTo(b.Away));
         _tape.Targets(_targetsNow);
