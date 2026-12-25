@@ -40,7 +40,11 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Bunkers laid out like built ones; a map of the country, bunkers that last, papers that lead to others
 - [x] Jobs of seven kinds, hearsay before a run, one level deeper after the job, unrest, strange data (docs/CAREER.md)
 - [x] Three save slots, at any time, in a run too (docs/SAVES.md)
-- [ ] A bunker of the week with a shared seed; the first half hour (jobs that teach)
+- [x] Tech tree with a bare hopper at the start, plans in archive cabinets, tuning of single machines, places in the team; jobs that follow what is unlocked
+- [x] Training site; a card after every unlocking; what a module is in plain words under the mouse
+- [x] Signal job: find a transmitter, map, log hazards
+- [x] Czech, by choice (docs/UI.md)
+- [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
 - [ ] Level editor
@@ -50,5 +54,5 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 Hop preview · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more tools and weapons · more objective types ·
 sound that goes round corners · first-person-quality animations ·
 squad of 4 · microphone and sound-based Thing ·
-more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · free mechanisms in the
+more level types (bando, sewer, mine) · base-station software in the tech tree · free mechanisms in the
 robot editor (own joints and motors; needs the multibody decision recorded in DECISIONS.md first).

@@ -3,6 +3,41 @@
 Main menu → DEPOT · CAREER (C). The save is `user://career.json` (`--career=file` uses another one); delete it to start
 over. The rules are in `sim/Play/Career.cs`, the screen in `game/src/Menu/Depot.cs`.
 
+## The start and the training site
+A new career has a bare hopper (it carries 30 g), two relays and the training site next to the depot. The relays are the one
+thing besides the hopper because no target in any bunker is within reach of the radio at the entry.
+
+The **training site** (`Mission.Course`, `Drill`) is a small bunker with nothing alive in it, no traps and no losses: moving, turning
+to fill in the map, a relay, the target, the way out, each with its text on the left of the screen. It can be repeated; it pays
+once. Units that stay in it come back.
+
+## The tech tree
+T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.cs` for the screen). Every box is one of these:
+
+| Kind | What unlocking gives |
+|---|---|
+| Unit | one of the kind stands in the depot, more can be bought |
+| Item | equipment for every unit that can carry it |
+| Upgrade | relays, fibre, basket, arm speed: of all units, step by step |
+| Machine tuning | the right to fit a step of cells, plating, drive, efficiency or quiet drive |
+| Team | two, three, four units in one run |
+
+**Machine tuning** (`sim/Play/Tuning.cs`) is then paid for machine by machine, under the unit chosen in the depot: of two tracked
+units one can be the quick one. It stays with that machine and is lost with it.
+
+**Plans.** Eight boxes nobody sells (`TechTree.Hidden`: flamethrower, autoloader, sounder, cells 3, grenade launcher, turret,
+plating 3, heavy walker). Their drawings are in archive cabinets, one in each of the eight bunkers after the first three (`TechTree.ArchiveAt`), the better the
+further away. Whoever scans the cabinet (laser, lidar or dToF) and brings a unit back has the plans; the box is then paid for like any other. On a cabinet job it is the target's own
+cabinet; on any other job a second one, optional and with its direction in the list.
+
+After each unlocking a card says what the thing is in plain words, how to use it with its keys, and which jobs it opens. The texts are
+`Guide` (use) and `Primer` (what it is, one strength, one weakness; also shown when the mouse rests on a module, see docs/UI.md).
+
+**Jobs follow the tree.** A client offers only what the depot could do: no photographs without a camera, no recovery without
+an arm, no clearing without a weapon, no hazard logging without the instrument for it.
+
+Careers from before the tree keep everything they had (`Career.BeforeTheTree`), a full team too.
+
 ## The map
 The depot shows the country round it (`Region`, 14 bunkers, made from the career's seed). At first three of them are known. The
 way to the others is in boxes of papers that lie in the bunkers, on the target's level or below it: R reads them.
@@ -29,6 +64,7 @@ shown dimmed until somebody sees better. The machines have moved. Lost units lie
 | Black box | the recorder (2 kg) is at the way in | arm |
 | Power | both switches are closed (R). Then nothing sleeps any more | |
 | Clear the floor | nothing hostile is left on the floor. Ammunition is restocked at the way in (U), on this job only; the last contact's rough place is told | a weapon |
+| Signal | the transmitter is found and identified (R beside it), 60 m² are mapped, and the hazards asked for are logged with the right instrument (three readings each) | nothing; instruments only if hazards are asked for |
 | Evidence | a still on which the recogniser is 65 % sure of something hostile | camera |
 
 ## Unrest (hidden; do not tell players the numbers)
@@ -67,13 +103,17 @@ There is no second try: T does nothing, and whoever is below when the operator w
 | Everybody home (two levels or more) | a tenth of the pay on top |
 | Repair | 60 % of the unit's price for all of its damage, in proportion |
 
-Equipment (`PackItem`) and improvements are bought once and are there for every unit; the small instruments and decoys are free.
-In a save from the time of the kits, the items of the kits bought stay bought. Units are bought one by one. The depot never stands
+Equipment (`PackItem`) and upgrades are bought once, in the tech tree, and are there for every unit. Units are bought one by one. The depot never stands
 empty: when the last one is lost it lends an old rover.
 
 ## Keys that came with it
 U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
 0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
+
+## The signal
+On a signal job every unit has a direction finder: a bar and a beep that grow with the strength. The transmitter sends on long
+wave, so walls take only 0.4 of what they take from the units' own radio (`World`, beacon): with the full loss it could not be
+heard from the next room, and there would be nothing to follow. Above -44 dBm the source is boxed on the map.
 
 ## Traps that end a run
 A tripwire is tied to a mine. A third of a second after the click it destroys any unit that pulled it, plating or not. Only

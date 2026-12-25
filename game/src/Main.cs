@@ -65,6 +65,14 @@ public partial class Main : Node
                     var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = new Vector2(1, 0) });
                 });
+            else if (a.StartsWith("--click=")) // the left button, as in --click=700:400@3
+                At(a["--click=".Length..], p =>
+                {
+                    var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+                    foreach (bool down in new[] { true, false })
+                        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
+                });
             else if (a.StartsWith("--settings=")) AudioLevels.Path = a["--settings=".Length..];
             else if (a.StartsWith("--lang=")) _lang = a["--lang=".Length..];
             else if (a.StartsWith("--untranslated=")) _untranslated = a["--untranslated=".Length..]; // file: what was shown in English although another language is on

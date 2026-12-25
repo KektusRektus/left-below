@@ -1,7 +1,7 @@
 # Terminal UI
 
 The operator's field terminal follows Patrik's **Cassette Terminal** design system (a claude.ai design-system
-artifact, "Cassette Terminal"; first built for Anten-O-Matic 3.1). The UI is in English. Screenshot:
+artifact, "Cassette Terminal"; first built for Anten-O-Matic 3.1). The UI is written in English; Czech can be chosen (Languages, below). Screenshot:
 `docs/terminal-m6.png`.
 
 ## Rules taken from the system
@@ -131,6 +131,32 @@ The scale is squared, so 50 % is -12 dB and sounds about half as loud; 0 mutes.
 Three rows over the screen they were opened from: number, what is in it, when it was made; SAVE or OVERWRITE, and LOAD. What
 would lose something turns into CONFIRM and the line below says what is lost. From the pause menu, the depot (S) and, to load
 only, the main menu (L). docs/SAVES.md.
+
+## What is this? (`Tip`, `sim/Play/Primer.cs`)
+The mouse resting on a module, a unit or a tool brings up a plate for somebody who has never heard of it: one or two sentences
+what it is and how it works, `+` its strength, `-` its weakness. It works in the tech tree, on the equipment and unit keys of the depot and the main menu,
+on the tuning keys, on the titles of the module groups (F6, marked `?`) and on the tool bar. This is the one place where the voice above does not
+hold: no jargon, no key figures one has to know how to read. A new unit or item needs a `Primer`; a test asks for it and for its length.
+`--hover=x:y@t` puts the mouse there for a screenshot, `--click=x:y@t` presses its left button.
+
+## Languages (`game/src/Lang`, `game/lang/cs.txt`)
+The code and everything it writes stays English. What is shown goes through a **phrase table** just before it is drawn: Godot does it for
+labels, keys and tooltips (`Phrases`, a `Translation`), and what is drawn by hand asks with `Tr()`. The key is in the main menu (ČEŠTINA / ENGLISH) and in
+SETTINGS; it works at once and is kept in `user://settings.cfg`.
+
+`cs.txt` is one phrase a line, `English => Czech`:
+
+| | |
+|---|---|
+| `Relay => Relé` | a text; capitals follow the English one |
+| `Radar` | the same in both |
+| `Map {#} m² of this level => Zmapovat {} m² patra` | `{#}` a number, `{}` words (translated as well), `{*}` anything |
+| `{#} units => {} {1:jednotka\|jednotky\|jednotek}` | the form that goes with the first number |
+
+A sentence that is put together of parts (`. `, ` · `, `, `, `: `) needs only its parts. What the table does not know stays English, so a
+new text never breaks anything. `Czech_has_every_text_of_the_simulation` fails when a unit, item, job, guide or primer has no Czech.
+`--lang=cs --untranslated=file` writes down what was shown and is missing. Call signs, code names of places, units of measure and the debug
+panel are not translated. Another language is another file and a line in `Language`.
 
 ## Main menu (game/src/Menu/MainMenu.cs)
 Same system as the terminal: Title brand with the cursor glow, one `TerminalPanel` "Play · new operation" with

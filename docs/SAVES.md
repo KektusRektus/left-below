@@ -29,6 +29,13 @@ be understood, raise `RunState.Current`, `SaveNote.Current` or the station's mag
 A file is read whole and checked before anything that is there now is touched. A new save is written beside the old one
 and takes its place when it is complete.
 
+The career in it has the tech tree (what is unlocked), every machine's own tuning and the scanned plans; a run has the archive
+cabinet, how far it is read, the transmitter and the training lessons done. A run of a career also has the depot's upgrades: before
+2026-12-25 a loaded one had lost them.
+
+Names in the files are the English ones whatever language is chosen, so do not rename a difficulty, unit or item without
+taking care of old files.
+
 ## What is not kept
 
 What is over in a second or two:
