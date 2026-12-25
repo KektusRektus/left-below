@@ -62,6 +62,16 @@ public static class PartCatalogue
         return l;
     }
 
+    /// <summary>What goes into an arm's basket. Nothing that is bolted on: the workshop does not have it.</summary>
+    public static readonly IReadOnlyList<CataloguePart> Spares = MakeSpares();
+
+    private static List<CataloguePart> MakeSpares()
+    {
+        var l = new List<CataloguePart>();
+        foreach (SpareKind k in SpareKind.All) l.Add(new(k.Id, "Basket", k.Name, k.Mass, 0, k.Size, k.Note, k.Battery ? 6 : 4));
+        return l;
+    }
+
     public static CataloguePart? Find(string id)
     {
         if (id is "arm_utility" or "arm_salvage") id = Arm; // two kinds until 2026-12-24
@@ -69,6 +79,7 @@ public static class PartCatalogue
         if (id == Laser) return LaserPart;
         if (id == Strobe) return StrobePart;
         foreach (CataloguePart p in All) if (p.Id == id) return p;
+        foreach (CataloguePart p in Spares) if (p.Id == id) return p;
         return null;
     }
 

@@ -39,6 +39,9 @@ cabinet, how far it is read, the transmitter and the training lessons done. A ru
 Names in the files are the English ones whatever language is chosen, so do not rename a difficulty, unit or item without
 taking care of old files.
 
+What an arm has in its basket (`BodyState.Spares`, with what is left in each) and what was put down on a floor
+(`FloorState.Dropped`) are kept too, the latter also between the runs of a career. Older files have neither and still open.
+
 ## What is not kept
 
 What is over in a second or two:

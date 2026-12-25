@@ -76,7 +76,7 @@ public class PhraseBookTests(Xunit.Abstractions.ITestOutputHelper output)
             said.Add(Guide.Of(t).How);
         }
         foreach (Primer p in Primer.All.Values) said.AddRange(new[] { p.What, p.Good, p.Bad });
-        foreach (CataloguePart p in PartCatalogue.All) said.AddRange(new[] { p.Name, p.Note, p.Group });
+        foreach (CataloguePart p in PartCatalogue.All.Concat(PartCatalogue.Spares)) said.AddRange(new[] { p.Name, p.Note, p.Group });
         foreach (UnitKind u in UnitKind.All) said.AddRange(new[] { u.Name, u.Note });
         foreach (Tuning t in Tuning.All) said.AddRange(new[] { t.Name, t.Note });
         foreach (Upgrade u in Upgrade.All) said.AddRange(new[] { u.Name, u.Note });

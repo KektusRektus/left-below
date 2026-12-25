@@ -43,6 +43,8 @@ public partial class LevelDebugView : Node3D
         /// <summary>Where a call sign says it is that is not one of ours.</summary>
         public Label3D? Stray;
         public double Accumulator;
+        /// <summary>So many of the terrain's pieces have been drawn.</summary>
+        public int Prims;
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
     }
@@ -171,6 +173,16 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys)
             foreach (var (unit, tag) in f.Left) tag.Visible &= !unit.Out && unit.Robot.Limp?.By is null;
         foreach (Storey f in _storeys) ShowStray(f);
+        // what an arm has put down since
+        foreach (Storey f in _storeys)
+            for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
+            {
+                Prim p = f.Site.Level.Terrain.Prims[f.Prims];
+                if (p.Kind != "salvage" || BuildPrim(p) is not { } put) continue;
+                f.Root.AddChild(TrueLayer.Put(put));
+                f.Loose.Add((put, p));
+                f.Truth.Add(put);
+            }
         foreach (Storey f in _storeys)
             if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!Filmed) return;
@@ -427,6 +439,7 @@ public partial class LevelDebugView : Node3D
         MeshInstance3D field = BuildHeightfield(level.Terrain);
         f.Root.AddChild(TrueLayer.Put(field));
         f.Truth.Add(field);
+        f.Prims = level.Terrain.Prims.Count;
         foreach (Prim p in level.Terrain.Prims)
         {
             MeshInstance3D? mi = BuildPrim(p);

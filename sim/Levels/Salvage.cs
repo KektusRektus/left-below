@@ -24,6 +24,9 @@ public sealed record SalvageKind(string Name, double Value, double Mass, Vec3 Si
         new("data core", 140, 0.35, new(0.10, 0.10, 0.07), Materials.DarkRock, 0.8, 1),
         new("black sample", 260, 0.70, new(0.08, 0.08, 0.10), Materials.Unknown, 0.5, 2),
     };
+
+    /// <summary>By its name, as a save has it (null: there is none).</summary>
+    public static SalvageKind? Named(string name) => name == Play.Site.Recorder.Name ? Play.Site.Recorder : Array.Find(All, k => k.Name == name);
 }
 
 /// <summary>One find, lying on the floor.</summary>

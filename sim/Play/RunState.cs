@@ -272,12 +272,16 @@ public sealed record BodyState
     public double LauncherReadyAt { get; init; }
     public double SounderReadyAt { get; init; }
     public IReadOnlyList<string> Basket { get; init; } = Array.Empty<string>();
+    /// <summary>Spares in the basket, by id, and what is left in each.</summary>
+    public IReadOnlyList<SpareState> Spares { get; init; } = Array.Empty<SpareState>();
     public FibreState? Fibre { get; init; }
     /// <summary>Its track, for the way back without a radio.</summary>
     public IReadOnlyList<Vec2> Track { get; init; } = Array.Empty<Vec2>();
 
     public RadioState? Radio { get; init; }
 }
+
+public sealed record SpareState(string Id, double Left);
 
 public sealed record FibreState(IReadOnlyList<Vec3> Path, double Left, bool Whole, string? Cut);
 

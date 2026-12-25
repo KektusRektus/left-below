@@ -15,6 +15,8 @@ public partial class ActionMenuPanel : PanelContainer
 {
     private readonly RibbonKey[] _cells = new RibbonKey[HopperDebugView.MenuKeys.Length];
 
+    private readonly Label _title;
+
     /// <param name="choose">Called with the place that was clicked.</param>
     public ActionMenuPanel(Action<int> choose)
     {
@@ -28,7 +30,8 @@ public partial class ActionMenuPanel : PanelContainer
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 6);
         AddChild(v);
-        v.AddChild(TerminalStyle.Text("▌ ACTIONS", TerminalStyle.Type.Legend, TerminalStyle.Acc));
+        _title = TerminalStyle.Text("▌ ACTIONS", TerminalStyle.Type.Legend, TerminalStyle.Acc);
+        v.AddChild(_title);
         var grid = new GridContainer { Columns = 3 };
         foreach (string s in new[] { "h_separation", "v_separation" }) grid.AddThemeConstantOverride(s, 5);
         v.AddChild(grid);
@@ -39,7 +42,7 @@ public partial class ActionMenuPanel : PanelContainer
             key.Pressed += () => choose(slot);
             grid.AddChild(_cells[i] = key);
         }
-        v.AddChild(TerminalStyle.Text("R / ESC CLOSE", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        v.AddChild(TerminalStyle.Text("R / B / ESC CLOSE", TerminalStyle.Type.Micro, TerminalStyle.Muted));
     }
 
     public ActionMenuPanel() : this(_ => { }) { }
@@ -48,6 +51,7 @@ public partial class ActionMenuPanel : PanelContainer
     {
         Visible = h.Menu is not null;
         if (h.Menu is not { } menu) return;
+        _title.Text = $"▌ {Tr(h.MenuTitle).ToUpperInvariant()}";
         for (int i = 0; i < _cells.Length; i++)
         {
             string key = HopperDebugView.MenuKeys[i].Name;
@@ -60,6 +64,7 @@ public partial class ActionMenuPanel : PanelContainer
     internal static string What(ArmOption o) => (o.Task switch
     {
         ArmTask.OpenDoor => "open door", ArmTask.CloseDoor => "close door", ArmTask.CutWire => "cut wire", ArmTask.SealVent => "seal vent", ArmTask.Tow => $"tow {o.What}", ArmTask.Upright => $"right {o.What}",
+        ArmTask.Swap => o.Away <= 0 ? "change own battery" : $"change battery, {o.What}", ArmTask.Load => o.Away <= 0 ? "load self" : $"load {o.What}",
         ArmTask.Repair => o.Away <= 0 ? "repair self" : $"repair {o.What}", _ => $"take {o.What}",
     });
 

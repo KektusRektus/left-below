@@ -21,7 +21,8 @@ T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.c
 |---|---|
 | Unit | one of the kind stands in the depot, more can be bought |
 | Item | equipment for every unit that can carry it |
-| Upgrade | relays, fibre, basket, arm speed: of all units, step by step |
+| Upgrade | relays, fibre, basket, arm speed: of all units, step by step; spare ammunition |
+| Basket | batteries S, M and L; with "spare ammunition" also what the unlocked weapons fire |
 | Machine tuning | the right to fit a step of cells, plating, drive, efficiency or quiet drive |
 | Team | two, three, four units in one run |
 
@@ -113,8 +114,23 @@ There is no second try: T does nothing, and whoever is below when the operator w
 Equipment (`PackItem`) and upgrades are bought once, in the tech tree, and are there for every unit. Units are bought one by one. The depot never stands
 empty: when the last one is lost it lends an old rover.
 
+## The basket
+A unit with an arm has a basket of 2.5 kg (0.8 more with every upgrade). Finds, spare batteries and spare ammunition share it,
+so what is taken along costs room for salvage; it does not count as payload, but its weight slows the unit.
+
+- **Batteries** come in three sizes (S 0.02 kg: hopper, scout; M 0.3 kg: walker, rover, biped; L 0.6 kg: tracks, hexapod, heavy).
+  Changing one takes 4 s at arm's length, on another unit or on the arm's own one. The states of charge change places: the
+  empty one is in the basket afterwards. A unit whose battery went flat wakes up.
+- **Ammunition**: shells, turret belt, grenades, flamer tank, mines, charges, decoys, flashbangs. A box fills a weapon up as far
+  as it goes and keeps the rest.
+- **B** opens the basket. Choose a thing, then what to do with it: into a unit, or put it down. **R** picks up what lies there.
+- What was put down stays where it is, for the next run into the same bunker too. Lidar and camera see it.
+- At the entry the unit gets again what it came with, full.
+
+In code: `SpareKind` (`sim/Robots/Payloads/Spare.cs`), `World.Drop/UsesOf/Use` (`sim/WorldCargo.cs`).
+
 ## Keys that came with it
-U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
+U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · B basket · 6 breaching charge · 7 let the fibre go · 8 sounder · 9 flashbang ·
 0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
 
 ## The signal

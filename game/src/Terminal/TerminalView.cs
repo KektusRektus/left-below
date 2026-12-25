@@ -401,6 +401,7 @@ public partial class TerminalView : Control
         if (unit.Robot is LeftBelow.Sim.Robots.Hopper { Laser: not null }) keys.Add(("Z", "laser"));
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
+        if (unit.Robot is WalkerRobot { Params.Loadout.Arm: not null }) keys.Insert(4, ("B", "basket"));
         if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
         keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("F", "follow"), ("F1", "truth"), ("F2", "map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
@@ -859,6 +860,7 @@ public partial class TerminalView : Control
         void Stock(string key, string name, int left) => Add(key, name, $"{left}", empty: left == 0);
 
         Add("R", "ACTION", on: h.Menu is not null);
+        if (h.Walker is { Params.Loadout.Arm: not null } hand) Add("B", "BASKET", $"{hand.Carried:F1}");
         Stock("X", "RELAY", h.Link.RelaysLeft);
         if (r.StrobeRange > 0) Add("L", "STROBE", wait: Wait(r.StrobeReadyAt, r.StrobeRecharge));
         Add("C", "SPIN", on: h.Station.SpinWanted || h.Station.Relocating);

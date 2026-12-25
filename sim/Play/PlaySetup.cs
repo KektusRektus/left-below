@@ -209,11 +209,14 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Another change to every unit, for tests and tools (a save does not keep it).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }
 
+    /// <summary>What an arm's basket holds after so many steps [kg].</summary>
+    public static double BasketWith(int steps) => new ArmParams().Basket + 0.8 * steps;
+
     private WalkerParams Better(WalkerParams p)
     {
         Loadout l = p.Loadout;
         double hands = Math.Pow(0.67, StepOf(Upgrade.Hands));
-        if (l.Arm is { } arm && Depot.Count > 0) l = l with { Arm = arm with { Basket = arm.Basket + 0.8 * StepOf(Upgrade.Basket), Turn = arm.Turn * hands, Grab = arm.Grab * hands } };
+        if (l.Arm is { } arm && Depot.Count > 0) l = l with { Arm = arm with { Basket = arm.Basket - new ArmParams().Basket + BasketWith(StepOf(Upgrade.Basket)), Turn = arm.Turn * hands, Grab = arm.Grab * hands } };
         if (l.Fibre is { } f && Depot.Count > 0) l = l with { Fibre = f with { Length = f.Length + 30 * StepOf(Upgrade.Spool) } };
         if (!ReferenceEquals(l, p.Loadout)) p = p with { Loadout = l };
         return Improve?.Invoke(p) ?? p;

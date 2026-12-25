@@ -294,7 +294,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>What a unit in deep sleep does not do: of its commands it only hears those of the menu.</summary>
     private static readonly Key[] NeedAwake =
     {
-        Key.X, Key.L, Key.Z, Key.C, Key.U, Key.N, Key.I, Key.O, Key.J, Key.G, Key.K, Key.H, Key.Pageup, Key.Pagedown,
+        Key.X, Key.L, Key.Z, Key.C, Key.U, Key.N, Key.I, Key.O, Key.J, Key.G, Key.K, Key.H, Key.Pageup, Key.Pagedown, Key.B,
         Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9, Key.Key0,
     };
 
@@ -335,7 +335,8 @@ public partial class HopperDebugView : Node3D
             case Key.Pageup: TiltCamera(15); break;
             case Key.Pagedown: TiltCamera(-15); break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
-            case Key.B: _mapView?.NextMode(); break;
+            case Key.B when key.ShiftPressed: _mapView?.NextMode(); break;
+            case Key.B: ToggleBasket(); break;
             case Key.Key1 when _walker is not null: DropDecoy(); break;
             case Key.Key2 when _walker is not null: SetMine(); break;
             case Key.Key3 when _walker is not null: LightFlamer(); break;
@@ -672,17 +673,31 @@ public partial class HopperDebugView : Node3D
     public void ToggleMenu()
     {
         if (Menu is not null) { CloseMenu(); return; }
-        List<UnitAction> l = Actions();
-        if (l.Count == 0) { CommandReport = "No actions available"; return; }
-        Menu = new UnitAction?[MenuKeys.Length];
-        foreach (UnitAction a in l) Put(Menu, a);
+        if (Actions().Count == 0) { CommandReport = "No actions available"; return; }
+        Open(null);
     }
 
-    /// <summary>On the first free key; folding up and standing up are always on the last one.</summary>
-    private static void Put(UnitAction?[] menu, UnitAction a)
+    /// <summary>B: what is in the basket.</summary>
+    public void ToggleBasket()
     {
-        if (a.Id is "fold" or "stand") menu[^1] = a;
-        else if (System.Array.FindIndex(menu, 0, menu.Length - 1, m => m is null) is >= 0 and var free) menu[free] = a;
+        if (Menu is not null && _page is not null) { CloseMenu(); return; }
+        if (_walker is not { Params.Loadout.Arm: not null }) { CommandReport = "ARM not fitted"; return; }
+        Open("");
+    }
+
+    /// <summary>What the menu shows: what there is to do (null), the basket (""), or one thing out of it (<see cref="Heap.Id"/>).</summary>
+    private string? _page;
+    /// <summary>So many of a long list come before what is shown.</summary>
+    private int _from;
+    /// <summary>What stands over the keys.</summary>
+    public string MenuTitle => _page is null || _walker is not { Params.Loadout.Arm: { } arm } w ? "ACTIONS"
+        : _page != "" && Heaps(w).Find(h => h.Id == _page) is { } heap ? heap.Label : $"BASKET {w.Carried:F1}/{arm.Basket:F1} KG";
+
+    private void Open(string? page)
+    {
+        (_page, _from) = (page, 0);
+        Menu = new UnitAction?[MenuKeys.Length];
+        UpdateMenu();
     }
 
     public void CloseMenu() => Menu = null;
@@ -700,12 +715,71 @@ public partial class HopperDebugView : Node3D
     {
         if (Menu is not { } menu) return;
         if (!Controlled) { Menu = null; return; }
-        List<UnitAction> now = Actions();
-        for (int i = 0; i < menu.Length; i++)
-            if (menu[i] is { } o) menu[i] = now.Find(a => a.Id == o.Id);
+        List<UnitAction> now = _page is null ? Actions() : BasketActions();
+        if (now.Count == 0) { Menu = null; return; }
+        // folding up, standing up and going back are always on the last key, the basket on the one before it
+        var free = new List<int>();
+        var set = new UnitAction?[menu.Length];
         foreach (UnitAction a in now)
-            if (!System.Array.Exists(menu, m => m?.Id == a.Id)) Put(menu, a);
-        if (now.Count == 0) Menu = null;
+            if (a.Id is "fold" or "stand" or "back") set[^1] = a;
+            else if (a.Id == "basket") set[^2] = a;
+        for (int i = 0; i < menu.Length - 1; i++) if (set[i] is null) free.Add(i);
+        now.RemoveAll(a => System.Array.IndexOf(set, a) >= 0);
+        if (now.Count > free.Count)
+        {
+            // more than there are keys: a page at a time
+            int room = free.Count - 1, pages = (now.Count + room - 1) / room, page = _from % pages;
+            set[free[room]] = new UnitAction("more", "more", $"{page + 1} of {pages}", () => { _from = page + 1; Menu = new UnitAction?[MenuKeys.Length]; UpdateMenu(); });
+            now = now.Skip(page * room).Take(room).ToList();
+            free.RemoveAt(room);
+        }
+        foreach (int i in free) if (menu[i] is { } o) set[i] = now.Find(a => a.Id == o.Id);
+        foreach (UnitAction a in now)
+            if (!System.Array.Exists(set, m => m?.Id == a.Id) && free.FindIndex(i => set[i] is null) is >= 0 and var k) set[free[k]] = a;
+        Menu = set;
+    }
+
+    /// <summary>Things in the basket that are alike, as one line.</summary>
+    /// <param name="Place">The first of them (<see cref="World.Drop"/>).</param>
+    private sealed record Heap(string Id, string Label, string Weight, int Place);
+
+    private static List<Heap> Heaps(WalkerRobot w)
+    {
+        var l = new List<(string Id, string Name, double Mass, int Place, int Count)>();
+        void Add(string id, string name, double mass, int place)
+        {
+            int i = l.FindIndex(h => h.Id == id);
+            if (i < 0) l.Add((id, name, mass, place, 1)); else l[i] = l[i] with { Count = l[i].Count + 1 };
+        }
+        for (int i = 0; i < w.Spares.Count; i++)
+        {
+            LeftBelow.Sim.Robots.Payloads.Spare s = w.Spares[i];
+            string left = s.Kind.Battery ? $" {s.Left * 100:F0} %" : s.Kind.Full > 1 ? $" {s.Left:F0} pcs" : "";
+            Add($"{s.Kind.Id}{left}", s.Kind.Name + left, s.Kind.Mass, i);
+        }
+        for (int i = 0; i < w.Basket.Count; i++) Add(w.Basket[i].Name, w.Basket[i].Name, w.Basket[i].Mass, w.Spares.Count + i);
+        return l.ConvertAll(h => new Heap(h.Id, (h.Count > 1 ? $"{h.Count}× " : "") + h.Name, h.Count > 1 ? $"{h.Mass:F2} kg each" : $"{h.Mass:F2} kg", h.Place));
+    }
+
+    /// <summary>The basket, or what can be done with one thing in it.</summary>
+    private List<UnitAction> BasketActions()
+    {
+        var l = new List<UnitAction>();
+        if (_walker is not { Params.Loadout.Arm: not null } w) return l;
+        List<Heap> all = Heaps(w);
+        if (_page != "" && all.Find(h => h.Id == _page) is { } it)
+        {
+            void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost, no link"));
+            foreach (ArmOption a in _world.UsesOf(w, it.Place))
+                Add($"{a.Task} {_world.Units.ToList().IndexOf(a.Unit!)}", ActionMenuPanel.What(a), a.Away <= 0 ? "on board" : ActionMenuPanel.Where(a), () => _world.Use(w, a));
+            Add("drop", "put down", "ahead of the unit", () => _world.Drop(w, it.Place));
+            l.Add(new UnitAction("back", "back", "basket", () => Open("")));
+            return l;
+        }
+        _page = "";
+        foreach (Heap h in all) l.Add(new UnitAction(h.Id, h.Label, h.Weight, () => Open(h.Id)));
+        l.Add(new UnitAction("back", "back", all.Count == 0 ? "basket empty" : "actions", () => { if (Actions().Count > 0) Open(null); }));
+        return l;
     }
 
     private List<UnitAction> Actions()
@@ -723,8 +797,7 @@ public partial class HopperDebugView : Node3D
         {
             if (w.Towing is { } o) Add("drop", "release " + World.NameOf(o), "end tow", () => _world.UseArm(w));
             else if (w.ArmJob is { } j) Add("stop", "stop arm", "abort " + j.What, () => _world.UseArm(w));
-            // (two keys stay free for the unit itself)
-            else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w).Take(MenuKeys.Length - 2))
+            else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w))
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
@@ -737,6 +810,8 @@ public partial class HopperDebugView : Node3D
             l.Add(new UnitAction("patch", "repair self", $"utility pack, {u.Time:F0} s", Patch));
         if (_walker is { Fallen: false } f && f.Params.Loadout.Fibre is not null && f.Fibre is { Whole: true })
             l.Add(new UnitAction("fibre", "release fibre", "back to radio", ReleaseFibre));
+        if (_walker is { Params.Loadout.Arm: not null, Fallen: false } b)
+            l.Add(new UnitAction("basket", "basket", $"{b.Carried:F1}/{b.Params.Loadout.Arm!.Basket:F1} kg", () => Open("")));
         if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "standby, drive off", () => _world.Fold(_unit));
         return l;
     }

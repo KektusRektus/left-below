@@ -123,7 +123,7 @@ public partial class Depot : Control
     public Depot() : this(new Career().Christened(), null) { }
 
     /// <summary>What this unit took along last time.</summary>
-    private Pack PackOf(int unit) => KindOf(_career.Units[unit]) is { AsBuilt: false } k ? (_career.Units[unit].Pack ?? Pack.Empty).For(k.RackOf(true)) : Pack.Empty;
+    private Pack PackOf(int unit) => KindOf(_career.Units[unit]) is { AsBuilt: false } k ? (_career.Units[unit].Pack ?? Pack.Empty).For(k.RackOf(true) with { Basket = _career.Basket }) : Pack.Empty;
 
     private int IndexOfWalker()
     {
@@ -354,7 +354,7 @@ public partial class Depot : Control
         if (unit is { Berths: > 0 }) Berths(v, _team[_slot].Unit, unit);
         if (unit is not null) Tunings(v, _team[_slot].Unit, unit);
         v.AddChild(Small("LOADOUT · RMB REMOVES · HOVER EXPLAINS"));
-        var panel = new PackPanel(_career.Has, bare: true);
+        var panel = new PackPanel(_career.Has, bare: true, basket: _career.Basket);
         panel.Changed += p => { _team[_slot] = _team[_slot] with { Pack = p }; _sounds?.Play("ui_move"); };
         panel.Refused += () => _sounds?.Play("ui_deny");
         panel.Show(unit, _team[_slot].Pack);

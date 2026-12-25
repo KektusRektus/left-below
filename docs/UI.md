@@ -46,6 +46,7 @@ The map is the whole window; everything else floats over it (`Hud.cs`: dark plat
 | top | `HeadingTape`: compass scale with the way back to the entry on it, and what the job is about: a haze and "roughly this way" until a unit has seen it, then a frame and the distance; alarms under it |
 | top right | camera (**F10** enlarges it), instruments |
 | bottom | `HotBar`: one square per tool the unit really has, with its key and what is left; filled = running, covered = recharging, dim = spent. A click is the key |
+| over it | `ActionMenuPanel`: six keys. R lists what is in reach, B what is in the basket and, for one thing out of it, what can be done with it. Page Down is always the way back (or folding up); more than fits comes in pages |
 | bottom left | `LogFeed`: the last six reports with their time, trouble in red |
 | bottom right | panels that are put away until wanted: **F6** module settings, **F7** the full telemetry table, **F8** legend, **F9** keys |
 

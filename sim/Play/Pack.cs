@@ -14,6 +14,9 @@ namespace LeftBelow.Sim.Play;
 /// <param name="Small">The hopper: nothing but small things can be strapped to it.</param>
 public readonly record struct Rack(double Payload, bool Camera, bool Strobe, bool Laser, ShotgunParams? Gun, bool Small)
 {
+    /// <summary>What an arm's basket on it holds [kg].</summary>
+    public double Basket { get; init; } = new ArmParams().Basket;
+
     public static implicit operator Rack(WalkerParams p) => new(p.Chassis.Payload, p.HasCamera, p.Electronics.StrobeRange > 0, true, p.Shotgun, false);
     public static implicit operator Rack(HopperParams p) => new(p.Payload, p.HasCamera, p.StrobeRange > 0, p.HasLaser, null, true);
 }
@@ -33,11 +36,13 @@ public sealed record PackItem(string Id, string Group)
     };
     /// <summary>How many of it one unit takes.</summary>
     public int Most => Part.Most;
+    /// <summary>In the basket of the arm: it shares the room there with finds and is not part of the load.</summary>
+    public SpareKind? Spare { get; } = SpareKind.Find(Id);
     private bool Gun => Id is PartCatalogue.Shotgun or PartCatalogue.Autoloader;
     public bool Excludes(PackItem o) => Gun && o.Gun && o != this;
 
     /// <summary>What one adds to this unit [kg]; a gun goes in the place of the one it has.</summary>
-    public double MassOn(Rack unit) => Part.Mass - (Gun ? unit.Gun?.Mass ?? 0 : 0);
+    public double MassOn(Rack unit) => Spare is not null ? 0 : Part.Mass - (Gun ? unit.Gun?.Mass ?? 0 : 0);
     /// <summary>It would change something on this unit. The hopper has no mounts for anything but small instruments, and nobody
     /// else needs to carry relays: they have a rack for them.</summary>
     public bool Fits(Rack unit) => Id switch
@@ -52,8 +57,9 @@ public sealed record PackItem(string Id, string Group)
         PartCatalogue.Shotgun => unit.Gun is { Shells: <= 1 }, _ => false,
     };
     /// <summary>It does nothing without this one.</summary>
-    public string? Requires => Id == PartCatalogue.Laser ? PartCatalogue.Camera : null;
+    public string? Requires => Id == PartCatalogue.Laser ? PartCatalogue.Camera : Spare is not null ? PartCatalogue.Arm : null;
 
+    public const string InBasket = "Basket";
     private static PackItem Instrument(InstrumentKind k) => new(k.ToString().ToLowerInvariant(), "Instruments");
 
     /// <summary>In the order they are listed, and taken when not all of them fit.</summary>
@@ -65,6 +71,8 @@ public sealed record PackItem(string Id, string Group)
         new(PartCatalogue.Charge, "Tools"), new(PartCatalogue.Decoy, "Tools"), new(PartCatalogue.Siren, "Tools"),
         new(PartCatalogue.Shotgun, "Weapons"), new(PartCatalogue.Autoloader, "Weapons"), new(PartCatalogue.Flashbang, "Weapons"), new(PartCatalogue.Mine, "Weapons"),
         new(PartCatalogue.Launcher, "Weapons"), new(PartCatalogue.Flamer, "Weapons"), new(PartCatalogue.Turret, "Weapons"),
+        new("pack_s", InBasket), new("pack_m", InBasket), new("pack_l", InBasket), new("spare_shells", InBasket), new("spare_belt", InBasket), new("spare_grenades", InBasket), new("spare_fuel", InBasket),
+        new("spare_mine", InBasket), new("spare_charge", InBasket), new("spare_decoy", InBasket), new("spare_flashbang", InBasket),
     };
 
     public static PackItem? Find(string id) => Array.Find(All, i => i.Id == id);
@@ -164,9 +172,17 @@ public sealed record Pack
         return m;
     }
 
+    /// <summary>What it puts into the arm's basket [kg].</summary>
+    public double InBasket()
+    {
+        double m = 0;
+        foreach (PackItem i in PackItem.All) if (i.Spare is { } s) m += Count(i) * s.Mass;
+        return m;
+    }
+
     /// <summary>Whether this unit could carry one more of it.</summary>
     public bool CanAdd(Rack unit, PackItem i) => i.Fits(unit) && Count(i) < i.Most && (i.Requires is not { } other || Wears(unit, PackItem.Find(other)!))
-        && With(i, Count(i) + 1).MassOn(unit) <= unit.Payload + 1e-9;
+        && With(i, Count(i) + 1).MassOn(unit) <= unit.Payload + 1e-9 && (i.Spare is not { } s || InBasket() + s.Mass <= unit.Basket + 1e-9);
 
     /// <summary>As much of it as this unit carries, in the order of <see cref="PackItem.All"/>.</summary>
     public Pack For(Rack unit)
@@ -212,7 +228,10 @@ public sealed record Pack
     /// <summary>The unit with it on (what is too much for it stays behind).</summary>
     public WalkerParams On(WalkerParams unit)
     {
-        Pack p = For(unit);
+        // (how much the basket holds depends on what the depot has done to its arms; the unit itself leaves out what is too much)
+        Pack p = For((Rack)unit with { Basket = double.MaxValue });
+        var spares = new List<string>();
+        foreach (PackItem i in PackItem.All) if (i.Spare is not null) for (int n = p.Count(i); n > 0; n--) spares.Add(i.Id);
         bool Has(string id) => p.Count(id) > 0;
         bool Wears(string id) => p.Wears(unit, PackItem.Find(id)!);
         List<InstrumentKind> instruments = p.Instruments();
@@ -221,7 +240,7 @@ public sealed record Pack
             Instruments = instruments, Decoys = p.Count(PartCatalogue.Decoy), Mines = p.Count(PartCatalogue.Mine), Charges = p.Count(PartCatalogue.Charge), Flashbangs = p.Count(PartCatalogue.Flashbang),
             Arm = Has(PartCatalogue.Arm) ? new() : null, Fibre = Has(PartCatalogue.Fibre) ? new() : null, Sounder = Has(PartCatalogue.Sounder) ? new() : null,
             Launcher = Has(PartCatalogue.Launcher) ? new() : null, Utility = Has(PartCatalogue.Utility) ? new() : null, Siren = Has(PartCatalogue.Siren) ? new() : null,
-            Flamer = Has(PartCatalogue.Flamer) ? new() : null, Turret = Has(PartCatalogue.Turret) ? new() : null,
+            Flamer = Has(PartCatalogue.Flamer) ? new() : null, Turret = Has(PartCatalogue.Turret) ? new() : null, Spares = spares,
         };
         ShotgunParams? gun = Has(PartCatalogue.Autoloader) ? ShotgunParams.Autoloader : Has(PartCatalogue.Shotgun) ? new ShotgunParams() : null;
         Vec3 s = unit.Chassis.BodySize;

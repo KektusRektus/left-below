@@ -78,6 +78,8 @@ namespace LeftBelow.Sim.Robots.Walkers
         {
             var basket = new List<string>();
             foreach (SalvageKind k in Basket) basket.Add(k.Name);
+            var spares = new List<SpareState>();
+            foreach (Payloads.Spare k in Spares) spares.Add(new SpareState(k.Kind.Id, k.Left));
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
@@ -85,7 +87,7 @@ namespace LeftBelow.Sim.Robots.Walkers
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
-                Basket = basket, Fibre = Fibre is { } f ? new FibreState(new List<Vec3>(f.Path), f.Left, f.Whole, f.Cut) : null, Radio = Radio?.Save(),
+                Basket = basket, Spares = spares, Fibre = Fibre is { } f ? new FibreState(new List<Vec3>(f.Path), f.Left, f.Whole, f.Cut) : null, Radio = Radio?.Save(),
                 Track = Pilot is { } way ? new List<Vec2>(way.Track) : Array.Empty<Vec2>(),
             };
         }
@@ -104,11 +106,9 @@ namespace LeftBelow.Sim.Robots.Walkers
             if (Gun is { } g) g.Shells = s.Shells;
             if (Turret is { } t) (t.Rounds, t.On) = (s.Rounds, s.TurretOn);
             Basket.Clear();
-            foreach (string name in s.Basket)
-            {
-                if (name == Site.Recorder.Name) { Basket.Add(Site.Recorder); continue; }
-                foreach (SalvageKind k in SalvageKind.All) if (k.Name == name) { Basket.Add(k); break; }
-            }
+            foreach (string name in s.Basket) if (SalvageKind.Named(name) is { } k) Basket.Add(k);
+            Spares.Clear();
+            foreach (SpareState q in s.Spares) if (Payloads.SpareKind.Find(q.Id) is { } k) Spares.Add(new Payloads.Spare { Kind = k, Left = q.Left });
             if (s.Folds) Limp?.Fold();
             if (s.Asleep && Limp is { } l) l.Asleep = true;
             Fibre = s.Fibre is { } f ? LeftBelow.Sim.Fibre.Of(f) : null;

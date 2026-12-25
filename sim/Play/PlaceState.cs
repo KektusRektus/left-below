@@ -21,6 +21,8 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<int> Vents { get; init; } = Array.Empty<int>();
     /// <summary>Relays that stand there and still work.</summary>
     public IReadOnlyList<Spot> Relays { get; init; } = Array.Empty<Spot>();
+    /// <summary>What an arm put down.</summary>
+    public IReadOnlyList<DroppedState> Dropped { get; init; } = Array.Empty<DroppedState>();
     /// <summary>The dead that do not lie where they lay.</summary>
     public IReadOnlyList<Lying> Dead { get; init; } = Array.Empty<Lying>();
     /// <summary>Where barricades and doors were blown up.</summary>
@@ -32,6 +34,11 @@ public sealed record FloorState(int Floor)
     /// <summary>Floor on the plan so far, paid for [m²].</summary>
     public double Mapped { get; init; }
 }
+
+/// <summary>A find or a spare on the floor.</summary>
+/// <param name="What">A find's name or a spare's id.</param>
+/// <param name="Left">What is left in a spare.</param>
+public sealed record DroppedState(string What, double Left, Numerics.Vec3 At, double Yaw);
 
 /// <summary>A unit that was left behind.</summary>
 /// <param name="Foreign">It is somebody else's.</param>

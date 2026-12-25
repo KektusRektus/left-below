@@ -64,7 +64,8 @@ public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
     public static readonly Upgrade Hands = new("hands", "Faster arm", new[] { 100, 200 }, "-33 % arm time");
     public static readonly Upgrade Spool = new("spool", "Longer fibre", new[] { 70, 150, 280 }, "+30 m");
     public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 per unit");
-    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays };
+    public static readonly Upgrade Ammo = new("ammo", "Spare ammunition", new[] { 90 }, "to take along in the basket");
+    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays, Ammo };
 }
 
 /// <summary>A unit in the depot: which kind, and how whole it is (1 = as new).</summary>
@@ -151,7 +152,9 @@ public sealed record Career
     }
 
     public bool Has(string tech) => Contains(Techs, tech);
-    public bool Has(PackItem i) => Has(i.Id);
+    public bool Has(PackItem i) => i.Spare is { For: { } part } ? StepOf(Upgrade.Ammo) > 0 && (Has(part) || part == PartCatalogue.Shotgun && Has(PartCatalogue.Autoloader)) : Has(i.Id);
+    /// <summary>What the basket of every arm holds [kg].</summary>
+    public double Basket => PlaySetup.BasketWith(StepOf(Upgrade.Basket));
     /// <summary>The step an upgrade or a tuning is unlocked to.</summary>
     public int StepOf(Upgrade u) => Reached(u.Id);
     public int StepOf(Tuning t) => Reached(t.Id);

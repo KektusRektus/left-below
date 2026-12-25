@@ -195,7 +195,7 @@ public static class TechText
             var who = new List<string>();
             foreach (UnitKind u in UnitKind.All)
                 if (u.RackOf(true) is var r && item.Fits(r) && item.MassOn(r) <= r.Payload + 1e-9) who.Add(u.Name);
-            Say($"{item.Part.Mass * 1000:F0} g", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+            Say($"{(item.Spare?.Mass ?? item.Part.Mass) * 1000:F0} g", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
             Say(string.Join(", ", who), TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         }
         if (Guide.Opens(t) is { Count: > 0 } jobs)

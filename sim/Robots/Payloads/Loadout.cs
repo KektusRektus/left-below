@@ -138,6 +138,10 @@ public sealed record Loadout
     public SounderParams? Sounder { get; init; }
     public UtilityParams? Utility { get; init; }
 
+    /// <summary>What starts in the arm's basket (<see cref="SpareKind.Id"/>), each as often as there are of it. Not in <see cref="Mass"/>: it is
+    /// weighed with what the basket holds.</summary>
+    public IReadOnlyList<string> Spares { get; init; } = Array.Empty<string>();
+
     public const double DecoyMass = 0.06, MineMass = 0.18, ChargeMass = 0.30, FlashbangMass = 0.09;
 
     /// <summary>Other things that weigh [kg].</summary>

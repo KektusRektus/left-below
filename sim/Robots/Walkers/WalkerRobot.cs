@@ -50,6 +50,7 @@ public sealed partial class WalkerRobot : IRobot
         ChargesLeft = p.Loadout.Charges;
         FlashbangsLeft = p.Loadout.Flashbangs;
         GrenadesLeft = p.Loadout.Launcher?.Rounds ?? 0;
+        Restock();
         Estimator = new WalkerEstimator(p.Electronics.G, p.Electronics.GyroNoise, p.Electronics.AccNoise, p.OdometryDrift, p.OdometryYawDrift);
         Reset(spawn, yaw);
     }
@@ -124,7 +125,28 @@ public sealed partial class WalkerRobot : IRobot
     public ArmJob? ArmJob { get; internal set; }
     public string? ArmReport { get; set; }
     public List<Levels.SalvageKind> Basket { get; } = new();
-    public double Carried { get { double m = 0; foreach (var k in Basket) m += k.Mass; return m; } }
+    /// <summary>Batteries and ammunition in the same basket.</summary>
+    public List<Payloads.Spare> Spares { get; } = new();
+
+    /// <summary>The spares it went in with are there and full again, as far as the basket has room.</summary>
+    /// <returns>Something was missing.</returns>
+    private bool Restock()
+    {
+        if (Params.Loadout is not { Arm: { } arm, Spares: { } want }) return false;
+        bool missing = false;
+        foreach (Payloads.Spare s in Spares) { missing |= s.Left < s.Kind.Full - 0.01; s.Left = s.Kind.Full; }
+        var there = new List<Payloads.Spare>(Spares);
+        foreach (string id in want)
+        {
+            if (there.FindIndex(s => s.Kind.Id == id) is >= 0 and var i) { there.RemoveAt(i); continue; }
+            if (Payloads.SpareKind.Find(id) is not { } k || Carried + k.Mass > arm.Basket + 1e-9) continue;
+            Spares.Add(Payloads.Spare.New(k));
+            missing = true;
+        }
+        return missing;
+    }
+
+    public double Carried { get { double m = 0; foreach (var k in Basket) m += k.Mass; foreach (var s in Spares) m += s.Kind.Mass; return m; } }
     public double CarriedValue { get { double v = 0; foreach (var k in Basket) v += k.Value; return v; } }
     /// <summary>The fibre it pays out (null: none fitted, or it is gone).</summary>
     public Fibre? Fibre { get; internal set; }
@@ -140,7 +162,7 @@ public sealed partial class WalkerRobot : IRobot
         (FlashbangsLeft, GrenadesLeft) = (l.Flashbangs, l.Launcher?.Rounds ?? 0);
         if (Gun is { } g) g.Shells = g.Params.Shells;
         if (Turret is { } t) t.Rounds = t.Params.Rounds;
-        return missing;
+        return Restock() || missing;
     }
 
     /// <summary>Takes over what <paramref name="o"/> (the same unit on another floor) still had on it.</summary>
@@ -156,6 +178,9 @@ public sealed partial class WalkerRobot : IRobot
         Basket.Clear();
         Basket.AddRange(o.Basket);
         o.Basket.Clear();
+        Spares.Clear();
+        Spares.AddRange(o.Spares);
+        o.Spares.Clear();
         if (Fibre is { } mine)
         {
             mine.Left = o.Fibre is { Whole: true } line ? line.Left : 0;

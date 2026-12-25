@@ -24,7 +24,7 @@ public sealed partial class World
         foreach (Decoy d in _decoys) decoys.Add(new LaidState(d.At, 0, d.Until, false));
         var blows = new List<int>();
         foreach (DoorState d in _doors) blows.Add(d.Blows);
-        return new SiteState(Keep(floor) with { Taken = taken, Relays = Array.Empty<Spot>() })
+        return new SiteState(Keep(floor) with { Taken = taken, Relays = Array.Empty<Spot>(), Dropped = KeepDropped(true) })
         {
             Time = Time, Steps = Steps, Things = things, Mines = mines, Charges = charges, Decoys = decoys, Blows = blows,
             Unrest = Unrest?.Save() is { } u ? u with { DoorDue = _doorDue, SendDue = _sendDue, KnockDue = _knockDue } : null,

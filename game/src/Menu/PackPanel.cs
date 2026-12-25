@@ -25,11 +25,15 @@ public partial class PackPanel : VBoxContainer
     public event Action? Refused;
 
     private readonly bool _bare;
+    private readonly double? _basket;
+    private Rack RackOf(UnitKind u) => _basket is { } kg ? u.RackOf(_bare) with { Basket = kg } : u.RackOf(_bare);
 
     /// <param name="has">Which items there are to choose from.</param>
     /// <param name="bare">Units are as the depot has them, with nothing on (false: as in a quick run).</param>
-    public PackPanel(Func<PackItem, bool> has, bool bare = false)
+    /// <param name="basket">What an arm's basket holds (null: as it comes).</param>
+    public PackPanel(Func<PackItem, bool> has, bool bare = false, double? basket = null)
     {
+        _basket = basket;
         _bare = bare;
         AddThemeConstantOverride("separation", 5);
         _head = new HBoxContainer();
@@ -41,7 +45,7 @@ public partial class PackPanel : VBoxContainer
         _head.AddChild(_load);
         _head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var clear = new RibbonKey("clear") { TooltipText = "Remove all" };
-        clear.Pressed += () => { if (_unit?.RackOf(_bare) is { } d) Set(Pack.Bare(d)); };
+        clear.Pressed += () => { if (_unit is { } u) Set(Pack.Bare(RackOf(u))); };
         _head.AddChild(clear);
         _none = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Muted);
         AddChild(_none);
@@ -91,28 +95,37 @@ public partial class PackPanel : VBoxContainer
         _none.Visible = !mounts;
         _none.Text = unit is null ? "-" : unit.AsBuilt ? "Fixed loadout" : "No mounts";
         if (!mounts) return;
-        Rack d = unit!.RackOf(_bare);
+        Rack d = RackOf(unit!);
         double kg = pack.MassOn(d), most = d.Payload;
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
         if (kg > 0 && !d.Small) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
+        if (pack.InBasket() is > 0 and var inside) _load.Text += $" · BASKET {inside:F2} OF {d.Basket:F1} KG";
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {
             bool fitted = i.Fitted(d), on = pack.Wears(d, i);
             int n = fitted ? on ? 1 : 0 : pack.Count(i);
             bool more = fitted ? i.Requires is not { } r || pack.Wears(d, PackItem.Find(r)!) : pack.CanAdd(d, i);
-            double g = fitted ? 0 : i.MassOn(d) * 1000; // (its own: part of what the unit weighs)
+            double g = fitted ? 0 : (i.Spare?.Mass ?? i.MassOn(d)) * 1000; // (its own: part of what the unit weighs)
             key.Text = (n > 1 || n > 0 && i.Most > 1 ? $"{n}× " : "") + $"{i.Short} {g:F0} g".ToUpperInvariant();
             key.Shown = n > 0 ? RibbonKey.State.On : RibbonKey.State.Off;
-            cell.Visible = fitted || i.Fits(d);
+            cell.Visible = (fitted || i.Fits(d)) && (i.Spare is null || pack.Wears(d, PackItem.Find(i.Requires!)!));
             cell.Modulate = new Color(1, 1, 1, n > 0 || more ? 1 : 0.4f);
             less.Visible = n > 0 && i.Most > 1;
+        }
+        // (a title over nothing goes with it: spares without an arm)
+        for (int k = 0; k + 1 < _grids.Count; k += 2)
+        {
+            bool any = false;
+            foreach (Node c in _grids[k + 1].GetChildren()) any |= c is Control { Visible: true };
+            _grids[k].Visible = _grids[k + 1].Visible = any;
         }
     }
 
     private void More(PackItem i)
     {
-        if (_unit?.RackOf(_bare) is not { } d) return;
+        if (_unit is null) return;
+        Rack d = RackOf(_unit);
         if (i.Most == 1 && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
         else if (i.Fitted(d) ? i.Requires is not { } r || _pack.Wears(d, PackItem.Find(r)!) : _pack.CanAdd(d, i)) Set(_pack.Add(d, i));
         else Refused?.Invoke();
@@ -120,7 +133,7 @@ public partial class PackPanel : VBoxContainer
 
     private void Less(PackItem i)
     {
-        if (_unit?.RackOf(_bare) is { } d && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
+        if (_unit is { } u && RackOf(u) is var d && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
     }
 
     private void Set(Pack p)
@@ -137,7 +150,7 @@ public partial class PackPanel : VBoxContainer
         Rack d = unit.RackOf(false);
         var s = new List<string>();
         foreach (PackItem i in PackItem.All)
-            if (pack.Count(i) is > 0 and var n && i.Fits(d)) s.Add((n > 1 ? $"{n} × " : "") + i.Name.ToLowerInvariant());
+            if (pack.Count(i) is > 0 and var n && i.Fits(d)) s.Add((n > 1 ? $"{n}× " : "") + i.Name.ToLowerInvariant());
         foreach (PackItem i in PackItem.All) if (i.Fitted(d) && pack.Out.Contains(i.Id)) s.Add($"no {i.Name.ToLowerInvariant()}");
         return s.Count == 0 ? "empty" : string.Join(", ", s);
     }

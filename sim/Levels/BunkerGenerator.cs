@@ -201,6 +201,8 @@ public sealed class BunkerLevel
     {
         if (_homes is null) return;
         for (int i = 0; i < _homes.Length; i++) if (Terrain.Prims[i].Center != _homes[i]) Terrain.MovePrim(i, _homes[i]);
+        // (what a run put there is of no other run)
+        for (int i = _homes.Length; i < Terrain.Prims.Count; i++) Terrain.MovePrim(i, Terrain.Prims[i].Center with { Z = -12 });
         _openThen!.CopyTo(Open, 0);
         foreach (Vent v in Vents) v.Sealed = false;
         Changed();

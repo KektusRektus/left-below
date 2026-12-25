@@ -31,7 +31,7 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate, Take, Swap, Load }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
@@ -122,6 +122,8 @@ public sealed partial class World
             }
         for (int i = 0; i < _salvage.Count; i++)
             if (!_taken[i]) Try(_salvage[i].At, 0, ArmTask.PickUp, _salvage[i].Kind.Name, i);
+        for (int i = 0; i < _put.Count; i++)
+            if (!_put[i].Gone) Try(_put[i].At, 0, ArmTask.Take, _put[i].Name, i);
         for (int i = 0; i < _doors.Count; i++)
         {
             Door d = _doors[i].Door;
@@ -135,7 +137,7 @@ public sealed partial class World
         foreach (Robots.IRobot o in _units)
         {
             if (ReferenceEquals(o, w)) continue;
-            double half = o is WalkerRobot b ? 0.5 * MathUtil.Hypot(b.Params.Chassis.BodySize.X, b.Params.Chassis.BodySize.Y) : 0.05;
+            double half = HalfOf(o);
             bool deep = o.Trapped;
             if (o.Limp?.By is null && !Walled(s, o.Position)) Try(o.Position, half + (deep ? PitReach : StrapReach), ArmTask.Tow, NameOf(o), -1, o);
             if (deep || _derelicts.Contains(o)) continue;
@@ -203,7 +205,8 @@ public sealed partial class World
             case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
             case ArmTask.Repair: time = PackFor(w, now.Unit!)!.Params.Loadout.Utility!.Time; break;
             default:
-                if (w.Carried + _salvage[index].Kind.Mass > arm.Basket + 1e-9) return $"ARM: basket full. {what} {_salvage[index].Kind.Mass:F2} kg, load {w.Carried:F1}/{arm.Basket:F1} kg";
+                double weighs = task == ArmTask.Take ? _put[index].Mass : _salvage[index].Kind.Mass;
+                if (w.Carried + weighs > arm.Basket + 1e-9) return $"ARM: basket full. {what} {weighs:F2} kg, load {w.Carried:F1}/{arm.Basket:F1} kg";
                 time = arm.Grab;
                 break;
         }
@@ -234,7 +237,7 @@ public sealed partial class World
     private void StepArm(WalkerRobot w)
     {
         if (w.ArmJob is not { } j) return;
-        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = ReferenceEquals(j.Unit, w) ? "ARM: repair aborted" : $"ARM: lost grip, {j.What}"; return; }
+        if (!w.Armed || w.Fallen || (w.Position - j.From).Length > 0.15) { w.ArmJob = null; w.ArmReport = ReferenceEquals(j.Unit, w) && j.Task == ArmTask.Repair ? "ARM: repair aborted" : ReferenceEquals(j.Unit, w) ? "ARM: unit moved. Aborted" : $"ARM: lost grip, {j.What}"; return; }
         if (j.Unit is { } held && !ReferenceEquals(held, w))
         {
             if (j.Task == ArmTask.Upright && !held.Fallen) { w.ArmJob = null; w.ArmReport = $"ARM: {j.What} upright"; return; } // it helped along
@@ -270,7 +273,7 @@ public sealed partial class World
                 Report(new WorldEvent(Time, "door", _site.Vents[j.Index].Middle));
                 w.ArmReport = "ARM: vent sealed";
                 break;
-            case ArmTask.Operate:
+            case ArmTask.Operate or ArmTask.Swap or ArmTask.Load:
                 w.ArmReport = j.Finish!();
                 break;
             case ArmTask.Upright:
@@ -293,6 +296,15 @@ public sealed partial class World
                 if (dead) SetUpright(w, o);
                 Report(new WorldEvent(Time, "patched", o.Position));
                 w.ArmReport = $"ARM: {(ReferenceEquals(o, w) ? "self" : j.What)} {(dead ? "back online" : "repaired")}, hull {o.Integrity * 100:F0} %";
+                break;
+            case ArmTask.Take:
+                Dropped lay = _put[j.Index];
+                if (lay.Gone) return;
+                lay.Gone = true;
+                ((Terrain)Terrain).MovePrim(lay.Prim, lay.At with { Z = -12 });
+                if (lay.Spare is { } s) w.Spares.Add(s); else w.Basket.Add(lay.Find!);
+                Report(new WorldEvent(Time, "pickup", w.Position));
+                w.ArmReport = $"ARM: {lay.Name} loaded. {w.Carried:F1} of {w.Params.Loadout.Arm!.Basket:F1} kg";
                 break;
             default:
                 if (_taken[j.Index]) return;
@@ -428,6 +440,8 @@ public sealed partial class World
         for (int i = 0; i < _salvage.Count; i++)
             if (!_taken[i] && Sees(_salvage[i].At, 2.2, 0.12))
                 found.Add(new Protocol.Find(Protocol.FindKind.Salvage, r.TransposeMultiply(_salvage[i].At - w.Position), _salvage[i].Kind.Value, _salvage[i].Kind.Name));
+        foreach (Dropped d in _put)
+            if (!d.Gone && Sees(d.At, 2.2, 0.12)) found.Add(new Protocol.Find(Protocol.FindKind.Salvage, r.TransposeMultiply(d.At - w.Position), d.Find?.Value ?? 0, d.Name));
         foreach (DoorState d in _doors)
             if (d.State == Door.Shut && Sees(new Vec3(d.Door.At.X, d.Door.At.Y, 0.62), 2.5, 0.35))
                 found.Add(new Protocol.Find(Protocol.FindKind.Door, r.TransposeMultiply(d.Door.At - w.Position), (int)d.Door.Lock,

@@ -22,7 +22,7 @@ public sealed record Tech(string Id, TechKind Kind, string Of, int Step, string 
     {
         TechKind.Unit => Of,
         TechKind.Item => PackItem.Find(Of)!.Name,
-        TechKind.Upgrade => $"{Array.Find(Upgrade.All, u => u.Id == Of)!.Name} {Step}",
+        TechKind.Upgrade => Array.Find(Upgrade.All, u => u.Id == Of) is { Prices.Length: 1 } one ? one.Name : $"{Array.Find(Upgrade.All, u => u.Id == Of)!.Name} {Step}",
         TechKind.Tuning => $"{Tuning.Find(Of)!.Name} {Step}",
         _ => $"Team of {Step}",
     };
@@ -56,7 +56,7 @@ public static class TechTree
 
     public static Tech? Find(string id) { foreach (Tech t in All) if (t.Id == id) return t; return null; }
     public static Tech? Of(UnitKind u) { foreach (Tech t in All) if (t.Kind == TechKind.Unit && t.Of == u.Name) return t; return null; }
-    public static Tech? Of(PackItem i) => Find(i.Id);
+    public static Tech? Of(PackItem i) => Find(i.Spare is { For: not null } ? Upgrade.Ammo.Id + "-1" : i.Id);
 
     private static List<Tech> Make()
     {
@@ -99,6 +99,11 @@ public static class TechTree
         Item(PartCatalogue.Utility, Tools, 0, 3, 60, "arm");
         Steps(TechKind.Upgrade, Upgrade.Hands.Id, Tools, 1, 3, Upgrade.Hands.Prices, false, "arm");
         Item(PartCatalogue.Charge, Tools, 3, 3, 70, "arm");
+
+        Item("pack_s", Tools, 0, 4, 20, "arm");
+        Item("pack_m", Tools, 1, 4, 60, "pack_s");
+        Item("pack_l", Tools, 2, 4, 120, "pack_m");
+        Steps(TechKind.Upgrade, Upgrade.Ammo.Id, Tools, 3, 4, Upgrade.Ammo.Prices, false, "arm", "shotgun");
 
         Item(PartCatalogue.Strobe, Defence, 0, 0, 40);
         Item(PartCatalogue.Decoy, Defence, 1, 0, 30, "strobe", "rover");
