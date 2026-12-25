@@ -431,10 +431,16 @@ public partial class TerminalView : Control
         _glitch.SetShaderParameter("clock", _elapsed % 600);
     }
 
+    private bool _atGrate;
+    private int _grates;
+
     /// <summary>Tells the operator once when the unit stands on the lift or at the way in.</summary>
     private void OfferLift(HopperDebugView h)
     {
         var now = h.Present ? _level.Run.Offers(h.Member) : Saltopto.Sim.Play.LiftUse.None;
+        bool grate = h.Present && Saltopto.Sim.Play.Expedition.AtGrate(h.Member);
+        if (grate && !_atGrate) Report(_grates++ == 0 ? "Grate locked from outside. Nothing leaves unescorted. Extraction: U" : "Grate still locked. Extraction: U");
+        _atGrate = grate;
         if (now == _offered) return;
         _offered = now;
         if (h.World.Time < 3) return;

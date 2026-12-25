@@ -30,7 +30,9 @@ public sealed record Door(Vec3 At, bool AlongX, double Width, DoorLock Lock, IRe
 /// close off a room or two, which are then worth opening (<see cref="BunkerLevel.Sealed"/>).</summary>
 public static class DoorPlanner
 {
-    private const double Parked = -12, Height = 2.0;
+    /// <summary>Where shapes wait that are not there now [m].</summary>
+    internal const double Parked = -12;
+    private const double Height = 2.0;
 
     public static (List<Door> Doors, bool[] Sealed) Place(Terrain ter, bool[] open, bool[]? lanes, int n, double g, IReadOnlyList<Room> rooms, Room start,
         IReadOnlyList<Hazard> hazards, int count, int seed, Room? keep = null)

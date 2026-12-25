@@ -71,6 +71,10 @@ public sealed class Terrain : ITerrain
     public int AddGhost(Vec3 center, Vec3 size, Mat3 rotation, int material, string kind) =>
         Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = material, Kind = kind, Porous = true });
 
+    /// <summary>Something bodies stop at and light passes (the gaps of a grate).</summary>
+    public int AddPane(Vec3 center, Vec3 size, Mat3 rotation, string kind) =>
+        Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = Levels.Materials.PaintedSteel, Kind = kind, Clear = true });
+
     /// <summary>An irregular lump: what is inside all <paramref name="faces"/> (outward unit normals and distances from
     /// <paramref name="center"/>). They must close it.</summary>
     public int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, int material, string kind) =>
@@ -189,6 +193,51 @@ public sealed class Terrain : ITerrain
                     for (int i = i0; i <= i1; i++) _cells[j * _gridN + i].Remove(k);
             }
             _prims.RemoveAt(k);
+        }
+    }
+
+    /// <summary>Cuts a hole into the upright boxes of a kind (a gate into a wall). What is left of a box takes its place, the
+    /// rest is added at the end.</summary>
+    internal void Cut(Aabb hole, string kind)
+    {
+        int count = _prims.Count;
+        for (int k = 0; k < count; k++)
+        {
+            Prim p = _prims[k];
+            if (p.Kind != kind || p.Type != PrimType.Box || p.Rotation != Mat3.Identity) continue;
+            Aabb b = ComputeBounds(p);
+            if (hole.X0 >= b.X1 || hole.X1 <= b.X0 || hole.Y0 >= b.Y1 || hole.Y1 <= b.Y0 || hole.Z0 >= b.Z1 || hole.Z1 <= b.Z0) continue;
+            var left = new List<Aabb>();
+            void Keep(double x0, double y0, double z0, double x1, double y1, double z1)
+            {
+                if (x1 - x0 > 1e-6 && y1 - y0 > 1e-6 && z1 - z0 > 1e-6) left.Add(new Aabb(x0, y0, z0, x1, y1, z1));
+            }
+            double xa = Math.Max(b.X0, hole.X0), xb = Math.Min(b.X1, hole.X1), ya = Math.Max(b.Y0, hole.Y0), yb = Math.Min(b.Y1, hole.Y1);
+            Keep(b.X0, b.Y0, b.Z0, xa, b.Y1, b.Z1);
+            Keep(xb, b.Y0, b.Z0, b.X1, b.Y1, b.Z1);
+            Keep(xa, b.Y0, b.Z0, xb, ya, b.Z1);
+            Keep(xa, yb, b.Z0, xb, b.Y1, b.Z1);
+            Keep(xa, ya, b.Z0, xb, yb, Math.Max(b.Z0, hole.Z0));
+            Keep(xa, ya, Math.Min(b.Z1, hole.Z1), xb, yb, b.Z1);
+            if (_cells.Length > 0)
+            {
+                var (i0, i1, j0, j1) = GridRange(p.Bounds);
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++) _cells[j * _gridN + i].Remove(k);
+            }
+            for (int q = 0; q < Math.Max(1, left.Count); q++)
+            {
+                // (nothing left: it goes where doors go that are open)
+                Aabb l = left.Count > 0 ? left[q] : new Aabb(b.X0, b.Y0, DoorPlanner.Parked, b.X1, b.Y1, DoorPlanner.Parked + 0.1);
+                var part = new Prim
+                {
+                    Type = PrimType.Box, Center = new((l.X0 + l.X1) / 2, (l.Y0 + l.Y1) / 2, (l.Z0 + l.Z1) / 2), HalfExtents = new((l.X1 - l.X0) / 2, (l.Y1 - l.Y0) / 2, (l.Z1 - l.Z0) / 2),
+                    Material = p.Material, Kind = p.Kind,
+                };
+                if (q > 0) { Add(part); continue; }
+                _prims[k] = part;
+                if (_cells.Length > 0) Insert(k);
+            }
         }
     }
 
@@ -414,6 +463,7 @@ public sealed class Terrain : ITerrain
     /// <summary>Ray (origin outside) against one prim. Reference: <c>_rayPrim(o, d, q, tmax, rng)</c>.</summary>
     private static RayHit? RayPrim(Vec3 o, Vec3 d, Prim q, double tMax, Rng? rng)
     {
+        if (q.Clear) return null;
         switch (q.Type)
         {
             case PrimType.Box:

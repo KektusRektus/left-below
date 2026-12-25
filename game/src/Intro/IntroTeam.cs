@@ -86,6 +86,9 @@ public partial class IntroTeam : Node3D
         }
     }
 
+    /// <summary>Whether everybody is through a gate this far off [m].</summary>
+    public bool Past(double gate) => _team.Count > 0 && _team.TrueForAll(w => w.Who.Inside || w.Who.Robot.Position.Y > gate);
+
     /// <summary>Where to look [world]: between the door and those still outside; and how far apart they are [m].</summary>
     public (Vector3 At, float Spread) Focus()
     {

@@ -323,6 +323,15 @@ public sealed partial class Expedition
         return LiftUse.None;
     }
 
+    /// <summary>Whether a unit stands with its nose to the grate behind the outer gate.</summary>
+    public static bool AtGrate(TeamUnit u)
+    {
+        if (u.Site.Level.Gate is not { } g) return false;
+        Vec3 p = u.Robot.Position;
+        var d = new Vec2(p.X - g.At.X, p.Y - g.At.Y);
+        return Math.Abs(d.X * g.Right.X + d.Y * g.Right.Y) < Looks.Entrance.HoleHalf && d.X * g.In.X + d.Y * g.In.Y is > -0.6 and < 0.12;
+    }
+
     /// <summary>Whether the lift goes on down from this floor: to the target it does, further only once that is done, or where
     /// somebody has been before.</summary>
     public bool GoesBelow(int floor) => floor < Setup.TargetFloor || GoalMet || floor + 1 < (Setup.Before?.Reached ?? 0);

@@ -20,7 +20,7 @@ public static class RemainsPlanner
     /// <summary>No floor has more than this (they cost time and are worth less the more there are).</summary>
     public const int Most = 30;
 
-    internal static List<Remains> Lay(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, IReadOnlyList<bool> locked, int floor, double amount, int seed)
+    internal static List<Remains> Lay(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, IReadOnlyList<bool> locked, Gate? gate, int floor, double amount, int seed)
     {
         var made = new List<Remains>();
         var rng = new Rng(unchecked(seed * 7919 + 97));
@@ -34,24 +34,33 @@ public static class RemainsPlanner
         }
 
         var spots = new List<Spot>();
+        int heap = 0;
         // the way out: those who got that far
-        if (floor == 0)
+        if (gate is not null)
         {
-            double x = start.Center.X - start.Width / 2, y0 = start.Center.Y - start.Depth / 2, y1 = start.Center.Y + start.Depth / 2;
-            for (int i = (int)Math.Round(In(5, 8) * amount); i > 0; i--)
-                spots.Add(new(How.Pile, new Vec2(x + In(0.2, 0.55), y0 + In(0.4, 0.55 * start.Depth)), 0, Math.PI + In(-0.9, 0.9), RoomUse.Entrance, true));
-            for (double y = y1 - In(0.3, 0.5); y > y0 + 0.3; y -= In(0.5, 0.8))
-                if (Chance(0.8 * amount)) spots.Add(new(How.Wall, new Vec2(x + 0.17, y), 0, In(-0.25, 0.25), RoomUse.Entrance, true));
-            for (int i = 0; i < 4; i++)
-                if (Chance(0.7 * amount)) spots.Add(new(How.Wall, new Vec2(start.Center.X + In(-0.3, 0.45) * start.Width, i % 2 == 0 ? y1 - 0.17 : y0 + 0.17), 0, (i % 2 == 0 ? -1 : 1) * Math.PI / 2 + In(-0.25, 0.25), RoomUse.Entrance, true));
+            // before the gate in a heap, and beside it and along the walls next to it with their backs to them
+            double into = Math.Atan2(gate.In.Y, gate.In.X), wide = Math.Abs(gate.Right.X) > 0.5 ? start.Width : start.Depth, deep = Math.Abs(gate.In.X) > 0.5 ? start.Width : start.Depth;
+            heap = (int)Math.Round(In(5, 8) * amount);
+            // (more places than there are of them: not everybody fits everywhere)
+            for (int i = 3 * heap; i > 0; i--)
+            {
+                double side = In(0.35, 1.15) * (i % 2 == 0 ? 1 : -1);
+                spots.Add(new(How.Pile, gate.From(side, In(0.15, 0.55)), 0, into + Math.PI + In(-0.9, 0.9), RoomUse.Entrance, true));
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                if (Chance(0.8 * amount)) spots.Add(new(How.Wall, gate.From(s * (wide / 2 - 0.25), 0.17), 0, into + In(-0.25, 0.25), RoomUse.Entrance, true));
+                for (int i = 0; i < 2; i++)
+                    if (Chance(0.75 * amount)) spots.Add(new(How.Wall, gate.From(s * (wide / 2 - 0.17), (i == 0 ? In(0.2, 0.4) : In(0.5, 0.75)) * deep), 0, into + s * Math.PI / 2 + In(-0.25, 0.25), RoomUse.Entrance, true));
+            }
         }
         for (int i = 0; i < rooms.Count && i < uses.Count; i++)
         {
             Room rm = rooms[i];
-            bool lock_ = i < locked.Count && locked[i], gate = uses[i] == RoomUse.GasLock;
-            if (ReferenceEquals(rm, start) || !lock_ && !gate && !Chance(0.35 * amount)) continue;
+            bool lock_ = i < locked.Count && locked[i], airlock = uses[i] == RoomUse.GasLock;
+            if (ReferenceEquals(rm, start) || !lock_ && !airlock && !Chance(0.35 * amount)) continue;
             // behind a door that was shut, before one that would not open, and here and there against a wall
-            for (int k = lock_ ? 1 + (int)(2 * rng.NextDouble()) : gate ? 1 + (int)(2.5 * rng.NextDouble()) : 1; k > 0; k--)
+            for (int k = lock_ ? 1 + (int)(2 * rng.NextDouble()) : airlock ? 1 + (int)(2.5 * rng.NextDouble()) : 1; k > 0; k--)
             {
                 int side = (int)(4 * rng.NextDouble());
                 double along = In(-0.42, 0.42), a = side * Math.PI / 2;
@@ -62,7 +71,7 @@ public static class RemainsPlanner
                     2 => new Vec2(rm.Center.X + rm.Width / 2 - 0.17, rm.Center.Y + along * rm.Depth),
                     _ => new Vec2(rm.Center.X + along * rm.Width, rm.Center.Y + rm.Depth / 2 - 0.17),
                 };
-                if (gate && Chance(0.5)) spots.Add(new(How.Crawl, new Vec2(rm.Center.X + In(-0.3, 0.3) * rm.Width, at.Y), 0, Math.Atan2(start.Center.Y - rm.Center.Y, start.Center.X - rm.Center.X) + In(-0.5, 0.5), uses[i], true));
+                if (airlock && Chance(0.5)) spots.Add(new(How.Crawl, new Vec2(rm.Center.X + In(-0.3, 0.3) * rm.Width, at.Y), 0, Math.Atan2(start.Center.Y - rm.Center.Y, start.Center.X - rm.Center.X) + In(-0.5, 0.5), uses[i], true));
                 else spots.Add(new(How.Wall, at, 0, a + In(-0.2, 0.2), uses[i]));
             }
         }
@@ -113,10 +122,11 @@ public static class RemainsPlanner
         foreach (Spot s in spots)
         {
             if (made.Count >= Most) break;
+            if (s.How == How.Pile && heap <= 0) continue;
             // (each its own numbers, whatever became of the one before)
             var own = new Rng(unchecked(seed * 131 + 7 * (made.Count + 1) + (int)(rng.NextDouble() * 1e6)));
             RemainsLook look = Dress(s, own);
-            for (int tries = 0; tries < 4; tries++)
+            for (int tries = 0; tries < (s.How == How.Pile ? 8 : 4); tries++)
             {
                 double stiff = s.How is How.Seat or How.Wall && own.NextDouble() < 0.6 ? 0.3 + 0.7 * own.NextDouble() : 0.1 * own.NextDouble();
                 var r = new Remains(look, Drop(s, look.Scale, own, ter), stiff);
@@ -124,6 +134,7 @@ public static class RemainsPlanner
                 r.Settle(ter, made);
                 if (r.Middle.Z < -0.05 || Wedged(ter, r) || !ways.Leaves(r.Lines())) continue;
                 made.Add(r);
+                if (s.How == How.Pile) heap--;
                 break;
             }
         }

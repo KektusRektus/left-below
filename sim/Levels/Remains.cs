@@ -206,7 +206,7 @@ public sealed class Remains
         _still = most < 0.0004 ? _still + 1 : 0;
         if (_still >= 20) Asleep = true;
         Version++;
-        Elsewhere(0.08);
+        Elsewhere(Asleep ? 0.02 : 0.08);
         Measure();
     }
 
@@ -222,12 +222,15 @@ public sealed class Remains
 
     /// <summary>How many places it has lain in: what sensors saw of it before the last change is out of date.</summary>
     public int Place { get; private set; }
-    private Vec3 _lay;
+    private Vec3[]? _lay;
 
+    /// <summary>Any part of it that is not where it was makes another place (an arm that was flung is one).</summary>
     private void Elsewhere(double least)
     {
-        if ((Middle - _lay).Length < least) return;
-        _lay = Middle;
+        bool moved = _lay is null;
+        for (int i = 0; i < Count && !moved; i++) moved = (_p[i] - _lay![i]).Length >= least;
+        if (!moved) return;
+        _p.CopyTo(_lay ??= new Vec3[Count], 0);
         Place++;
     }
 

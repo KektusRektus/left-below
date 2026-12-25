@@ -234,7 +234,9 @@ public sealed class CameraSensor
                     double a0 = col.X, a1 = col.Y, a2 = col.Z;
                     // surface texture: grass blades vary, wood has grain, stone and concrete are speckled
                     double nz = Hash3(Math.Floor(hp.X * 90), Math.Floor(hp.Y * 90), Math.Floor(hp.Z * 90));
-                    if (hit.Leaf)
+                    bool glows = hit.Paint == 0 && Materials.All[hit.Material].Glows;
+                    if (glows) { }
+                    else if (hit.Leaf)
                     {
                         double v = 0.6 + 0.8 * nz;
                         a0 = a0 * v * 0.9; a1 = a1 * v * 1.1; a2 = a2 * v * 0.8;
@@ -252,8 +254,10 @@ public sealed class CameraSensor
                     if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0 && !veiled) { if (seen is null) CreatureSeen?.Invoke(hp); else seen.Add(hp); }
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (hit.T * hit.T + 0.05);
+                    if (glows) e = 1;
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;
-                    if (fire is not null)
+                    if (glows) { if (fire is not null) (c0, c1, c2) = fire.Through(os, d, hit.T, new Vec3(c0, c1, c2), ledOn * _p.LedK); }
+                    else if (fire is not null)
                     {
                         Vec3 lit = fire.On(hp, hit.Normal, (from, way, far) => batch is null ? _terrain.RayAll(from, way, far, null) : batch.Cast(from, way, far, notes!));
                         (c0, c1, c2) = fire.Through(os, d, hit.T, new Vec3(c0 + a0 * lit.X, c1 + a1 * lit.Y, c2 + a2 * lit.Z), ledOn * _p.LedK);

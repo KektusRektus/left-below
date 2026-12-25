@@ -537,6 +537,7 @@ public partial class LevelDebugView : Node3D
         if (!_materials.TryGetValue(index, out var mat))
         {
             mat = new StandardMaterial3D { AlbedoColor = SimConvert.ToColor(SimMaterials.All[index].Color), Roughness = 0.9f };
+            if (SimMaterials.All[index].Glows) mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             _materials[index] = mat;
         }
         return mat;
@@ -544,6 +545,7 @@ public partial class LevelDebugView : Node3D
 
     private MeshInstance3D? BuildPrim(Prim p)
     {
+        if (p.Clear) return null;
         Mesh mesh;
         Basis basis;
         switch (p.Type)

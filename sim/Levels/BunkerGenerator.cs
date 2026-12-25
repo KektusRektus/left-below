@@ -43,6 +43,8 @@ public sealed class BunkerLevel
     public required Vec2 Spawn { get; init; }
     /// <summary>The entry point (way in / way out).</summary>
     public required Vec2 Base { get; init; }
+    /// <summary>The outer gate (null: none, as in the reference and further down).</summary>
+    public Gate? Gate { get; init; }
     /// <summary>The operator's second antenna, on a cable through the gas lock where the gallery begins (null: only the one at
     /// the way in).</summary>
     public Vec2? Antenna { get; init; }
@@ -159,6 +161,8 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public int Air { get; init; }
     /// <summary>How many of the dead are left (<see cref="RemainsPlanner"/>, put in after everything else; 0 = none, 1 = usual).</summary>
     public double Dead { get; init; }
+    /// <summary>The outer gate in a wall of the first room (<see cref="GatePlanner"/>).</summary>
+    public bool Gate { get; init; }
     /// <summary>A freight lift to the floor below (<see cref="LiftPlanner"/>).</summary>
     public bool Lift { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
@@ -428,9 +432,16 @@ public static class BunkerGenerator
         // (after the rest and each from its own random stream: what was there before stays where it was)
         List<Vent> vents = VentPlanner.Place(ter, open, n, g, rooms, startRoom, options.Vents, seed);
         HazardPlanner.More(ter, open, n, g, rooms, startRoom, lift, hazards, options.Air, seed);
+        Gate? gate = null;
+        if (options.Gate)
+        {
+            ter.BuildGrid();
+            gate = GatePlanner.Place(ter, open, n, g, startRoom, seed);
+        }
         if (options.Extra > 0)
         {
             var free = new List<(Vec2, double)> { (new Vec2(startRoom.Center.X, startRoom.Center.Y), 1.3) };
+            if (gate is not null) foreach (double side in new[] { -0.75, 0, 0.75 }) free.Add((gate.From(side, 0.1), 0.6));
             foreach (Door d in doors) free.Add((new Vec2(d.At.X, d.At.Y), 1.05));
             foreach (Vent v in vents) free.Add((v.At, 0.35));
             foreach (SalvageItem s in salvage) free.Add((new Vec2(s.At.X, s.At.Y), 0.3));
@@ -445,6 +456,7 @@ public static class BunkerGenerator
         }
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
+        if (gate is not null) (spawn, baseXy) = (gate.From(0, 1.8), gate.From(0, 0.3));
         IReadOnlyList<Remains> dead = Array.Empty<Remains>();
         if (options.Dead > 0)
         {
@@ -452,11 +464,12 @@ public static class BunkerGenerator
             foreach (Door d in doors) free.Add((new Vec2(d.At.X, d.At.Y), 1.0));
             foreach (SalvageItem s in salvage) free.Add((new Vec2(s.At.X, s.At.Y), 0.2));
             if (lift is Vec2 pad) free.Add((pad, 1.0));
-            dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, options.Floor, options.Dead, seed);
+            if (gate is not null) free.Add((baseXy, 0.3));
+            dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, gate, options.Floor, options.Dead, seed);
         }
         return new BunkerLevel
         {
-            Remains = dead,
+            Remains = dead, Gate = gate,
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
             Lift = lift, Antenna = antenna, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,

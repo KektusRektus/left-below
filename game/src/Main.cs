@@ -75,6 +75,7 @@ public partial class Main : Node
                 }
                 _setup = _setup with { Mates = mates };
             }
+            else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
             else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<Saltopto.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
             else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
@@ -199,6 +200,7 @@ public partial class Main : Node
         }
         intro.Sounds = _sounds;
         intro.Setup = _job?.Setup ?? _setup;
+        intro.Place = _job?.Contract.Site ?? "";
         _music.Play(MusicDirector.Intro, loop: false, fade: 0.8);
         intro.Finished += () => CallDeferred(MethodName.ShowTerminal);
         Show(intro);

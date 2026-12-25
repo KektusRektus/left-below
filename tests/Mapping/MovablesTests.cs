@@ -67,9 +67,14 @@ public class MovablesTests
         var (w, u, _, map, _) = Look(7, 1, 8);
         double Off(Vec3 p)
         {
+            // (from all round: along the axes alone a thin arm beside the point is missed)
             double best = 0.3;
-            foreach (Vec3 d in new[] { Vec3.UnitX, -Vec3.UnitX, Vec3.UnitY, -Vec3.UnitY, Vec3.UnitZ, -Vec3.UnitZ })
+            for (int i = 0; i < 27; i++)
+            {
+                if (i == 13) continue;
+                Vec3 d = new Vec3(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1).Normalized();
                 if (w.HitRemains(p - d * 0.3, d, 0.6) is { } hit) best = Math.Min(best, Math.Abs(hit.T - 0.3));
+            }
             return best;
         }
         List<double> all = map.Movables().ConvertAll(Off);

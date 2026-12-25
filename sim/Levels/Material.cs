@@ -6,13 +6,17 @@ namespace Saltopto.Sim.Levels;
 /// <param name="Name">Display name.</param>
 /// <param name="Reflectance">Reflectance at 940 nm (what the dToF sensor sees), 0..1. Assumed values.</param>
 /// <param name="Color">Linear RGB 0..1 for rendering and camera stills.</param>
-public sealed record Material(string Name, double Reflectance, Vec3 Color);
+public sealed record Material(string Name, double Reflectance, Vec3 Color)
+{
+    /// <summary>It is as bright as its colour whatever shines on it (the sky, a lamp).</summary>
+    public bool Glows { get; init; }
+}
 
 /// <summary>Material table. Indices are stored in the heightfield and in primitives. Reference: <c>MATS</c>.</summary>
 public static class Materials
 {
     public const int Dirt = 0, Gravel = 1, DarkRock = 2, Concrete = 3, TallGrass = 4, RustySteel = 5, Brick = 6,
-        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14, Oil = 15, Machine = 16;
+        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14, Oil = 15, Machine = 16, Sky = 17, Lamp = 18, Sign = 19;
 
     /// <summary>Share of the usual friction left on it.</summary>
     public static double Grip(int material) => material == Oil ? 0.12 : 1;
@@ -36,5 +40,8 @@ public static class Materials
         new Material("???", 0.07, new(0.10, 0.10, 0.12)),             // whatever lives down there: dull, absorbs IR
         new Material("oil", 0.03, new(0.06, 0.05, 0.05)),             // slick on the floor (not in the reference)
         new Material("unit", 0.50, new(0.55, 0.57, 0.60)),            // another robot, running: warm (not in the reference)
+        new Material("sky", 0.0005, new(0.085, 0.09, 0.095)) { Glows = true }, // overcast, late in the day: nothing comes back from it
+        new Material("lamp", 0.0005, new(1.0, 0.93, 0.78)) { Glows = true },
+        new Material("yellow paint", 0.60, new(0.70, 0.50, 0.08)),
     };
 }

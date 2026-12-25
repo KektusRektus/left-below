@@ -1,5 +1,6 @@
 using Godot;
 using Saltopto.Game.Audio;
+using Saltopto.Sim.Looks;
 using Saltopto.Sim.Play;
 
 namespace Saltopto.Game.Intro;
@@ -20,10 +21,16 @@ public partial class IntroCutscene : Node3D
     /// <summary>Who goes in (null when the scene is run on its own: a few units to look at).</summary>
     public PlaySetup? Setup { get; set; }
 
+    /// <summary>What the bunker is called ("" when nobody told).</summary>
+    public string Place { get; set; } = "";
+
     /// <summary>The binoculars: 0 down, 1 at the eyes; dark in between (keyed in the animation).</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public float Glasses { get; set; }
     /// <summary>Narrowest view through them [deg]; wider while the units are far apart.</summary>
     [Export] public float GlassesFov { get; set; } = 3;
+
+    /// <summary>How long the grate takes to shut behind the last unit [s].</summary>
+    [Export] public float GrateTime { get; set; } = 1.1f;
 
     /// <summary>The cutscene ended or was skipped.</summary>
     public event System.Action? Finished;
@@ -44,6 +51,7 @@ public partial class IntroCutscene : Node3D
         _team.Sounds = Sounds;
         PlaySetup setup = Setup ?? PlaySetup.Default().With(new[] { new Crew(UnitKind.Quadruped, Pack.Of("radar", "turret")), new Crew(UnitKind.Tracks, Pack.Of("arm", "charge:3", "siren")), new Crew(UnitKind.Hopper, Pack.Empty) });
         _team.Send(setup);
+        Build(setup);
         GetNode<Label3D>("APC/Screen/ScreenText").Text = ScreenText(setup);
         Sounds?.StartLoop("engine_idle_loop", -14);
         Sounds?.StartLoop("rain_loop", MuffledDb);
@@ -53,6 +61,35 @@ public partial class IntroCutscene : Node3D
         player.Play("intro");
     }
 
+    /// <summary>The bunker they go into: its front, trees and weather all come from its seed, so it looks the same every time.</summary>
+    private void Build(PlaySetup setup)
+    {
+        Entrance look = Entrance.Of(setup.Seed);
+        _front = GetNode<BunkerFront>("Bunker");
+        _front.Place = Place;
+        _front.Seed = setup.Seed;
+        _front.Shut = 0;
+        var trees = GetNode<DeadTrees>("DeadTrees");
+        trees.Count = 24 + Mathf.PosMod(setup.Seed * 13, 45);
+        trees.Seed = setup.Seed;
+        Color air = look.Air switch { 1 => new Color(0.90f, 1.0f, 1.12f), 2 => new Color(0.93f, 1.05f, 0.90f), 3 => new Color(1.13f, 0.98f, 0.84f), _ => Colors.White };
+        var world = GetNode<WorldEnvironment>("WorldEnvironment");
+        world.Environment = Tinted(world.Environment);
+        _lens.Environment = Tinted(_lens.Environment);
+
+        Godot.Environment Tinted(Godot.Environment of)
+        {
+            var e = (Godot.Environment)of.Duplicate();
+            e.BackgroundColor *= air;
+            e.FogLightColor *= air;
+            e.AmbientLightColor *= air;
+            e.FogDensity *= (float)look.Haze;
+            return e;
+        }
+    }
+
+    private BunkerFront _front = null!;
+    private bool _shutting;
     private AnimationPlayer? _player;
     private Camera3D _camera = null!, _lens = null!;
     private ColorRect _mask = null!, _blink = null!;
@@ -72,6 +109,15 @@ public partial class IntroCutscene : Node3D
         if (_player is null || _done) return;
         double t = _player.CurrentAnimationPosition;
         _team.Follow(t);
+        // the crew pulls the grate shut behind them and locks it
+        if (_shutting || _team.Past(-_front.Position.Z + 0.35))
+        {
+            if (!_shutting) Sounds?.Play("door_creak", -4, _front, _front.GlobalPosition);
+            _shutting = true;
+            float shut = Mathf.Min(1, _front.Shut + (float)delta / GrateTime);
+            if (shut >= 1 && _front.Shut < 1) Sounds?.Play("dock_lock", 0, _front, _front.GlobalPosition);
+            _front.Shut = shut;
+        }
         bool up = Glasses > 0.5f;
         _mask.Visible = up;
         _blink.Color = new Color(0, 0, 0, Mathf.SmoothStep(0, 1, 1 - Mathf.Abs(2 * Glasses - 1)));

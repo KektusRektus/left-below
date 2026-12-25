@@ -19,10 +19,13 @@ public partial class DeadTrees : Node3D
     [Export] public float OuterRadius { get => _outer; set { _outer = value; Rebuild(); } }
     /// <summary>No trees in a strip this wide along -Z (the view to the bunker) [m].</summary>
     [Export] public float ClearStrip { get => _strip; set { _strip = value; Rebuild(); } }
+    /// <summary>No trees in this rectangle (x and z from this node) either: the bunker [m].</summary>
+    [Export] public Rect2 KeepOut { get => _keepOut; set { _keepOut = value; Rebuild(); } }
     [Export] public Color Bark { get => _bark; set { _bark = value; Rebuild(); } }
 
     private int _count = 46, _seed = 3;
     private float _inner = 6, _outer = 45, _strip = 7;
+    private Rect2 _keepOut = new(-12, -40, 24, 22);
     private Color _bark = new(0.16f, 0.14f, 0.12f);
 
     public override void _Ready() => Rebuild();
@@ -38,7 +41,7 @@ public partial class DeadTrees : Node3D
         {
             float a = rng.RandfRange(0, Mathf.Tau), r = Mathf.Sqrt(rng.RandfRange(_inner * _inner, _outer * _outer));
             var at = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
-            if (at.Z < 0 && Mathf.Abs(at.X) < _strip / 2) continue;
+            if (at.Z < 0 && Mathf.Abs(at.X) < _strip / 2 || _keepOut.HasPoint(new Vector2(at.X, at.Z))) continue;
             Node3D tree = model?.Instantiate<Node3D>() ?? Tree(rng, bark);
             tree.Position = at;
             tree.Rotation = new Vector3(rng.RandfRange(-0.08f, 0.08f), rng.RandfRange(0, Mathf.Tau), rng.RandfRange(-0.12f, 0.12f));

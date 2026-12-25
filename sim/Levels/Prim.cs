@@ -55,6 +55,8 @@ public sealed class Prim
     public Vec3[] Corners { get; init; } = System.Array.Empty<Vec3>();
     /// <summary>Porous prims (foliage) do not collide; rays may pass through.</summary>
     public bool Porous { get; init; }
+    /// <summary>The other way round: bodies stop at it, light goes through (what closes the gaps of a grate).</summary>
+    public bool Clear { get; init; }
 
     public Aabb Bounds { get; internal set; }
 }
