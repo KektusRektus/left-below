@@ -131,7 +131,8 @@ public sealed class WalkerEstimator
     /// from the joint encoders). As a body-frame measurement it also depends on the attitude: y = Rᵀv, so the
     /// filter does not mistake a heading error for a velocity error.</summary>
     /// <param name="slips">Wheels or feet, which may slip; a camera that watches the floor go by does not.</param>
-    public void UpdateBodyVelocity(Vec3 vBody, double sigma, bool slips = true)
+    /// <param name="held">Something holds the unit against its motors (<see cref="Locomotion.ILocomotion.HeldBack"/>).</param>
+    public void UpdateBodyVelocity(Vec3 vBody, double sigma, bool slips = true, bool held = false)
     {
         Mat3 r = Mat3.FromQuat(Attitude);
         Vec3 pred = r.TransposeMultiply(Velocity);
@@ -151,6 +152,13 @@ public sealed class WalkerEstimator
         Span<double> res = stackalloc double[] { vBody.X - pred.X, vBody.Y - pred.Y, vBody.Z - pred.Z };
         var off = new Vec3(res[0], res[1], res[2]);
         if (!slips) Believe(off.Length, sigma);
+        else if (held && !Fits(off.Length, sigma))
+        {
+            // the wheels turn on the spot, however evenly
+            UpdateStill(0.1);
+            (Adrift, _drift0, _steady, _adriftFor) = (true, r * off, 0, 0);
+            return;
+        }
         else if (Slips(r * off, sigma)) return;
         double q = sigma * sigma;
         Update(h, res, q, q, q);

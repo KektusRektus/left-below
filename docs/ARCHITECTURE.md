@@ -45,6 +45,8 @@ Saltopto.Numerics          pure math used by all three above (vectors, quaternio
   each received packet to whoever listens, `CorrectionSource` asks for the correction to send back down.
   `World` knows nothing about `Saltopto.Base`: the game (or a test) wires `link.Delivered = station.Receive` and
   `link.CorrectionSource = () => station.Correction`.
+- One cheat is in the packets on purpose: `Movables` tells which returns came from the dead (docs/DECISIONS.md). The base draws
+  them and never matches against them; the ranges in the packet are what lies behind.
 - `BaseStation` (in `Saltopto.Base`): received dToF frame → corrected with the current scan-matching transform →
   batch of 6 → registered to the map (`Matcher`) → per-frame floor height → loop closure check (rebuilds the map)
   or insert into `Mapper` → keyframes. Features are switches in `BaseStationParams` (tech tree).

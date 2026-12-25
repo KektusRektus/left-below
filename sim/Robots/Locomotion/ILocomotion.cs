@@ -44,6 +44,9 @@ public interface ILocomotion
     /// <summary>Without feet: the body velocity its own sensor measures (wheel encoders, optical flow), body frame
     /// [m/s], and its standard deviation; null while it has nothing to measure against.</summary>
     (Vec3 Velocity, double Sigma)? MeasureVelocity(Rng rng);
+    /// <summary>What its motors push with (their current tells) is much more than what the accelerometer feels of it:
+    /// something holds it. Wheels that turn all the same turn on the spot.</summary>
+    bool HeldBack => false;
     /// <summary>Footfalls, metres rolled, seconds flown: whatever makes the noise; counts up.</summary>
     int Steps { get; }
     /// <summary>How much of a noise a creature hears one of those is (1 = every one).</summary>

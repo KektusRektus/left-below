@@ -18,7 +18,7 @@ shown dimmed until somebody sees better. The machines have moved. Lost units lie
    The depot remembers what each unit took last time.
 3. Do the job on the target's level. The freight lift (R, stand on it) goes down and up. Once the job is done it also goes one level
    further, to one that is on no plan: more finds, three times the price for the plan, and everything there is awake sooner.
-4. Bring a unit back to the way in. The first time hands over the finds, takes a wreck off the strap and changes the pack; the second
+4. Bring a unit back to the way in, before the gate in the first room. The grate behind the gate is locked: nothing walks out, the crew lets units out. The first time hands over the finds, takes a wreck off the strap and changes the pack; the second
    pulls the unit out.
 
 | Job | Done when | Takes |
@@ -28,6 +28,7 @@ shown dimmed until somebody sees better. The machines have moved. Lost units lie
 | Recover | the foreign unit is at the way in | arm |
 | Black box | the recorder (2 kg) is at the way in | arm |
 | Power | both switches are closed (R). Then nothing sleeps any more | |
+| Clear the floor | nothing hostile is left on the floor. Ammunition is restocked at the way in (U), on this job only; the last contact's rough place is told | a weapon |
 | Evidence | a still on which the recogniser is 65 % sure of something hostile | camera |
 
 ## Unrest (hidden; do not tell players the numbers)

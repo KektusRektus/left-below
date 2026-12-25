@@ -22,9 +22,9 @@ public class HauntTests
     public HauntTests(ITestOutputHelper output) => _out = output;
 
     [Fact]
-    public void A_call_sign_that_is_not_ours_and_a_still_nobody_took()
+    public void A_call_sign_that_is_not_ours()
     {
-        int strays = 0, stills = 0, runs = 0;
+        int strays = 0;
         var said = new List<string>();
         Parallel.For(1, 9, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
         {
@@ -46,9 +46,7 @@ public class HauntTests
             var pics = got.OfType<CameraPacket>().ToList();
             lock (said)
             {
-                runs++;
                 if (calls.Count > 0) strays++;
-                if (pics.Count > 0) stills++;
                 said.Add($"> seed {seed}: {calls.Count} calls{(calls.Count > 0 ? $" of U{calls[0].Number} from {calls[0].Time:F0} s, at most {off:F1} m from a creature" : "")}; {pics.Count} stills{(pics.Count > 0 ? $" at {pics[0].Time:F0} s, on it: {string.Join(", ", pics[0].Detections.Select(d => $"{d.What} {d.Confidence:F2}"))}" : "")}");
                 Assert.True(calls.Count == 0 || (calls.All(c => c.Number == 2) && calls[^1].Time - calls[0].Time < World.StrayTime + 1));
                 Assert.InRange(pics.Count, 0, 1);
@@ -57,7 +55,38 @@ public class HauntTests
         });
         foreach (string s in said.Order()) _out.WriteLine(s);
         Assert.InRange(strays, 2, 7);
-        Assert.InRange(stills, 1, 7);
+    }
+
+    /// <summary>Whoever stands about in clear view of one of them gets a picture of itself, mostly, and once.</summary>
+    [Fact]
+    public void A_still_nobody_took()
+    {
+        var said = new string[8];
+        var taken = new int[8];
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            var x = new Expedition(PlaySetup.Default(i + 1) with { Unit = UnitKind.Rover, Hazards = HazardLevel.None, Pits = PitLevel.None });
+            World w = x.Team[0].Site.World;
+            BunkerLevel l = x.Team[0].Site.Level;
+            Vec3 at = x.Team[0].Robot.Position;
+            // there is always one under the ceiling two metres further in (they wander off when it is not quiet)
+            Vec2 there = l.Gate!.From(0, 3.8);
+            var got = new List<CameraPacket>();
+            ((WalkerRobot)x.Team[0].Robot).Radio!.Delivered = (p, _) => { if (p is CameraPacket c) got.Add(c); };
+            w.Run(115);
+            int put = 0;
+            for (int k = 0; k < 130; k++)
+            {
+                w.Unrest!.Wake(70);
+                if (!w.Things.Any(t => !t.Dead && (t.Position - at).Length is > 1.2 and < 6 && t.Sees(at))) { w.AddThing(l, new Rng(5 + k), there, new ThingParams { Breed = Breed.Rigger }); put++; }
+                w.Run(2);
+            }
+            taken[i] = got.Count;
+            said[i] = $"> seed {i + 1}: {got.Count} stills{(got.Count > 0 ? $" at {got[0].Time:F0} s, on it: {string.Join(", ", got[0].Detections.Select(d => d.What))}" : "")}; {put} put there";
+        });
+        foreach (string s in said) _out.WriteLine(s);
+        Assert.All(taken, n => Assert.InRange(n, 0, 1));
+        Assert.InRange(taken.Sum(), 4, 8);
     }
 
     [Fact]

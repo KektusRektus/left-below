@@ -56,6 +56,7 @@ public abstract class ChassisBody : ILocomotion
 
     public virtual IReadOnlyList<FootState> Feet => Array.Empty<FootState>();
     public virtual (Vec3 Velocity, double Sigma)? MeasureVelocity(Rng rng) => null;
+    public virtual bool HeldBack => false;
     public virtual double StepLoudness => 1;
     public virtual bool Resting => false;
     public abstract string Status { get; }

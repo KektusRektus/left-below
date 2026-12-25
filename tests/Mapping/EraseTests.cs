@@ -29,9 +29,9 @@ public class EraseTests
         /// <summary>What happens to a packet's pose on the way (the tumble).</summary>
         public Func<TofPacket, TofPacket>? Bend;
 
-        public Run()
+        public Run(int seed = 7)
         {
-            var x = new Expedition(PlaySetup.Default(7) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Pack.Empty });
+            var x = new Expedition(PlaySetup.Default(seed) with { Hazards = HazardLevel.None, Pits = PitLevel.None, Unit = UnitKind.Rover, Pack = Pack.Empty });
             BunkerLevel l = x.At(0).Level;
             Terrain = l.Terrain;
             World = x.At(0).World;
@@ -114,6 +114,31 @@ public class EraseTests
         Assert.True(erased.Off < 0.08);
         Assert.True(erased.Off < 0.7 * left.Off);
         Assert.True(erased.Lost < 0.10);
+    }
+
+    /// <summary>In whatever room: it does not settle for a place where half of what it sees lies on the map.</summary>
+    [Fact]
+    public void After_a_tumble_the_unit_finds_itself_in_many_bunkers()
+    {
+        var lines = new string[12];
+        var lost = new double[12];
+        System.Threading.Tasks.Parallel.For(0, 12, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            var r = new Run(i + 1);
+            r.World.Run(12);
+            double t0 = r.World.Time;
+            var by = new Vec3(0.3, -0.26, 0);
+            Quat turn = Quat.FromAxisAngle(Vec3.UnitZ, 8 * MathUtil.Deg);
+            r.Bend = f => Moved(f, by * Math.Min(1, (f.Time - t0) / 4), turn);
+            r.World.Run(4.2);
+            r.Station.Erase(5);
+            r.World.Run(12);
+            Vec3 at = r.Station.LastFrame!.Value.Position;
+            lost[i] = MathUtil.Hypot(at.X - r.Unit.Position.X, at.Y - r.Unit.Position.Y);
+            lines[i] = $"> seed {i + 1}: {lost[i] * 100:F0} cm off";
+        });
+        foreach (string l in lines) _out.WriteLine(l);
+        Assert.All(lost, l => Assert.InRange(l, 0, 0.10));
     }
 
     [Fact]

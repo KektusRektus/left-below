@@ -6,6 +6,7 @@ using Saltopto.Sim.Levels;
 using Saltopto.Sim.Looks;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Play;
+using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Walkers;
 using Xunit;
 using Xunit.Abstractions;
@@ -78,6 +79,46 @@ public class GateTests
             Assert.Equal(without.Doors.Select(d => d.At), with.Doors.Select(d => d.At));
             Assert.Equal(without.Salvage.Select(s => s.At), with.Salvage.Select(s => s.At));
         }
+    }
+
+    /// <summary>It is shut for bodies and open for light, and whoever stands at it can be let out.</summary>
+    [Fact]
+    public void The_grate_stops_a_unit_and_lets_light_through()
+    {
+        var run = new Expedition(PlaySetup.Default(10) with { Unit = UnitKind.Rover });
+        TeamUnit t = run.Team[0];
+        var u = (WalkerRobot)t.Robot;
+        BunkerLevel l = t.Site.Level;
+        Gate g = l.Gate!;
+        // turned to the grate first, then straight at it
+        for (int i = 0; i < 80; i++)
+        {
+            Vec3 ahead = Mat3.FromQuat(u.Attitude) * Vec3.UnitX;
+            u.Input.TurnRate = Math.Clamp(2 * Math.IEEERemainder(Math.Atan2(-g.In.Y, -g.In.X) - Math.Atan2(ahead.Y, ahead.X), 2 * Math.PI), -0.8, 0.8);
+            t.Site.World.Run(0.1);
+        }
+        double least = 9;
+        bool told = false;
+        for (int i = 0; i < 100; i++)
+        {
+            u.Input.Velocity = new Vec2(0.6, 0);
+            t.Site.World.Run(0.1);
+            least = Math.Min(least, (u.Position.X - g.At.X) * g.In.X + (u.Position.Y - g.At.Y) * g.In.Y);
+            told |= Expedition.AtGrate(t);
+        }
+        _out.WriteLine($"> its middle got as far as {least:F2} m, the grate is at {Entrance.GrateAt:F2}");
+        Assert.InRange(least, Entrance.GrateAt, 0.12);
+        Assert.True(told);
+        Assert.Equal(LiftUse.Out, run.Offers(t));
+
+        int through = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            Vec2 from = g.From(-0.75 + 0.0075 * i, 0.5);
+            if (l.Terrain.RayAll(new Vec3(from.X, from.Y, 1.1), new Vec3(-g.In.X, -g.In.Y, 0), 5, null) is { } hit && Materials.All[hit.Material].Glows) through++;
+        }
+        _out.WriteLine($"> {through} of 200 looks go through it");
+        Assert.True(through > 120);
     }
 
     [Fact]

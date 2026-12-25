@@ -130,6 +130,11 @@ public sealed class Rover : ChassisBody
     // drive force of each side in the last step, cut when it is over what the motors have
     private double _pushLeft, _pushRight;
 
+    // what the motors push with along the body, less what of it is felt as acceleration [m/s²], smoothed; what holds it
+    private double _held, _stuckFor;
+    private Vec3 _was;
+    private const double HeldTime = 0.05, HeldFrom = 1.5;
+
     public Rover(RoverParams p, ITerrain terrain, Vec2 spawn, double yaw) : base(p, terrain)
     {
         _p = p;
@@ -141,6 +146,7 @@ public sealed class Rover : ChassisBody
     public (double Left, double Right) WheelSpeed => (_left, _right);
     /// <summary>A side is pushing with all it has and not getting anywhere.</summary>
     public bool Straining { get; private set; }
+    public override bool HeldBack => Math.Abs(_held) > HeldFrom;
     /// <summary>A flap on the back levers it over its own wheels.</summary>
     protected override double RightingTorque => 1.4 * _p.BodyMass * G * (_p.HalfTrack + 0.02);
     public override double StepLoudness => _p.Tracked ? 1.0 : 0.4;
@@ -149,7 +155,8 @@ public sealed class Rover : ChassisBody
 
     protected override void OnReset()
     {
-        _speed = _turn = _turnFix = _left = _right = _pushLeft = _pushRight = 0;
+        _speed = _turn = _turnFix = _left = _right = _pushLeft = _pushRight = _held = _stuckFor = 0;
+        _was = Vec3.Zero;
         Array.Clear(_bristle);
     }
 
@@ -179,7 +186,7 @@ public sealed class Rover : ChassisBody
         double k = _p.Stiff / n, c = _p.Damp / n, sumL = 0, sumR = 0;
         // the wheels of a side share their motors: one alone may get it all
         double capL = _p.SideForce * Math.Min(1, _p.SideForce / Math.Max(1e-9, _pushLeft)), capR = _p.SideForce * Math.Min(1, _p.SideForce / Math.Max(1e-9, _pushRight));
-        double gl = 0, gr = 0;
+        double gl = 0, gr = 0, drive = 0;
         int nl = 0, nr = 0;
         bool strain = false;
         for (int i = 0; i < n; i++)
@@ -226,6 +233,7 @@ public sealed class Rover : ChassisBody
                     got = Vec3.Dot(v, along);
                     strain = true;
                 }
+                drive += Vec3.Dot(f, along) * Vec3.Dot(along, r * Vec3.UnitX);
                 if (isLeft) sumL += Math.Abs(Vec3.Dot(f, along)); else sumR += Math.Abs(Vec3.Dot(f, along));
                 _bristle[i, j] = z;
                 Push(at, nn * fn + f);
@@ -236,8 +244,14 @@ public sealed class Rover : ChassisBody
         _pushRight += (sumR * (_p.SideForce / Math.Max(capR, 1e-9)) - _pushRight) * 0.05;
         _left = nl > 0 ? gl / nl : 0;
         _right = nr > 0 ? gr / nr : 0;
+        Vec3 fore = r * Vec3.UnitX;
+        double felt = Vec3.Dot(Velocity - _was, fore) / Dt + G * fore.Z;
+        _was = Velocity;
+        _held += (drive / _p.BodyMass - felt - _held) * (Dt / HeldTime);
         Straining = strain && Math.Abs(_speed) > 0.05 && Math.Abs(Vec3.Dot(Velocity, r * Vec3.UnitX)) < 0.25 * Math.Abs(_speed);
-        Stalled = Straining;
+        // (spinning its wheels is no better than straining)
+        _stuckFor = Math.Abs(_speed) > 0.05 && Math.Abs(Vec3.Dot(Velocity, fore)) < 0.25 * Math.Abs(_speed) ? _stuckFor + Dt : 0;
+        Stalled = Straining || _stuckFor > 0.3;
         Travelled = (Travelled.Left + _left * Dt, Travelled.Right + _right * Dt);
         _rolled += (Math.Abs(_left) + Math.Abs(_right)) / 2 * Dt;
         while (_rolled >= 0.25) { _rolled -= 0.25; Steps++; }

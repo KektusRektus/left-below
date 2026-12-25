@@ -398,7 +398,7 @@ public sealed class WalkerRobot : IRobot
                 return;
             }
             _blind = 0;
-            if (Drive.MeasureVelocity(_rng) is var (v, sigma)) Estimator.UpdateBodyVelocity(v, sigma, slips: Drive is not Scout);
+            if (Drive.MeasureVelocity(_rng) is var (v, sigma)) Estimator.UpdateBodyVelocity(v, sigma, slips: Drive is not Scout, held: Drive.HeldBack);
             return;
         }
         for (int i = 0; i < feet.Count; i++)

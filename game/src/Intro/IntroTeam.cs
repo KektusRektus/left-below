@@ -20,7 +20,7 @@ public partial class IntroTeam : Node3D
 {
     private const string HopperModel = "res://models/hopper.tscn";
 
-    /// <summary>How far in front of the operator the dark begins [m] (the DoorVoid's z).</summary>
+    /// <summary>How far in front of the operator the dark begins [m] (past the gate, inside the bunker).</summary>
     [Export] public float Door { get; set; } = 26;
     /// <summary>When the last unit is in the door [s of the animation]; the others go in before it.</summary>
     [Export] public float LastAt { get; set; } = 13;

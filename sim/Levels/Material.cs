@@ -40,7 +40,7 @@ public static class Materials
         new Material("???", 0.07, new(0.10, 0.10, 0.12)),             // whatever lives down there: dull, absorbs IR
         new Material("oil", 0.03, new(0.06, 0.05, 0.05)),             // slick on the floor (not in the reference)
         new Material("unit", 0.50, new(0.55, 0.57, 0.60)),            // another robot, running: warm (not in the reference)
-        new Material("sky", 0.0005, new(0.085, 0.09, 0.095)) { Glows = true }, // overcast, late in the day: nothing comes back from it
+        new Material("sky", 0.0005, new(0.15, 0.158, 0.165)) { Glows = true }, // overcast, late in the day: nothing comes back from it
         new Material("lamp", 0.0005, new(1.0, 0.93, 0.78)) { Glows = true },
         new Material("yellow paint", 0.60, new(0.70, 0.50, 0.08)),
     };

@@ -29,9 +29,12 @@ Useful nodes in `Intro.tscn`:
   their size or position and the hole follows.
 - `APC/HatchHinge/Lid`: the hatch lid; the hinge node is the pivot it turns around.
 - `APC/Screen` and its `ScreenText`: the operator's screen; edit the text in the Inspector.
-- `Bunker`: concrete block with the doorway cut out (CSG again); `DoorLeft`, `DoorRight`: the wrecked doors.
+- `Bunker`: building, gate and everything on the field, generated. In the Inspector change **Seed** and another bunker
+  stands there at once (in the game the seed is the bunker's own), **Shut** pulls the grate across the gate, and
+  **Concrete**, **Earth**, **Rust** are its materials. What it is put together from is in `sim/Looks/EntranceFront.cs`.
+- `Intro` (the root) has **Grate Time**: how long the grate takes to shut behind the last unit [s].
 - `DeadTrees`: the trees are generated. In the Inspector change **Count**, **Seed** (another arrangement),
-  **Inner/Outer Radius**, **Clear Strip** (no trees in the view to the bunker) and **Bark** colour; they rebuild at once.
+  **Inner/Outer Radius**, **Clear Strip** (no trees in the view to the bunker), **Keep Out** (nor where the bunker is) and **Bark** colour; they rebuild at once.
 - `Rain`: a GPUParticles3D. **Amount** = drops, **Process Material → Initial Velocity** = how fast they fall,
   **Draw Pass 1 → Material → Albedo** = colour and transparency (alpha), **Direction** x = wind slant.
 - `WorldEnvironment → Environment`: **Fog density** (how fast the distance disappears), **Fog light colour**,
@@ -39,9 +42,9 @@ Useful nodes in `Intro.tscn`:
 - `Overcast`: the dim daylight; rotate it to change where the light comes from, **Energy** for brightness.
 - `Team`: the units chosen for the run, simulated while the scene plays (you see them only when it runs, not in the
   editor). **Last At** = when the last one is in the door [s], **Door** = where the dark begins [m in front of the
-  operator; move `DoorVoid` with it], **Lamp Energy** = their headlamps. Slow units start nearer to the door.
+  operator; 1.7 m behind the `Bunker` node], **Lamp Energy** = their headlamps. Slow units start nearer to the door.
 - `Binoculars`: the second camera; its **Environment** is the picture through the lenses (thinner fog, brighter).
-  `Intro` (the root) has **Glasses Fov** = the closest zoom. `Overlay/BinocularMask` is the black round the eyepieces.
+  The root also has **Glasses Fov** = the closest zoom. `Overlay/BinocularMask` is the black round the eyepieces.
 - `APC/Searchlight`: the lamp on the vehicle that lights the units from behind.
 
 ## 3. Animation: changing the timing

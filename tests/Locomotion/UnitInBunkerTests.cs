@@ -19,6 +19,29 @@ public class UnitInBunkerTests
     private readonly ITestOutputHelper _out;
     public UnitInBunkerTests(ITestOutputHelper output) => _out = output;
 
+    /// <summary>One wheel against the corner of a doorway, the others spinning on the floor: it knows that it stands, and says so.</summary>
+    [Fact]
+    public void Wheels_that_spin_on_the_spot_do_not_carry_it_off()
+    {
+        BunkerLevel level = BunkerGenerator.Generate(7, PlaySetup.Default(7).Bunker);
+        var world = new World(level.Terrain);
+        WalkerRobot w = world.AddWalker(UnitKind.Rover.Design!, new Rng(1), level.Spawn, tofRng: new Rng(2));
+        double spun = 0, stalled = 0;
+        world.Run(1);
+        w.Input.Velocity = new Vec2(0.54, 0);
+        for (int i = 0; i < 200; i++)
+        {
+            world.Run(0.1);
+            var (l, r) = ((Sim.Robots.Locomotion.Rover)w.Drive).WheelSpeed;
+            if (w.Velocity.Length < 0.05) { spun += (l + r) / 2 * 0.1; if (w.Drive.Stalled) stalled += 0.1; }
+        }
+        double off = MathUtil.Hypot(w.Estimator.Position.X - w.Position.X, w.Estimator.Position.Y - w.Position.Y);
+        _out.WriteLine($"> its wheels turned {spun:F1} m on the spot, it is off by {off * 100:F0} cm, stalled for {stalled:F1} s");
+        Assert.True(spun > 3); // (otherwise this shows nothing)
+        Assert.InRange(off, 0, 0.15);
+        Assert.True(stalled > 14);
+    }
+
     [Theory]
     [InlineData("Walker")]
     [InlineData("Rover")]

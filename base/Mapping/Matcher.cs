@@ -311,25 +311,62 @@ public sealed class Matcher
     }
 
     /// <summary>After a gap in the record (a tumble): the unit's own odometry may be well off, so the batch is looked for in
-    /// a wider area than usual, from the correction before the gap and from <paramref name="other"/>. True: found, and the
-    /// correction is set.</summary>
+    /// a wider area than usual, from the correction before the gap and from <paramref name="other"/>, and when it has looked
+    /// about enough, from every place round them. True: found, and the correction is set.</summary>
     internal bool Relocate(Mapper mapper, List<TofPacket> frames, MapCorrection other)
     {
         MatchResult? best = null;
         var from = (T, Theta);
-        foreach (var c in new[] { (T, Theta), (other.Translation, other.Theta) })
+        void Try((Vec3 T, double Theta) c, MatchResult r)
         {
-            var placed = frames.ConvertAll(f => Apply(c.Item1, c.Item2, f));
-            MatchResult r = Solve(mapper, placed, new[] { 0.6, 0.45, 0.34, 0.26, 0.19, 0.14, 0.1, 0.08 }, 0.8, 15 * MathUtil.Deg, 1, 60, 0.04, -1, mates: true);
-            if (!r.Ok || r.Used < 0.5 * r.Points || r.Information < _p.MinInformation || (best is not null && r.Rms >= best.Rms)) continue;
+            if (!Lies(r) || (best is not null && Share(r) <= Share(best))) return;
             best = r;
             from = c;
+        }
+        MatchResult From((Vec3 T, double Theta) c, List<TofPacket> of) =>
+            Solve(mapper, of.ConvertAll(f => Apply(c.T, c.Theta, f)), RelocateRadii, 0.8, 15 * MathUtil.Deg, 1, 60, 0.04, -1, mates: true);
+        var given = new List<(Vec3 T, double Theta)> { (T, Theta) };
+        if ((other.Translation - T).Length > 0.02 || Math.Abs(other.Theta - Theta) > 0.02) given.Add((other.Translation, other.Theta));
+        foreach (var c in given) Try(c, From(c, frames));
+        // (in the right place nearly everything lies on the map; half of it lies on it in many a place)
+        if (best is null || Share(best) < Sure)
+        {
+            if (frames.Count < RelocateFrames) return false;
+            // a fit slides into the nearest hollow; which of them is the right one tells only how much lies on the map from there
+            var few = new List<TofPacket>();
+            for (int i = 0; i < frames.Count; i += 4) few.Add(frames[i]);
+            Vec3 at = Raw(frames[^1]).P;
+            var starts = new List<(Vec3 T, double Theta)>();
+            foreach (var g in given)
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                        for (int k = -1; k <= 1; k++)
+                        {
+                            // (turned where the unit is, not round the corner of the map)
+                            double th = g.Theta + k * 9 * MathUtil.Deg;
+                            Vec3 was = Turned(at, g.Theta), now = Turned(at, th);
+                            starts.Add((new Vec3(g.T.X + was.X - now.X + 0.35 * i, g.T.Y + was.Y - now.Y + 0.35 * j, g.T.Z), th));
+                        }
+            var tried = new MatchResult[starts.Count];
+            System.Threading.Tasks.Parallel.For(0, tried.Length, i => tried[i] = From(starts[i], few));
+            int top = 0;
+            for (int i = 1; i < tried.Length; i++) if (tried[i].Ok && (!tried[top].Ok || Share(tried[i]) > Share(tried[top]))) top = i;
+            Try(starts[top], From(starts[top], frames));
         }
         if (best is null) return false;
         (T, Theta) = from;
         ApplyResult(best, frames.ConvertAll(Correct));
         return true;
     }
+
+    private static readonly double[] RelocateRadii = { 0.6, 0.45, 0.34, 0.26, 0.19, 0.14, 0.1, 0.08 };
+    /// <summary>So many frames tell one place from another.</summary>
+    private const int RelocateFrames = 30;
+    /// <summary>The share of its points on the map that settles it at once.</summary>
+    private const double Sure = 0.8;
+    private static double Share(MatchResult r) => r.Used / (double)Math.Max(1, r.Points);
+    private bool Lies(MatchResult r) => r.Ok && Share(r) >= 0.5 && r.Information >= _p.MinInformation;
+    private static Vec3 Turned(Vec3 v, double th) => new(Math.Cos(th) * v.X - Math.Sin(th) * v.Y, Math.Sin(th) * v.X + Math.Cos(th) * v.Y, v.Z);
 
     /// <summary>A frame's pose in raw odometry: undoes the correction the robot had already applied.</summary>
     public static (Vec3 P, Quat Q) Raw(TofPacket f) => Raw(f.EstimatedPosition, f.EstimatedAttitude, f.AppliedCorrection);
