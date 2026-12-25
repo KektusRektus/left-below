@@ -243,6 +243,8 @@ public sealed record BodyState
     /// <summary>It lies there without power in its joints; folded to be towed.</summary>
     public bool Limp { get; init; }
     public bool Folds { get; init; }
+    /// <summary>Folded, and only its network on.</summary>
+    public bool Asleep { get; init; }
     /// <summary>A drone in the air; one told to stay down.</summary>
     public bool Aloft { get; init; }
     public bool Sits { get; init; }

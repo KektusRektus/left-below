@@ -31,17 +31,24 @@ namespace Saltopto.Sim.Robots
         BodyState IRobot.Save() => new()
         {
             At = Position, Attitude = Attitude, Believed = Firmware.Estimator.Position, BelievedYaw = Firmware.Estimator.Attitude.Yaw, Correction = AppliedCorrection, Resets = ResetCount,
-            Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Broken = Broken, Modules = Modules,
+            Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Broken = Broken, Modules = Modules,
             StrobeReadyAt = StrobeReadyAt, Radio = Radio?.Save(),
         };
 
         void IRobot.Load(BodyState s)
         {
+            // (one that lies was not put down: it has yet to be told where it believes it is)
+            if (Limp is not null)
+            {
+                Firmware = new Firmware.HopperFirmware(_p, Props, this, new Firmware.Estimator(_p, s.Believed, Quat.FromAxisAngle(Vec3.UnitZ, s.BelievedYaw), Imu.CalibrateGyro()));
+                Firmware.Reset();
+            }
             (ResetCount, AppliedCorrection, Integrity, StrobeReadyAt) = (s.Resets, s.Correction, s.Integrity, s.StrobeReadyAt);
             Battery.Set(s.Charge);
             if (s.Modules is { } m) Configure(m);
             if (s.Broken) Break(); else if (!s.Armed) Armed = false;
             if (s.Folds) Limp?.Fold();
+            if (s.Asleep && Limp is { } l) l.Asleep = true;
         }
     }
 }
@@ -74,7 +81,7 @@ namespace Saltopto.Sim.Robots.Walkers
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
-                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp,
+                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp,
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
@@ -103,6 +110,7 @@ namespace Saltopto.Sim.Robots.Walkers
                 foreach (SalvageKind k in SalvageKind.All) if (k.Name == name) { Basket.Add(k); break; }
             }
             if (s.Folds) Limp?.Fold();
+            if (s.Asleep && Limp is { } l) l.Asleep = true;
             Fibre = s.Fibre is { } f ? Saltopto.Sim.Fibre.Of(f) : null;
             if (Fibre is null && Radio is { } r) r.Wired = false;
             Pilot?.Retrace(s.Track);

@@ -385,7 +385,7 @@ public sealed partial class World
     /// <returns>True if a Thing went down (truth: the operator only sees what the sensors bring back).</returns>
     public bool? FireShotgun(WalkerRobot w)
     {
-        if (w.Gun is not { } gun || !w.Armed || !gun.Spend(Time)) return null;
+        if (w.Gun is not { } gun || !w.Awake || !gun.Spend(Time)) return null;
         ShotgunParams p = gun.Params;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 muzzle = w.Position + r * p.Muzzle;
@@ -471,8 +471,8 @@ public sealed partial class World
                 TofFrameReady?.Invoke(h, f);
                 h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
-            if (tick && h.Limp is null && h.Instruments?.Tick(Time, h, this) is { } readings) h.Radio?.Push(readings);
-            if (tick && h.Limp is null && h.Camera is { } cam) ScheduleCamera(h, cam);
+            if (tick && (h.Limp is null or { Watches: true }) && h.Instruments?.Tick(Time, h, this) is { } readings) h.Radio?.Push(readings);
+            if (tick && (h.Limp is null or { Watches: true }) && h.Camera is { } cam) ScheduleCamera(h, cam);
             while (h.CameraOut.Count > 0 && Time >= h.CameraOut[0].Ready)
             {
                 h.Radio?.Push(h.CameraOut[0].Packet);
@@ -486,9 +486,9 @@ public sealed partial class World
                     h.ChannelLastTime = Time;
                     radio.UpdateChannel(Time, h.Position);
                 }
-                if (tick) radio.Process(Time);
+                if (tick) { Beat(h); radio.Process(Time); }
             }
-            if (tick && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.Down ? Time : rl.LastAckTime, rl.Rssi);
+            if (tick && h.Limp is null && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.Down ? Time : rl.LastAckTime, rl.Rssi);
             h.Assist.Tick(Time);
             if (tick && h.Laser is { Busy: true } laser && laser.Tick(Time, h, h.Input) is { } lp)
             {
@@ -512,7 +512,8 @@ public sealed partial class World
     private void SenseWalker(WalkerRobot w, bool tick)
     {
         WalkerEstimator est = w.Estimator;
-        if (w.Tof is { } tof && Time - w.TofLastTime >= tof.Period)
+        bool awake = w.Limp is not { Asleep: true };
+        if (awake && w.Tof is { } tof && Time - w.TofLastTime >= tof.Period)
         {
             w.TofLastTime = Time;
             TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
@@ -532,9 +533,9 @@ public sealed partial class World
             scan.Movables = lidar.MovablesOf(scan);
             w.Radio?.Push(scan);
         }
-        if (tick && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
-        if (tick && w.Radio is { } eyes) LookForMarks(eyes, w.Position, w.Attitude, w.Estimator.Position, w.Estimator.Attitude, w.AppliedCorrection);
-        if (tick && w.Camera is { } cam) ScheduleCamera(w, cam);
+        if (tick && awake && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
+        if (tick && awake && w.Radio is { } eyes) LookForMarks(eyes, w.Position, w.Attitude, w.Estimator.Position, w.Estimator.Attitude, w.AppliedCorrection);
+        if (tick && awake && w.Camera is { } cam) ScheduleCamera(w, cam);
         while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)
         {
             w.Radio?.Push(w.CameraOut[0].Packet);
@@ -547,7 +548,7 @@ public sealed partial class World
                 w.ChannelLastTime = Time;
                 radio.UpdateChannel(Time, w.Position);
             }
-            if (tick) radio.Process(Time);
+            if (tick) { Beat(w); radio.Process(Time); }
             if (tick && w.Limp is null) w.Pilot?.Tick(Time, radio.Down ? Time : radio.LastAckTime, radio.Rssi);
             // (its network is starting again: it knows, and waits where it is)
             if (radio.Down && w.Pilot is not { Steering: true }) (w.Input.Velocity, w.Input.TurnRate) = (default, 0);
@@ -572,7 +573,7 @@ public sealed partial class World
         CameraParams p = cam.Params;
         WalkerEstimator est = w.Estimator;
         bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period;
-        if (!due || w.Tof?.Last is null || (w.Fallen && !cam.Urgent)) return;
+        if (!due || w.Tof?.Last is null || (w.Fallen && w.Limp is not { Watches: true } && !cam.Urgent)) return;
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur && !cam.Urgent) return;
         double taken = Time;
         cam.Begin(taken, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false, w.HeightAboveFeet ?? w.Params.Chassis.RideHeight);
@@ -610,7 +611,7 @@ public sealed partial class World
         double blur = cam.ExpectedBlur(est.Gyro.Length);
         bool apex = p.When != CameraWhen.Stance && h.Phase == Firmware.HopPhase.Flight && System.Math.Abs(est.Velocity.Z) < 0.3
             && MathUtil.Hypot(est.Velocity.X, est.Velocity.Y) < 0.8;
-        bool stand = (p.When == CameraWhen.Stance || (p.When == CameraWhen.Both && !hopping)) && h.Contact && h.Phase == Firmware.HopPhase.Locked;
+        bool stand = h.Limp is { Watches: true } || (p.When == CameraWhen.Stance || (p.When == CameraWhen.Both && !hopping)) && h.Contact && h.Phase == Firmware.HopPhase.Locked;
         if ((!(apex || stand) || blur >= p.MaxBlur) && !cam.Urgent) return;
         double taken = Time;
         cam.Begin(taken, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight, h.Position.Z - est.LastFootZ);

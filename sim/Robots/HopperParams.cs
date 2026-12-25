@@ -117,6 +117,8 @@ public sealed record HopperParams
     // ---- constant electrical loads [W] (parts that are not simulated yet)
     public double PowerFlightController { get; init; } = 0.25;
     public double PowerEsp { get; init; } = 0.45;
+    /// <summary>In deep sleep: the processor off, the radio listening in short turns and passing on what comes by.</summary>
+    public double PowerSleep { get; init; } = 0.12;
     public double PowerFpv { get; init; } = 1.5;
     public bool FpvOn { get; init; } = true;
     /// <summary>The dToF sensor on this robot.</summary>

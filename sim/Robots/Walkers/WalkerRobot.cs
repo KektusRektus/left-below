@@ -180,6 +180,8 @@ public sealed partial class WalkerRobot : IRobot
     public bool Fallen => Drive.Fallen;
     public bool Trapped => Drive.Trapped;
     public bool Armed { get; private set; } = true;
+    /// <summary>Running, and not in deep sleep: it does what it is told.</summary>
+    public bool Awake => Armed && Limp is not { Asleep: true };
     public double Integrity { get; private set; } = 1;
     public void Hurt(double share)
     {
@@ -457,13 +459,20 @@ public sealed partial class WalkerRobot : IRobot
         double el = Armed ? e.PowerEsp : 0;
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;
         double rad = Radio?.Power(time) ?? 0;
+        if (Armed && Limp is { Asleep: true })
+        {
+            Power = new PowerBreakdown(e.PowerSleep, 0, 0, 0, rad, 0);
+            Energy = Energy.Add(Power, Dt);
+            Battery.Draw(Power.Total, v, Dt);
+            return;
+        }
         double cam = Armed && Camera is not null ? e.PowerCameraIdle : 0;
         if (Camera is { } c && c.Working(time))
             cam += e.PowerCameraActive + (c.Lit(time) ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
             + (Sounder?.Power ?? 0) + (ArmJob is null && Towing is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
-        double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
+        double lidar = Armed && Limp is null && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);
         Battery.Draw(Power.Total, v, Dt);

@@ -281,6 +281,13 @@ public partial class HopperDebugView : Node3D
         _cloudDirty = true;
     }
 
+    /// <summary>What a unit in deep sleep does not do: of its commands it only hears those of the menu.</summary>
+    private static readonly Key[] NeedAwake =
+    {
+        Key.X, Key.L, Key.Z, Key.C, Key.U, Key.N, Key.I, Key.O, Key.J, Key.G, Key.K, Key.H, Key.Pageup, Key.Pagedown,
+        Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9, Key.Key0,
+    };
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (!Controlled) return;
@@ -294,6 +301,12 @@ public partial class HopperDebugView : Node3D
         if (Menu is not null && System.Array.FindIndex(MenuKeys, k => k.Key == key.Keycode) is >= 0 and var slot)
         {
             Choose(slot);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_unit.Limp is { Asleep: true } && System.Array.IndexOf(NeedAwake, key.Keycode) >= 0)
+        {
+            CommandReport = "Unit in deep sleep. Wake: R";
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -692,6 +705,8 @@ public partial class HopperDebugView : Node3D
         void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost, no link"));
         if (_unit.Limp is { } limp)
         {
+            if (limp.Asleep) Add("wake", "wake up", "sensors on, standby", () => _world.Wake(_unit));
+            else if (limp.Folds) Add("sleep", "deep sleep", "network only, blind", () => _world.Sleep(_unit));
             if (limp.Folds) Add("stand", "stand up", limp.By is null ? "unfold legs" : "releases tow", () => _world.Unfold(_unit));
             return l;
         }
@@ -713,7 +728,7 @@ public partial class HopperDebugView : Node3D
             l.Add(new UnitAction("patch", "repair self", $"utility pack, {u.Time:F0} s", Patch));
         if (_walker is { Fallen: false } f && f.Params.Loadout.Fibre is not null && f.Fibre is { Whole: true })
             l.Add(new UnitAction("fibre", "release fibre", "back to radio", ReleaseFibre));
-        if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "tow-ready, plays dead", () => _world.Fold(_unit));
+        if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "standby, drive off", () => _world.Fold(_unit));
         return l;
     }
 

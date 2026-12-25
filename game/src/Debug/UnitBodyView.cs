@@ -156,7 +156,7 @@ public partial class UnitBodyView : Node3D
 
     private void UpdateWalker(WalkerRobot w)
     {
-        if (w.Armed && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
+        if (w.Armed && w.Limp is null && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
         if (_turret is not null && w.Turret is { } tu) _turret.Point(tu.Bearing, tu.Elevation);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
         foreach (var (n, m) in _mounted) n.Visible = m.StillOn(w);

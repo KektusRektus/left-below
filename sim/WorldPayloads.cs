@@ -39,7 +39,7 @@ public sealed partial class World
 
     public bool DropDecoy(WalkerRobot w)
     {
-        if (w.DecoysLeft <= 0 || !w.Armed) return false;
+        if (w.DecoysLeft <= 0 || !w.Awake) return false;
         w.DecoysLeft--;
         _decoys.Add(new Decoy { At = OnFloor(w.Position), Until = Time + DecoyTime, Next = Time + 3 });
         return true;
@@ -47,7 +47,7 @@ public sealed partial class World
 
     public bool SetClaymore(WalkerRobot w)
     {
-        if (w.MinesLeft <= 0 || !w.Armed || w.Airborne || w.Fallen) return false;
+        if (w.MinesLeft <= 0 || !w.Awake || w.Airborne || w.Fallen) return false;
         w.MinesLeft--;
         double yaw = w.Attitude.Yaw;
         _claymores.Add(new Claymore { At = OnFloor(w.Position) + new Vec3(0, 0, 0.06), Facing = new Vec3(Math.Cos(yaw), Math.Sin(yaw), 0), LiveAt = Time + ClaymoreDelay });
@@ -56,7 +56,7 @@ public sealed partial class World
 
     public bool LightFlamer(WalkerRobot w)
     {
-        if (w.Params.Loadout.Flamer is not { } f || w.FlamerSpent || !w.Armed) return false;
+        if (w.Params.Loadout.Flamer is not { } f || w.FlamerSpent || !w.Awake) return false;
         w.FlamerSpent = true;
         w.FlameUntil = Time + f.Burn;
         Report(new WorldEvent(Time, "flame", w.Position));
@@ -65,14 +65,14 @@ public sealed partial class World
 
     public bool SwitchSiren(WalkerRobot w)
     {
-        if (w.Params.Loadout.Siren is null || !w.Armed) return false;
+        if (w.Params.Loadout.Siren is null || !w.Awake) return false;
         w.SirenOn = !w.SirenOn;
         return true;
     }
 
     public bool SwitchTurret(WalkerRobot w)
     {
-        if (w.Turret is not { } t || !w.Armed) return false;
+        if (w.Turret is not { } t || !w.Awake) return false;
         t.On = !t.On;
         return true;
     }

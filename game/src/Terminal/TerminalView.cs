@@ -633,7 +633,7 @@ public partial class TerminalView : Control
         else if (h.Link.Strain > 0.3 && _strain <= 0.3) Report("Channel overload. Reduce data rate");
         _strain = h.Link.Strain;
         _wasLinked = linked;
-        if (r.Fallen && !_wasFallen) Report(r.Limp is { Folds: true } ? "Unit folding. Stand up: R" : r.Limp is not null ? "Unit in tow" : h.Walker is not null ? "Unit down. Self-righting" : "Unit down");
+        if (r.Fallen && !_wasFallen) Report(r.Limp is { Folds: true } ? "Unit on standby. Deep sleep or stand up: R" : r.Limp is not null ? "Unit in tow" : h.Walker is not null ? "Unit down. Self-righting" : "Unit down");
         _wasFallen = r.Fallen;
         if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit snagged in rebar pit" : "Leg snagged in rebar pit");
         _wasTrapped = r.Trapped;
@@ -725,17 +725,17 @@ public partial class TerminalView : Control
         Set("AIR", $"{l.Load * 100:F0} % of channel  queue {l.Queued}  {l.Throughput:F0} kbit/s", l.Load > 0.9 || l.Queued > 200);
         if (h.Walker is { } wk)
         {
-            Set("UNIT", r.Limp is { Folds: true } folded ? folded.By is not null ? "folded, in tow" : folded.Folded ? "folded" : "folding" : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, in tow" : "in tow" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "snagged" : r.Fallen ? "down, self-righting" : wk.Drive.Status, r.Fallen || r.Trapped || wk.Drive.Stalled);
+            Set("UNIT", r.Limp is { Folds: true } folded ? Folded(folded) : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, in tow" : "in tow" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "snagged" : r.Fallen ? "down, self-righting" : wk.Drive.Status, (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
             Set("LASR", wk.Lidar is { } ld
-                ? (ld.Params.On ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
+                ? (ld.Params.On && r.Limp is null ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
                 : "not fitted", false);
             Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
-            Set("UNIT", r.Limp is { Folds: true } ? "folded" : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{PhaseName(hp.Phase)}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            Set("UNIT", r.Limp is { Folds: true } lies ? Folded(lies) : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{PhaseName(hp.Phase)}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped);
             string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
                 ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m" : "";
             Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
@@ -768,7 +768,7 @@ public partial class TerminalView : Control
         RadioLink l = h.Link;
         double soc = r.Battery.Soc;
         _plate.Show(0, r.Integrity, $"{r.Integrity * 100:F0} %", r.Integrity < 0.5);
-        _plate.Show(1, soc, _bay.Minutes > 999 ? $"{soc * 100:F0} %" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
+        _plate.Show(1, soc, _bay.Minutes > 60000 ? $"{soc * 100:F0} %" : _bay.Minutes > 600 ? $"{soc * 100:F0} %  {_bay.Minutes / 60:F0} h" : $"{soc * 100:F0} %  {_bay.Minutes:F0} min", soc < 0.15);
         string over = l.Wired ? " FIBRE" : l.ViaWired ? " TETHER" : l.ViaMate is { } on ? " " + h.NameOf(on.Link) : l.ViaShared ? " TEAM" : l.Via > 0 ? $" R{l.Via}" : l.LastAntenna == l.SecondAntenna ? " ANT 2" : "";
         if (linked && !_antennaTold && l is { Via: 0, Wired: false } && l.LastAntenna == l.SecondAntenna)
         {
@@ -777,8 +777,12 @@ public partial class TerminalView : Control
         }
         _plate.Show(2, linked ? (l.Rssi + 100) / 60 : 0, linked ? $"{l.Rssi:F0} dBm{over}" : "NO LINK", !linked || l.PacketErrorRate > 0.35);
         _plate.Show(3, l.Down ? 1 : l.Load, l.Down ? $"RESTART {l.DownUntil - h.World.Time:F0} s" : $"{l.Load * 100:F0} %", l.Down || l.Load > 0.9);
-        _plate.State(_rows["UNIT"].Value.Text, r.Fallen || r.Trapped || r.Integrity <= 0);
+        _plate.State(_rows["UNIT"].Value.Text, (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped || r.Integrity <= 0);
     }
+
+    /// <summary>What a folded unit is at.</summary>
+    private static string Folded(Saltopto.Sim.Robots.Locomotion.LimpBody l) =>
+        (l.Asleep ? "deep sleep, network only" : l.Folded || l.By is not null ? "standby, drive off" : "folding") + (l.By is not null ? ", in tow" : "");
 
     private void ShowTeam(HopperDebugView h)
     {
@@ -787,7 +791,7 @@ public partial class TerminalView : Control
         {
             IRobot r = u.Robot;
             bool linked = u.Site.World.Time - u.Link.LastAckTime < 0.5;
-            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is not null ? "FOLDED" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
+            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is { Folds: true } low ? low.Asleep ? "ASLEEP" : "STANDBY" : r.Limp is not null ? "DOWN" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
             mates.Add(new Mate($"{u.Kind.Code} {(u.Name ?? u.Kind.Name).ToUpperInvariant()}", System.Math.Round(r.Integrity, 2), System.Math.Round(r.Battery.Soc, 2), state, u.Lost || (!u.Out && (r.Fallen || !linked) && r.Limp is null && u.Carrier is null), u == h.Member));
         }
         _team.Show(mates);

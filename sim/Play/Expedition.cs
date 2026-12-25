@@ -163,7 +163,7 @@ public sealed class TeamUnit
     public Wreck? Was { get; init; }
     /// <summary>Out of the bunker.</summary>
     public bool Out { get; internal set; }
-    public bool Lost => !Out && ((!Robot.Armed && Robot.Limp is not { Folds: true }) || Robot.Integrity <= 0 || Robot.Trapped);
+    public bool Lost => !Out && ((!Robot.Armed && !(Robot.Limp is { Folds: true } && World.CanRun(Robot))) || Robot.Integrity <= 0 || Robot.Trapped);
 }
 
 /// <summary>What the lift or the way in does for a unit that stands there.</summary>

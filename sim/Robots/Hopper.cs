@@ -332,7 +332,7 @@ public sealed partial class Hopper : IHopperSensors, IRobot
     /// <summary>Advances the robot by <paramref name="dt"/> [s]. Reference: <c>Robot.step(dt, input, sim)</c>.</summary>
     public void Step(double dt, HopperInput input, StepClock clock)
     {
-        if (Limp is not null) return; // the world moves it
+        if (Limp is not null) { DrawLimp(dt, clock.T); return; } // the world moves it
         HopperParams P = _p;
         double V = Battery.UpdateVoltage();
         if (Battery.Soc <= 0.001 && Armed)
@@ -655,6 +655,22 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         Energy = Energy.Add(Power, dt);
         Battery.Draw(Ptot, V, dt);
         Distance += MathUtil.Hypot(Velocity.X, Velocity.Y) * dt;
+    }
+
+    /// <summary>What it takes while it does not move by itself: on standby the drive, its flight controller and the dToF are off.</summary>
+    private void DrawLimp(double dt, double time)
+    {
+        double v = Battery.UpdateVoltage(), rad = Radio?.Power(time) ?? 0;
+        if (Broken || Battery.Soc <= 0.001) { Power = default; return; }
+        if (Limp is { Asleep: true }) Power = new PowerBreakdown(_p.PowerSleep, 0, 0, 0, rad, 0);
+        else
+        {
+            double cam = _p.PowerCameraIdle;
+            if (Camera is { } c && c.Working(time)) cam += _p.PowerCameraActive + (c.Lit(time) ? LedParams.Of(_p.Camera).Power(_p.PowerCameraLed) : 0);
+            Power = new PowerBreakdown(_p.PowerEsp + (Instruments?.Power ?? 0), 0, 0, 0, rad, cam);
+        }
+        Energy = Energy.Add(Power, dt);
+        Battery.Draw(Power.Total, v, dt);
     }
 
     private static double Sum(ReadOnlySpan<double> x)

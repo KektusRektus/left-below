@@ -146,6 +146,13 @@ public sealed class CameraPacket : Packet
     public Detection[] Detections { get; init; } = System.Array.Empty<Detection>();
 }
 
+/// <summary>A unit on standby or in deep sleep is still there.</summary>
+public sealed class BeatPacket : Packet
+{
+    public required bool Asleep { get; init; }
+    public override int Bytes => 16;
+}
+
 /// <summary>Something else that calls on the network: its number, where it says it is, how strong it comes in [dBm].</summary>
 public sealed class StrayPacket : Packet
 {

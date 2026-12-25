@@ -63,6 +63,11 @@ public sealed class LimpBody
 
     internal void Fold() => (Folds, _folding) = (true, 0);
 
+    /// <summary>Deep sleep: of a folded unit only the network is on. It passes the others' data on and can be woken, but sees nothing.</summary>
+    public bool Asleep { get; internal set; }
+    /// <summary>On standby: folded by itself, its drive off, and its small sensors still at work.</summary>
+    public bool Watches => Folds && !Asleep && By is null;
+
     /// <summary>Where a drawn-in foot is, in the body frame: close to its hip, a little out and in towards the middle.</summary>
     private static Vec3 Drawn(in Foot f) => f.Hip + new Vec3(-0.2 * Math.Sign(f.Hip.X), 0.2 * Math.Sign(f.Hip.Y), -0.12) * f.Length;
 

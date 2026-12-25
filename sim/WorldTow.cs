@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Saltopto.Sim.Hazards;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Robots;
 using Saltopto.Sim.Robots.Locomotion;
 using Saltopto.Sim.Robots.Walkers;
@@ -44,8 +45,42 @@ public sealed partial class World
         if (o is WalkerRobot { Towing: not null } w) w.ArmReport = Unhitch(w);
         if (o is WalkerRobot p) p.Pilot?.StartOver();
         o.GoLimp(FloorFor(o)).Fold();
-        return "Folding. Tow-ready in 2 s";
+        return "Folding. Standby, drive off";
     }
+
+    /// <summary>A folded unit switches off everything but its network.</summary>
+    public string Sleep(IRobot o)
+    {
+        if (o.Limp is not { Folds: true } l) return "Not folded";
+        if (!CanRun(o)) return "No response from unit";
+        if (l.Asleep) return "Already in deep sleep";
+        l.Asleep = true;
+        if (o is WalkerRobot w)
+        {
+            w.SirenOn = false;
+            if (w.Turret is { } t) t.On = false;
+            w.CameraOut.Clear();
+        }
+        else if (o is Hopper h) h.CameraOut.Clear();
+        return "Deep sleep. Network only";
+    }
+
+    /// <summary>Back to standby.</summary>
+    public string Wake(IRobot o)
+    {
+        if (o.Limp is not { Asleep: true } l) return "Not asleep";
+        if (!CanRun(o)) return "No response from unit";
+        l.Asleep = false;
+        return "Awake. Standby";
+    }
+
+    /// <summary>A folded unit says now and then that it is there: nothing else may come from it.</summary>
+    private void Beat(IRobot o)
+    {
+        // (one at a time: out of range they do not pile up)
+        if (o.Limp is { Folds: true } l && CanRun(o) && o.Radio is { Queued: 0 } link && Time - link.LastAckTime >= BeatPeriod) link.Push(new BeatPacket { Time = Time, Asleep = l.Asleep });
+    }
+    private const double BeatPeriod = 0.25;
 
     /// <summary>A folded unit stands up again, on a strap or not.</summary>
     public string Unfold(IRobot o)

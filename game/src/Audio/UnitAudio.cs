@@ -271,7 +271,7 @@ public partial class UnitAudio : Node
                     up = alive && w.Fallen && w.Limp is null ? 0.8 : 0;
                     break;
             }
-            lidar = alive && w.Lidar is { Params.On: true } ? 0.14 : 0;
+            lidar = alive && w.Limp is null && w.Lidar is { Params.On: true } ? 0.14 : 0;
             turret = w.Turret is { On: true } t ? t.Tracking ? 0.7 : 0.35 : 0;
             flame = h.World.Time < w.FlameUntil ? 1 : 0;
             siren = w.SirenOn ? 0.55 : 0;

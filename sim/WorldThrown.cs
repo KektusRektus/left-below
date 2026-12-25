@@ -36,7 +36,7 @@ public sealed partial class World
     /// <summary>A flashbang lobbed ahead: about 3.5 m, or until something is in the way.</summary>
     public bool ThrowFlashbang(WalkerRobot w)
     {
-        if (w.FlashbangsLeft <= 0 || !w.Armed || w.Fallen) return false;
+        if (w.FlashbangsLeft <= 0 || !w.Awake || w.Fallen) return false;
         w.FlashbangsLeft--;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 fwd = r * Vec3.UnitX, size = w.Params.Chassis.BodySize;
@@ -49,7 +49,7 @@ public sealed partial class World
     /// <summary>One grenade out of the launcher.</summary>
     public bool FireLauncher(WalkerRobot w)
     {
-        if (w.Params.Loadout.Launcher is not { } l || w.GrenadesLeft <= 0 || Time < w.LauncherReadyAt || !w.Armed || w.Fallen) return false;
+        if (w.Params.Loadout.Launcher is not { } l || w.GrenadesLeft <= 0 || Time < w.LauncherReadyAt || !w.Awake || w.Fallen) return false;
         w.GrenadesLeft--;
         w.LauncherReadyAt = Time + l.Reload;
         Mat3 r = Mat3.FromQuat(w.Attitude);
@@ -157,7 +157,7 @@ public sealed partial class World
     /// like the lidar's. Returns how many echoes there were; null while it charges or none is fitted.</summary>
     public int? Chirp(WalkerRobot w)
     {
-        if (w.Sounder is not { } s || !w.Armed || Time < w.SounderReadyAt) return null;
+        if (w.Sounder is not { } s || !w.Awake || Time < w.SounderReadyAt) return null;
         w.SounderReadyAt = Time + s.Recharge;
         Mat3 r = Mat3.FromQuat(w.Attitude);
         var mount = new Vec3(0, 0, w.Params.Chassis.BodySize.Z / 2 + 0.05);
@@ -201,7 +201,7 @@ public sealed partial class World
     /// <summary>The unit stops to patch itself up with the utility pack. Moving off before it is done puts it away again.</summary>
     public bool StartPatch(WalkerRobot w)
     {
-        if (w.Params.Loadout.Utility is not { } u || w.UtilitySpent || w.PatchDone is not null || !w.Armed || w.Fallen || w.Airborne) return false;
+        if (w.Params.Loadout.Utility is not { } u || w.UtilitySpent || w.PatchDone is not null || !w.Awake || w.Fallen || w.Airborne) return false;
         w.PatchDone = Time + u.Time;
         w.PatchFrom = w.Position;
         return true;

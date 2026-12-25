@@ -466,6 +466,7 @@ public partial class ModuleBay : PanelContainer
         ModuleSettings applied = _robot.Modules;
         int n = Changes(applied, m);
         if (n == 0) { _report = $"{Title(m)} in sync"; return false; }
+        if (_robot.Limp is { Asleep: true }) { _report = $"{Title(m)} upload failed, unit in deep sleep"; return false; }
         if (!_session.Link.SendCommand())
         {
             _report = _session.Link.Down ? $"{Title(m)} upload failed, network down" : $"{Title(m)} upload failed, no ack";
@@ -614,7 +615,7 @@ public partial class ModuleBay : PanelContainer
         double power = Math.Max(0.1, _smoothPower + delta);
         double whLeft = _robot.Battery.Soc * capacity * 3.7;
         Minutes = whLeft / power * 60;
-        _power.Text = $"POWER  {power:F2} W · {whLeft / power * 60:F0} min";
+        _power.Text = $"POWER  {power:F2} W · {(Minutes > 600 ? $"{Minutes / 60:F0} h" : $"{Minutes:F0} min")}";
         var link = _session.Link;
         air /= Math.Max(0.05, 1 - link.PacketErrorRate);
         _air.Text = link.Down ? $"NETWORK DOWN {link.DownUntil - _session.World.Time:F0} S" : $"LOAD   {air * 100:F0} % of channel{(air > 1 ? ": TOO MUCH" : "")}";

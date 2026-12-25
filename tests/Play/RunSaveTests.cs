@@ -125,6 +125,26 @@ public class RunSaveTests(ITestOutputHelper o)
     }
 
     [Fact]
+    public void Standby_and_deep_sleep_come_back_too()
+    {
+        var run = new Expedition((Deep(4) with { Hazards = HazardLevel.None, Unrest = false, Haunted = false, Difficulty = Difficulty.Empty })
+            .With(new[] { new Crew(UnitKind.Rover, Pack.Empty), new Crew(UnitKind.Hopper, Pack.Empty), new Crew(UnitKind.Quadruped, Pack.Empty) }));
+        World w = run.At(0).World;
+        Go(run, 1, run.At(0));
+        foreach (TeamUnit u in run.Team) w.Fold(u.Robot);
+        w.Sleep(run.Team[1].Robot);
+        w.Sleep(run.Team[2].Robot);
+        Go(run, 4, run.At(0));
+        Expedition again = Again(run, out _);
+        Assert.Equal(new[] { false, true, true }, again.Team.Select(u => u.Robot.Limp!.Asleep));
+        Assert.All(again.Team, u => Assert.True(u.Robot.Limp!.Folds));
+        Go(again, 3, again.At(0));
+        foreach (TeamUnit u in again.Team) again.At(0).World.Unfold(u.Robot);
+        Go(again, 2, again.At(0));
+        Assert.All(again.Team, u => Assert.False(u.Robot.Fallen || u.Lost));
+    }
+
+    [Fact]
     public void Floors_loads_and_wrecks_come_back_too()
     {
         PlaySetup s = (Deep(4) with { Target = 1, Kind = JobKind.Recover, Hazards = HazardLevel.None, Unrest = false, Haunted = false, Fauna = Fauna.Stalkers, Difficulty = Difficulty.Calm })
