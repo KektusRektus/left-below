@@ -5,6 +5,8 @@ seeing the place only through what they measure.
 
 Status: pre-alpha, working towards the first vertical slice (VS1). See `docs/DESIGN.md` and `docs/ROADMAP.md`.
 
+**Play it (Windows):** the program is under [Releases](https://github.com/KektusRektus/saltopto-game/releases). One file, nothing to install.
+
 Built with Godot 4 (.NET). Code licensed under GPLv3; assets under CC BY-SA 4.0 unless noted.
 
 `reference/` holds the browser simulation this game is forked from; it is the behavioural reference for the

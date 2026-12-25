@@ -10,12 +10,10 @@ work of the project, code under GPLv3, assets under CC BY-SA 4.0.
 `reference/index.html` loads three.js (MIT) and two Google fonts (OFL) from the web; neither is in this repository.
 The game's fonts are whatever the system has; none is shipped.
 
-## Before a build is given to anybody
-- **Music:** the tracks in `game/assets/audio/music/` are placeholders without a licence. They are not in the repository,
-  but an export from a machine that has them packs them in. Take them out first.
-- **Engine:** a build contains Godot (MIT) and the .NET runtime (MIT). Their notices, and those of the libraries in
-  Godot (`Engine.get_license_text()`, `Engine.get_copyright_info()`), have to come with it.
-- **This file and `LICENSE`** come with it too, and the source has to be on offer (GPLv3).
+## What comes with a build
+A build contains Godot (MIT), the libraries in it and the .NET runtime (MIT). `LICENSES.txt` of a release has their notices, this file and
+`LICENSE`; the release workflow puts it together (docs/RELEASES.md). The placeholder music in `game/assets/audio/music/` has no licence: it is
+neither in the repository nor in an export.
 
 ## V8 licence (`Hypot`)
 ```

@@ -1,0 +1,104 @@
+name: Release
+
+# A tag v* builds the game for Windows from a clean checkout and publishes it (docs/RELEASES.md).
+# Started by hand it only builds and tries it; the program is then an artifact of the run.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.7.2
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  windows:
+    name: Windows program
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Name of the program
+        run: |
+          name="${GITHUB_REF_NAME//\//-}"
+          echo "PROGRAM=Saltopto-$name.exe" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test -s "docs/releases/$name.md"; fi
+      - name: Godot and its export template
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: godot
+          key: godot-${{ env.GODOT_VERSION }}-windows-release
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          from="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p godot/templates
+          curl -fsSL "$from/Godot_v${GODOT_VERSION}-stable_mono_win64.zip" -o godot.zip
+          curl -fsSL "$from/Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz" -o templates.zip
+          7z x -y -ogodot/editor godot.zip > /dev/null
+          7z e -y -ogodot/templates templates.zip "templates/version.txt" "templates/windows_release_x86_64*.exe" > /dev/null
+          rm godot.zip templates.zip
+          ls -l godot/templates
+      - name: Put them where Godot looks
+        run: |
+          to="$(cygpath "$APPDATA")/Godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$to"
+          cp godot/templates/* "$to/"
+          bin=$(find godot/editor -name 'Godot_v*_console.exe' | head -n 1)
+          test -n "$bin"
+          echo "GODOT=$PWD/$bin" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          dotnet build game/Saltopto.Game.csproj
+          "$GODOT" --headless --path game --import
+          mkdir -p out
+          "$GODOT" --headless --path game --export-release Windows "$(cygpath -w "$PWD/out/$PROGRAM")" 2>&1 | tee export.log
+          test -s "out/$PROGRAM"
+          ls -l out
+      - name: Notices
+        run: |
+          "$GODOT" --headless --script tools/licences.gd -- "$(cygpath -w "$PWD/engine.txt")"
+          net="$(cygpath "$(dirname "$(command -v dotnet)")")"
+          {
+            echo "SALTOPTO: code GPLv3, assets CC BY-SA 4.0. Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME"
+            for f in CREDITS.md LICENSE engine.txt "$net/LICENSE.txt" "$net/ThirdPartyNotices.txt"; do
+              test -s "$f"
+              printf '\n\n======== %s\n\n' "$(basename "$f")"
+              cat "$f"
+            done
+          } > out/LICENSES.txt
+      - name: Try it, away from the project
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory "$env:RUNNER_TEMP\try"
+          Copy-Item "out\$env:PROGRAM" $dir
+          foreach ($run in @(@('menu', '--menu --lang=cs'), @('play', '--play --unit=Heavy --mates=scout@0,hopper@0 --lang=cs'))) {
+            $log = "$dir\$($run[0]).log"
+            $p = Start-Process "$dir\$env:PROGRAM" -ArgumentList "--headless --log-file `"$log`" --quit-after 600 -- $($run[1])" -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); Get-Content $log; throw "$($run[0]): does not end" }
+            Get-Content $log
+            if ($p.ExitCode -ne 0) { throw "$($run[0]): exit code $($p.ExitCode)" }
+            if (-not (Select-String -Quiet 'Saltopto boot OK' $log)) { throw "$($run[0]): did not start" }
+            if (Select-String -Quiet 'Exception|has no file yet|Czech texts|SCRIPT ERROR' $log) { throw "$($run[0]): errors" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: Saltopto-windows
+          path: out/
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "out/$PROGRAM" out/LICENSES.txt --verify-tag --title "Saltopto $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
