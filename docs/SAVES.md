@@ -38,6 +38,7 @@ What is over in a second or two:
 - packets on the air, and a turn on the spot that is not registered on the map yet;
 - the explorer's plan (I has to be pressed again) and the event log;
 - of the pictures the last 40 and all in which something was recognised (`BaseStation.StillsKept`);
+- the numbers of the pictures: a camera counts from 1 again;
 - the state of the random number streams: a run goes on differently than it would have without the save, but the same way
   every time it is loaded.
 

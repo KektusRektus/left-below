@@ -115,6 +115,8 @@ public partial class Main : Node
     {
         if (_screen is not null)
         {
+            // (left from the pause menu: the stalker's loop would stay silent in the next run)
+            if (_screen is TerminalView) { _music.SetPaused(false); _music.SetStalked(false); _music.StopSting(); }
             RemoveChild(_screen);
             _screen.QueueFree();
         }
