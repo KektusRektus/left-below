@@ -66,6 +66,21 @@ jobs:
           "$GODOT" --headless --path game --export-release Windows "$(cygpath -w "$PWD/out/$PROGRAM")" 2>&1 | tee export.log
           test -s "out/$PROGRAM"
           ls -l out
+      - name: It wears its own icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path "out\$env:PROGRAM").Path
+          $got = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+          $want = [System.Drawing.Icon]::new((Resolve-Path game\icon.ico).Path, $got.Width, $got.Height).ToBitmap()
+          $off = 0
+          foreach ($y in 0..($got.Height - 1)) { foreach ($x in 0..($got.Width - 1)) {
+            $a = $got.GetPixel($x, $y); $b = $want.GetPixel($x, $y)
+            $off += [Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)
+          } }
+          $off /= 3 * $got.Width * $got.Height
+          "icon $($got.Width) x $($got.Height), mean difference $off of 255"
+          if ($off -gt 8) { throw "the program has another icon" }
       - name: Notices
         run: |
           "$GODOT" --headless --script tools/licences.gd -- "$(cygpath -w "$PWD/engine.txt")"

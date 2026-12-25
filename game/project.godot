@@ -14,6 +14,8 @@ config/name="Left Below"
 config/description="Remotely operated hopping robots in dark bunkers. Sensors only."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
 
 [dotnet]
 
