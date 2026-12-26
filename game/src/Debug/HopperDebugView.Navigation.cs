@@ -18,6 +18,8 @@ public partial class HopperDebugView
 
     /// <summary>The unit this one goes after (null: nobody).</summary>
     public HopperDebugView? Leader => _nav is { State: NavState.Following } ? _leader : null;
+    /// <summary>How often it got to where it was sent.</summary>
+    public int RoutesDone { get; private set; }
     /// <summary>On its way to where it was sent.</summary>
     public bool Going => _nav is { State: NavState.Going };
     /// <summary>What the navigation is at, for the telemetry.</summary>
@@ -143,7 +145,7 @@ public partial class HopperDebugView
         Vec2? ahead = _leader is { Afoot: true } l && l._station.LastFrame is { } lead ? new Vec2(lead.Position.X, lead.Position.Y) : null;
         if (n.State == NavState.Following && ahead is null) n.Keep = 0.1; // (to where the other one left: the lift)
         if (n.Step(_world.Time, new Vec2(f.Position.X, f.Position.Y), f.Attitude.Yaw, Autopilot.Busy(_unit), stuck, ahead) is { } order) Autopilot.Send(_unit, order, _world.Time);
-        if (n.State == NavState.Arrived) CommandReport = "Arrived";
+        if (n.State == NavState.Arrived) { CommandReport = "Arrived"; RoutesDone++; }
         else if (n.State == NavState.Blocked) CommandReport = "No way through on the map";
     }
 

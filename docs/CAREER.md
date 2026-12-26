@@ -7,12 +7,13 @@ over. The rules are in `sim/Play/Career.cs`, the screen in `game/src/Menu/Depot.
 A new career has a bare hopper (it carries 30 g), two relays and the training site next to the depot. The relays are the one
 thing besides the hopper because no target in any bunker is within reach of the radio at the entry.
 
-The **training site** (`Mission.Course`, `Drill`) is a small bunker with nothing alive in it, no traps, no bodies and no losses. An
-instructor talks the operator through it (`LessonPlate`): the empty map, the model of the drone, turning, moving, a relay, taking scans
-back, the cabinet, the way out. A line goes on with ENTER, or when what it asks for is done; what was done before it was asked for is
-read all the same. Until the model appears nothing runs. From the eighth line on the instructor's own small drone follows the unit
-(`EscortPlate`): the unit as it really is, in the middle of the picture, seen from the side the map is seen from. It exists only here. The
-course can be repeated; it pays once. Units that stay in it come back.
+The **training site** (`Mission.Course`, `Drill`) is a small bunker with nothing alive in it, no traps, no bodies and no losses. Nobody's
+own units go there: the depot lends a tracked one with a camera and a microphone (`Drill.Loan`), which does not fall over. An instructor
+talks the operator through it (`LessonPlate`), one thing at a time: the empty map, the model of the drone, the mouse, turning, driving,
+the camera, sending the unit with a right click, a relay, the tool bar, taking scans back, the cabinet, the way out. A line goes on with ENTER, or when what it asks for is
+done; what was done before it was asked for is read all the same. Until the model appears nothing runs. From then on the instructor's own
+small drone follows the unit (`EscortPlate`): the unit as it really is, in the middle of the picture, seen from the side the map is seen from. It
+exists only here. The course can be repeated; it pays once. A new career opens with it chosen, and with nothing else on the screen to decide.
 
 ## The tech tree
 T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.cs` for the screen). Every box is one of these:

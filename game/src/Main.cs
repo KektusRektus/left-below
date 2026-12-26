@@ -65,6 +65,16 @@ public partial class Main : Node
                     var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
                     foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = p.EndsWith(":R") ? MouseButton.Right : MouseButton.Left, Position = at, GlobalPosition = at, Pressed = down });
                 });
+            else if (a.StartsWith("--drag=")) // the view turned and zoomed by hand, as in --drag=300:-40@3 (smoke runs)
+                At(a["--drag=".Length..], p =>
+                {
+                    Vector2 at = GetViewport().GetVisibleRect().Size / 2, by = new(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
+                    void Button(MouseButton b, bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = b, Position = at, GlobalPosition = at, Pressed = down });
+                    Button(MouseButton.Left, true);
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = at + by, GlobalPosition = at + by, Relative = by });
+                    Button(MouseButton.Left, false);
+                    for (int i = 0; i < 6; i++) { Button(i < 3 ? MouseButton.WheelUp : MouseButton.WheelDown, true); Button(i < 3 ? MouseButton.WheelUp : MouseButton.WheelDown, false); }
+                });
             else if (a.StartsWith("--hover=")) // the mouse rests at window pixels, as in --hover=700:400@3
                 At(a["--hover=".Length..], p =>
                 {

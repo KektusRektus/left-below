@@ -62,6 +62,7 @@ public partial class TerminalView : Control
     private ReviewPanel _review = null!;
     private LessonPlate _lesson = null!;
     private EscortPlate _escort = null!;
+    private VBoxContainer _voice = null!;
     private Panel _curtain = null!;
     private HudPlate _missionPlate = null!;
     private InstrumentPanel? _instruments;
@@ -215,7 +216,7 @@ public partial class TerminalView : Control
         _lesson = new LessonPlate();
         _lesson.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         _lesson.Next += NextLesson;
-        var voice = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End }; // (it grows upwards from the tool bar)
+        VBoxContainer voice = _voice = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End }; // (it grows upwards from the tool bar)
         voice.SetAnchorsPreset(LayoutPreset.FullRect);
         voice.OffsetBottom = -Edge - 38 - 72;
         voice.AddChild(_lesson);
@@ -284,10 +285,13 @@ public partial class TerminalView : Control
         _right.OffsetLeft = -Edge - w;
         _cam.CustomMinimumSize = new Vector2(w, w * 0.75f + 62);
         _right.OffsetTop = _bigCam && _escort.Visible ? Edge + 44 : Edge; // (under the compass)
+        _voice.OffsetRight = 0;
+        if (_instrumentPanel is { } scope) scope.Visible = !_escort.Visible; // (no room for it under two pictures)
         if (!_escort.Visible) return;
         // (the drone's picture has to be looked at while driving: more of the window, and the unit's own camera under it)
         w = Mathf.Clamp(Size.X * (_bigCam ? 0.46f : 0.36f), 340, 1100);
         _right.OffsetLeft = -Edge - w;
+        _voice.OffsetRight = -Mathf.Max(0, w - 200); // (what is said stands beside the pictures, not on them)
         _escort.CustomMinimumSize = new Vector2(w, Mathf.Min(w * 0.68f, Size.Y * 0.62f));
         _cam.CustomMinimumSize = new Vector2(w, Size.Y * 0.32f);
     }

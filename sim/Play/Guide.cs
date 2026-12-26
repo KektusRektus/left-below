@@ -91,6 +91,8 @@ public static class Drill
     public const int Id = -1, Pay = 60;
     /// <summary>A small and nearly empty bunker, always the same one.</summary>
     public const int Seed = 11;
+    /// <summary>What the depot lends for it, whoever's units stand there: it does not fall over, sees all round, has a camera and hears.</summary>
+    public static readonly Crew Loan = new(UnitKind.Tracks, Pack.Of("camera", "microphone")) { Name = "Trainer" };
     public static readonly Place Ground = new(Id, "Training site", Region.Depot + new Numerics.Vec2(-1.1, -1.4), new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
     {
         Floors = 1, Target = 0, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Dressing = 0.5, Doors = 0, Salvage = 3, Kind = JobKind.Training,

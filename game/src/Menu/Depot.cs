@@ -247,12 +247,14 @@ public partial class Depot : Control
             return;
         }
         Work(Column(three, "Map", 1.5f));
-        Team(Column(three, "Team", 1.1f));
-        Shop(Column(three, "Shop", 1.1f));
+        bool course = Work()[Math.Clamp(_contract, 0, Work().Count - 1)].Kind == JobKind.Training;
+        if (course) Lent(Column(three, "Training", 1.1f));
+        else Team(Column(three, "Team", 1.1f));
+        if (!course || _career.Trained || _career.Runs > 0) Shop(Column(three, "Shop", 1.1f));
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
-        var go = new MainButton("Deploy ▸");
+        var go = new MainButton(course ? "Start training ▸" : "Deploy ▸");
         go.Pressed += Go;
         actions.AddChild(go);
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
@@ -266,6 +268,21 @@ public partial class Depot : Control
 
     /// <summary>All there is to do: the bunkers on the map, and the training ground.</summary>
     private List<Contract> Work() => new(_career.Offers()) { _career.Course() };
+
+    /// <summary>What the course is and what it is done with, for whoever has never seen any of this.</summary>
+    private void Lent(VBoxContainer v)
+    {
+        void Say(string text, Color colour)
+        {
+            Label l = TerminalStyle.Text(text, TerminalStyle.Type.Body, colour);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            v.AddChild(l);
+        }
+        v.AddChild(TerminalStyle.Text("T-01 TRAINER · ON LOAN", TerminalStyle.Type.Title, TerminalStyle.Acc));
+        Say("Tracked drone of the depot, with a camera. It does not fall over. Your own units stay here.", TerminalStyle.Ink);
+        Say("The instructor says what to do, one step after another: the mouse, driving, the map, the signal, the way back. About ten minutes. Nothing can be lost.", TerminalStyle.Ink);
+        if (!_career.Trained) Say("After that: choose a site on the map, equip your unit, deploy.", TerminalStyle.MutedStrong);
+    }
 
     /// <summary>The map, and what is known of the bunker chosen on it.</summary>
     private void Work(VBoxContainer v)
@@ -568,6 +585,13 @@ public partial class Depot : Control
         Contract c = Work()[_contract];
         var crew = new List<Crew>();
         var used = new List<int>();
+        if (c.Kind == JobKind.Training)
+        {
+            // (with the depot's own unit)
+            _sounds?.Play("ui_confirm");
+            Deploy?.Invoke(new Job(c, _career.Go(c) with { Kinds = _kinds }, System.Array.Empty<int>()));
+            return;
+        }
         foreach (var (at, pack, on) in _team)
         {
             if (KindOf(_career.Units[at]) is not { } k) { _said = "Design file missing"; Draw_(); return; }

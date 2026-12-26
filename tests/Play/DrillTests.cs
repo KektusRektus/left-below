@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace LeftBelow.Tests.Play;
 
-/// <summary>The training ground, and the first jobs, with what everybody starts with: a bare hopper.</summary>
+/// <summary>The training ground with the tracked unit it lends, and the first jobs with what everybody starts with: a bare hopper.</summary>
 public class DrillTests(ITestOutputHelper o)
 {
     private static readonly Crew Bare = new(UnitKind.Hopper, Pack.Empty);
@@ -50,10 +50,13 @@ public class DrillTests(ITestOutputHelper o)
         var x = new Expedition(c.Go(job, Bare));
         TeamUnit u = x.Team[0];
         Site s = u.Site;
-        var h = (Hopper)u.Robot;
-        int cells = 0, erased = 0;
+        var h = (LeftBelow.Sim.Robots.Walkers.WalkerRobot)u.Robot;
+        Assert.Same(UnitKind.Tracks, u.Kind);
+        Assert.True(h.Params.HasCamera && h.Params.Shotgun is null); // (whatever was asked to go)
+        int cells = 0, erased = 0, sent = 0;
+        bool looked = false;
         Mission m = s.Mission;
-        MissionEvidence Seen(Site _) => new(0, (_, _) => 0, (_, _) => cells) { Erased = erased };
+        MissionEvidence Seen(Site _) => new(0, (_, _) => 20 * cells, (_, _) => cells) { Erased = erased, Looked = looked, Sent = sent };
         string Step() { x.Check(Seen); return m.Now?.Id ?? "done"; }
         // the talk before anything runs
         Assert.Equal("hello", m.Now!.Id);
@@ -62,26 +65,33 @@ public class DrillTests(ITestOutputHelper o)
         Assert.True(m.Held && m.Next());
         Assert.Equal("model", Step());
         Assert.False(m.Held);
+        Assert.True(m.Escorted);
         Assert.True(m.Next());
+        Assert.Equal("mouse", Step());
+        Assert.Equal("mouse", Step());
+        looked = true;
         h.Reset(s.Level.Spawn, 0);
         Assert.Equal("spin", Step());
         Assert.False(m.Waits);
         Assert.False(m.Next()); // it has to be done, not read
         for (int i = 1; i < 11; i++) { h.Reset(s.Level.Spawn, i * 0.5); Assert.Equal("spin", Step()); }
         h.Reset(s.Level.Spawn, 6.2);
-        Assert.Equal("move", Step());
+        Assert.Equal("drive", Step());
         Vec2 way = s.Level.NearestWalked(new Vec2((m.Cabinet.X0 + m.Cabinet.X1) / 2, (m.Cabinet.Y0 + m.Cabinet.Y1) / 2));
-        Assert.Equal("move", Step());
+        Assert.Equal("drive", Step());
         h.Reset(way, 0);
+        Assert.Equal("camera", Step());
+        Assert.True(m.Next());
+        Assert.Equal("send", Step());
+        Assert.Equal("send", Step()); // it is there, but not by itself
+        sent = 1;
         Assert.Equal("relay", Step());
         Assert.Equal("relay", Step());
-        Assert.False(m.Escorted);
-        Assert.Equal(2, h.Radio!.RelaysLeft); // they were issued
+        Assert.True(h.Radio!.RelaysLeft >= 2);
         h.Radio.DropRelay(h.Position);
         Assert.Equal("anchor", Step());
         Assert.True(m.Next());
-        Assert.Equal("drone", Step());
-        Assert.True(m.Escorted);
+        Assert.Equal("help", Step());
         // what was done before it was asked for is read all the same
         erased = 1;
         Assert.True(m.Next());
@@ -90,14 +100,14 @@ public class DrillTests(ITestOutputHelper o)
         Assert.True(m.Waits && m.Next());
         Assert.Equal("cabinet", Step());
         Assert.Contains(x.Marks(s), k => k.Name == "CABINET");
-        Assert.Equal(5, m.Objectives.Count);
+        Assert.Equal(7, m.Objectives.Count);
         cells = 50;
         Assert.Equal("home", Step());
         Assert.False(m.Waits);
         Assert.True(x.GoalMet);
         // in the middle of a save as well
         Expedition again = Expedition.Resume(RunState.Parse(x.Save().Write())!, UnitKind.All, out _)!;
-        again.Check(_ => new MissionEvidence(0, (_, _) => 0, (_, _) => cells));
+        again.Check(_ => new MissionEvidence(0, (_, _) => 20 * cells, (_, _) => cells));
         Assert.Equal("home", again.At(0).Mission.Now!.Id);
         h.Reset(s.Level.Spawn, 0);
         s.World.Run(1.5);
@@ -111,7 +121,7 @@ public class DrillTests(ITestOutputHelper o)
         Assert.Equal(c.Offers().Select(q => q.Pay), next.Offers().Select(q => q.Pay)); // it counts as no run
         Assert.Equal(0, next.Course().Pay);
         // given up half way: nothing is paid and nothing is lost
-        var y = new Expedition(c.Go(job, Bare));
+        var y = new Expedition(c.Go(job));
         var (same, _) = c.Settle(job, y, new[] { 0 }, _ => 0);
         Assert.Equal(c.Write(), same.Write());
     }
@@ -127,8 +137,8 @@ public class DrillTests(ITestOutputHelper o)
         Aabb b = x.At(0).Mission.Cabinet;
         Vec2 t = l.NearestWalked(new Vec2((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2));
         var at = new Vec3(t.X, t.Y, 0.1);
-        var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(Bare), l.Terrain, new Rng(1), l.Base);
-        Assert.Equal(2, link.Params.MaxRelays);
+        var link = new LeftBelow.Sim.Radio.RadioLink(x.Setup.RadioOf(Drill.Loan), l.Terrain, new Rng(1), l.Base);
+        Assert.True(link.Params.MaxRelays >= 2);
         bool[] walk = l.Walk();
         var cells = Enumerable.Range(0, walk.Length).Where(k => walk[k]).Where((_, i) => i % 23 == 0)
             .Select(k => new Vec3(l.Terrain.Origin + (k % l.OpenN + 0.5) * l.OpenCell, l.Terrain.Origin + (k / l.OpenN + 0.5) * l.OpenCell, 0.1)).ToList();

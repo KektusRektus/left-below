@@ -23,6 +23,10 @@ public partial class OrbitCamera : Camera3D
         set { _turns = value; _headed = null; }
     }
     private bool _turns;
+    /// <summary>The operator has turned the view by hand, and zoomed (the training asks for it).</summary>
+    public bool Tried => _swung > 40 && _zoomed > 2;
+    private float _swung;
+    private int _zoomed;
     private float? _headed;
     private bool _dragging;
 
@@ -42,12 +46,14 @@ public partial class OrbitCamera : Camera3D
                 Distance = Mathf.Min(80f, Distance / 0.9f);
                 break;
             case InputEventMouseMotion mm when _dragging:
+                _swung += Mathf.Abs(mm.Relative.X) * 0.3f;
                 YawDeg -= mm.Relative.X * 0.3f;
                 PitchDeg = Mathf.Clamp(PitchDeg - mm.Relative.Y * 0.3f, -89f, -5f);
                 break;
             default:
                 return;
         }
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown }) _zoomed++;
         UpdateTransform();
     }
 

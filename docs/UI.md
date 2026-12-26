@@ -94,6 +94,14 @@ Over the camera's still there is a cross for every weapon fixed to the hull (gun
 goes at 4 m (`Aim`), with a ring as wide as it scatters there. Grey: it cannot fire. The cross follows the camera's tilt and
 is not there when the camera looks elsewhere.
 
+## Sending units, and following
+- **Right click** on the map sends the driven unit there, whatever it moves on. The base station finds the way on the shared map (`Navigator`,
+  `GroundPlan`); a blue ring marks the place, a dashed line the way. Any movement key takes the unit back.
+- **F**: the other units on the level come after the driven one; again: they stay. A right click on a unit in the team list, or on its model on
+  the map, does it for one pair, R lists it as well. The list says after whom each one goes. At a lift they wait.
+- W is forward for every unit, the hopper included: where its front points, however the map is turned.
+- **Shift+F**: the map goes along with the unit, turns with it, or is free (WASD moves it).
+
 ## Radio path on the map
 A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;
 the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:

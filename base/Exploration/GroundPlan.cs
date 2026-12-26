@@ -154,24 +154,6 @@ public sealed class GroundPlan
     }
 
     public Vec2 Centre(int s) => new(_b.Origin + (s % _n + 0.5) * Cell, _b.Origin + (s / _n + 0.5) * Cell);
-
-    /// <summary>For a look at it: # blocked, + too near, . seen, blank unknown.</summary>
-    public string Draw(Vec2 mid, double r, Func<Vec2, bool>? truth = null)
-    {
-        var s = new System.Text.StringBuilder();
-        for (double y = mid.Y + r; y > mid.Y - r; y -= Cell)
-        {
-            for (double x = mid.X - r; x < mid.X + r; x += Cell)
-            {
-                int q = Index(new Vec2(x, y));
-                char c = q < 0 ? ' ' : Math.Abs(x - mid.X) < 0.05 && Math.Abs(y - mid.Y) < 0.05 ? '@' : Blocked(q) ? truth?.Invoke(new Vec2(x, y)) == true ? 'X' : '#' : _off[q] < _half ? '+' : _seen[q] ? '.' : ' ';
-                s.Append(c);
-            }
-            s.Append('\n');
-        }
-        return s.ToString();
-    }
-
     /// <summary>Somebody has seen the ground there.</summary>
     public bool Seen(Vec2 p) => Index(p) is >= 0 and var s && _seen[s];
 

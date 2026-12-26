@@ -230,6 +230,8 @@ public partial class LevelDebugView : Node3D
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
         { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == LeftBelow.Sim.Protocol.Sighting.Hostile && d.Confidence >= LeftBelow.Sim.Missions.Mission.Certain))),
             Erased = on.Sum(v => v.Station.Erasures),
+            Looked = _camera.Tried,
+            Sent = on.Sum(v => v.RoutesDone),
             Signal = on.Max(v => v.Station.Instruments.Strongest),
             Readings = k => on.Sum(v => v.Station.Instruments.CountOf(k switch
             {

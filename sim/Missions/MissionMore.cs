@@ -114,25 +114,31 @@ public sealed partial class Mission
     {
         new("hello", "Welcome to the unmanned systems operator training grounds. This training covers the basics of drone controls, tasks and dangers."),
         new("view", "This is the operator view. Notice that nothing is here yet. Each drone has some form of sensors and sends what they measure by radio. The base station joins it all into one point cloud, the one you are about to see."),
-        new("model", "This model represents your drone. It stands where the drone believes it is, in relation to the map it built."),
+        new("model", "This model represents your drone. It stands where the drone believes it is, in relation to the map it built. For this training you have a tracked one on loan. It is slow, but it does not fall over, and nothing down here can hurt it. A small training drone flies behind it and shows it as it really is, in the picture on the right. On a real job there is no such picture."),
+        new("mouse", "First the view. Hold the left mouse button and drag: you walk round the drone, while the drone itself stays where it is. The wheel brings you closer and takes you further away.",
+            "Turn the view and zoom (mouse)", "LEFT BUTTON + DRAG: turn the view. WHEEL: zoom."),
         new("spin", "To start a map, a good strategy is to first rotate on the spot. This goes for any type of drone. It also builds a picture of the entrance, which the map will use as a reference.",
             "Turn once around (C)", "C: one full turn. Q and E: turn by hand."),
-        new("move", "As you move forward and scan more surfaces, they are added to the map. Go 3 m into the bunker.",
-            "Go 3 m into the bunker (WASD)", "W A S D: move, as seen on the screen. Right mouse button: a hopper goes there by itself."),
+        new("drive", "Now drive it. W is always forward for the drone, where its front points, no matter how you have turned the view. This goes for every drone you will ever have. As you move and scan more surfaces, they are added to the map.",
+            "Drive 1 m by hand (W A S D)", "W: forward. S: back. A and D: turn. SHIFT: slowly. SHIFT + F: the view turns with the drone."),
+        new("camera", "Below the training drone is the picture from your own camera. It has a small lamp and sees a few metres. Use the map to find your way, and the camera to see what a thing is.",
+            null, "PAGE UP and PAGE DOWN: tilt the camera. F10: larger picture."),
+        new("send", "You do not have to drive all the time. Click a place on the map with the right mouse button: the drone finds its own way there, round everything it has scanned so far. Any movement key gives it back to you.",
+            "Send the drone 3 m from the entry (right click)", "RIGHT CLICK on the map: go there. A blue ring marks the place, a dashed line the way."),
         new("relay", "The line on the map is the link between the drone and the base station. Concrete walls block it, so you must use relays, which resend the signal. Drones also resend it for each other. Place a relay before the signal is gone, not after.",
             "Drop a relay (X)", "X: drop a relay."),
         new("anchor", "Relays do not move. The map uses them as fixed points, and that helps to keep it true to reality."),
-        new("drone", "Now I realise that this may be overwhelming, and controlling a hopper by the map alone is no easy task. So, for this training only, I sent a small drone behind you to give you a visual reference.",
-            null, "F10: larger picture."),
+        new("help", "You need not remember any of this. The squares at the bottom are the tools of the drone you are driving, each with its key. Rest the mouse on one and it says what it is for; a click does the same as the key.",
+            null, "F9: list of all keys."),
         new("rollback", "You may notice that the point cloud is not entirely true to reality. When a drone gets knocked over, its sensors saturate, the odometry gets lost and the map falls apart. The best way to avoid it is prevention: keep enough overlap between scans. If it happens anyway, roll back the last few seconds of scans. Try it now.",
             "Roll back the scans (BACKSPACE)", "BACKSPACE: erase the last 5 seconds. C: turn around, so that the drone finds its place again."),
         new("cabinet", "Keep a good eye on the state of your map. It is your main tool as an operator. Now try to find the cabinet and scan it.",
-            "Scan the cabinet", "It is somewhere in the dashed circle. Drop your second relay at the next corner on the way. Face it from less than a metre, then from another side."),
-        new("home", "That is the main objective done. Now get back before your battery runs out. Before you extract, you may want to take a look at the modules and telemetry tabs.",
+            "Scan the cabinet", "It is somewhere in the dashed circle. Drop another relay at the next corner on the way. Drive up to it, closer than a metre, then look at it from another side."),
+        new("home", "That is the main objective done. Now get back before your battery runs out. Before you extract, you may want to take a look at the modules and telemetry tabs. Your own first unit is a hopper. It moves by jumping and it can fall, but everything you have learned here works the same.",
             "Return to entry and extract (U twice)", "U at the entry: fresh battery. U again: extract. F6: modules. F7: telemetry."),
     };
 
-    private static readonly int Escort = Index("drone");
+    private static readonly int Escort = Index("model");
     private static int Index(string id) { for (int i = 0; i < Course.Count; i++) if (Course[i].Id == id) return i; return -1; }
 
     private int _step;
@@ -193,14 +199,20 @@ public sealed partial class Mission
             }
         }
 
+        bool Away(double far)
+        {
+            foreach (IRobot u in units) if (MathUtil.Hypot(u.Position.X - _spawn.X, u.Position.Y - _spawn.Y) > far) return true;
+            return false;
+        }
+
         bool Did(string id)
         {
             switch (id)
             {
                 case "spin": return Array.Exists(_turned, t => Math.Abs(t) > 5.5);
-                case "move":
-                    foreach (IRobot u in units) if (MathUtil.Hypot(u.Position.X - _spawn.X, u.Position.Y - _spawn.Y) > 3) return true;
-                    return false;
+                case "mouse": return seen.Looked;
+                case "drive": return Away(1);
+                case "send": return seen.Sent > 0 && Away(3);
                 case "relay":
                     foreach (IRobot u in units) if (u.Radio is { Relays.Count: > 0 }) return true;
                     return false;

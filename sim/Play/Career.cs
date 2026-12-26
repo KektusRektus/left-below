@@ -187,7 +187,7 @@ public sealed record Career
         return (int)(10 * Math.Round((60 + 70 * d.Chassis.BodyMass + parts) / 10));
     }
 
-    /// <summary>What a team's spools cost for one run: they stay in the bunker. The training ground gives them.</summary>
+    /// <summary>What a team's spools cost for one run: they stay in the bunker. (On the training ground nobody takes any.)</summary>
     public static int SpoolsOf(Contract c, IEnumerable<Crew> team)
     {
         int sum = 0;
@@ -343,7 +343,7 @@ public sealed record Career
     }
 
     /// <summary>The run a contract makes with these units, with everything the depot has improved.</summary>
-    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(team);
+    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(c.Kind == JobKind.Training ? new[] { Drill.Loan } : team);
 
     /// <summary>After a run: pay, finds, losses, what became known. <paramref name="used"/>: where each of the team's units
     /// stood in <see cref="Units"/>.</summary>

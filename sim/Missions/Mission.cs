@@ -52,6 +52,10 @@ public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, in
     public Func<HazardKind, int>? Readings { get; init; }
     /// <summary>How often the operator took scans back.</summary>
     public int Erased { get; init; }
+    /// <summary>The operator has turned the view and zoomed.</summary>
+    public bool Looked { get; init; }
+    /// <summary>Places units found their way to by themselves.</summary>
+    public int Sent { get; init; }
 }
 
 /// <summary>
