@@ -48,7 +48,7 @@ public sealed partial class World
         public required IRobot For;
         /// <summary>Lean: where the pelvis is, which way is out of cover. Cross: from where to where.</summary>
         public required Vec3 At, Way;
-        public required double Yaw, Length, Start;
+        public required double Yaw, Length, Low, Start;
         /// <summary>How far it is out [0..1], and since when it goes back.</summary>
         public double Out;
         public bool Back, Caught;
@@ -193,14 +193,20 @@ public sealed partial class World
 
     private const double Tall = 0.83, LeanBy = 0.95;
 
+    /// <summary>How far down it crouches, as a part of standing: low first, a small unit's camera does not see much higher up.</summary>
+    private static readonly double[] Crouches = { 0.55, 0.75, 1 };
+
     /// <summary>Behind a corner: straight and hidden at 0, head and shoulder past it at 1.</summary>
-    private static Vec3[] Leaning(double s, Vec3 at, Vec3 way, double yaw, double k)
+    private static Vec3[] Leaning(double s, Vec3 at, Vec3 way, double yaw, double k, double low)
     {
         Vec3 left = new(-Math.Sin(yaw), Math.Cos(yaw), 0);
         double side = Vec3.Dot(left, way) > 0 ? 1 : -1, roll = -side * LeanBy * k;
         Mat3 turn = Mat3.FromYawPitchRoll(yaw, 0.05, roll);
-        Vec3 down = turn.TransposeMultiply(new Vec3(0, 0, -1)), pelvis = at - way * (0.32 * (1 - k)) + new Vec3(0, 0, Tall * s - at.Z);
-        return Joint.Pose(s, pelvis, turn, 0.12, down, down, down, down, down, down, down, down);
+        Vec3 down = turn.TransposeMultiply(new Vec3(0, 0, -1)), pelvis = at - way * (0.32 * (1 - k)) + new Vec3(0, 0, low * Tall * s - at.Z);
+        // (knees forward as far as it crouches, the feet stay on the floor)
+        double bend = Math.Acos(low), c = Math.Cos(yaw) * Math.Sin(bend), d = Math.Sin(yaw) * Math.Sin(bend);
+        Vec3 thigh = turn.TransposeMultiply(new Vec3(c, d, -low)), shin = turn.TransposeMultiply(new Vec3(-c, -d, -low));
+        return Joint.Pose(s, pelvis, turn, 0.12, thigh, thigh, shin, shin, down, down, down, down);
     }
 
     /// <summary>A stiff walk; <paramref name="gone"/> metres of it are behind it.</summary>
@@ -229,39 +235,48 @@ public sealed partial class World
     {
         Vec3 eye = EyeOf(u);
         double yaw = u.Attitude.Yaw, half = 0.42 * u.Camera!.Params.HorizontalFov;
-        // where the view jumps from something near to something far there is an edge to look round
+        // where the view jumps from something near to something far there is an edge to look round: a wall for one that
+        // stands, a cabinet will do for one that crouches
+        double low = Crouches[(int)(rng.NextDouble() * Crouches.Length)], high = 0.35 + 0.8 * low;
+        // (looked for along the camera's own view of a head some 3.5 m away: what stands before the lens is in the way)
+        double rise = (high - eye.Z) / 3.5, flat = 1 / Math.Sqrt(1 + rise * rise);
         const int Rays = 72;
         Span<double> far = stackalloc double[Rays + 1];
         for (int i = 0; i <= Rays; i++)
         {
             double a = yaw - half + 2 * half * i / Rays;
-            far[i] = Terrain.RayAll(eye with { Z = 1.15 }, new Vec3(Math.Cos(a), Math.Sin(a), 0), 9, null)?.T ?? 9;
+            far[i] = flat * (Terrain.RayAll(eye, new Vec3(Math.Cos(a), Math.Sin(a), rise) * flat, 9, null)?.T ?? 9);
         }
         int first = (int)(rng.NextDouble() * Rays);
-        for (int k = 0; k < Rays; k++)
+        // (corners close by first: far away it is only a few points of the picture)
+        for (int k = 0; k < 2 * Rays; k++)
         {
             int i = (first + k) % Rays;
             double near = Math.Min(far[i], far[i + 1]);
-            if (near is < 2.2 or > 5.4 || Math.Abs(far[i] - far[i + 1]) < 0.9) continue;
+            if (near is < 2.2 or > 5.4 || near < 3.6 != k < Rays || Math.Abs(far[i] - far[i + 1]) < 0.9) continue;
             // (left is where the angle grows)
             int open = far[i] > far[i + 1] ? -1 : 1;
             double a = yaw - half + 2 * half * (i + 0.5) / Rays;
             Vec3 dir = new(Math.Cos(a), Math.Sin(a), 0), way = new Vec3(-dir.Y, dir.X, 0) * open, edge = eye with { Z = 0 } + dir * near;
             foreach (double behind in new[] { 0.3, 0.45, 0.65 })
-                foreach (double aside in new[] { 0.16, 0.25, 0.34, 0.43 })
+                foreach (double aside in new[] { 0.08, 0.16, 0.25, 0.34, 0.43 })
                 {
                     Vec3 at = edge + dir * behind - way * aside;
                     if (!Stands(level, at) || !Stands(level, at - way * 0.3)) continue;
                     double face = Math.Atan2(-dir.Y, -dir.X);
-                    Vec3[] hid = Leaning(look.Scale, at, way, face, 0), all = Leaning(look.Scale, at, way, face, 1);
+                    Vec3[] hid = Leaning(look.Scale, at, way, face, 0, low), all = Leaning(look.Scale, at, way, face, 1, low);
                     if (!Fits(hid) || !Fits(all)) continue;
                     int shoulder = Vec3.Dot(all[Joint.ShoulderL] - all[Joint.ShoulderR], way) > 0 ? Joint.ShoulderL : Joint.ShoulderR;
-                    if (!Framed(u, all[Joint.Head]) || !Clear(eye, all[Joint.Head]) || !Clear(eye, all[Joint.Head] - way * 0.07) || !Clear(eye, all[shoulder])) continue;
+                    if (!Framed(u, all[Joint.Head]) || !Clear(eye, all[Joint.Head]) || !Clear(eye, all[Joint.Head] - way * 0.07)) continue;
+                    // (all but one of these: enough of it to be somebody)
+                    int bits = 0;
+                    foreach (Vec3 q in new[] { all[Joint.Head] + new Vec3(0, 0, 0.14), all[Joint.Head] - new Vec3(0, 0, 0.1), all[Joint.Neck], all[shoulder] }) if (Clear(eye, q)) bits++;
+                    if (bits < 3) continue;
                     bool hidden = true;
                     foreach (int j in new[] { Joint.HipL, Joint.HipR, Joint.Waist, Joint.KneeL, Joint.KneeR, Joint.AnkleL, Joint.AnkleR }) hidden &= !Clear(eye, all[j] + way * 0.06);
                     foreach (Vec3 q in hid) hidden &= !Clear(eye, q + way * 0.1);
                     if (!hidden || !Unseen(u, at with { Z = 1.2 })) continue;
-                    Begin(FigureKind.Lean, look, u, at, way, face, 0, hid);
+                    Begin(FigureKind.Lean, look, u, at, way, face, 0, hid, low);
                     return true;
                 }
         }
@@ -305,12 +320,10 @@ public sealed partial class World
         return null;
     }
 
-    private void Begin(FigureKind kind, RemainsLook look, IRobot u, Vec3 at, Vec3 way, double yaw, double length, Vec3[] pose)
+    private void Begin(FigureKind kind, RemainsLook look, IRobot u, Vec3 at, Vec3 way, double yaw, double length, Vec3[] pose, double low = 1)
     {
-        // (more of it than what lay there: skin on the bones, clothes on them)
-        look = look with { Mummy = true, Attire = look.Attire == Attire.None ? Attire.Uniform : look.Attire };
         var body = new Remains(look, pose);
-        _figure = new Figure { Kind = kind, Body = body, Sight = new Looks.RemainsSight(body, Movable.Nobody), For = u, At = at, Way = way, Yaw = yaw, Length = length, Start = Time };
+        _figure = new Figure { Kind = kind, Body = body, Sight = new Looks.RemainsSight(body, Movable.Nobody), For = u, At = at, Way = way, Yaw = yaw, Length = length, Low = low, Start = Time };
     }
 
     /// <summary>What it does now; it ends hidden, and then it is not there at all.</summary>
@@ -338,7 +351,7 @@ public sealed partial class World
         f.Out = f.Back ? f.Out - dt / (near ? 0.25 : 0.7) : Math.Min(1, f.Out + dt / 1.3);
         if (f.Out <= 0 && f.Back) { _figure = null; return; }
         double k = MathUtil.Clamp(f.Out, 0, 1);
-        f.Body.Stand(Leaning(f.Body.Look.Scale, f.At, f.Way, f.Yaw, k * k * (3 - 2 * k)));
+        f.Body.Stand(Leaning(f.Body.Look.Scale, f.At, f.Way, f.Yaw, k * k * (3 - 2 * k), f.Low));
     }
 
     private List<int> RemainsPassed()

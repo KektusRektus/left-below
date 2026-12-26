@@ -89,7 +89,8 @@ public sealed record Owned(string Unit, double Condition = 1)
 }
 
 /// <summary>What a run came to, line by line [scrap].</summary>
-public sealed record Settlement(MissionResult Result, IReadOnlyList<(string What, double Scrap)> Lines, double Total);
+/// <param name="Mail">What lay in the depot (<see cref="Note.Id"/>; null: nothing).</param>
+public sealed record Settlement(MissionResult Result, IReadOnlyList<(string What, double Scrap)> Lines, double Total, string? Mail = null);
 
 /// <summary>
 /// The operator's business between runs: scrap, units, equipment, upgrades, contracts. A plain record that is written to a
@@ -412,6 +413,9 @@ public sealed record Career
         var notes = new List<string>(Notes);
         foreach (string id in run.Noted) if (!notes.Contains(id)) notes.Add(id);
         if (notes.Count > Notes.Count) lines.Add(($"Notes filed: {notes.Count - Notes.Count}", 0));
+        // (what was found below today is answered next time)
+        string? mail = Plot.Own(Notes) is { Mail: true } m ? m.Id : null;
+        if (mail is not null) notes.Add(mail);
         // (what was swept is on the base station's map, whoever swept it)
         var plans = new List<string>(Plans);
         if (run.Archived is { } drawings && TechTree.Find(drawings) is { } tech && !plans.Contains(drawings))
@@ -437,7 +441,7 @@ public sealed record Career
             Scrap = Scrap + sum, Earned = Earned + sum, Runs = Runs + 1, Completed = Completed + (done ? 1 : 0), Lost = Lost + lost,
             Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Sent = Sent + run.Team.Count,
         }).Christened();
-        return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum));
+        return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum, mail));
     }
 
     // ---------------------------------------------------------------- file

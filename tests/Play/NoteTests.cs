@@ -23,7 +23,7 @@ public class NoteTests
         {
             for (int level = 1; level <= 3; level++) Assert.InRange(NoteBook.All.Count(n => n.Cause == c && n.Level == level), 4, 8);
             Assert.Equal(new[] { 1, 2, 3, 4 }, NoteBook.All.Where(n => n.Cause == c && n.Level == 3).Select(n => n.Number));
-            Assert.Equal(c != Cause.Count, NoteBook.All.Single(n => n.Cause == c && n.Last).Carried); // (the last page of the count is nobody's)
+            if (c != Cause.Operator) Assert.Equal(c != Cause.Count, NoteBook.All.Single(n => n.Cause == c && n.Last).Carried); // (the last page of the count is nobody's)
         }
         Assert.All(NoteBook.All, n => Assert.True(n.English.Length is > 40 and < 900 && n.Czech.Length is > 40 and < 900 && !n.English.Contains("CS:") && n.English != n.Czech, n.Id));
         Assert.True(Plot.Proofs <= 4);
@@ -45,7 +45,7 @@ public class NoteTests
                 int now = Plot.Level(seed, read);
                 Assert.True(now >= level, "back to an earlier level");
                 level = now;
-                IReadOnlyList<string> next = Plot.Next(seed, runs++, 1, read, stalkersOnly: false);
+                IReadOnlyList<string> next = Plot.Next(seed, runs++, 1, read, stalkersOnly: false).Where(id => !NoteBook.Find(id)!.Own).ToList();
                 Assert.True(next.Count is > 0 and <= Plot.PerRun && next.Distinct().Count() == next.Count && !next.Any(read.Contains));
                 foreach (string id in next)
                 {
@@ -64,6 +64,41 @@ public class NoteTests
         Assert.InRange(careers[Cause.Count], 8, 36);
         Assert.All(careers.Values, n => Assert.InRange(n, 8, 80));
         Assert.InRange((double)foreign / second, 0.1, 0.3);
+    }
+
+    [Fact]
+    public void The_operators_own_story_goes_on_in_order_beside_the_other()
+    {
+        Assert.Equal(14, Region.Count); // (the texts say so)
+        var c = new Career { Seed = 5 }.Christened();
+        var own = new List<string>();
+        int runs = 0, lay = 0;
+        while (Plot.Own(c.Notes) is { } due && runs++ < 40)
+        {
+            Contract job = c.Offers()[0];
+            Assert.Equal(!due.Mail, job.Where.Notes.Contains(due.Id));
+            Assert.True(job.Where.Notes.Count(id => NoteBook.Find(id)!.Own) == (due.Mail ? 0 : 1) && job.Where.Notes.Count <= Plot.PerRun + 1);
+            Assert.False(NoteBook.Find(job.Where.Notes[^1])!.Own);
+            var run = new Expedition(c.Go(job, new Crew(UnitKind.Hopper, Pack.Empty)));
+            if (!due.Mail)
+            {
+                lay++;
+                foreach (int floor in Enumerable.Range(0, job.Where.TargetFloor + 1))
+                    foreach (LaidNote n in run.At(floor).Notes.Where(n => n.Note.Own))
+                    {
+                        run.At(floor).World.Place(run.Team[0].Robot, run.At(floor).Level.NearestWalked(new Vec2(n.At.X, n.At.Y)), 0);
+                        if (floor == 0) Assert.Equal("Note scanned", run.ScanNote(run.Team[0]));
+                    }
+            }
+            (Career next, Settlement bill) = c.Settle(job, run, new[] { 0 }, _ => 0);
+            Assert.Equal(due.Mail ? due.Id : null, bill.Mail);
+            if (due.Mail) Assert.Equal(due.Id, next.Notes[^1]);
+            own.AddRange(next.Notes.Skip(c.Notes.Count).Where(id => NoteBook.Find(id)!.Own));
+            Assert.Equal(1, Plot.Level(5, next.Notes)); // (it opens nothing of the other)
+            c = next;
+        }
+        _out.WriteLine($"> {own.Count} in {runs} runs, {lay} of them below");
+        Assert.Equal(NoteBook.All.Where(n => n.Own).Select(n => n.Id), own);
     }
 
     private static PlaySetup With(int seed, params string[] notes) => PlaySetup.Default(seed) with { Unit = UnitKind.Rover, Hazards = HazardLevel.None, Difficulty = Difficulty.Empty, Notes = notes };
@@ -141,7 +176,7 @@ public class NoteTests
         s.World.Place(u.Robot, s.Level.NearestWalked(new Vec2(n.At.X, n.At.Y)), 0);
         run.ScanNote(u);
         (Career next, Settlement bill) = c.Settle(job, run, new[] { 0 }, _ => 0);
-        Assert.Equal(new[] { n.Note.Id }, next.Notes);
+        Assert.Equal(new[] { n.Note.Id, bill.Mail! }, next.Notes); // (and the first of the mail)
         Assert.Contains(bill.Lines, l => l.What == "Notes filed: 1");
         Assert.Equal(1, next.Sent);
         Assert.Equal(1, next.Below);

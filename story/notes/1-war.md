@@ -5,9 +5,9 @@
 ### war-1-1
 form: Letter, not sent · by: Pvt. T. Beck · found: on a body, breast pocket
 
-CS: Anno, dali nám termín dovolenky a pak ho zase vzali. Nikdo neřekl proč. Seržant Holub ho prostě setřel rukávem z tabule. Cestou sem jsem napočítal jedenáct náklaďáků v protisměru, všechny prázdné. Kdyby se táta ptal, je to jenom cvičení. Nám to říkají taky. Schovej mi kolo, ať na něj neprší. T.
+CS: Anno, dali nám termín dovolenky a pak ho zase vzali. Nikdo neřekl proč. Seržant Holub ho prostě setřel rukávem z tabule. Cestou sem jsem napočítal jedenáct náklaďáků v protisměru, všechny prázdné. Kdyby se někdo ptal, je to jenom cvičení. Nám to říkají taky. Moje dopisy dávej někam, kde na ně neprší. T.
 
-EN: Anna, they gave us a date for leave and then took it back. Nobody said why. Sergeant Holub just wiped it off the board with his sleeve. On the way here I counted eleven trucks going the other way, all of them empty. If father asks, it is only an exercise. That is what they tell us too. Put my bicycle somewhere dry. T.
+EN: Anna, they gave us a date for leave and then took it back. Nobody said why. Sergeant Holub just wiped it off the board with his sleeve. On the way here I counted eleven trucks going the other way, all of them empty. If anybody asks, it is only an exercise. That is what they tell us too. Keep my letters somewhere dry. T.
 
 ### war-1-2
 form: Supply order with a remark · by: O. Krall, quartermaster · found: desk, stores
@@ -129,9 +129,9 @@ EN: Six treated. Four from the lower level, two from the upper. They fought over
 ### war-3-3
 form: Letter, not sent · by: Pvt. T. Beck · found: on a body
 
-CS: Anno, kuchař říká, že je to z posledních konzerv, a já jsem poděkoval. Včera jsem vynášel prázdné plechovky. Byly to ty samé, co minulý měsíc. Nejhorší je, že už nemám hlad. Jestli tohle čteš, neříkej tátovi, že jsem byl tady. T.
+CS: Anno, kuchař říká, že je to z posledních konzerv, a já jsem poděkoval. Včera jsem vynášel prázdné plechovky. Byly to ty samé, co minulý měsíc. Nejhorší je, že už nemám hlad. Jestli tohle čteš, nehledej mě tady. T.
 
-EN: Anna, the cook says it is out of the last tins, and I said thank you. Yesterday I carried out the empty tins. They were the same ones as last month. The worst thing is that I am not hungry any more. If you read this, do not tell father that I was here. T.
+EN: Anna, the cook says it is out of the last tins, and I said thank you. Yesterday I carried out the empty tins. They were the same ones as last month. The worst thing is that I am not hungry any more. If you read this, do not look for me here. T.
 
 ### war-3-4 (finale)
 form: Ledger, last page · by: Sgt. M. Holub · found: signals room, on the last body

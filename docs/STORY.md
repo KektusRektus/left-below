@@ -16,6 +16,17 @@ part of any job and pay nothing.
 `Plot.PerRun` notes lie in a bunker each run: the first on the way, the last on the floor of the job. One that is not read comes
 again later. The odd branch, *the count*, is true in about one career in ten (`Plot.Rare`) and never appears as a wrong lead.
 
+## The operator's own story
+Beside the five there is a sixth file, `6-operator.md` (`Cause.Operator`), the same in every career and read in its order, one
+after the other (`Plot.Own`). It says why every bunker on the map had the same garrison and why somebody sits in a vehicle and
+sends machines down. What has `found: depot` is mail: it lies in the depot after the next run and opens by itself. The others lie
+below, one a run, on top of the two of the story. It opens nothing of the other story and waits for nothing in it.
+
+The short of it, for whoever writes more: the bunkers are fourteen posts of one Line. Names are kit, the same fifty-seven at every
+post, so that whoever listens hears one garrison. So the dead of all bunkers may have the same names and are not the same people.
+
+The truth is for the player alone. No client asks for it, and there is no report to fill in.
+
 ## In a run
 The camera's recogniser frames a note (NOTE); any unit that has one before it within 2.5 m, or a camera within 6 m, puts it on the
 map in its own colour. From 1 m away: action menu (R), *scan note*. It goes over the radio at once, so it is kept even when the
@@ -35,8 +46,9 @@ EN: …
 
 - `form` and `by` need a Czech line in `game/lang/cs.txt`.
 - `found`: anything with *body* is carried by one of the dead; else the words of `Note.Places` choose the kind of room.
+- `found: depot` lies in no bunker (only in `6-operator.md`).
 - `needs: ticks` or `turret`: not where only stalkers live.
 - `{sent}`, `{back}`, `{below}`: how many units the operator sent, got back, left below.
 - `NoteTests` checks that every branch has four or more at every level and that the last of level 3 is number 4.
 
-Try one: `--play --notes=war-1-1 --demo-note` stands a unit before it.
+Try one: `--depot --demo-mail` opens the depot with the newest note of the career; `--play --notes=war-1-1 --demo-note` stands a unit before it.

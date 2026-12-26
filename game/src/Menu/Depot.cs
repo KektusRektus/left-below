@@ -150,6 +150,7 @@ public partial class Depot : Control
         ground.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Bg));
         AddChild(ground);
         Draw_();
+        if (_bill?.Mail is not null) Read(); // (the newest is shown first)
     }
 
     private void Change(Career? next, string said)
@@ -315,6 +316,7 @@ public partial class Depot : Control
             Say(_career.Trained ? "Completed. May be repeated, unpaid." : "Recommended first. Paid once.", _career.Trained ? TerminalStyle.Muted : TerminalStyle.WsEdit);
             return;
         }
+        Say("Post of the Line. Garrison on record: 57", TerminalStyle.MutedStrong); // (the same one at every post, see story/notes/6-operator.md)
         Say($"{c.Place.Planned} level{(c.Place.Planned > 1 ? "s" : "")} on record · {w.Bunker.Size:0} m wide · {(c.Place.At - Region.Depot).Length:F0} km", TerminalStyle.MutedStrong);
         Say(Briefing.Task(c), TerminalStyle.Ink);
         if (c.Needs is { } needs && !c.Equipped(Crew())) Say($"Requires {needs}. Not in team.", TerminalStyle.Bad);

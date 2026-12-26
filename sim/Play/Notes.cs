@@ -8,8 +8,9 @@ using LeftBelow.Sim.Numerics;
 
 namespace LeftBelow.Sim.Play;
 
-/// <summary>What ended the garrison. A career has one of them; nobody tells the operator which.</summary>
-public enum Cause { War, Chemical, Biological, Machines, Count }
+/// <summary>What ended the garrison. A career has one of them; nobody tells the operator which. The last is none: the operator's
+/// own story, the same in every career.</summary>
+public enum Cause { War, Chemical, Biological, Machines, Count, Operator }
 
 /// <summary>Something somebody wrote down below. The texts are in <c>story/notes</c>, both languages side by side.</summary>
 /// <param name="Level">1: before it, 2: while it happens, 3: after.</param>
@@ -18,6 +19,10 @@ public sealed record Note(string Id, Cause Cause, int Level, int Number, string 
 {
     /// <summary>Somebody had it on them.</summary>
     public bool Carried => Found.Contains("body");
+    /// <summary>Part of the operator's own story.</summary>
+    public bool Own => Cause == Cause.Operator;
+    /// <summary>It comes to the depot and lies in no bunker.</summary>
+    public bool Mail => Found == "depot";
     /// <summary>The last page of its story.</summary>
     public bool Last => Level == 3 && Number == 4;
 
@@ -43,7 +48,7 @@ public sealed record Note(string Id, Cause Cause, int Level, int Number, string 
 /// <summary>All that was written, as read from the files.</summary>
 public static class NoteBook
 {
-    private static readonly (string File, Cause Cause)[] Files = { ("1-war", Cause.War), ("2-chemical", Cause.Chemical), ("3-biological", Cause.Biological), ("4-machines", Cause.Machines), ("5-paranormal", Cause.Count) };
+    private static readonly (string File, Cause Cause)[] Files = { ("1-war", Cause.War), ("2-chemical", Cause.Chemical), ("3-biological", Cause.Biological), ("4-machines", Cause.Machines), ("5-paranormal", Cause.Count), ("6-operator", Cause.Operator) };
     public static readonly IReadOnlyList<Note> All = Load();
 
     public static Note? Find(string id) { foreach (Note n in All) if (n.Id == id) return n; return null; }
@@ -128,7 +133,7 @@ public static class Plot
         int first = 0, proofs = 0;
         foreach (string id in read)
         {
-            if (NoteBook.Find(id) is not { } n) continue;
+            if (NoteBook.Find(id) is not { Own: false } n) continue;
             if (n.Level == 1) first++;
             if (n.Cause != truth) continue;
             if (n.Level == 2) proofs++;
@@ -137,7 +142,16 @@ public static class Plot
         return proofs >= Proofs ? 3 : first >= Premonitions ? 2 : 1;
     }
 
-    /// <summary>The notes of the next run: the first lies on the way, the last where the job is.</summary>
+    /// <summary>What comes next of the operator's own story (null: all of it was read).</summary>
+    public static Note? Own(IReadOnlyList<string> read)
+    {
+        HashSet<string> known = new(read);
+        foreach (Note n in NoteBook.All) if (n.Own && !known.Contains(n.Id)) return n;
+        return null;
+    }
+
+    /// <summary>The notes of the next run: the first lies on the way, the last where the job is. One of the operator's own story
+    /// comes on top, when it is its turn and it is no mail.</summary>
     /// <param name="stalkersOnly">Nothing else lives there.</param>
     public static IReadOnlyList<string> Next(int seed, int run, int place, IReadOnlyList<string> read, bool stalkersOnly)
     {
@@ -149,7 +163,7 @@ public static class Plot
         Note? Draw(Predicate<Note> what)
         {
             var can = new List<Note>();
-            foreach (Note n in NoteBook.All) if (!known.Contains(n.Id) && !l.Contains(n.Id) && !(stalkersOnly && (n.Needs is "ticks" or "turret")) && what(n)) can.Add(n);
+            foreach (Note n in NoteBook.All) if (!n.Own && !known.Contains(n.Id) && !l.Contains(n.Id) && !(stalkersOnly && (n.Needs is "ticks" or "turret")) && what(n)) can.Add(n);
             return can.Count == 0 ? null : can[(int)(rng.NextDouble() * can.Count)];
         }
         Note? One() => level switch
@@ -162,6 +176,7 @@ public static class Plot
         for (int i = level == 3 ? 1 : 0; i < PerRun; i++) if (One() is { } n) l.Add(n.Id);
         if (level == 3)
             foreach (Note n in NoteBook.All) if (n.Cause == truth && n.Level == 3 && !known.Contains(n.Id)) { l.Add(n.Id); break; }
+        if (Own(read) is { Mail: false } own) l.Insert(Math.Max(0, l.Count - 1), own.Id);
         return l;
     }
 }

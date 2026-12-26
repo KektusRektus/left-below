@@ -2411,3 +2411,19 @@ Takes {#} s => Trvá {} s
 Draws {#} W => Odběr {} W
 Weighs {#} g => Váží {} g
 Weighs {#} kg => Váží {} kg
+
+# the operator's own story
+Licence => Povolení
+Envelope, returned => Vrácená obálka
+Newspaper cutting => Výstřižek z novin
+Reply to an inquiry => Odpověď na dotaz
+Issue card => Výdejka
+Slip of paper from a shoebox => Lístek z krabice od bot
+Letter, checked => Zkontrolovaný dopis
+Envelope with six strips of paper => Obálka se šesti proužky papíru
+Application to extend a licence => Žádost o prodloužení povolení
+Records Office => Evidenční úřad
+Line command => velení Linie
+field post => polní pošta
+A. => A.
+Post of the Line. Garrison on record: 57 => Stanoviště Linie. Posádka podle záznamů: 57

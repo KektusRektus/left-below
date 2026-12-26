@@ -255,8 +255,8 @@ public sealed class CameraSensor
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
                     // (what is not there takes the light as if it were close by)
                     bool nobody = hit.Movable != 0 && Movable.IndexOf(hit.Movable) == Movable.Nobody;
-                    double far = nobody ? 0.45 + 0.1 * hit.T : hit.T;
-                    if (nobody) (a0, a1, a2) = (0.3 + 0.6 * a0, 0.3 + 0.6 * a1, 0.31 + 0.6 * a2);
+                    double far = nobody ? 0.32 + 0.05 * hit.T : hit.T;
+                    if (nobody) (a0, a1, a2) = (0.35 + 0.65 * a0, 0.35 + 0.65 * a1, 0.35 + 0.65 * a2);
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (far * far + 0.05);
                     if (glows) e = 1;
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;
