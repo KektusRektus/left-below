@@ -25,6 +25,21 @@ public static class WorkSolids
         return (l.ToArray(), parts);
     }
 
+    /// <summary>The same for boxes that are in the terrain already, from <paramref name="first"/> on.</summary>
+    internal static (int[] Fixed, int[][] Parts) From(WorkPiece w, int first)
+    {
+        int[] Next(int count)
+        {
+            var l = new int[count];
+            for (int i = 0; i < count; i++) l[i] = first++;
+            return l;
+        }
+        int[] stay = Next(w.Solids.Count);
+        var parts = new int[w.Parts.Count][];
+        for (int i = 0; i < parts.Length; i++) parts[i] = Next(w.Parts[i].Solids.Length);
+        return (stay, parts);
+    }
+
     internal static Vec3 Home(WorkPiece w, WorkPart p, int k) => w.World(p.Seat + p.Turned * p.Solids[k].At);
 
     internal static void Take(WorkPiece w, (int[] Fixed, int[][] Parts) prims)

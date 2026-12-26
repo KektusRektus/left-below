@@ -79,7 +79,7 @@ public static class SalvagePlanner
         return made;
     }
 
-    private static SalvageKind Draw(Rng rng, int floor, bool good)
+    internal static SalvageKind Draw(Rng rng, int floor, bool good)
     {
         // the good ones come up more often behind a door and further down
         double Weight(SalvageKind k) => k.Deep > floor + (good ? 1 : 0) ? 0 : k.Value < 40 ? k.Rarity : k.Rarity * (1 + 0.8 * floor) * (good ? 4 : 1);

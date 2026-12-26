@@ -25,9 +25,10 @@ public sealed partial class World
     public IReadOnlyList<WorkPiece> Works => _works;
 
     /// <summary>Something more to work on. Its solids are of this run only.</summary>
-    public WorkPiece AddWork(WorkPiece w)
+    /// <param name="first">Its boxes are in the terrain already, from here on (-1: they are not).</param>
+    public WorkPiece AddWork(WorkPiece w, int first = -1)
     {
-        WorkSolids.Take(w, WorkSolids.Lay((Terrain)Terrain, w));
+        WorkSolids.Take(w, first >= 0 ? WorkSolids.From(w, first) : WorkSolids.Lay((Terrain)Terrain, w));
         WorkSolids.Settle((Terrain)Terrain, w);
         _works.Add(w);
         return w;

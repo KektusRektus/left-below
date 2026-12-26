@@ -83,7 +83,7 @@ public sealed partial class World
         _salvage = level.Salvage;
         _taken = new bool[_salvage.Count];
         AddRemains(level);
-        foreach (WorkSpec s in level.Works) AddWork(s.Make());
+        foreach (WorkSpec s in level.Works) AddWork(s.Make(), s.First);
     }
 
     /// <summary>One more thing to carry out than the level had.</summary>

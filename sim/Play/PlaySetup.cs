@@ -325,6 +325,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     }
 
     public BunkerOptions Bunker => BunkerAt(0);
+    /// <summary>There are machines to take apart, bricked-up doorways and doors without current.</summary>
+    public bool Works { get; init; } = true;
 
     /// <summary>Laid out like a real fort (false: the reference's maze).</summary>
     public bool Fort { get; init; } = true;
@@ -339,9 +341,10 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Hostiles on a floor, a swarm counted as one.</summary>
     public int ContactsAt(int floor) => ThingsAt(floor) + Others(floor).Count;
     public int ThingsAt(int floor) => Difficulty.Things + (floor + 1) / 2;
+    private bool Working => Works && Dressing > 0 && Kind != Missions.JobKind.Training;
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Dead = Kind == Missions.JobKind.Training ? 0 : Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Machines = Working ? 3 + floor / 2 : 0, Walls = Working ? 1 + (floor > 0 ? 1 : 0) : 0, Circuits = Working && Doors > 0 ? 1 : 0, Dead = Kind == Missions.JobKind.Training ? 0 : Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
     };
 }

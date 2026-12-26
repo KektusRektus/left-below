@@ -159,6 +159,40 @@ public sealed class BunkerDresser
         return i >= 0 && j >= 0 && i < _n && j < _n && _open[j * _n + i];
     }
 
+    /// <summary>A place at a wall of a room for something that stands, with room before it to work on it; it counts as there then.</summary>
+    /// <param name="before">So much floor is free before its front [m].</param>
+    /// <returns>The middle of its back on the wall, and how it is turned (y points into the room).</returns>
+    internal (Vec2 Back, double Yaw)? Spot(Room rm, double width, double depth, double before, double height, Rng rng)
+    {
+        for (int tries = 0; tries < 10; tries++)
+        {
+            int side = (int)(4 * rng.NextDouble());
+            Vec2 inward = side switch { 0 => new(0, 1), 1 => new(0, -1), 2 => new(1, 0), _ => new(-1, 0) };
+            double along = (rng.NextDouble() - 0.5) * Math.Max(0, (side < 2 ? rm.Width : rm.Depth) - width - 0.1);
+            var back = new Vec2(rm.Center.X + (side < 2 ? along : -inward.X * rm.Width / 2), rm.Center.Y + (side < 2 ? -inward.Y * rm.Depth / 2 : along));
+            double yaw = Math.Atan2(-inward.X, inward.Y);
+            var across = new Vec2(inward.Y, -inward.X);
+            bool free = true;
+            for (double u = -width / 2; u <= width / 2 + 0.01 && free; u += width / 8)
+            {
+                Vec2 wall = back + across * u - inward * 0.05;
+                free &= _ter.SolidAt(new Vec3(wall.X, wall.Y, 0.3));
+                for (double v = 0.03; v < depth + before && free; v += 0.07)
+                {
+                    Vec2 p = back + across * u + inward * v;
+                    free &= Open(p) && Math.Abs(_ter.Height(p.X, p.Y)) < 0.03;
+                    for (double z = 0.05; z < (v < depth + 0.05 ? height + 0.1 : 0.45) && free; z += 0.12) free &= !_ter.SolidAt(new Vec3(p.X, p.Y, z));
+                }
+            }
+            if (!free) continue;
+            Vec2 c = back + inward * (depth / 2);
+            var cells = new List<int>();
+            if (!Stamp(null, c.X, c.Y, width / 2, depth / 2 - 0.04, yaw, cells) || !Claim(cells)) continue;
+            return (back, yaw);
+        }
+        return null;
+    }
+
     /// <summary>Whether something that lies there (lines with a thickness) leaves every way open; if so, it counts as there.</summary>
     internal bool Leaves(IEnumerable<(Vec3 A, Vec3 B, double Radius)> lines)
     {

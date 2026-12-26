@@ -248,6 +248,11 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public bool Gate { get; init; }
     /// <summary>A freight lift to the floor below (<see cref="LiftPlanner"/>).</summary>
     public bool Lift { get; init; }
+    /// <summary>What an arm works on (<see cref="WorkPlanner"/>, put in last): machines to take apart, bricked-up doorways, and
+    /// doors whose circuit has to be put right.</summary>
+    public int Machines { get; init; }
+    public int Walls { get; init; }
+    public int Circuits { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
     public int Floor { get; init; }
 
@@ -550,9 +555,17 @@ public static class BunkerGenerator
             if (gate is not null) free.Add((baseXy, 0.3));
             dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, gate, options.Floor, options.Dead, seed);
         }
+        var clear = new List<(Vec2, double)> { (spawn, 1.0) };
+        if (gate is not null) foreach (double side in new[] { -0.75, 0, 0.75 }) clear.Add((gate.From(side, 0.1), 0.6));
+        foreach (Door d in doors) clear.Add((new Vec2(d.At.X, d.At.Y), 1.05));
+        foreach (SalvageItem s in salvage) clear.Add((new Vec2(s.At.X, s.At.Y), 0.35));
+        foreach (Remains r in dead) foreach (Vec3 p in r.Points) clear.Add((new Vec2(p.X, p.Y), 0.25));
+        if (lift is Vec2 plate) clear.Add((plate, 1.4));
+        foreach (Hazard h in hazards) for (int i = 0; i <= 3; i++) clear.Add((new Vec2(h.At.X + (h.To.X - h.At.X) * i / 3, h.At.Y + (h.To.Y - h.At.Y) * i / 3), 0.6));
+        List<Work.WorkSpec> works = WorkPlanner.Place(ter, open, n, g, rooms, startRoom, doors, salvage, clear, options, seed);
         return new BunkerLevel
         {
-            Remains = dead, Gate = gate,
+            Works = works, Remains = dead, Gate = gate,
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits, Hazards = hazards, Uses = uses,
             Lift = lift, Doors = doors, Vents = vents, Salvage = salvage, Sealed = locked,

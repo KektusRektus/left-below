@@ -71,6 +71,8 @@ public sealed record SetupState
     public bool Marks { get; init; } = true;
     public bool DearData { get; init; } = true;
     public bool Fort { get; init; } = true;
+    /// <summary>(Runs saved before there was such a thing are without.)</summary>
+    public bool Works { get; init; }
     public bool Return { get; init; }
     public int Floors { get; init; } = 1;
     public int? Target { get; init; }
@@ -91,7 +93,7 @@ public sealed record SetupState
         return new SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
-            Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Falls = s.Falls, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Return = s.Return,
+            Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Falls = s.Falls, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Works = s.Works, Return = s.Return,
             Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Notes = s.Notes, Wanted = s.Wanted, Depot = s.Depot, Team = team,
         };
     }
@@ -117,7 +119,7 @@ public sealed record SetupState
         var s = new PlaySetup(Seed, Difficulty == Play.Difficulty.Empty.Name ? Play.Difficulty.Empty : Named(Play.Difficulty.All, Difficulty, x => x.Name, Play.Difficulty.Normal), Named(DebrisLevel.All, Debris, x => x.Name, DebrisLevel.Normal), Named(BunkerSize.All, Size, x => x.Name, BunkerSize.Medium))
         {
             Pits = Named(PitLevel.All, Pits, x => x.Name, PitLevel.None), Hazards = Named(HazardLevel.All, Hazards, x => x.Name, HazardLevel.None), Fauna = Named(Play.Fauna.All, Fauna, x => x.Name, Play.Fauna.Mix),
-            Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Falls = Falls, Marks = Marks, DearData = DearData, Fort = Fort, Return = Return,
+            Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Falls = Falls, Marks = Marks, DearData = DearData, Fort = Fort, Works = Works, Return = Return,
             Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Notes = Notes, Wanted = Wanted, Depot = Depot, Kinds = kinds,
         };
         return s.With(team);
