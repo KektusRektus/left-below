@@ -47,6 +47,10 @@ public sealed class TrailPilot
     private FlightOrder? _order;
     private double _lastYaw;
     private double? _heardAt;
+    private const double BackFor = 1.5;
+    private bool _turning;
+    private double _calmUntil, _pace;
+    private double _backUntil = double.NaN, _turnedAt;
 
     public TrailPilot(WalkerRobot unit) => _unit = unit;
 
@@ -110,6 +114,7 @@ public sealed class TrailPilot
     {
         State = s;
         _goal = null;
+        _backUntil = double.NaN;
         _skipped = 0;
         _unit.Input.SitUp = false;
         _unit.Input.RearUp = false;
@@ -198,11 +203,20 @@ public sealed class TrailPilot
     private void Follow(double time, Vec2 here, double yaw)
     {
         FlightOrder o = _order!;
+        if (time < _backUntil)
+        {
+            // out of where it can neither go on nor turn, before it says so
+            _unit.Input.TurnRate = 0;
+            _unit.Input.Velocity = new Vec2(-_unit.Params.Chassis.CarefulSpeed, 0);
+            _bestAt = time - 10 * Patience;
+            return;
+        }
         if (_goal is null && _way.Count > 0) Aim(_way.Dequeue(), time, here);
         if (_goal is not null)
         {
             Leg l = Steer(time, here, yaw, false);
             if (l == Leg.There) { _goal = null; _lastYaw = yaw; }
+            if (l == Leg.Stuck && o.Through && double.IsNaN(_backUntil)) { _backUntil = time + BackFor; return; }
             if (l == Leg.Stuck) { GivenUp++; Release(); }
             return;
         }
@@ -241,17 +255,41 @@ public sealed class TrailPilot
     {
         Vec2 to = _goal!.Value - here;
         double d = to.Length;
+        // (a corner is passed, only the end is stopped at)
+        bool corner = State == PilotState.Order && _order!.Through && _way.Count > 0;
+        if (corner && d < Reach + 0.1) return Leg.There;
         if (d < Reach) { Halt(); return Leg.There; }
         if (d < _best - 0.04) { _best = d; _bestAt = time; }
         if (time - _bestAt > Patience) { Halt(); return Leg.Stuck; }
         double off = Math.IEEERemainder(Math.Atan2(to.Y, to.X) - yaw, 2 * Math.PI), sign = 1;
         if (backwards && Math.Abs(off) > Math.PI / 2) { sign = -1; off = Math.IEEERemainder(off + Math.PI, 2 * Math.PI); }
         ChassisParams c = _unit.Params.Chassis;
-        double turn = 0.8 * c.TopTurn;
+        // (legs that turn fast between things step on them and fall)
+        bool gentle = State == PilotState.Order && _order!.Through && c is QuadrupedParams or HeavyParams;
+        double turn = gentle ? Math.Min(0.8 * c.TopTurn, 1.2 * c.CarefulTurn) : 0.8 * c.TopTurn;
         _unit.Input.TurnRate = Math.Clamp(2.5 * off, -turn, turn);
-        double v = Math.Min(0.7 * c.TopSpeed, 0.12 + 1.5 * d) * Math.Clamp((0.7 - Math.Abs(off)) / 0.4, 0, 1);
-        _unit.Input.Velocity = new Vec2(sign * v, 0);
-        if (Math.Abs(off) > 0.5) _bestAt = Math.Max(_bestAt, time - 0.6 * Patience); // turning is not being stuck
+        double v = Math.Min((_order?.Pace ?? 0.7) * c.TopSpeed, 0.12 + 1.5 * (corner ? d + 0.4 : d)) * (gentle ? 1 : Math.Clamp((0.7 - Math.Abs(off)) / 0.4, 0, 1));
+        if (gentle)
+        {
+            // either it turns on the spot, step by step, or it walks on, a little sideways where it has to: a trot that is told to
+            // stop, turn and go within a second falls over its own feet
+            bool was = _turning;
+            if (Math.Abs(off) > 0.6) _turning = true;
+            else if (Math.Abs(off) < 0.12) _turning = false;
+            if (was != _turning) (_calmUntil, _pace) = (time + 0.7, 0);
+            _unit.Input.Gait = _turning || d < 0.35 && !corner ? WalkerGait.Crawl : WalkerGait.Auto;
+            if (_unit.Input.Gait == WalkerGait.Crawl) v = Math.Min(v, c.CarefulSpeed);
+            // (on all four feet between the two, and off again gently)
+            if (time < _calmUntil) { v = 0; _unit.Input.TurnRate = 0; _bestAt = Math.Max(_bestAt, time - 0.6 * Patience); }
+            _pace = _turning ? 0 : Math.Min(v, _pace + 0.3 * Period);
+            _unit.Input.Velocity = new Vec2(_pace * Math.Cos(off), _pace * Math.Sin(off));
+        }
+        else _unit.Input.Velocity = new Vec2(sign * v, 0);
+        if (Math.Abs(off) > 0.5 && Math.Abs(Math.IEEERemainder(yaw - _turnedAt, 2 * Math.PI)) > 0.05)
+        {
+            _turnedAt = yaw;
+            _bestAt = Math.Max(_bestAt, time - 0.6 * Patience); // turning is not being stuck
+        }
         return Leg.Going;
     }
 }

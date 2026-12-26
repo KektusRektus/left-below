@@ -53,6 +53,8 @@ public partial class LevelDebugView : Node3D
 
     /// <summary>The unit the operator drives now (replaced on a new seed, another unit, another floor).</summary>
     public HopperDebugView? Hopper => _hopper;
+    /// <summary>The view of a unit where it is now, if it has one.</summary>
+    public HopperDebugView? Known(LeftBelow.Sim.Play.TeamUnit u) => _views.GetValueOrDefault((u.Index, u.Site.Floor));
     /// <summary>The run: floors, units, what was brought out.</summary>
     public LeftBelow.Sim.Play.Expedition Run => _run;
     /// <summary>Raised after a new level was built or the operator's view went to another unit or floor.</summary>
@@ -381,6 +383,14 @@ public partial class LevelDebugView : Node3D
                 NextUnit();
                 GetViewport().SetInputAsHandled();
                 break;
+            case Key.F when OperatorView && !key.ShiftPressed: return; // (the unit's: the team follows)
+            case Key.F when OperatorView:
+                // stays still, turns with the unit, moves freely
+                if (_follow && !_camera.Turns) _camera.Turns = true;
+                else (_camera.Turns, _follow) = (false, !_follow);
+                ApplyCameraMode();
+                if (_hopper is not null) _hopper.CommandReport = !_follow ? "Map is free. Move it: WASD" : _camera.Turns ? "Map turns with the unit" : "Map goes along with the unit";
+                break;
             case Key.F:
                 _follow = !_follow;
                 ApplyCameraMode();
@@ -578,7 +588,7 @@ public partial class LevelDebugView : Node3D
                          ? (Setup.Unit.Walker
                                ? "Walker: W/S forward/back   A/D sideways   Q/E: turn   Shift: slow   G: gait (auto/crawl/trot)   H: sit up   Space held: rear up   T: reset\n" +
                                  "P: pause   M: slow motion   V: dToF points (placed with the robot's own Kalman estimate)\n"
-                               : "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
+                               : "Robot: WASD/arrows hop (the way it faces)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
                                  "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)\n") +
                            "B: base station map (points / surface / both / off): built only from radio packets, drift corrected by scan matching"
                          : "Robot keys work only while the camera follows it (F)");

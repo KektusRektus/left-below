@@ -24,6 +24,9 @@ public sealed class GoToAssist
     private const double DefaultHopK = 3.7;
     private const double StuckTime = 4, StuckDistance = 0.2, BackoffTime = 1.3, BackoffLean = 6 * MathUtil.Deg;
     private const int MaxBackoffs = 3;
+    /// <summary>Longest hop on the way to a single point, and between corners a map gave [m]: shorter ones fall less.</summary>
+    private const double LongHop = 0.95, CarefulHop = 0.7;
+    private double _longest = LongHop;
 
     private readonly Hopper _robot;
     private double _lastTick = double.NegativeInfinity;
@@ -46,6 +49,26 @@ public sealed class GoToAssist
 
     public void GoTo(Vec2 target, double time)
     {
+        _way.Clear();
+        _longest = LongHop;
+        Head(target, time);
+    }
+
+    /// <summary>Along these points, one after the other.</summary>
+    public void GoAlong(System.Collections.Generic.IReadOnlyList<Vec2> path, double time)
+    {
+        if (path.Count == 0) return;
+        _way.Clear();
+        _longest = CarefulHop;
+        for (int i = 1; i < path.Count; i++) _way.Enqueue(path[i]);
+        Head(path[0], time);
+    }
+
+    /// <summary>The points after <see cref="Target"/>.</summary>
+    private readonly System.Collections.Generic.Queue<Vec2> _way = new();
+
+    private void Head(Vec2 target, double time)
+    {
         Target = target;
         State = GoToState.Going;
         Backoffs = 0;
@@ -60,6 +83,7 @@ public sealed class GoToAssist
         if (State == GoToState.Going) Release();
         State = GoToState.Idle;
         Target = null;
+        _way.Clear();
     }
 
     /// <summary>Lean for a hop of <paramref name="distance"/> metres from the learned hop length. Reference: <c>onboardLean</c>.</summary>
@@ -119,6 +143,7 @@ public sealed class GoToAssist
         double d = MathUtil.OrOne(delta.Length);
         if (delta.Length < ArriveRadius)
         {
+            if (_way.Count > 0) { Head(_way.Dequeue(), time); return; }
             State = GoToState.Arrived;
             Release();
             return;
@@ -139,7 +164,7 @@ public sealed class GoToAssist
             }
         }
         input.Stick = new Vec2((c * delta.X - sn * delta.Y) / d, (sn * delta.X + c * delta.Y) / d);
-        input.LeanAuto = Lean = _robot.Params.AdaptiveLean ? LeanFor(Math.Min(d, 0.95)) : null;
+        input.LeanAuto = Lean = _robot.Params.AdaptiveLean ? LeanFor(Math.Min(d, _longest)) : null;
     }
 
     private void Release()

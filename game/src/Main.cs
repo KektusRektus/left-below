@@ -59,11 +59,11 @@ public partial class Main : Node
                     Key key = System.Enum.Parse<Key>(k);
                     Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
                 });
-            else if (a.StartsWith("--click=")) // clicks at window pixels, as in --click=700:400@3
+            else if (a.StartsWith("--click=")) // clicks at window pixels, as in --click=700:400@3 (700:400:R@3 with the right button)
                 At(a["--click=".Length..], p =>
                 {
                     var at = new Vector2(p.Split(':')[0].ToFloat(), p.Split(':')[1].ToFloat());
-                    foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, GlobalPosition = at, Pressed = down });
+                    foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = p.EndsWith(":R") ? MouseButton.Right : MouseButton.Left, Position = at, GlobalPosition = at, Pressed = down });
                 });
             else if (a.StartsWith("--hover=")) // the mouse rests at window pixels, as in --hover=700:400@3
                 At(a["--hover=".Length..], p =>

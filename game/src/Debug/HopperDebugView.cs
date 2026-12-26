@@ -26,7 +26,7 @@ namespace LeftBelow.Game.Debug;
 /// ground), heading marker, the dToF points of the last seconds (placed with the robot's own pose estimate, coloured by
 /// range), and a telemetry line. The robot's radio carries the frames to a base station whose map (built from packets
 /// only, see <see cref="BaseMapView"/>) is drawn too, and whose pose correction goes back to the robot.
-/// Keyboard: WASD / arrows hop relative to the camera, Space hop in place, Q / E turn, Shift gentle, T reset, P pause,
+/// Keyboard: WASD / arrows move the way the unit faces, Space hop in place, Q / E turn, Shift gentle, T reset, P pause,
 /// M slow motion, V dToF points, B base station map (points / surface / both / off). Right click on the floor: hop
 /// there (on-board assist). Not what the player sees.
 /// Walker: W / S forward and back, A / D sideways, Q / E turn, Shift slow (crawl speed), G gait (auto, crawl, trot),
@@ -295,7 +295,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>What a unit in deep sleep does not do: of its commands it only hears those of the menu.</summary>
     private static readonly Key[] NeedAwake =
     {
-        Key.X, Key.L, Key.Z, Key.C, Key.U, Key.N, Key.I, Key.O, Key.J, Key.G, Key.K, Key.H, Key.Pageup, Key.Pagedown, Key.B,
+        Key.X, Key.L, Key.Z, Key.C, Key.U, Key.N, Key.I, Key.O, Key.J, Key.G, Key.F, Key.K, Key.H, Key.Pageup, Key.Pagedown, Key.B,
         Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9, Key.Key0,
     };
 
@@ -350,6 +350,7 @@ public partial class HopperDebugView : Node3D
             case Key.N when _walker?.Pilot is not null: GoHome(); break;
             case Key.I when _walker is not null: Explore(); break;
             case Key.O: Dock(); break;
+            case Key.F when !key.ShiftPressed: CallTeam(); break;
             case Key.J when _walker is not null: Patch(); break;
             case Key.Key6 when _walker is not null: SetCharge(); break;
             case Key.R when !key.ShiftPressed: ToggleMenu(); break;
@@ -820,6 +821,9 @@ public partial class HopperDebugView : Node3D
                 Add($"line {o.Task} {o.Line.Kind} {o.Line.Id}", o.Task switch { LineTask.Put => $"put down {what}", LineTask.Take => $"take {what}", _ => $"connect {what}" },
                     o.Task switch { LineTask.Put => $"{o.Line.Left:F0} m left", LineTask.Tie => "at the entry", _ => ActionMenuPanel.Way(o.Away, o.Turn) }, () => _world.UseLine(hauler, o));
             }
+        if (_nav is { Active: true }) l.Add(new UnitAction("halt", "hold position", NavLine, () => { StopNavigation(); CommandReport = "Holding position"; }));
+        else foreach (HopperDebugView v in _host.On(Site))
+            if (!ReferenceEquals(v, this) && v.Afoot && !_unit.Fallen) l.Add(new UnitAction("follow " + v.Member.Index, $"follow {v.Member.Kind.Code}", "on its track", () => FollowUnit(v)));
         if (_walker is { Params.Loadout.Arm: not null, Fallen: false } b)
             l.Add(new UnitAction("basket", "basket", $"{b.Carried:F1}/{b.Params.Loadout.Arm!.Basket:F1} kg", () => Open("")));
         if (World.CanRun(_unit) && !_unit.Fallen && !_unit.Airborne) Add("fold", "fold", "standby, drive off", () => _world.Fold(_unit));
@@ -892,20 +896,6 @@ public partial class HopperDebugView : Node3D
         view.Show(thing, _world.Time);
     }
 
-    /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the
-    /// robot there.</summary>
-    private void PickTarget(Vector2 mouse)
-    {
-        if (_hopper is null) { CommandReport = "GO-TO not available on this chassis"; return; }
-        Vec3 from = SimConvert.ToSim(_camera.ProjectRayOrigin(mouse));
-        Vec3 dir = SimConvert.ToSim(_camera.ProjectRayNormal(mouse)).Normalized();
-        // On the base station's map first: the robot's estimate lives in the map's frame, so a target picked on the
-        // map is where the operator meant. The true level only when the map has nothing along the ray.
-        Vec3? p = PickOnMap(from, dir);
-        if (p is null && _truthShown && _world.Terrain.RayAll(from, dir, 60, null) is { } hit) p = from + dir * hit.T;
-        if (p is Vec3 q) _hopper.Assist.GoTo(new Vec2(q.X, q.Y), _world.Time);
-    }
-
     /// <summary>First occupied map cell along the ray (marching 2 cm steps, read-only queries).</summary>
     private Vec3? PickOnMap(Vec3 from, Vec3 dir)
     {
@@ -961,6 +951,7 @@ public partial class HopperDebugView : Node3D
         }
         if (!Controlled)
         {
+            if (_hopper.Assist.State == GoToState.Going) return; // goes on by itself while the operator is at another unit
             input.StickWorld = new Vec2(0, 0);
             input.Jump = false;
             input.YawRate = 0;
@@ -968,20 +959,18 @@ public partial class HopperDebugView : Node3D
         }
         bool manual = Pressed(Key.W, Key.Up) || Pressed(Key.S, Key.Down) || Pressed(Key.A, Key.Left) || Pressed(Key.D, Key.Right)
                       || Input.IsKeyPressed(Key.Space) || Input.IsKeyPressed(Key.Q) || Input.IsKeyPressed(Key.E);
+        if (manual) TakeOver();
         if (_hopper.Assist.State == GoToState.Going)
         {
             if (!manual) return; // the assist is steering
             _hopper.Assist.Cancel(); // any movement key takes the robot back
         }
         float fwd = (Pressed(Key.W, Key.Up) ? 1 : 0) - (Pressed(Key.S, Key.Down) ? 1 : 0);
-        float right = (Pressed(Key.D, Key.Right) ? 1 : 0) - (Pressed(Key.A, Key.Left) ? 1 : 0);
-        // Directions relative to where the camera looks, flattened onto the floor.
-        Vector3 camForward = (-_camera.GlobalBasis.Z) with { Y = 0 };
-        Vector3 camRight = _camera.GlobalBasis.X with { Y = 0 };
-        Vector3 dir = camForward.Normalized() * fwd + camRight.Normalized() * right;
-        if (dir.LengthSquared() > 1) dir = dir.Normalized();
-        float scale = Input.IsKeyPressed(Key.Shift) ? 0.35f : 0.8f;
-        input.StickWorld = SimConvert.ToSimXY(dir * scale);
+        float left = (Pressed(Key.A, Key.Left) ? 1 : 0) - (Pressed(Key.D, Key.Right) ? 1 : 0);
+        // as with every other unit: forward is where it faces, whichever way the map is turned
+        float scale = (Input.IsKeyPressed(Key.Shift) ? 0.35f : 0.8f) / (fwd != 0 && left != 0 ? Mathf.Sqrt2 : 1);
+        input.StickWorld = null;
+        input.Stick = new Vec2(fwd * scale, left * scale);
         input.Jump = Input.IsKeyPressed(Key.Space);
         input.YawRate = ((Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0)) * 1.5;
     }
@@ -1040,6 +1029,7 @@ public partial class HopperDebugView : Node3D
         double v = slow ? p.CarefulSpeed : p.TopSpeed;
         // what cannot step sideways steers with those keys
         if (!p.Strafes) { turn = System.Math.Clamp(turn + left, -1, 1); left = 0; }
+        if (moved && Heard) TakeOver();
         if (w.Pilot is { Steering: true } pilot)
         {
             // it drives itself; the sticks take over again, if they reach it
@@ -1129,6 +1119,11 @@ public partial class HopperDebugView : Node3D
             Visible = false,
         };
         AddChild(_targetMarker);
+        AddChild(new MeshInstance3D
+        {
+            Name = "Route", Mesh = _routeMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#3fc6ff"), NoDepthTest = true },
+        });
     }
 
     /// <summary>Draws the state after the simulation went on (the host calls it every frame).</summary>
@@ -1208,22 +1203,5 @@ public partial class HopperDebugView : Node3D
                 n++;
             }
         mm.VisibleInstanceCount = n;
-    }
-
-    private void UpdateTarget()
-    {
-        if (_hopper is null) { _targetMarker.Visible = false; return; }
-        GoToAssist a = _hopper.Assist;
-        _targetMarker.Visible = a.Target is not null && a.State != GoToState.Idle;
-        if (a.Target is not { } t) return;
-        double floor = !_truthShown && _station.Map.FloorZ is double fz ? fz : _world.Terrain.Height(t.X, t.Y);
-        _targetMarker.Position = SimConvert.ToGodot(t, floor + 0.01);
-        _targetMaterial.AlbedoColor = a.State switch
-        {
-            // workspace colours of the terminal (docs/UI.md): selection, edit, error
-            GoToState.Going => new Color("#3fc6ff"),
-            GoToState.Arrived => new Color("#ffd400"),
-            _ => new Color("#ff5823"),
-        };
     }
 }

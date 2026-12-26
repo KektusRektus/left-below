@@ -28,6 +28,7 @@ public partial class HopperDebugView
         if (_walker?.Pilot is not { } pilot) return;
         if (!Heard) { CommandReport = "Command lost, no link"; return; }
         StopExploring();
+        StopNavigation();
         if (pilot.Steering) { pilot.Release(); CommandReport = "Return cancelled"; }
         else CommandReport = pilot.GoHome() ? "Returning on own track. Cancel: N" : "No track recorded";
     }
@@ -44,6 +45,7 @@ public partial class HopperDebugView
             CommandReport = "AUTO-EXPLORE off. Hovering";
             return;
         }
+        StopNavigation();
         pilot.Release();
         _explorer = new Explorer(_host.CloudOf(Site).Map);
         (_returnsSeen, _givenUpSeen, _goingHome) = (pilot.Returns, pilot.GivenUp, false);
@@ -124,11 +126,13 @@ public partial class HopperDebugView
     {
         _sitUp = _walker?.Drive is Scout;
         StopExploring();
+        StopNavigation();
     }
 
     public void StepAutonomy(double delta)
     {
         _walkerAirborneFor = _walker?.Airborne == true ? _walkerAirborneFor + delta : 0;
         StepExplorer();
+        StepNavigator();
     }
 }

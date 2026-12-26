@@ -107,6 +107,8 @@ public partial class TeamList : Control
 {
     private readonly List<Mate> _mates = new();
     public event Action<int>? Chosen;
+    /// <summary>Right click: that one comes after the driven unit, or stops.</summary>
+    public event Action<int>? Called;
     private const float Line = 19;
 
     public TeamList() => MouseFilter = MouseFilterEnum.Stop;
@@ -125,9 +127,9 @@ public partial class TeamList : Control
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } b) return;
+        if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } b) return;
         int i = (int)((b.Position.Y - 4) / Line);
-        if (i >= 0 && i < _mates.Count) Chosen?.Invoke(i);
+        if (i >= 0 && i < _mates.Count) (b.ButtonIndex == MouseButton.Left ? Chosen : Called)?.Invoke(i);
         AcceptEvent();
     }
 
@@ -176,6 +178,7 @@ public partial class HotBar : Control
         "SPIN" => Tip.Plain("Spin", "Turns once around. Fills in the map and finds the position again."),
         "RETURN" => Tip.Plain("Return", "Goes back to the entry by itself, along its own track."),
         "EXPLORE" => Tip.Plain("Explore", "Flies through unknown places by itself and comes back."),
+        "FOLLOW" => Tip.Plain("Follow", "The other units on this level come after this one by themselves. Again: they stay where they are."),
         "CARRY" => Tip.Plain("Carry", "A small unit gets on a large one, or off it."),
         "ENTRY" => Tip.Plain("Entry", "Hands over what was found and swaps the battery, restocks what was used. Again: the unit leaves."),
         "LIFT" => Tip.Plain("Lift", "Freight lift to another level."),
@@ -261,6 +264,7 @@ public static class Signs
         ["REPAIR"] = L("1 9 6 4;6 4 5.5 2 7.5 .5 7 2.5 8 3.5 9.5 3 8 4.8 6 4"),
         ["ACTION"] = L("3 9 2 5 3 4.5 4 6 4 1 5 1 5 4.5 6 4 6 4.7 7 4.5 7.5 9 3 9"),
         ["CARRY"] = L("1 6 9 6 9 8.5 1 8.5 1 6;3.5 5.5 3.5 2.5 6.5 2.5 6.5 5.5"),
+        ["FOLLOW"] = L("5 0 6.5 1.5 5 3 3.5 1.5 5 0;5 4 5 6;2 6 3.5 7.5 2 9 .5 7.5 2 6;8 6 9.5 7.5 8 9 6.5 7.5 8 6"),
         ["LIFT"] = L("2 1 8 1 8 9 2 9 2 1;3.5 4.5 5 2.5 6.5 4.5;3.5 5.8 5 7.8 6.5 5.8"),
         ["ENTRY"] = L("6 1 9 1 9 9 6 9;0 5 6 5;4 3 6 5 4 7"),
         ["RETURN"] = L("3 1 1 3.5 3.5 5.5;1 3.5 6 3.5 8.5 5 8.5 7.5 6 9 2 9"),

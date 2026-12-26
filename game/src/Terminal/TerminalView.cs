@@ -120,6 +120,11 @@ public partial class TerminalView : Control
         left.AddChild(_plate = new UnitPlate());
         left.AddChild(_team = new TeamList { Visible = false });
         _team.Chosen += i => { _level.Runner.Settle(); _level.Select(i); };
+        _team.Called += i =>
+        {
+            _level.Runner.Settle();
+            if (_level.Hopper is { } led && _level.Known(_level.Run.Team[i]) is { } mate && !ReferenceEquals(led, mate)) led.Call(mate);
+        };
         var mission = new HudPlate();
         mission.Content.AddChild(_mission = new MissionPanel());
         left.AddChild(_missionPlate = mission);
@@ -399,16 +404,17 @@ public partial class TerminalView : Control
             if (o.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams) keys.Add(("I", "explore"));
             if (o.Shotgun is not null) keys.Add(("K K", "fire"));
         }
-        else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("RMB", "go to"), ("C", "spin"), ("X", "relay") });
+        else keys.AddRange(new[] { ("WASD", "move"), ("SPACE", "hop"), ("Q/E", "turn"), ("C", "spin"), ("X", "relay") });
         if (unit.Robot.StrobeRange > 0) keys.Add(("L", "strobe"));
         if (unit.Robot is LeftBelow.Sim.Robots.Hopper { Laser: not null }) keys.Add(("Z", "laser"));
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
         if (unit.Robot is WalkerRobot { Params.Loadout.Arm: not null }) keys.Insert(4, ("B", "basket"));
-        if (_level.Run.Team.Count > 1) keys.Add(("TAB", "unit"));
+        if (_level.Run.Team.Count > 1) keys.AddRange(new[] { ("TAB", "unit"), ("F", "follow me") });
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("F", "follow"), ("F1", "truth"), ("F2", "map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
+        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("SHIFT+F", "map mode"), ("F1", "truth"), ("F2", "map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 8, ("T", "restart"));
+        keys.InsertRange(0, new[] { ("RIGHT CLICK", "go there"), ("LEFT DRAG", "turn map"), ("WHEEL", "zoom") });
         foreach (var (key, what) in keys)
         {
             var pair = new HBoxContainer(); // (a key and its word stay together when the row wraps)
@@ -780,15 +786,13 @@ public partial class TerminalView : Control
             Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On && r.Limp is null ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
                 : "not fitted", false);
-            Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
+            Set("GOTO", h.NavLine + $"  kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }
         else if (h.Robot is { } hp)
         {
             _rowNames["GOTO"].Text = "GOTO";
             Set("UNIT", r.Limp is { Folds: true } lies ? Folded(lies) : r.Limp?.By is not null ? "in tow" : r.Trapped ? "snagged" : r.Fallen ? "down" : $"{PhaseName(hp.Phase)}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped);
-            string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
-                ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m" : "";
-            Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
+            Set("GOTO", h.NavLine, false);
         }
         Set("MAP", b.Relocating ? "POSITION LOST. SCAN SPIN (C)" : b.SpinWanted ? "KNOWN AREA. SCAN SPIN (C)" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}" + (b.MarkOff is double mo ? $"  relay {mo * 100:F0} cm off" : ""), false);
@@ -844,7 +848,7 @@ public partial class TerminalView : Control
         {
             IRobot r = u.Robot;
             bool linked = u.Site.World.Time - u.Link.LastAckTime < 0.5;
-            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is { Folds: true } low ? r.Battery.Charging ? "CHARGING" : low.Asleep ? "ASLEEP" : "STANDBY" : r.Limp is not null ? "DOWN" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
+            string state = u.Out ? "EXTRACTED" : u.Lost ? "LOST" : u.Carrier is not null ? "DOCKED" : r.Limp?.By is not null ? "IN TOW" : r.Limp is { Folds: true } low ? r.Battery.Charging ? "CHARGING" : low.Asleep ? "ASLEEP" : "STANDBY" : r.Limp is not null ? "DOWN" : r.Fallen ? "DOWN" : !linked ? "NO LINK" : _level.Known(u)?.Leader is { } led ? "> " + led.Member.Kind.Code : _level.Known(u)?.Going == true ? "EN ROUTE" : _level.Run.Floors > 1 ? $"LEVEL {u.Site.Floor + 1}" : "OK";
             mates.Add(new Mate($"{u.Kind.Code} {(u.Name ?? u.Kind.Name).ToUpperInvariant()}", System.Math.Round(r.Integrity, 2), System.Math.Round(r.Battery.Soc, 2), state, u.Lost || (!u.Out && (r.Fallen || !linked) && r.Limp is null && u.Carrier is null), u == h.Member));
         }
         _team.Show(mates);
@@ -888,6 +892,7 @@ public partial class TerminalView : Control
             if (w.Pilot is not null) Add("N", "RETURN", on: w.Pilot.State is LeftBelow.Sim.Firmware.PilotState.Home or LeftBelow.Sim.Firmware.PilotState.ToSignal);
             if (w.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.ScoutParams) Add("I", "EXPLORE", on: h.Exploring);
         }
+        if (_level.Run.Team.Count > 1) Add("F", "FOLLOW", on: h.Leader is not null || _level.On(h.Site).Any(v => ReferenceEquals(v.Leader, h)));
         if (h.Member.Kind.Berths > 0 || h.Member.Kind.Rides)
             if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) Add("O", "CARRY", on: _level.Run.Team.Any(o => o.Carrier == h.Member));
         if (_offered is not LeftBelow.Sim.Play.LiftUse.None) Add("U", _offered is LeftBelow.Sim.Play.LiftUse.Out ? "ENTRY" : "LIFT", on: true);

@@ -16,6 +16,14 @@ public partial class OrbitCamera : Camera3D
     /// <summary>Node to follow (smoothed); null = free camera moved with the keys.</summary>
     public Node3D? Follow;
 
+    /// <summary>It turns with what it follows: ahead of the unit is up on the screen.</summary>
+    public bool Turns
+    {
+        get => _turns;
+        set { _turns = value; _headed = null; }
+    }
+    private bool _turns;
+    private float? _headed;
     private bool _dragging;
 
     public override void _Ready() => UpdateTransform();
@@ -48,6 +56,15 @@ public partial class OrbitCamera : Camera3D
         if (Follow != null && IsInstanceValid(Follow))
         {
             Target = Target.Lerp(Follow.GlobalPosition, 1f - Mathf.Exp(-8f * (float)delta));
+            if (_turns)
+            {
+                // (the unit's nose is its x axis)
+                Vector3 nose = Follow.GlobalBasis.X;
+                float heading = Mathf.RadToDeg(Mathf.Atan2(-nose.Z, nose.X)) - 90;
+                if (_headed is not { } was) YawDeg = heading;
+                else YawDeg += Mathf.Wrap(heading - was, -180, 180);
+                _headed = heading;
+            }
             UpdateTransform();
             return;
         }
