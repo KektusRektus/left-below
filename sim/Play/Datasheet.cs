@@ -22,6 +22,7 @@ public static class Datasheet
             case PartCatalogue.Laser: Far(new LaserParams().MaxRange); break;
             case "sonar": Far(4); break;
             case "rangefinder": Far(40); break;
+            case "wallradar": Say("Works to 0.9 m"); Say("Sees 60 cm into a wall"); break;
             case PartCatalogue.Sounder: Far(new SounderParams().Range); Heard(new SounderParams().HeardRange); Say($"Recharge {new SounderParams().Recharge:0.#} s"); break;
             case PartCatalogue.Strobe: Far(new Robots.HopperParams().StrobeRange); break;
             case PartCatalogue.Decoy: Say($"Calls for {World.DecoyTime:0} s"); Say($"Lures from {World.DecoyRange:0} m"); break;
@@ -33,6 +34,8 @@ public static class Datasheet
             case PartCatalogue.Turret: Far(new TurretParams().Range); Say($"{new TurretParams().Rounds} rounds"); break;
             case PartCatalogue.Flamer: Far(new FlamerParams().Range); Say($"One burst, {new FlamerParams().Burn:0.#} s"); break;
             case PartCatalogue.Arm: Say($"Reach {new ArmParams().Reach:0.##} m"); Say($"Basket {new ArmParams().Basket:0.#} kg"); break;
+            case PartCatalogue.Rig: Say($"Basket {ArmParams.Dismantling.Basket:0.#} kg"); Say("4 tools"); Say("Tracks, hexapod, heavy"); break;
+            case PartCatalogue.Saw: Say("Blade 220 mm"); Heard(27); Say("Heavy unit only"); break;
             case PartCatalogue.Fibre: Say($"Length {new FibreParams().Length:0} m"); break;
             case PartCatalogue.Cable: Say($"Length {new CableParams().Length:0} m"); break;
             case PartCatalogue.Utility: Say($"Repairs {new UtilityParams().Repair * 100:0} %"); Say($"Charges {new UtilityParams().Charge * 100:0} %"); Say($"Takes {new UtilityParams().Time:0} s"); break;

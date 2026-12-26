@@ -24,6 +24,12 @@ public sealed class MeshLook
     }
 
     public int Triangles => _tris.Length;
+
+    /// <summary>Every triangle: its corners, the way it faces and its colour (for the game to draw the same part).</summary>
+    public IEnumerable<(Vec3 A, Vec3 B, Vec3 C, Vec3 Normal, int Paint)> All()
+    {
+        foreach (Tri t in _tris) yield return (t.A, t.A + t.U, t.A + t.V, t.Normal, t.Paint);
+    }
     /// <summary>Corners of the box around it.</summary>
     public Vec3 Low => _nodes[0].Low;
     public Vec3 High => _nodes[0].High;

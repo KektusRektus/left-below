@@ -21,6 +21,8 @@ public sealed class WalkerInput
     /// <summary>Force the way: the firmware's checks of what is ahead (gaps, steps, drops, footholds) are off and it
     /// pushes on where it is told. It can fall or get stuck doing it.</summary>
     public bool Force;
+    /// <summary>Stand low, with the hips as near to the feet as in a low gap.</summary>
+    public bool Low;
 }
 
 /// <summary>Crawl: one leg in the air at a time, the body always over the other three (statically stable, slow, for

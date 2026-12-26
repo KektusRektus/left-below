@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Work;
+
+namespace LeftBelow.Sim.Looks;
+
+/// <summary>Bodies and thin things somewhere in the bunker as cameras see them, at one moment. Never changes, so that a picture can be
+/// worked out while the world goes on.</summary>
+public sealed class Sight
+{
+    private readonly record struct Rod(Vec3 A, Vec3 B, double Radius, int Paint);
+    private readonly record struct Strip(Vec3 At, Vec3 Half, Mat3 Turn, int Paint);
+
+    private readonly List<(Placed Body, Vec3 Middle, double Reach)> _bodies = new();
+    private readonly List<Rod> _rods = new();
+    private readonly List<Strip> _strips = new();
+    private Vec3 _low = new(1e9, 1e9, 1e9), _high = new(-1e9, -1e9, -1e9);
+
+    internal void Add(MeshLook m, Vec3 at, Mat3 turn)
+    {
+        Vec3 mid = at + turn * ((m.Low + m.High) * 0.5);
+        double r = (m.High - m.Low).Length / 2 + 0.001;
+        _bodies.Add((new Placed(m, at, turn), mid, r));
+        Reach(mid, r);
+    }
+
+    internal void AddRod(Vec3 a, Vec3 b, double radius, int paint)
+    {
+        _rods.Add(new Rod(a, b, radius, paint));
+        Reach((a + b) * 0.5, (a - b).Length / 2 + radius);
+    }
+
+    internal void AddStrip(Vec3 at, Vec3 size, Mat3 turn, int paint)
+    {
+        _strips.Add(new Strip(at, size * 0.5, turn, paint));
+        Reach(at, size.Length / 2);
+    }
+
+    private void Reach(Vec3 p, double r)
+    {
+        _low = new(Math.Min(_low.X, p.X - r), Math.Min(_low.Y, p.Y - r), Math.Min(_low.Z, p.Z - r));
+        _high = new(Math.Max(_high.X, p.X + r), Math.Max(_high.Y, p.Y + r), Math.Max(_high.Z, p.Z + r));
+    }
+
+    private static bool Misses(Vec3 o, Vec3 d, double most, Vec3 middle, double reach)
+    {
+        Vec3 c = middle - o;
+        double along = Vec3.Dot(c, d);
+        return along < -reach || along > most + reach || Vec3.Dot(c, c) - along * along > reach * reach;
+    }
+
+    public RayHit? Hit(Vec3 o, Vec3 d, double tMax)
+    {
+        if (_low.X > _high.X || Misses(o, d, tMax, (_low + _high) * 0.5, (_high - _low).Length / 2)) return null;
+        double best = tMax;
+        Vec3 n = default;
+        int paint = 0;
+        bool hit = false;
+        foreach (var (b, middle, reach) in _bodies) if (!Misses(o, d, best, middle, reach)) hit |= b.Ray(o, d, ref best, ref n, ref paint);
+        foreach (Rod r in _rods)
+            if (Geometry.RayRod(o, d, r.A, r.B, r.Radius, best, out double t, out Vec3 at)) (best, n, paint, hit) = (t, at, r.Paint, true);
+        foreach (Strip s in _strips)
+            if (Geometry.RayBox(s.Turn.TransposeMultiply(o - s.At), s.Turn.TransposeMultiply(d), Vec3.Zero, s.Half, best, out double t, out Vec3 at)) (best, n, paint, hit) = (t, s.Turn * at, s.Paint, true);
+        return hit ? new RayHit(best, n, Materials.Part, false, paint) : null;
+    }
+}
+
+/// <summary>How a <see cref="WorkPiece"/> looks now: bodies, screws, welds, cables, cuts, and what lies about.</summary>
+public static class WorkLook
+{
+    private static readonly int Dark = Paints.Of(0x0c0c0d), Fresh = Paints.Of(0x9a8f80), Rust = Paints.Of(0x6b3e26), Bright = Paints.Of(0xa8acb0), Lead = Paints.Of(0x2a2a2c), Line = Paints.Of(0xff3018) | Paints.Glow;
+
+    /// <param name="lit">A saw is at it: its laser shows the line.</param>
+    public static Sight Of(WorkPiece w, bool lit)
+    {
+        var s = new Sight();
+        foreach (var (file, body, at) in w.Fixed) s.Add(WorkModels.Of(file, body), w.World(at), w.Turn);
+        foreach (WorkPart p in w.Parts)
+        {
+            if (p.State == PartState.Gone)
+            {
+                if (p.Role == PartRole.Block) s.Add(WorkModels.Of("brickwork", "rubble"), w.World(new Vec3(0, -w.Side * 0.46, 0)), w.Turn);
+                continue;
+            }
+            var (at, turn) = w.Where(p);
+            s.Add(WorkModels.Of(p.Model.File, p.Model.Body), at, turn);
+            if (p.Lead is not { } lead) continue;
+            Vec3 a = w.World(lead), b = at - turn * new Vec3(0, 0.004, 0);
+            double slack = Math.Max(0, 0.16 - (a - b).Length) * 0.5;
+            Vec3 last = a;
+            for (int i = 1; i <= 8; i++)
+            {
+                double u = i / 8.0;
+                Vec3 q = a + (b - a) * u - new Vec3(0, 0, slack * 4 * u * (1 - u));
+                s.AddRod(last, q, 0.0028, Lead);
+                last = q;
+            }
+        }
+        for (int i = 0; i < w.Joints.Count; i++) Add(s, w, w.Joints[i], i, lit);
+        foreach (Bit b in w.Bits) s.Add(WorkModels.Of(b.Model.File, b.Model.Body), b.At, b.Turn);
+        return s;
+    }
+
+    private static void Add(Sight s, WorkPiece w, Joint j, int index, bool lit)
+    {
+        switch (j.Kind)
+        {
+            case JointKind.Screw:
+                if (!j.Done) s.Add(WorkModels.Of("fittings", "screw"), w.World(j.At + j.Out * (0.012 * j.Progress)), w.Turn * Mat3.FromQuat(Quat.FromAxisAngle(j.Out, -22 * j.Progress)));
+                break;
+            case JointKind.Weld or JointKind.Seam:
+                Cut(s, w, j, lit);
+                break;
+            case JointKind.Cable:
+                int n = j.Path.Length, mid = n / 2;
+                Vec3 with = Vec3.Zero;
+                bool there = true;
+                foreach (WorkPart p in w.Parts)
+                {
+                    if (Array.IndexOf(p.HeldBy, index) < 0) continue;
+                    there = p.State != PartState.Gone;
+                    with = w.Where(p).At - w.World(p.Seat);
+                }
+                for (int i = 0; i + 1 < n; i++)
+                {
+                    // cut through, its ends stand apart
+                    if (j.Done && i == mid) { if (i > 0) s.AddRod(w.World(j.Path[i]), w.World(j.Path[i] + (j.Path[i + 1] - j.Path[i]) * 0.15), 0.6 * j.Radius, Paints.Of(0xc77b45)); continue; }
+                    if (i > mid && !there) continue;
+                    Vec3 off = j.Done && i > mid ? with : Vec3.Zero;
+                    s.AddRod(w.World(j.Path[i]) + off, w.World(j.Path[i + 1]) + off, j.Radius, j.Paint);
+                }
+                break;
+            default:
+                Bar(s, w, j);
+                break;
+        }
+    }
+
+    /// <summary>A weld that is there until it is ground off, or the slit a saw has left, on both sides of a wall once it is through.</summary>
+    private static void Cut(Sight s, WorkPiece w, Joint j, bool lit)
+    {
+        bool weld = j.Kind == JointKind.Weld;
+        if (weld) s.Add(WorkModels.Of("fittings", "weld"), w.World((j.At + j.To) * 0.5), w.Turn);
+        foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Block && p.State != PartState.Seated) return;
+        int n = j.Cut.Length;
+        Vec3 way = (j.To - j.At) * (1.0 / n);
+        double piece = way.Length;
+        bool flat = Math.Abs(way.X) > Math.Abs(way.Z);
+        for (int i = 0; i < n; i++)
+        {
+            Vec3 at = j.At + way * (i + 0.5);
+            double c = j.Cut[i], wide = weld ? 0.004 : 0.007;
+            if (c > 0.02)
+            {
+                // the dust it threw out lies along it
+                Vec3 half = flat ? new Vec3(piece, 0.002, wide * Math.Min(1, 0.3 + c)) : new Vec3(wide * Math.Min(1, 0.3 + c), 0.002, piece);
+                s.AddStrip(w.World(at + j.Out * (weld ? 0.0035 : 0.001)), half, w.Turn, Dark);
+                if (!weld) s.AddStrip(w.World(at), half + (flat ? new Vec3(0, 0, 0.012) : new Vec3(0.012, 0, 0)), w.Turn, Fresh);
+                if (c > 0.9 && w.TwoSided) s.AddStrip(w.World(at with { Y = -at.Y } - j.Out * 0.001), half, w.Turn, Dark);
+            }
+            else if (lit && !weld)
+                foreach (int side in new[] { 1, -1 })
+                    s.AddStrip(w.World(new Vec3(at.X, side * (at.Y + 0.001), at.Z)), flat ? new Vec3(piece * 0.7, 0.002, 0.004) : new Vec3(0.004, 0.002, piece * 0.7), w.Turn, Line);
+        }
+    }
+
+    /// <summary>A bar where the slit crosses it: the brick has broken away round it.</summary>
+    private static void Bar(Sight s, WorkPiece w, Joint j)
+    {
+        if (!j.Done && !w.Ready(j)) return;
+        foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Block && p.State != PartState.Seated)
+            {
+                // what is left of it in the wall
+                Vec3 out_ = (j.Path[1] - j.Path[0]).Normalized(), from = new Vec3(j.At.X, 0, j.At.Z);
+                if (Math.Abs(j.At.X) > 0.3) out_ = new Vec3(-Math.Sign(j.At.X), 0, 0); else out_ = new Vec3(0, 0, -1);
+                s.AddRod(w.World(from), w.World(from + out_ * 0.03), j.Radius, Rust);
+                s.AddRod(w.World(from + out_ * 0.03), w.World(from + out_ * 0.0306), 0.9 * j.Radius, Bright);
+                return;
+            }
+        Vec3 along = (j.Path[1] - j.Path[0]).Normalized();
+        bool flat = Math.Abs(along.X) > 0.5;
+        foreach (int side in w.TwoSided ? new[] { 1, -1 } : new[] { 1 })
+        {
+            Vec3 at = new(j.At.X, side * 0.0665, j.At.Z);
+            s.AddStrip(w.World(at), flat ? new Vec3(0.075, 0.002, 0.055) : new Vec3(0.055, 0.002, 0.075), w.Turn, Dark);
+            at += new Vec3(0, side * 0.004, 0);
+            double gap = j.Done ? 0.008 : 0;
+            foreach (int end in new[] { -1, 1 })
+            {
+                s.AddRod(w.World(at + along * (end * 0.038)), w.World(at + along * (end * gap)), j.Radius, Rust);
+                if (j.Done) s.AddRod(w.World(at + along * (end * gap)), w.World(at + along * (end * (gap - 0.0006))), 0.9 * j.Radius, Bright);
+            }
+        }
+    }
+
+    /// <summary>What flies off a blade that cuts.</summary>
+    internal static Sight Sparks(Vec3 at, Vec3 toward, double much, bool stone, long moment)
+    {
+        var s = new Sight();
+        int seed = unchecked((int)(moment * 7919 + 13));
+        var rng = new Rng(seed);
+        int n = (int)(4 + 14 * much);
+        Vec3 side = Math.Abs(toward.Z) < 0.9 ? Vec3.Cross(toward, Vec3.UnitZ).Normalized() : Vec3.UnitX, up = Vec3.Cross(side, toward);
+        for (int i = 0; i < n; i++)
+        {
+            double far = 0.01 + 0.10 * rng.NextDouble() * much, a = rng.NextDouble() * Math.Tau, spread = 0.7 * rng.NextDouble();
+            Vec3 way = (toward + side * (spread * Math.Cos(a)) + up * (spread * Math.Sin(a)) - Vec3.UnitZ * 0.35).Normalized();
+            // brick gives dust and few sparks
+            if (stone && i % 4 != 0) s.AddRod(at + way * far, at + way * (far + 0.004), 0.003 + 0.004 * rng.NextDouble(), Paints.Of(0xa58f7c));
+            else s.AddRod(at + way * far, at + way * (far + 0.012 + 0.02 * rng.NextDouble()), 0.0011, Paints.Of(i % 3 == 0 ? 0xffe9a0 : 0xffa030) | Paints.Glow);
+        }
+        return s;
+    }
+
+    /// <summary>A find on the floor.</summary>
+    internal static Sight Find(string name, Vec3 floor, Mat3 turn)
+    {
+        var s = new Sight();
+        s.Add(WorkModels.Find(name), floor, turn);
+        return s;
+    }
+}

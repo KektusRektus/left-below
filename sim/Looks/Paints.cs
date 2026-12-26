@@ -7,7 +7,21 @@ namespace LeftBelow.Sim.Looks;
 /// simulated camera and for the game's own view. A paint is 0xRRGGBB with a bit on top, so 0 means none.</summary>
 public static class Paints
 {
-    private static int Of(int rgb) => rgb | 1 << 24;
+    internal static int Of(int rgb) => rgb | 1 << 24;
+
+    /// <summary>No colour but a mark: what is there is drawn elsewhere, cameras look on through it (<see cref="Levels.Prim.Drawn"/>).</summary>
+    public const int Elsewhere = -1;
+    /// <summary>With this bit it is as bright as it is painted, whatever shines on it.</summary>
+    public const int Glow = 1 << 25;
+    public static bool Glows(int paint) => paint > 0 && (paint & Glow) != 0;
+
+    /// <summary>A colour that is part of the material's name, as tools/models/forge.py writes it ("steel#8e9296"). Lamps glow.</summary>
+    public static int Named(string body, string material)
+    {
+        int at = material.IndexOf('#');
+        int rgb = at < 0 ? 0x808080 : System.Convert.ToInt32(material[(at + 1)..], 16);
+        return Of(rgb) | (material.StartsWith("lamp") ? Glow : 0);
+    }
 
     public static readonly int Shell = Of(0x8C9199), Limb = Of(0x29292E), WalkerLeg = Of(0xE6EBF2), Tube = Of(0x403D38),
         LidarTower = Of(0x1F1F24), LidarHead = Of(0x525459),

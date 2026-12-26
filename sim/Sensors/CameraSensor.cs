@@ -230,11 +230,11 @@ public sealed class CameraSensor
                 else
                 {
                     Vec3 hp = os + d * hit.T;
-                    Vec3 col = hit.Paint != 0 ? Looks.Paints.Linear(hit.Paint) : Materials.All[hit.Material].Color;
+                    Vec3 col = hit.Paint > 0 ? Looks.Paints.Linear(hit.Paint) : Materials.All[hit.Material].Color;
                     double a0 = col.X, a1 = col.Y, a2 = col.Z;
                     // surface texture: grass blades vary, wood has grain, stone and concrete are speckled
                     double nz = Hash3(Math.Floor(hp.X * 90), Math.Floor(hp.Y * 90), Math.Floor(hp.Z * 90));
-                    bool glows = hit.Paint == 0 && Materials.All[hit.Material].Glows;
+                    bool glows = hit.Paint > 0 ? Looks.Paints.Glows(hit.Paint) : Materials.All[hit.Material].Glows;
                     if (glows) { }
                     else if (hit.Leaf)
                     {

@@ -17,9 +17,9 @@ public readonly record struct Target(Sighting What, Vec3 Centre, Vec3 Half, Mat3
     {
         Vec3 d = p - Centre;
         if (d.Length > Reach) return false;
-        if (What == Sighting.Unit) return hit.Paint != 0 && hit.Material != Materials.Unknown;
+        if (What == Sighting.Unit) return hit.Paint > 0 && hit.Material is not (Materials.Unknown or Materials.Part);
         if (What == Sighting.Hostile) return hit.Material == Materials.Unknown;
-        if (hit.Paint != 0) return false;
+        if (hit.Paint > 0 && hit.Material != Materials.Part) return false;
         Vec3 q = Axes.TransposeMultiply(d);
         const double skin = 0.004;
         return Math.Abs(q.X) < Half.X + skin && Math.Abs(q.Y) < Half.Y + skin && Math.Abs(q.Z) < Half.Z + skin;

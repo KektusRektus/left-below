@@ -60,7 +60,7 @@ public sealed partial class World
 
     private void Lay(SalvageKind? find, Spare? spare, Vec3 at, double yaw)
     {
-        int prim = ((Terrain)Terrain).AddGhost(at, find?.Size ?? spare!.Kind.Size, Mat3.FromYawPitchRoll(yaw, 0, 0),
+        int prim = find is not null && Looks.WorkModels.HasFind(find.Name) ? ((Terrain)Terrain).AddDrawn(at, find.Size, Mat3.FromYawPitchRoll(yaw, 0, 0), find.Material, "salvage", ghost: true) : ((Terrain)Terrain).AddGhost(at, find?.Size ?? spare!.Kind.Size, Mat3.FromYawPitchRoll(yaw, 0, 0),
             find?.Material ?? (spare!.Kind.Battery ? Levels.Materials.BlueHdpe : Levels.Materials.PaintedSteel), "salvage");
         _put.Add(new Dropped { Find = find, Spare = spare, At = at, Yaw = yaw, Prim = prim });
     }

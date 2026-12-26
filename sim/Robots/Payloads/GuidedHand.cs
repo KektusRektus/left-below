@@ -3,12 +3,23 @@ using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Looks;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Work;
 
 namespace LeftBelow.Sim.Robots.Payloads;
 
 /// <summary>What the hand can do.</summary>
 public sealed record HandParams
 {
+    /// <summary>What it can have at its end, in the order of the operator's keys.</summary>
+    public System.Collections.Generic.IReadOnlyList<HandTool> Tools { get; init; } = new[] { HandTool.Gripper };
+    /// <summary>How high its shoulder is over its base [m], and how long another tool takes to come round [s].</summary>
+    public double Rise { get; init; }
+    public double Swap { get; init; } = 0.4;
+    /// <summary>The wrist turns this far to either side to face what it works on [rad].</summary>
+    public double Swivel { get; init; }
+    /// <summary>The blade it has: how big [m], and how much it cuts for each newton it is pressed with [m2/s/N].</summary>
+    public double Blade { get; init; } = 0.025;
+    public double Bite { get; init; } = 1.1e-5;
     /// <summary>The tip from the wrist [m]; the wrist reaches this far from the arm's base.</summary>
     public double Fingers { get; init; } = 0.05;
     public double Wrist { get; init; } = 0.29;
@@ -35,6 +46,9 @@ public sealed record HandParams
     /// <summary>The unit creeps while the hand is out [m/s, rad/s].</summary>
     public double Creep { get; init; } = 0.10;
     public double CreepTurn { get; init; } = 0.35;
+    /// <summary>Its camera from the wrist [m], and how far down it looks [rad].</summary>
+    public Vec3 Lens { get; init; } = new(-0.07, 0, 0.065);
+    public double LooksDown { get; init; } = 20 * MathUtil.Deg;
     /// <summary>Pictures a second, at most.</summary>
     public double Pictures { get; init; } = 14;
 }
@@ -44,7 +58,7 @@ public sealed record HandParams
 /// as hard as it can, stops at what is in the way, and turns what gives way. The unit stands where it was parked, and
 /// everything is worked on from there.
 /// </summary>
-public sealed class GuidedHand
+public sealed partial class GuidedHand
 {
     private const double Hard = 5000, Soft = 12, OrderPeriod = 0.05;
 
@@ -53,13 +67,14 @@ public sealed class GuidedHand
     private readonly Rng _radio;
     private Vec3 _wanted, _goal, _held;
     private bool _wantsGrip, _leaving;
-    private (Vec3 Aim, bool Grip)? _order;
+    private (Vec3 Aim, bool Grip, HandTool Tool)? _order;
     private double _ordersAt, _tapped = -9, _slipped;
     private bool _touched;
 
     internal GuidedHand(WalkerRobot w, HandParams p, double time, Vec3 aim, Rng radio)
     {
-        (_w, Params, Started, _radio, _mount) = (w, p, time, radio, ArmModel.Mount(w.Params.Chassis));
+        (_w, Params, Started, _radio, _mount) = (w, p, time, radio, ArmModel.Mount(w.Params));
+        Tool = _wantsTool = p.Tools[0];
         _wanted = _goal = Within(aim);
         Local = _goal;
         Tip = World(_goal);
@@ -83,6 +98,8 @@ public sealed class GuidedHand
     public SwitchLever? Holding { get; private set; }
     /// <summary>It folds and is gone then.</summary>
     public bool Leaving => _leaving;
+    /// <summary>The work is low down: a tall unit goes down on its legs for it.</summary>
+    public bool Low { get; internal init; }
     internal bool Gone => _leaving && Out <= 0;
     /// <summary>The loudest it was so far (0..1).</summary>
     public double Loudest { get; private set; }
@@ -90,6 +107,8 @@ public sealed class GuidedHand
     internal Sensors.CameraSensor? Eye { get; init; }
     internal int Pictures { get; set; }
     internal double NextPicture { get; set; }
+    /// <summary>Where its camera was when it took the picture that is being worked out.</summary>
+    internal (Vec3 At, Quat Turned) Shot { get; set; }
 
     private Vec3 World(Vec3 local) => _w.Position + Mat3.FromQuat(_w.Attitude) * (_mount + local);
 
@@ -103,44 +122,50 @@ public sealed class GuidedHand
         double x = mount.X + far * Math.Cos(yaw), y = mount.Y + far * Math.Sin(yaw);
         // (not into its own deck)
         if (Math.Abs(x) < body.X / 2 + 0.015 && Math.Abs(y) < body.Y / 2 + 0.015) up = Math.Max(up, 0.03);
-        double wrist = far - p.Fingers, l = MathUtil.Hypot(wrist, up);
+        double wrist = far - p.Fingers, l = MathUtil.Hypot(wrist, up - p.Rise);
         if (l > p.Wrist)
         {
-            up = Math.Clamp(up, -0.97 * p.Wrist, 0.97 * p.Wrist);
-            wrist = Math.Min(wrist, Math.Sqrt(p.Wrist * p.Wrist - up * up));
+            up = Math.Clamp(up, p.Rise - 0.97 * p.Wrist, p.Rise + 0.97 * p.Wrist);
+            wrist = Math.Min(wrist, Math.Sqrt(p.Wrist * p.Wrist - (up - p.Rise) * (up - p.Rise)));
             far = Math.Max(p.Least, wrist + p.Fingers);
         }
         return new Vec3(far * Math.Cos(yaw), far * Math.Sin(yaw), up);
     }
 
     /// <summary>How far out of its reach the tip is (0: at the base, 1: as far as it goes).</summary>
-    public double Stretch => Math.Min(1, MathUtil.Hypot(Math.Max(0, MathUtil.Hypot(Local.X, Local.Y) - Params.Fingers), Local.Z) / Params.Wrist);
+    public double Stretch => Math.Min(1, MathUtil.Hypot(Math.Max(0, MathUtil.Hypot(Local.X, Local.Y) - Params.Fingers), Local.Z - Params.Rise) / Params.Wrist);
 
     /// <summary>The operator says where the tip should be and whether it grips. It goes out with the next order, if the link carries it.</summary>
-    public void Order(Vec3 aim, bool grip) => _order = (aim, grip);
+    /// <param name="tool">Which tool it should have in front (null: the one it has).</param>
+    public void Order(Vec3 aim, bool grip, HandTool? tool = null) => _order = (aim, grip, tool ?? _wantsTool);
 
     /// <summary>It lets go, folds and is put away.</summary>
-    public void Leave() => (_leaving, _wantsGrip, Holding) = (true, false, null);
+    public void Leave()
+    {
+        LetGo();
+        (_leaving, _wantsGrip, Holding) = (true, false, null);
+    }
 
     /// <summary>The wrist's goal from the base, as the drawing wants it.</summary>
     internal Vec3 WristGoal
     {
         get
         {
+            if (Turned != 0) return Local - new Vec3(Math.Cos(Yaw), Math.Sin(Yaw), 0) * Params.Fingers;
             double far = MathUtil.Hypot(Local.X, Local.Y), k = Math.Max(0.02, far - Params.Fingers) / Math.Max(1e-6, far);
             return new Vec3(Local.X * k, Local.Y * k, Local.Z);
         }
     }
 
-    /// <summary>The way the fingers point in the unit's frame: level, straight away from the base.</summary>
-    internal double Yaw => Math.Atan2(Local.Y, Local.X);
+    /// <summary>The way the fingers point in the unit's frame: level, straight away from the base, but for what the wrist turns.</summary>
+    internal double Yaw => Math.Atan2(Local.Y, Local.X) + Turned;
 
     /// <summary>Where its camera is and how it looks: behind and over the wrist, down on the fingers.</summary>
     internal (Vec3 At, Quat Attitude) Lens()
     {
         Quat turn = Quat.FromAxisAngle(Vec3.UnitZ, Yaw);
-        Vec3 at = _mount + WristGoal + Mat3.FromQuat(turn) * new Vec3(-0.07, 0, 0.065);
-        return (_w.Position + Mat3.FromQuat(_w.Attitude) * at, _w.Attitude * turn * Quat.FromAxisAngle(Vec3.UnitY, 20 * MathUtil.Deg));
+        Vec3 at = _mount + WristGoal + Mat3.FromQuat(turn) * Params.Lens;
+        return (_w.Position + Mat3.FromQuat(_w.Attitude) * at, _w.Attitude * turn * Quat.FromAxisAngle(Vec3.UnitY, Params.LooksDown));
     }
 
     /// <summary>What happened in a step that is heard: a knock on something, or a lever that struck its end.</summary>
@@ -148,14 +173,14 @@ public sealed class GuidedHand
 
     /// <summary>One step of <paramref name="dt"/>.</summary>
     /// <param name="moments">What it turns each lever with is added to these [N m].</param>
-    internal void Step(double time, double dt, Terrain t, System.Collections.Generic.IReadOnlyList<SwitchLever> levers, double[] moments, Action<Sound> heard)
+    internal void Step(double time, double dt, Terrain t, System.Collections.Generic.IReadOnlyList<SwitchLever> levers, double[] moments, System.Collections.Generic.IReadOnlyList<WorkPiece> works, Action<Sound> heard)
     {
-        Out = Math.Clamp(Out + (_leaving ? -dt : dt) / Params.Unfold, 0, 1);
+        Out = Math.Clamp(Out + (_leaving ? -dt : dt) / (Low ? Math.Max(Params.Unfold, 0.4 + 9 * _w.Params.Chassis.Kneel) : Params.Unfold), 0, 1);
         if (time >= _ordersAt)
         {
             _ordersAt = time + OrderPeriod;
             bool through = _w.Radio is not { } r || !r.Down && r.Rssi > -92 && _radio.NextDouble() >= r.PacketErrorRate;
-            if (through && !_leaving && _order is { } o) (_wanted, _wantsGrip) = (Within(o.Aim), o.Grip);
+            if (through && !_leaving && _order is { } o) (_wanted, _wantsGrip, _wantsTool) = (Within(o.Aim), o.Grip, o.Tool);
         }
         Mat3 turn = Mat3.FromQuat(_w.Attitude);
         if (Out < 1)
@@ -181,9 +206,11 @@ public sealed class GuidedHand
         Vec3 out_ = Within(Local) - Local;
         if (out_.Length > 0.004 && Local.Length > Params.Wrist) force += turn * out_ * Hard;
 
-        Grip = Math.Clamp(Grip + (_wantsGrip ? dt : -dt) / Params.Close, 0, 1);
+        Change(dt);
+        Grip = Math.Clamp(Grip + (_wantsGrip && Changed >= 1 ? dt : -dt) / (Tool == HandTool.Shears ? 1.6 : Params.Close), 0, 1);
         if (Holding is not null && Grip < 0.7) Holding = null;
-        if (Holding is null && Grip is > 0.7 and < 1 && _wantsGrip)
+        if (Part is not null && Grip < 0.7) LetGo();
+        if (Tool == HandTool.Gripper && Holding is null && Part is null && Grip is > 0.7 and < 1 && _wantsGrip && !Take(works, heard))
             foreach (SwitchLever l in levers)
             {
                 if (OnGrip(l, Tip) is var on && (on - Tip).Length > Params.Grasp) continue;
@@ -196,6 +223,8 @@ public sealed class GuidedHand
 
         bool touching = false;
         double into = 0;
+        WorkPiece? inside = null;
+        force += Work(time, dt, works, strength, turn, ref touching, ref inside, heard);
         for (int i = 0; i < levers.Count; i++)
         {
             SwitchLever l = levers[i];
@@ -230,6 +259,8 @@ public sealed class GuidedHand
         }
         bool Own(int prim)
         {
+            if (inside is not null && Array.IndexOf(inside.Prims, prim) >= 0 || Part is { } mine && Array.IndexOf(mine.Prims, prim) >= 0) return true;
+            if (inside is not null) foreach (WorkPart p in inside.Parts) if (Array.IndexOf(p.Prims, prim) >= 0) return true;
             foreach (SwitchLever l in levers) if (l.Owns(prim) && !(l.Held && !ReferenceEquals(l, Holding))) return true;
             return false;
         }

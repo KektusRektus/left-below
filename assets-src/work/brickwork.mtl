@@ -1,0 +1,20 @@
+newmtl brick#8c4a36
+Kd 0.549 0.290 0.212
+newmtl brickdark#743c2c
+Kd 0.455 0.235 0.173
+newmtl brickpale#a05c42
+Kd 0.627 0.361 0.259
+newmtl mortar#8b8780
+Kd 0.545 0.529 0.502
+newmtl rust#6b3e26
+Kd 0.420 0.243 0.149
+newmtl steel#8e9296
+Kd 0.557 0.573 0.588
+newmtl black#151517
+Kd 0.082 0.082 0.090
+newmtl dark#2b2d30
+Kd 0.169 0.176 0.188
+newmtl olive#4e5342
+Kd 0.306 0.325 0.259
+newmtl white#d9d8d0
+Kd 0.851 0.847 0.816

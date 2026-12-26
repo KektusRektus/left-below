@@ -308,6 +308,7 @@ public sealed partial class Expedition
     {
         if (SwitchBy(u) is not { } s) return "No breaker in reach";
         if (u.Robot is not WalkerRobot { Params.Loadout.Arm: { } arm } w) return "ARM not fitted";
+        if (!arm.Has(Work.HandTool.Gripper)) return "ARM: no gripper on this one";
         if (w.Towing is not null) return "ARM holds the tow. Release it first";
         // (by itself it feels its way: whoever leads it is quicker, and can be quieter)
         return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, 2 * arm.Turn, () =>

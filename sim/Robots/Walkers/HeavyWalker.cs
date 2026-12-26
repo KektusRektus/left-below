@@ -33,6 +33,7 @@ public sealed record HeavyParams : ChassisParams
 
     private double Quick => Math.Sqrt(Scale);
     public override double RideHeight => Small.RideHeight * Scale;
+    public override double Kneel => Small.Kneel * Scale;
     public override double TopSpeed => Small.TopSpeed * Quick;
     public override double CarefulSpeed => Small.CarefulSpeed * Quick;
     public override double TopTurn => Small.TopTurn / Quick;
@@ -180,6 +181,7 @@ public sealed class HeavyWalker : ILocomotion
         _q.Input.SitUp = Input.SitUp;
         _q.Input.RearUp = Input.RearUp;
         _q.Input.Force = Input.Force;
+        _q.Input.Low = Input.Low;
         Keep();
         _q.Step();
     }

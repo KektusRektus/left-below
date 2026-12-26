@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
 using LeftBelow.Sim.Numerics;
 
 namespace LeftBelow.Sim.Protocol;
+
+/// <summary>A place in the picture (0..1 from its left and top) for one of the tools; <paramref name="Now"/>: the one in front.</summary>
+public readonly record struct HandMark(double X, double Y, int Tool, bool Now);
 
 /// <summary>One picture of the arm's camera while the operator leads it, with what the arm knows of itself from its joints and
 /// currents.</summary>
@@ -20,6 +25,21 @@ public sealed class HandPacket : Packet
     /// <summary>It has hold of something; it touches something.</summary>
     public required bool Holding { get; init; }
     public required bool Touching { get; init; }
+
+    /// <summary>The tool in front (which of them all), how fast it turns and how hot it is (0..1); it has switched itself off; it is
+    /// stuck.</summary>
+    public int Tool { get; init; }
+    public double Spin { get; init; }
+    public double Heat { get; init; }
+    public bool Tripped { get; init; }
+    public bool Stalled { get; init; }
+    /// <summary>What it is at (empty: nothing), so many of so many steps done, and the next one.</summary>
+    public string Work { get; init; } = "";
+    public int Done { get; init; }
+    public int Of { get; init; }
+    public string Next { get; init; } = "";
+    /// <summary>Where the recogniser sees something to do.</summary>
+    public IReadOnlyList<HandMark> Marks { get; init; } = Array.Empty<HandMark>();
 
     public override int Bytes => 400;
 }

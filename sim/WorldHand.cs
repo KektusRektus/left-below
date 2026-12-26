@@ -35,22 +35,26 @@ public sealed partial class World
         if (!w.Armed || w.Fallen || w.Airborne || w.Limp is not null) return "ARM: unit not upright";
         if (w.Towing is not null) return "ARM holds the tow. Release it first";
         if (w.ArmJob is { } busy) return $"ARM: busy, {busy.What}";
-        var p = new HandParams();
-        Vec3 mount = ArmModel.Mount(w.Params.Chassis);
+        HandParams p = w.Params.Loadout.Arm.Hand;
+        Vec3 mount = ArmModel.Mount(w.Params);
         Mat3 r = Mat3.FromQuat(w.Attitude);
-        Vec3 to = toward is { } at ? r.TransposeMultiply(at - w.Position) - mount : Vec3.UnitX;
+        // a tall one goes down on its legs first
+        bool low = p.Swivel > 0 && (toward is not { } goal || goal.Z < (w.Position + r * mount).Z + 0.25 || _works.Exists(k => !k.Finished && (k.Middle - goal).Length < 0.01));
+        Vec3 stands = w.Position - Vec3.UnitZ * (low ? w.Params.Chassis.Kneel : 0);
+        Vec3 to = toward is { } at ? r.TransposeMultiply(at - stands) - mount : Vec3.UnitX;
         double yaw = Math.Clamp(Math.Atan2(to.Y, to.X), -p.Side, p.Side), up = toward is null ? 0.05 : Math.Clamp(to.Z, -0.12, 0.12);
-        // as far out as there is room, short of what it goes for
-        Vec3 aim = default;
-        for (double far = 0.18; far >= p.Least - 1e-9; far -= 0.03)
-        {
-            aim = GuidedHand.Within(new Vec3(far * Math.Cos(yaw), far * Math.Sin(yaw), up), w.Params.Chassis.BodySize, mount, p);
-            if (((Terrain)Terrain).Touch(w.Position + r * (mount + aim), 2 * p.Radius) is null) break;
-        }
+        // as far out as there is room, short of what it goes for: nothing on the way there (a cover is thin, and behind it is a hollow)
+        Vec3 way = new(Math.Cos(yaw), Math.Sin(yaw), 0);
+        bool Free(double far) => ((Terrain)Terrain).Touch(stands + r * (mount + GuidedHand.Within(way * far + Vec3.UnitZ * up, w.Params.Chassis.BodySize, mount, p)), 1.5 * p.Radius) is null;
+        double reach = p.Least;
+        bool room = true;
+        for (double far = 0.05; far <= 0.13 + p.Fingers + 1e-9 && (room = Free(far)); far += 0.015) reach = Math.Max(reach, far);
+        if (!room && p.Swivel > 0 && reach <= p.Least && !Free(p.Least)) return "ARM: no room to unfold. Back off";
+        Vec3 aim = GuidedHand.Within(way * reach + Vec3.UnitZ * up, w.Params.Chassis.BodySize, mount, p);
         int seed = unchecked((int)(Steps * 31) + 7919 * ++_led);
         CameraSensor eye = Eye(new CameraSensor(new CameraParams { Resolution = CameraResolution.Video, HorizontalFov = 82 * MathUtil.Deg, Led = CameraLed.On, TilesX = 2 }, new TofParams { Position = Vec3.Zero, Depression = 0 },
             new UnitSight(this) { Owner = w, Detailed = true, OnArm = true }, new Rng(seed)), w);
-        w.Hand = new GuidedHand(w, p, Time, aim, new Rng(seed + 1)) { Eye = eye };
+        w.Hand = new GuidedHand(w, p, Time, aim, new Rng(seed + 1)) { Eye = eye, Low = low, Shocked = at => Shock(w, at), Released = (piece, part) => LetGo(w, piece, part) };
         return "ARM: manual control";
     }
 
@@ -68,7 +72,8 @@ public sealed partial class World
         bool any = false;
         foreach (WalkerRobot w in _walkers)
         {
-            if (w.Hand is not { } h) continue;
+            if (w.Hand is not { } h) { w.Input.Low = false; continue; }
+            w.Input.Low = h.Low && !h.Leaving;
             if (!w.Armed || w.Fallen || w.Limp is not null || h.Gone)
             {
                 if (!h.Gone) w.ArmReport = "ARM: manual control ended";
@@ -78,7 +83,7 @@ public sealed partial class World
             // (on its way back to where it had a signal it needs its arm by its side)
             if (w.Pilot is { Steering: true } && !h.Leaving) { h.Leave(); w.ArmReport = "ARM: folding, link lost"; }
             any = true;
-            h.Step(Time, FirmwareDt, (Terrain)Terrain, _levers, _moments, Sounds);
+            h.Step(Time, FirmwareDt, (Terrain)Terrain, _levers, _moments, _works, Sounds);
             Film(w, h);
         }
         for (int i = 0; i < _levers.Count; i++)
@@ -98,8 +103,34 @@ public sealed partial class World
     {
         Report(new WorldEvent(Time, s.Kind, s.At, s.Loud));
         if (s.Kind == "grasp") return;
-        Noise(s.At, s.Kind == "lever" ? 3 + 11 * s.Loud : 1 + 4 * s.Loud, 0.5);
-        foreach (WalkerRobot w in _walkers) if (w.Hand is { } h && (h.Tip - s.At).Length < 0.6) h.Heard(s.Loud * (s.Kind == "lever" ? 1 : 0.4));
+        double reach = s.Kind switch
+        {
+            "lever" => 3 + 11 * s.Loud, "saw" => 7 + 20 * s.Loud, "grind" => 3 + 9 * s.Loud, "screw" => 1 + 3 * s.Loud, "bar_cut" => 14, "shears" => 6, "drawer" => 4, _ => 1 + 4 * s.Loud,
+        };
+        Noise(s.At, reach, s.Kind is "saw" or "grind" or "screw" ? 0.12 : 0.5);
+        foreach (WalkerRobot w in _walkers) if (w.Hand is { } h && (h.Tip - s.At).Length < 0.6) h.Heard(s.Loud * (s.Kind is "lever" or "saw" ? 1 : s.Kind == "grind" ? 0.7 : 0.4));
+    }
+
+    /// <summary>What it is at, for the operator's panel: how much of it is done, what is next, and where in the picture there is
+    /// something to do.</summary>
+    private static (string Name, int Done, int Of, string Next, List<HandMark> Marks) Job(GuidedHand h, CameraParams eye, Vec3 at, Quat turned)
+    {
+        var marks = new List<HandMark>();
+        if (h.At is not { } w) return ("", 0, 0, "", marks);
+        Mat3 r = Mat3.FromQuat(turned);
+        double wide = Math.Tan(eye.HorizontalFov / 2);
+        int width = eye.Width, height = eye.Height;
+        foreach (var (p, tool) in w.Marks())
+        {
+            Vec3 d = r.TransposeMultiply(p - at);
+            if (d.X < 0.02) continue;
+            double x = -d.Y / d.X / wide, y = -d.Z / d.X / wide * width / height;
+            if (Math.Abs(x) < 1 && Math.Abs(y) < 1) marks.Add(new HandMark((x + 1) / 2, (y + 1) / 2, (int)tool, tool == h.Tool));
+        }
+        var (done, of) = w.Count;
+        string next = "";
+        if (w.Next() is { } n) next = Array.IndexOf(h.ToolList, n.Tool) >= 0 ? n.What : $"{n.What}: other arm required";
+        return (w.Name, done, of, next, marks);
     }
 
     /// <summary>Its camera: a picture whenever the last one is through, so a weak link shows fewer of them, not late ones.</summary>
@@ -109,8 +140,10 @@ public sealed partial class World
         if (eye.Shooting)
         {
             if (eye.Continue(Time) is not { } s) return;
+            (string job, int done, int of, string next, List<HandMark> marks) = Job(h, eye.Params, h.Shot.At, h.Shot.Turned);
             var packet = new HandPacket
             {
+                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks,
                 Time = s.Time, Sequence = ++h.Pictures, Width = s.Width, Height = s.Height, Rgb = s.Image, Tip = h.Local, Stretch = h.Stretch, Load = h.Load, Grip = h.Grip, Holding = h.Holding is not null, Touching = h.Touching,
             };
             w.Radio?.Push(packet);
@@ -119,6 +152,7 @@ public sealed partial class World
         if (Time < h.NextPicture || h.Out < 0.4 || h.Leaving || w.Radio?.Carries<HandPacket>() == true) return;
         h.NextPicture = Math.Max(h.NextPicture, Time - 0.01) + 1 / h.Params.Pictures;
         var (at, attitude) = h.Lens();
+        h.Shot = (at, attitude);
         eye.Begin(Time, new TofPose(at, attitude, w.Velocity, Vec3.Zero), false, 0);
         foreach (Creatures.Thing th in _things) th.Light(at, 3, Time);
     }

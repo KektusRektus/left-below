@@ -218,7 +218,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         Loadout l = p.Loadout;
         double hands = Math.Pow(0.67, StepOf(Upgrade.Hands));
-        if (l.Arm is { } arm && Depot.Count > 0) l = l with { Arm = arm with { Basket = arm.Basket - new ArmParams().Basket + BasketWith(StepOf(Upgrade.Basket)), Turn = arm.Turn * hands, Grab = arm.Grab * hands } };
+        if (l.Arm is { } arm && Depot.Count > 0) l = l with { Arm = arm with { Basket = arm.Basket <= 0 ? 0 : arm.Basket - new ArmParams().Basket + BasketWith(StepOf(Upgrade.Basket)), Turn = arm.Turn * hands, Grab = arm.Grab * hands } };
         if (l.Fibre is { } f && Depot.Count > 0) l = l with { Fibre = f with { Length = f.Length + 30 * StepOf(Upgrade.Spool) } };
         if (l.Cable is { } c && Depot.Count > 0) l = l with { Cable = c with { Length = c.Length + 30 * StepOf(Upgrade.Spool) } };
         // (a quick run has everything)

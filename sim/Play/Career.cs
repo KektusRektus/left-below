@@ -45,7 +45,7 @@ public sealed record Contract(Place Place, string Client, int Pay, PlaySetup Whe
         }
         return Kind switch
         {
-            JobKind.Recover or JobKind.BlackBox or JobKind.Power => Anybody(c => Where.OutfitOf(c)?.Loadout.Arm is not null),
+            JobKind.Recover or JobKind.BlackBox or JobKind.Power => Anybody(c => Where.OutfitOf(c)?.Loadout.Arm is { Basket: > 0 }),
             JobKind.Evidence => Anybody(Where.CameraOn),
             JobKind.Survey => Anybody(Where.Sweeps),
             JobKind.Clear => Anybody(c => Where.OutfitOf(c) is { } p && (p.Shotgun is not null || p.Loadout is { Turret: not null } or { Launcher: not null } or { Flamer: not null } or { Mines: > 0 } or { Charges: > 0 })),
@@ -191,7 +191,7 @@ public sealed record Career
         // out of the workshop: by weight and by what is bolted on
         Loadout l = d.Loadout;
         double parts = 25 * l.Instruments.Count + 15 * (l.Decoys + l.Mines) + 30 * l.Charges + (u.Lidar ? 70 : 0) + 4 * u.Relays + (d.Shotgun is null ? 0 : 30 * d.Shotgun.Shells)
-            + (l.Arm is null ? 0 : 90) + (l.Flamer is null ? 0 : 120) + (l.Turret is null ? 0 : 180) + (l.Siren is null ? 0 : 60) + (l.Fibre is null ? 0 : 90) + (l.Cable is null ? 0 : 150) + 20 * l.Flashbangs + (l.Launcher is null ? 0 : 160) + (l.Sounder is null ? 0 : 70) + (l.Utility is null ? 0 : 50);
+            + (l.Arm is null ? 0 : l.Arm.Model switch { "rig" => 200, "saw" => 320, _ => 90 }) + (l.Flamer is null ? 0 : 120) + (l.Turret is null ? 0 : 180) + (l.Siren is null ? 0 : 60) + (l.Fibre is null ? 0 : 90) + (l.Cable is null ? 0 : 150) + 20 * l.Flashbangs + (l.Launcher is null ? 0 : 160) + (l.Sounder is null ? 0 : 70) + (l.Utility is null ? 0 : 50);
         return (int)(10 * Math.Round((60 + 70 * d.Chassis.BodyMass + parts) / 10));
     }
 

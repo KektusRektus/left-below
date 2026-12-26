@@ -94,6 +94,8 @@ public abstract record ChassisParams
     public Vec3 CentreOfMass { get; init; } = Vec3.Zero;
     /// <summary>Body middle over the ground when standing [m].</summary>
     public abstract double RideHeight { get; }
+    /// <summary>How far down it can go on its legs to work on something low [m].</summary>
+    public virtual double Kneel => 0;
 
     /// <summary>Quick and careful speed [m/s], quick and careful turn [rad/s].</summary>
     public abstract double TopSpeed { get; }

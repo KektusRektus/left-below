@@ -12,6 +12,8 @@ public enum DoorLock
     Rusted,
     /// <summary>Welded from the other side: only a charge opens it.</summary>
     Welded,
+    /// <summary>Held by a magnet that has no current: its circuit beside it has to be put right, or a charge.</summary>
+    Powered,
 }
 
 /// <summary>A steel door across a corridor. All its positions are in the terrain from the start; those it is not in are

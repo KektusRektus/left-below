@@ -19,7 +19,7 @@ public static class PartCatalogue
 {
     public const string Head = "head", Lidar = "lidar", Shotgun = "shotgun", Autoloader = "autoloader", Relay = "relay", Decoy = "decoy", Mine = "mine",
         Siren = "siren", Flamer = "flamer", Turret = "turret",
-        Charge = "charge", Arm = "arm", Fibre = "fibre", Cable = "cable", Flashbang = "flashbang", Camera = "camera", Launcher = "launcher", Sounder = "sounder", Utility = "utility",
+        Charge = "charge", Arm = "arm", Rig = "rig", Saw = "saw", Fibre = "fibre", Cable = "cable", Flashbang = "flashbang", Camera = "camera", Launcher = "launcher", Sounder = "sounder", Utility = "utility",
         Strobe = "strobe", Laser = "laser";
 
     public static readonly IReadOnlyList<CataloguePart> All = Make();
@@ -50,6 +50,8 @@ public static class PartCatalogue
         l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.05, 0.036), "keeps creatures away while it sounds; everything hears where the unit is"));
         l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.057, 0.07, 0.07), "explodes 8 s after it is set down; destroys doors and barricades", 4));
         l.Add(new(Arm, "Payload", "Arm", new ArmParams().Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries finds in a basket for 2.5 kg, puts fallen units upright and repairs them with a utility pack; mount it at the front"));
+        l.Add(new(Rig, "Payload", "Dismantling arm", ArmParams.Dismantling.Mass, 0.6, new Vec3(0.27, 0.10, 0.14), "gripper, driver, grinder and cutters on one head: takes machines apart for what is in them; too coarse for a door wheel; mount it at the front"));
+        l.Add(new(Saw, "Payload", "Concrete saw", ArmParams.ConcreteSaw.Mass, 1.0, new Vec3(0.34, 0.14, 0.20), "cuts a way through bricked-up doorways, with shears for the bars in them; very loud, carries nothing; mount it at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "unrolls behind the unit: a perfect link that also relays for the other units"));
         l.Add(new(Cable, "Payload", "Power cable", new CableParams().Mass, 0, new Vec3(0.14, 0.1, 0.14), "unrolls behind a heavy unit: it uses no battery, and units that fold beside it charge"));
         l.Add(new(Flashbang, "Payload", "Flashbang", Loadout.FlashbangMass, 0, new Vec3(0.035, 0.035, 0.07), "thrown ahead, goes off after 1.6 s; blinds creatures that see it", 6));

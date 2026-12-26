@@ -40,17 +40,19 @@ public sealed partial class World
     internal void Resume(SiteState s, BunkerLevel level, int before)
     {
         (Time, Steps) = (s.Time, s.Steps);
-        _payloadClock = _hazardClock = _thingClock = _moodClock = _sirenClock = _creakClock = _remainsClock = _hauntDue = _fallClock = _figureClock = Time;
+        _payloadClock = _hazardClock = _thingClock = _moodClock = _sirenClock = _creakClock = _remainsClock = _hauntDue = _fallClock = _figureClock = _workClock = _coreClock = Time;
         _hazards?.Resume(Time);
         var blasts = new List<Spot>();
         for (int i = before; i < s.Floor.Blasts.Count; i++) blasts.Add(s.Floor.Blasts[i]);
         // (what lay here when the run began is in the save as well, if nobody took it)
         foreach (Dropped d in _put) ((Terrain)Terrain).MovePrim(d.Prim, d.At with { Z = -12 });
         _put.Clear();
+        _putLooks.Clear();
         Restore(s.Floor with { Blasts = blasts }, level);
         if (s.Floor.Mains is bool on) Mains = on;
         for (int i = 0; i < _doors.Count && i < s.Blows.Count; i++) _doors[i].Blows = s.Blows[i];
         for (int i = 0; i < _things.Count && i < s.Things.Count; i++) if (_things[i].Breed.Name == s.Things[i].Breed) _things[i].Load(s.Things[i]);
+        foreach (Creatures.Thing th in _things) if (th.Dead) _cored.Add(th); // (what broke off lies there already)
         foreach (LaidState l in s.Mines) _claymores.Add(new Claymore { At = l.At, Facing = new Vec3(Math.Cos(l.Yaw), Math.Sin(l.Yaw), 0), LiveAt = l.Until, Spent = l.Spent });
         foreach (LaidState l in s.Charges) _charges.Add(new Charge { At = l.At, Yaw = l.Yaw, FiresAt = l.Until, Spent = l.Spent });
         foreach (LaidState l in s.Decoys) _decoys.Add(new Decoy { At = l.At, Until = l.Until, Next = Time + 1.5 });

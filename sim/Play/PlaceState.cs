@@ -9,6 +9,9 @@ public readonly record struct Spot(double X, double Y, double Z);
 /// <summary>One of the dead that was moved: which one, and its points one after another [m].</summary>
 public sealed record Lying(int Index, IReadOnlyList<double> At);
 
+/// <summary>One thing an arm worked on: which (<see cref="Work.WorkPiece.Key"/>) and how far it is (<see cref="Work.WorkPiece.Keep"/>).</summary>
+public sealed record WorkState(string Key, IReadOnlyList<double> Did);
+
 /// <summary>What was changed on a floor and stays so. The places in the lists are those of the generated level.</summary>
 public sealed record FloorState(int Floor)
 {
@@ -33,6 +36,8 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<int> Gone { get; init; } = Array.Empty<int>();
     /// <summary>What came down from the ceiling.</summary>
     public IReadOnlyList<Fall> Falls { get; init; } = Array.Empty<Fall>();
+    /// <summary>What was done to things an arm works on.</summary>
+    public IReadOnlyList<WorkState> Works { get; init; } = Array.Empty<WorkState>();
     /// <summary>The mains were on (null: nobody has been here to tell).</summary>
     public bool? Mains { get; init; }
     /// <summary>The papers were read.</summary>

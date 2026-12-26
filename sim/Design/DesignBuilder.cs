@@ -241,9 +241,9 @@ public static class DesignBuilder
                 case PartCatalogue.Fibre: fibre = new(); break;
                 case PartCatalogue.Cable: cable = new(); break;
                 case PartCatalogue.Charge: charges = mounted.Count; break;
-                case PartCatalogue.Arm:
+                case PartCatalogue.Arm or PartCatalogue.Rig or PartCatalogue.Saw:
                     if (arm is not null) problems.Add(new(first.Feature, "two arms: only one fits the controller", true));
-                    arm = new();
+                    arm = ArmParams.Of(first.Part.Id);
                     break;
                 case PartCatalogue.Relay: relays = mounted.Count; break;
                 case PartCatalogue.Siren: siren = new(); break;

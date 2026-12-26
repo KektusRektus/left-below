@@ -49,9 +49,10 @@ public sealed class UnitSight : ITerrain
         RayHit? hit = _t.RayAll(origin, dir, tMax, rng);
         if (Detailed)
         {
+            hit = Past(hit, origin, dir, tMax, _t, null, null, rng);
+            foreach (Looks.Sight s in _world.Sights()) if (s.Hit(origin, dir, hit?.T ?? tMax) is { } part) hit = part;
             if (_world.Things.Count > 0)
             {
-                hit = Past(hit, origin, dir, tMax, _t, null, null, rng);
                 foreach (Looks.MachineLook m in _world.Machines()) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
             }
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
@@ -75,11 +76,12 @@ public sealed class UnitSight : ITerrain
     private static RayHit? Hand(Looks.UnitLook arm, RayHit? hit, Vec3 origin, Vec3 dir, double tMax, double into) =>
         arm.Hit(origin, dir, Math.Min(tMax, (hit?.T ?? tMax) + into)) is not { } on ? hit : hit is { } h && h.T < on.T ? on with { T = h.T } : on;
 
-    /// <summary>A camera sees the machine itself, not the cylinder it is for everything else: on through that one.</summary>
+    /// <summary>A camera sees the machine itself, not the cylinder it is for everything else, and what is drawn in detail elsewhere: on
+    /// through those.</summary>
     private static RayHit? Past(RayHit? hit, Vec3 origin, Vec3 dir, double tMax, ITerrain? terrain, IRayBatch? batch, RayNotes? notes, Rng? rng)
     {
         double gone = 0;
-        for (int i = 0; i < 8 && hit is { Material: Materials.Unknown, Paint: 0 }; i++)
+        for (int i = 0; i < 8 && hit is { Material: Materials.Unknown, Paint: 0 } or { Paint: Looks.Paints.Elsewhere }; i++)
         {
             gone = hit.Value.T + 1e-4;
             if (gone >= tMax) return null;
@@ -93,28 +95,26 @@ public sealed class UnitSight : ITerrain
     {
         if (_t.Batch() is not { } batch) return null;
         Looks.UnitLook? arm = OwnArm();
-        if (arm is null && _world.Units.Count < Least && _world.Remains.Count == 0 && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0))) return batch;
+        if (arm is null && _world.Units.Count < Least && _world.Remains.Count == 0 && (!Detailed || (_world.Dropped().Count == 0 && _world.Things.Count == 0 && _world.Sights().Count == 0))) return batch;
         if (Detailed)
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, arm, OnArm ? 0 : Into, _world.Dropped(), _world.Machines(), _world.Apparition() is { } nobody ? new List<Looks.RemainsSight>(_world.RemainsSeen()) { nobody } : _world.RemainsSeen());
+            return new WithLooks(batch, _world.Sights(), looks, arm, OnArm ? 0 : Into, _world.Dropped(), _world.Machines(), _world.Apparition() is { } nobody ? new List<Looks.RemainsSight>(_world.RemainsSeen()) { nobody } : _world.RemainsSeen());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others, _world.RemainsSeen());
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, Looks.UnitLook? arm, double into, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, IReadOnlyList<Looks.Sight> sights, List<Looks.UnitLook> units, Looks.UnitLook? arm, double into, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
             RayHit? hit = terrain.Cast(origin, dir, tMax, notes);
-            if (machines.Count > 0)
-            {
-                hit = Past(hit, origin, dir, tMax, null, terrain, notes, null);
-                foreach (Looks.MachineLook m in machines) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
-            }
+            hit = Past(hit, origin, dir, tMax, null, terrain, notes, null);
+            foreach (Looks.Sight s in sights) if (s.Hit(origin, dir, hit?.T ?? tMax) is { } part) hit = part;
+            foreach (Looks.MachineLook m in machines) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
             foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             foreach (Looks.RemainsSight b in dead) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } lies) hit = lies;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
@@ -236,6 +236,38 @@ public sealed partial class World
         foreach (Charge c in _charges) if (!c.Spent) Add(Design.PartCatalogue.Charge, c.At, c.Yaw);
         return _dropped = l;
     }
+
+    private readonly List<(int Version, bool Lit, Looks.Sight Sight)> _workLooks = new();
+    private readonly List<Looks.Sight?> _findLooks = new(), _putLooks = new();
+    private List<Looks.Sight> _sights = new();
+    private double _sightsAt = double.NegativeInfinity;
+
+    /// <summary>What is worked on, the finds on the floor and what flies off a blade, as cameras see them (looked up again every 20 ms).</summary>
+    internal IReadOnlyList<Looks.Sight> Sights()
+    {
+        if (Time - _sightsAt < 0.02) return _sights;
+        _sightsAt = Time;
+        var l = new List<Looks.Sight>();
+        for (int i = 0; i < _works.Count; i++)
+        {
+            Work.WorkPiece w = _works[i];
+            bool lit = false;
+            if (w.Kind == "wall" && !w.Finished) foreach (WalkerRobot r in _walkers) lit |= r.Hand is { } h && ReferenceEquals(h.At, w);
+            if (i >= _workLooks.Count) _workLooks.Add((w.Version, lit, Looks.WorkLook.Of(w, lit)));
+            else if (_workLooks[i].Version != w.Version || _workLooks[i].Lit != lit) _workLooks[i] = (w.Version, lit, Looks.WorkLook.Of(w, lit));
+            l.Add(_workLooks[i].Sight);
+        }
+        Looks.Sight? Lies(SalvageKind? find, int prim, Vec3 at) =>
+            find is null || !Terrain_.Prims[prim].Drawn ? null : Looks.WorkLook.Find(find.Name, at - new Vec3(0, 0, find.Size.Z / 2), Terrain_.Prims[prim].Rotation);
+        for (int i = _findLooks.Count; i < _salvage.Count; i++) _findLooks.Add(Lies(_salvage[i].Kind, _salvage[i].Prim, _salvage[i].At));
+        for (int i = _putLooks.Count; i < _put.Count; i++) _putLooks.Add(Lies(_put[i].Find, _put[i].Prim, _put[i].At));
+        for (int i = 0; i < _findLooks.Count; i++) if (!_taken[i] && _findLooks[i] is { } s) l.Add(s);
+        for (int i = 0; i < _putLooks.Count && i < _put.Count; i++) if (!_put[i].Gone && _putLooks[i] is { } s) l.Add(s);
+        foreach (WalkerRobot r in _walkers)
+            if (r.Hand is { Cutting: > 0 } h) l.Add(Looks.WorkLook.Sparks(h.CutAt, (r.Position + new Vec3(0, 0, 0.1) - h.CutAt).Normalized(), h.Cutting, h.Tool == Work.HandTool.Saw, Steps));
+        return _sights = l;
+    }
+    private Terrain Terrain_ => (Terrain)Terrain;
 
     private readonly List<Looks.MachineLook> _machines = new();
 

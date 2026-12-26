@@ -6,6 +6,10 @@ namespace LeftBelow.Sim.Protocol;
 /// <summary>Something the radar saw move: range [m], bearing in the body frame (left +) [rad], speed toward the unit [m/s].</summary>
 public readonly record struct RadarTarget(double Range, double Bearing, double Closing);
 
+/// <summary>What the wall scanner makes of the wall ahead: how far it is and how thick [m] (null: thicker than it can see through),
+/// how many bars are in it (-1: a whole mesh), whether there is a space behind it, and something standing right behind.</summary>
+public readonly record struct WallReading(double Distance, double? Thick, int Bars, bool Hollow, bool Behind);
+
 public enum FindKind { Salvage, Door }
 
 /// <summary>Something the arm's camera recognised: where in the body frame [m], what it is, its worth [scrap] (a door: how
@@ -27,6 +31,8 @@ public sealed class InstrumentPacket : Packet
     public double? Sonar { get; init; }
     /// <summary>Laser rangefinder straight ahead [m]; +∞: no return.</summary>
     public double? Rangefinder { get; init; }
+    /// <summary>Wall scanner (a distance of +∞: no wall in reach).</summary>
+    public WallReading? Wall { get; init; }
     /// <summary>Radar: what moves (empty: nothing).</summary>
     public RadarTarget[]? Radar { get; init; }
     /// <summary>Microphones: level [dB] and, when a sound stands out, its bearing in the body frame [rad].</summary>
@@ -52,7 +58,7 @@ public sealed class InstrumentPacket : Packet
     /// <summary>What the arm's camera recognises now (empty: nothing; null: did not look).</summary>
     public Find[]? Finds { get; init; }
 
-    public override int Bytes => 30 + (Sonar is null ? 0 : 2) + (Rangefinder is null ? 0 : 2) + (Radar is null ? 0 : 1 + 5 * Radar.Length)
+    public override int Bytes => 30 + (Sonar is null ? 0 : 2) + (Rangefinder is null ? 0 : 2) + (Wall is null ? 0 : 4) + (Radar is null ? 0 : 1 + 5 * Radar.Length)
         + (SoundLevel is null ? 0 : 1) + (SoundBearing is null ? 0 : 2) + (Counts is null ? 0 : 2) + (Temperature is null ? 0 : 7)
         + (Magnetic is null ? 0 : 2) + (Beacon is null ? 0 : 1) + (Thermal is null ? 0 : 2 * Thermal.Length) + (Finds is null ? 0 : 1 + 8 * Finds.Length);
 }

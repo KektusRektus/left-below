@@ -4,7 +4,7 @@ using LeftBelow.Sim.Robots.Walkers;
 
 namespace LeftBelow.Sim.Robots.Payloads;
 
-public enum InstrumentKind { Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer }
+public enum InstrumentKind { Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer, WallRadar }
 
 /// <summary>A small instrument as a part: how often it measures, what it draws and weighs, and what it is good and bad
 /// at (the editor and the menu show the note).</summary>
@@ -23,6 +23,7 @@ public sealed record InstrumentParams(InstrumentKind Kind, string Name, double P
         new(InstrumentKind.Environment, "Environment", 1.0, 0.1, 0.008, "temperature, humidity, pressure and explosive gas; reacts slowly"),
         new(InstrumentKind.Thermal, "Thermal camera", 0.25, 0.15, 0.010, "low-resolution heat image; needs no light"),
         new(InstrumentKind.Magnetometer, "Magnetometer", 0.2, 0.01, 0.004, "magnetic field strength; warns of places that disturb the gyro"),
+        new(InstrumentKind.WallRadar, "Wall scanner", 0.25, 0.6, 0.060, "looks into the wall ahead, from less than a metre: how thick it is, bars, hollow places, what stands behind it"),
     };
 
     public static InstrumentParams Of(InstrumentKind k) => Array.Find(All, p => p.Kind == k)!;
@@ -105,6 +106,46 @@ public sealed record ArmParams
     public double PackWithin { get; init; } = 2;
     public double Power { get; init; } = 5;
     public double Mass { get; init; } = 0.28;
+    /// <summary>How it is drawn: "arm" (Patrik's), "rig" or "saw" (<see cref="Looks.RigModel"/>).</summary>
+    public string Model { get; init; } = "arm";
+    /// <summary>It turns door wheels and shuts grilles; what it does with other units (tows, rights, repairs).</summary>
+    public bool Doors { get; init; } = true;
+    public bool Helps { get; init; } = true;
+    /// <summary>A unit that carries less does not take it [kg].</summary>
+    public double LeastPayload { get; init; }
+    /// <summary>What it can do when the operator leads it.</summary>
+    public HandParams Hand { get; init; } = new();
+    public bool Has(Work.HandTool t)
+    {
+        foreach (Work.HandTool h in Hand.Tools) if (h == t) return true;
+        return false;
+    }
+
+    /// <summary>The one a part of the catalogue is (null: that is no arm).</summary>
+    public static ArmParams? Of(string part) => part switch { Design.PartCatalogue.Arm => new(), Design.PartCatalogue.Rig => Dismantling, Design.PartCatalogue.Saw => ConcreteSaw, _ => null };
+    public string Part => Model switch { "rig" => Design.PartCatalogue.Rig, "saw" => Design.PartCatalogue.Saw, _ => Design.PartCatalogue.Arm };
+
+    /// <summary>The dismantling arm: gripper, driver, grinder and cutters on one head. Too coarse for a door wheel.</summary>
+    public static ArmParams Dismantling { get; } = new()
+    {
+        Model = "rig", Mass = 0.75, Reach = 0.50, Basket = 4, Doors = false, LeastPayload = 1.0, Power = 9, Grab = 2, Cut = 2.5,
+        Hand = new HandParams
+        {
+            Tools = new[] { Work.HandTool.Gripper, Work.HandTool.Driver, Work.HandTool.Grinder, Work.HandTool.Cutters }, Fingers = 0.092, Wrist = 0.335, Rise = 0.045, Least = 0.115, Swivel = 75 * Numerics.MathUtil.Deg, Torque = 7, Force = 30,
+            Mass = 0.4, Stiffness = 1300, Damping = 45, Speed = 0.30, Unfold = 1.2, Lens = new Numerics.Vec3(-0.035, 0, 0.088), LooksDown = 27 * Numerics.MathUtil.Deg,
+        },
+    };
+
+    /// <summary>The concrete saw, with shears for the bars in it. It carries nothing and opens nothing with a wheel.</summary>
+    public static ArmParams ConcreteSaw { get; } = new()
+    {
+        Model = "saw", Mass = 1.3, Reach = 0.77, Basket = 0, Doors = false, Helps = false, LeastPayload = 1.4, Power = 25,
+        Hand = new HandParams
+        {
+            Tools = new[] { Work.HandTool.Saw, Work.HandTool.Shears }, Fingers = 0.168, Wrist = 0.52, Rise = 0.072, Least = 0.20, Swivel = 60 * Numerics.MathUtil.Deg, Torque = 24, Force = 60, Mass = 1.1, Stiffness = 2200, Damping = 95,
+            Speed = 0.24, Unfold = 1.6, Swap = 0.9, Blade = 0.110, Bite = 1.25e-4, Lens = new Numerics.Vec3(-0.06, 0.075, 0.13), LooksDown = 27 * Numerics.MathUtil.Deg,
+        },
+    };
 }
 
 /// <summary>A spool of optical fibre paid out behind the unit: while it holds, the link is perfect, and other units can

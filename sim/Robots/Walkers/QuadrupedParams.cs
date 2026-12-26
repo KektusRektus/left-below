@@ -106,6 +106,7 @@ public sealed record QuadrupedParams : ChassisParams
 
     // ---- as an undercarriage
     public override double RideHeight => StandHeight - Hip.Z;
+    public override double Kneel => StandHeight - PassCrouch;
     public override double TopSpeed => TrotMaxSpeed;
     public override double CarefulSpeed => MaxSpeed;
     public override double TopTurn => TrotMaxTurn;

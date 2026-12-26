@@ -75,6 +75,11 @@ public sealed class Terrain : ITerrain
     public int AddPane(Vec3 center, Vec3 size, Mat3 rotation, string kind) =>
         Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = Levels.Materials.PaintedSteel, Kind = kind, Clear = true });
 
+    /// <summary>A plain box for what cameras see drawn in detail (<see cref="Prim.Drawn"/>).</summary>
+    /// <param name="ghost">Bodies step over it.</param>
+    public int AddDrawn(Vec3 center, Vec3 size, Mat3 rotation, int material, string kind, bool ghost = false) =>
+        Add(new Prim { Type = PrimType.Box, Center = center, HalfExtents = size * 0.5, Rotation = rotation, Material = material, Kind = kind, Drawn = true, Porous = ghost });
+
     /// <summary>An irregular lump: what is inside all <paramref name="faces"/> (outward unit normals and distances from
     /// <paramref name="center"/>). They must close it.</summary>
     public int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, int material, string kind) =>
@@ -525,7 +530,7 @@ public sealed class Terrain : ITerrain
                 }
                 if (t0 < 1e-4 || t0 > tMax || ax < 0) return null;
                 Vec3 nl = ax == 0 ? new(sg, 0, 0) : ax == 1 ? new(0, sg, 0) : new(0, 0, sg);
-                return new RayHit(t0, q.Rotation * nl, q.Material, false);
+                return new RayHit(t0, q.Rotation * nl, q.Material, false, q.Drawn ? Looks.Paints.Elsewhere : 0);
             }
             case PrimType.Chunk:
             {

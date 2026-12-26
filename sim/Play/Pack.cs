@@ -32,7 +32,7 @@ public sealed record PackItem(string Id, string Group)
     public string Short => Id switch
     {
         PartCatalogue.Fibre => "Fibre 60 m", PartCatalogue.Cable => "Cable 60 m", PartCatalogue.Shotgun => "Gun, 1 shell", PartCatalogue.Autoloader => "Gun, 5 shells", PartCatalogue.Charge => "Charge",
-        PartCatalogue.Mine => "Mine", PartCatalogue.Launcher => "Launcher", PartCatalogue.Flamer => "Flamer", "geiger" => "Geiger", "thermal" => "Thermal cam", _ => Name,
+        PartCatalogue.Mine => "Mine", PartCatalogue.Launcher => "Launcher", PartCatalogue.Flamer => "Flamer", "geiger" => "Geiger", PartCatalogue.Rig => "Dismantler", PartCatalogue.Saw => "Saw", "thermal" => "Thermal cam", _ => Name,
     };
     /// <summary>What one costs every time it goes in [scrap]: it stays down there (0: it is used again).</summary>
     public int PerRun => Id switch { PartCatalogue.Fibre => 25, PartCatalogue.Cable => 40, _ => 0 };
@@ -41,7 +41,11 @@ public sealed record PackItem(string Id, string Group)
     /// <summary>In the basket of the arm: it shares the room there with finds and is not part of the load.</summary>
     public SpareKind? Spare { get; } = SpareKind.Find(Id);
     private bool Gun => Id is PartCatalogue.Shotgun or PartCatalogue.Autoloader;
-    public bool Excludes(PackItem o) => Gun && o.Gun && o != this;
+    /// <summary>There is one mount for an arm.</summary>
+    public bool IsArm => Id is PartCatalogue.Arm or PartCatalogue.Rig or PartCatalogue.Saw;
+    /// <summary>It has a basket.</summary>
+    public bool Carries => Id is PartCatalogue.Arm or PartCatalogue.Rig;
+    public bool Excludes(PackItem o) => (Gun && o.Gun || IsArm && o.IsArm) && o != this;
 
     /// <summary>What one adds to this unit [kg]; a gun goes in the place of the one it has.</summary>
     public double MassOn(Rack unit) => Spare is not null ? 0 : Part.Mass - (Gun ? unit.Gun?.Mass ?? 0 : 0);
@@ -50,7 +54,8 @@ public sealed record PackItem(string Id, string Group)
     public bool Fits(Rack unit) => Id switch
     {
         PartCatalogue.Camera => !unit.Camera, PartCatalogue.Strobe => !unit.Strobe, PartCatalogue.Laser => !unit.Laser, PartCatalogue.Relay => unit.Small,
-        PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, PartCatalogue.Cable => !unit.Small && unit.Payload >= CableParams.LeastPayload, _ => !unit.Small || Part.Instrument is not null,
+        PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, PartCatalogue.Cable => !unit.Small && unit.Payload >= CableParams.LeastPayload,
+        PartCatalogue.Rig or PartCatalogue.Saw => !unit.Small && unit.Payload >= ArmParams.Of(Id)!.LeastPayload, _ => !unit.Small || Part.Instrument is not null,
     };
     /// <summary>The unit comes with it: on until the pack leaves it out (<see cref="Pack.Out"/>). It weighs nothing extra.</summary>
     public bool Fitted(Rack unit) => Id switch
@@ -68,8 +73,8 @@ public sealed record PackItem(string Id, string Group)
     public static readonly PackItem[] All =
     {
         new(PartCatalogue.Camera, "Instruments"), new(PartCatalogue.Laser, "Instruments"), Instrument(InstrumentKind.Microphone), Instrument(InstrumentKind.Sonar), Instrument(InstrumentKind.Environment), Instrument(InstrumentKind.Magnetometer),
-        Instrument(InstrumentKind.Geiger), Instrument(InstrumentKind.Rangefinder), Instrument(InstrumentKind.Thermal), Instrument(InstrumentKind.Radar),
-        new(PartCatalogue.Relay, "Tools"), new(PartCatalogue.Strobe, "Tools"), new(PartCatalogue.Arm, "Tools"), new(PartCatalogue.Utility, "Tools"), new(PartCatalogue.Sounder, "Tools"), new(PartCatalogue.Fibre, "Tools"), new(PartCatalogue.Cable, "Tools"),
+        Instrument(InstrumentKind.Geiger), Instrument(InstrumentKind.Rangefinder), Instrument(InstrumentKind.Thermal), Instrument(InstrumentKind.Radar), Instrument(InstrumentKind.WallRadar),
+        new(PartCatalogue.Relay, "Tools"), new(PartCatalogue.Strobe, "Tools"), new(PartCatalogue.Arm, "Tools"), new(PartCatalogue.Rig, "Tools"), new(PartCatalogue.Saw, "Tools"), new(PartCatalogue.Utility, "Tools"), new(PartCatalogue.Sounder, "Tools"), new(PartCatalogue.Fibre, "Tools"), new(PartCatalogue.Cable, "Tools"),
         new(PartCatalogue.Charge, "Tools"), new(PartCatalogue.Decoy, "Tools"), new(PartCatalogue.Siren, "Tools"),
         new(PartCatalogue.Shotgun, "Weapons"), new(PartCatalogue.Autoloader, "Weapons"), new(PartCatalogue.Flashbang, "Weapons"), new(PartCatalogue.Mine, "Weapons"),
         new(PartCatalogue.Launcher, "Weapons"), new(PartCatalogue.Flamer, "Weapons"), new(PartCatalogue.Turret, "Weapons"),
@@ -116,12 +121,15 @@ public sealed record Pack
     /// <summary>Whether this unit goes in with it, packed or its own. A gun of its own makes room for another one.</summary>
     public bool Wears(Rack unit, PackItem i)
     {
-        if (i.Requires is { } r && !Wears(unit, PackItem.Find(r)!)) return false;
+        if (!Meets(unit, i)) return false;
         if (!i.Fitted(unit)) return i.Fits(unit) && Count(i) > 0;
         if (Out.Contains(i.Id)) return false;
         foreach (PackItem o in PackItem.All) if (o.Excludes(i) && Count(o) > 0) return false;
         return true;
     }
+
+    /// <summary>What it needs is there; for the basket any arm with one.</summary>
+    public bool Meets(Rack unit, PackItem i) => i.Requires is not { } r || Wears(unit, PackItem.Find(r)!) || r == PartCatalogue.Arm && Wears(unit, PackItem.Find(PartCatalogue.Rig)!);
 
     /// <summary>The same with one more of it, or with the unit's own one back in its place.</summary>
     public Pack Add(Rack unit, PackItem i)
@@ -157,13 +165,14 @@ public sealed record Pack
         if (count == 0)
         {
             d.Remove(i.Id);
-            foreach (PackItem o in PackItem.All) if (o.Requires == i.Id) d.Remove(o.Id);
+            foreach (PackItem o in PackItem.All) if (o.Requires == i.Id && !i.IsArm) d.Remove(o.Id);
         }
         else
         {
             foreach (PackItem o in PackItem.All) if (i.Excludes(o)) d.Remove(o.Id);
             d[i.Id] = count;
         }
+        if (i.IsArm && !d.ContainsKey(PartCatalogue.Arm) && !d.ContainsKey(PartCatalogue.Rig)) foreach (PackItem o in PackItem.All) if (o.Spare is not null) d.Remove(o.Id);
         return this with { Items = d };
     }
 
@@ -184,8 +193,11 @@ public sealed record Pack
     }
 
     /// <summary>Whether this unit could carry one more of it.</summary>
-    public bool CanAdd(Rack unit, PackItem i) => i.Fits(unit) && Count(i) < i.Most && (i.Requires is not { } other || Wears(unit, PackItem.Find(other)!))
-        && With(i, Count(i) + 1).MassOn(unit) <= unit.Payload + 1e-9 && (i.Spare is not { } s || InBasket() + s.Mass <= unit.Basket + 1e-9);
+    public bool CanAdd(Rack unit, PackItem i) => i.Fits(unit) && Count(i) < i.Most && Meets(unit, i)
+        && With(i, Count(i) + 1).MassOn(unit) <= unit.Payload + 1e-9 && (i.Spare is not { } s || InBasket() + s.Mass <= BasketOn(unit) + 1e-9);
+
+    /// <summary>What the basket of its arm holds [kg]: a bigger arm has a bigger one.</summary>
+    public double BasketOn(Rack unit) => unit.Basket + (Count(PartCatalogue.Rig) > 0 ? ArmParams.Dismantling.Basket - new ArmParams().Basket : 0);
 
     /// <summary>As much of it as this unit carries, in the order of <see cref="PackItem.All"/>.</summary>
     public Pack For(Rack unit)
@@ -241,7 +253,7 @@ public sealed record Pack
         var load = new Loadout
         {
             Instruments = instruments, Decoys = p.Count(PartCatalogue.Decoy), Mines = p.Count(PartCatalogue.Mine), Charges = p.Count(PartCatalogue.Charge), Flashbangs = p.Count(PartCatalogue.Flashbang),
-            Arm = Has(PartCatalogue.Arm) ? new() : null, Fibre = Has(PartCatalogue.Fibre) ? new() : null, Cable = Has(PartCatalogue.Cable) ? new() : null, Sounder = Has(PartCatalogue.Sounder) ? new() : null,
+            Arm = Has(PartCatalogue.Arm) ? new() : Has(PartCatalogue.Rig) ? ArmParams.Dismantling : Has(PartCatalogue.Saw) ? ArmParams.ConcreteSaw : null, Fibre = Has(PartCatalogue.Fibre) ? new() : null, Cable = Has(PartCatalogue.Cable) ? new() : null, Sounder = Has(PartCatalogue.Sounder) ? new() : null,
             Launcher = Has(PartCatalogue.Launcher) ? new() : null, Utility = Has(PartCatalogue.Utility) ? new() : null, Siren = Has(PartCatalogue.Siren) ? new() : null,
             Flamer = Has(PartCatalogue.Flamer) ? new() : null, Turret = Has(PartCatalogue.Turret) ? new() : null, Spares = spares,
         };

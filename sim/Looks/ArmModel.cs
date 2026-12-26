@@ -29,6 +29,9 @@ public static class ArmModel
         return new Vec3(s.X / 2 - 0.03, Math.Min(0.045, s.Y / 2 - 0.013), s.Z / 2);
     }
 
+    /// <summary>For the arm this unit has.</summary>
+    public static Vec3 Mount(WalkerParams p) => p.Loadout.Arm is { Model: not "arm" } arm ? RigModel.Mount(p.Chassis, arm) : Mount(p.Chassis);
+
     /// <summary>Its base when the folded arm fills the catalogue's box round <paramref name="centre"/>.</summary>
     public static Vec3 InBox(Vec3 centre) => centre + new Vec3(0.028, -0.002, -0.012);
 
@@ -44,11 +47,11 @@ public static class ArmModel
     private static Vec3 Goal(WalkerRobot w, double time)
     {
         ChassisParams c = w.Params.Chassis;
-        if (w.ArmJob is not { At: { } at } job) return new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(c).Z);
-        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - Mount(c);
+        if (w.ArmJob is not { At: { } at } job) return new Vec3(0.20, 0, 0.03 - c.RideHeight - Mount(w.Params).Z);
+        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - Mount(w.Params);
         // it works: to and fro, up and down
-        double t = time - job.Started, far = Math.Max(1e-6, d.Length), k = Math.Min(0.96 * Links * Link, far) / far;
-        Vec3 goal = d * k, eye = w.Params.Tof.Position - Mount(c);
+        double t = time - job.Started, far = Math.Max(1e-6, d.Length), k = Math.Min(w.Params.Loadout.Arm is { Model: not "arm" } big ? 0.9 * big.Hand.Wrist : 0.96 * Links * Link, far) / far;
+        Vec3 goal = d * k, eye = w.Params.Tof.Position - Mount(w.Params);
         // it keeps its hand where its camera sees it, however high the thing is
         double before = goal.X - eye.X;
         if (before < 0.12) (before, goal) = (0.12, goal with { X = eye.X + 0.12 }); // (over the deck, or it would be under the lens)
@@ -63,7 +66,7 @@ public static class ArmModel
         if (w.Hand is { } led) return (led.Out * led.Out * (3 - 2 * led.Out), led.WristGoal);
         if (w.Towing?.Limp is not { } l) return (Stretch(w.ArmJob, time), Goal(w, time));
         // it points at what hangs on the strap, over the deck
-        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(l.HookAt - w.Position) - Mount(c);
+        Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(l.HookAt - w.Position) - Mount(w.Params);
         double far = Math.Max(1e-6, MathUtil.Hypot(d.X, d.Y)), k = Math.Min(0.24, far) / far;
         return (1, new Vec3(d.X * k, d.Y * k, 0.05));
     }

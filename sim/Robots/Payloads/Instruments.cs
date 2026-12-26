@@ -88,6 +88,7 @@ public sealed class Instruments
         Mat3 ahead = r * Gimbal.Turn(w.Tilt);
         Vec3 head = w.Position + r * _nose;
         double? sonar = null, finder = null, level = null, bearing = null, counts = null, temp = null, hum = null, pres = null, gas = null, mag = null;
+        WallReading? wall = null;
         RadarTarget[]? radar = null;
         float[]? thermal = null;
         HazardField? hz = world.Hazards;
@@ -104,6 +105,7 @@ public sealed class Instruments
             {
                 case InstrumentKind.Sonar: sonar = Sonar(eye, ahead, hz, other); break;
                 case InstrumentKind.Rangefinder: finder = Finder(eye, ahead); break;
+                case InstrumentKind.WallRadar: wall = world.ScanWall(eye, ahead * Vec3.UnitX, _rng); break;
                 case InstrumentKind.Radar: radar = Radar(eye, w, world, other); break;
                 case InstrumentKind.Microphone: (level, bearing) = Listen(time, eye, w, world, other); break;
                 case InstrumentKind.Geiger:
@@ -139,7 +141,7 @@ public sealed class Instruments
         return new InstrumentPacket
         {
             Time = time, Sequence = ++_sequence, EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, AppliedCorrection = w.AppliedCorrection,
-            Sonar = sonar, Rangefinder = finder, Radar = radar, SoundLevel = level, SoundBearing = bearing, Counts = counts, Temperature = temp,
+            Sonar = sonar, Rangefinder = finder, Wall = wall, Radar = radar, SoundLevel = level, SoundBearing = bearing, Counts = counts, Temperature = temp,
             Tilt = w.Tilt, Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : thermal.Length > ThermalWidth * ThermalHeight ? 2 * ThermalWidth : ThermalWidth, Finds = finds,
         };
     }

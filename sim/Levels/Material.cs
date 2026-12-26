@@ -16,7 +16,7 @@ public sealed record Material(string Name, double Reflectance, Vec3 Color)
 public static class Materials
 {
     public const int Dirt = 0, Gravel = 1, DarkRock = 2, Concrete = 3, TallGrass = 4, RustySteel = 5, Brick = 6,
-        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14, Oil = 15, Machine = 16, Sky = 17, Lamp = 18, Sign = 19;
+        Rubber = 7, Water = 8, BlueHdpe = 9, Wood = 10, Foliage = 11, PaintedSteel = 12, ConcreteFloor = 13, Unknown = 14, Oil = 15, Machine = 16, Sky = 17, Lamp = 18, Sign = 19, Part = 20;
 
     /// <summary>Share of the usual friction left on it.</summary>
     public static double Grip(int material) => material == Oil ? 0.12 : 1;
@@ -43,5 +43,6 @@ public static class Materials
         new Material("sky", 0.0005, new(0.15, 0.158, 0.165)) { Glows = true }, // overcast, late in the day: nothing comes back from it
         new Material("lamp", 0.0005, new(1.0, 0.93, 0.78)) { Glows = true },
         new Material("yellow paint", 0.60, new(0.70, 0.50, 0.08)),
+        new Material("part", 0.50, new(0.50, 0.50, 0.50)),            // something with a drawing of its own that is no unit
     };
 }

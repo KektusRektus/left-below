@@ -59,5 +59,9 @@ public sealed class Prim
     /// <summary>The other way round: bodies stop at it, light goes through (what closes the gaps of a grate).</summary>
     public bool Clear { get; init; }
 
+    /// <summary>Only what bodies and ranging sensors meet of something that is drawn in detail elsewhere (<see cref="Work.WorkLook"/>):
+    /// a camera looks through it.</summary>
+    public bool Drawn { get; init; }
+
     public Aabb Bounds { get; internal set; }
 }

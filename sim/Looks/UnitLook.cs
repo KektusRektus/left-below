@@ -16,13 +16,12 @@ public sealed class UnitLook
     private readonly ChassisModel? _model;
     private readonly Vec3[] _joints = System.Array.Empty<Vec3>();
     private readonly Mat3[] _turns = System.Array.Empty<Mat3>();
-    private readonly record struct Meshed(MeshLook Mesh, Vec3 At, Mat3 Turn);
 
     private readonly World _world;
     private readonly IRobot _unit;
     private readonly List<(BodyPart Part, int Paint, bool Tilts)> _parts = new();
     private Mat3 _tilt = Mat3.Identity;
-    private readonly List<Meshed> _meshes = new();
+    private readonly List<Placed> _meshes = new();
     private List<MountedPart>? _mounted;
     private double _at = double.NegativeInfinity;
     private Vec3 _position;
@@ -40,7 +39,7 @@ public sealed class UnitLook
         _unit = unit;
         _model = armOnly ? null : unit is WalkerRobot r ? new ChassisModel(r.Params.Chassis) : unit is Hopper hop ? new ChassisModel(hop.Params) : null;
         if (_model is not null) (_joints, _turns) = (new Vec3[_model.Joints], new Mat3[_model.Joints]);
-        Reach = unit is WalkerRobot w ? 0.20 + 0.5 * w.Params.Chassis.BodySize.Length + w.Params.Chassis.RideHeight + (w.Params.Loadout.Arm is { } a ? 0.6 * a.Reach : 0) : 0.16;
+        Reach = unit is WalkerRobot w ? 0.20 + 0.5 * w.Params.Chassis.BodySize.Length + w.Params.Chassis.RideHeight + (w.Params.Loadout.Arm is { } a ? (a.Model == "arm" ? 0.6 : 0.9) * a.Reach : 0) : 0.16;
     }
 
     /// <summary>Nothing on it is further from its middle than this [m].</summary>
@@ -105,7 +104,13 @@ public sealed class UnitLook
     {
         if (w.Params.Loadout.Arm is null) return;
         var (out_, goal) = ArmModel.Now(w, _world.Time);
-        var pose = ArmModel.Pose(ArmModel.Mount(w.Params.Chassis), out_, goal, w.Hand is not null);
+        if (w.Params.Loadout.Arm is { Model: not "arm" } big)
+        {
+            _meshes.AddRange(RigModel.Pose(big, ArmModel.Mount(w.Params), out_, goal, RigModel.State.Of(w, goal, _world.Time), _handOnly));
+            if (w.Towing?.Limp is { } hangs) _parts.Add((BodyPart.Rod(RigModel.Wrist(ArmModel.Mount(w.Params), out_, goal), _attitude.TransposeMultiply(hangs.HookAt - w.Position), 0.004), Paints.Limb, false));
+            return;
+        }
+        var pose = ArmModel.Pose(ArmModel.Mount(w.Params), out_, goal, w.Hand is not null);
         if (w.Hand is { } led) foreach (var (a, b) in ArmModel.Fingers(pose, led.Grip)) _parts.Add((BodyPart.Rod(a, b, ArmModel.FingerRadius), Paints.Limb, false));
         for (int i = _handOnly ? pose.Length - 1 : 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
         if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb, false));
@@ -137,9 +142,8 @@ public sealed class UnitLook
             if (p.Shape == PartShape.Box ? !Geometry.RayBox(o, d, p.A, p.Size * 0.5, best, out double t, out Vec3 at) : !Geometry.RayRod(o, d, p.A, p.B, p.Radius, best, out t, out at)) continue;
             (best, n, paint) = (t, at, colour);
         }
-        foreach (Meshed m in _meshes)
-            if (m.Mesh.Ray(m.Turn.TransposeMultiply(o - m.At), m.Turn.TransposeMultiply(d), best, out double t, out Vec3 at, out int colour))
-                (best, n, paint) = (t, m.Turn * at, colour);
+        foreach (Placed m in _meshes)
+            m.Ray(o, d, ref best, ref n, ref paint);
         return paint == 0 ? null : new RayHit(best, _attitude * n, Materials.PaintedSteel, false, paint);
     }
 }

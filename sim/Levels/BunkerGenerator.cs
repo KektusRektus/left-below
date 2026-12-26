@@ -156,6 +156,8 @@ public sealed class BunkerLevel
     public IReadOnlyList<Door> Doors { get; init; } = Array.Empty<Door>();
     /// <summary>Grilles of the ventilation.</summary>
     public IReadOnlyList<Vent> Vents { get; init; } = Array.Empty<Vent>();
+    /// <summary>What an arm can take apart, cut open or put right.</summary>
+    public IReadOnlyList<Work.WorkSpec> Works { get; init; } = Array.Empty<Work.WorkSpec>();
     /// <summary>The dead, where they lie.</summary>
     public IReadOnlyList<Remains> Remains { get; init; } = Array.Empty<Remains>();
     /// <summary>Things worth carrying out.</summary>

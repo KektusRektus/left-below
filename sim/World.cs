@@ -439,6 +439,7 @@ public sealed partial class World
         if (tick) { foreach (WalkerRobot w in _walkers) { Creep(w); w.Step(Time); } StepHands(); }
         if (tick) StepLimp();
         if (tick) StepRemains();
+        if (tick) StepWorks();
         Time += Dt;
         Steps++;
         if (Time - _payloadClock >= 0.05)

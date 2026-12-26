@@ -1,0 +1,10 @@
+newmtl black#151517
+Kd 0.082 0.082 0.090
+newmtl copper#b5683a
+Kd 0.710 0.408 0.227
+newmtl dark#2b2d30
+Kd 0.169 0.176 0.188
+newmtl rubber#1e1e20
+Kd 0.118 0.118 0.125
+newmtl yellow#d2a319
+Kd 0.824 0.639 0.098

@@ -83,6 +83,7 @@ public static class TechTree
         Item("thermal", Sensors, 2, 0, 70, "camera");
         Item("sonar", Sensors, 0, 1, 20);
         Item("rangefinder", Sensors, 1, 1, 40, "sonar");
+        Item("wallradar", Sensors, 2, 1, 80, "rangefinder", "rover");
         Item("microphone", Sensors, 0, 2, 30);
         Item("radar", Sensors, 1, 2, 90, "microphone");
         Item(PartCatalogue.Sounder, Sensors, 2, 2, 140, "radar", "rover");
@@ -99,6 +100,9 @@ public static class TechTree
         Item(PartCatalogue.Utility, Tools, 0, 3, 60, "arm");
         Steps(TechKind.Upgrade, Upgrade.Hands.Id, Tools, 1, 3, Upgrade.Hands.Prices, false, "arm");
         Item(PartCatalogue.Charge, Tools, 3, 3, 70, "arm");
+
+        Item(PartCatalogue.Rig, Tools, 0, 6, 180, "arm", "tracks");
+        Item(PartCatalogue.Saw, Tools, 1, 6, 320, "rig", "heavy");
 
         Item(PartCatalogue.Cable, Tools, 0, 5, 200, "fibre", "tracks");
         Steps(TechKind.Upgrade, Upgrade.Reconnector.Id, Tools, 1, 5, Upgrade.Reconnector.Prices, false, "cable");
@@ -150,7 +154,7 @@ public static class TechTree
         foreach (InstrumentKind k in o.Instruments) Need(k.ToString().ToLowerInvariant());
         void If(bool on, string id) { if (on) Need(id); }
         If(o.Decoys > 0, PartCatalogue.Decoy); If(o.Mines > 0, PartCatalogue.Mine); If(o.Charges > 0, PartCatalogue.Charge); If(o.Flashbangs > 0, PartCatalogue.Flashbang);
-        If(o.Arm is not null, PartCatalogue.Arm); If(o.Fibre is not null, PartCatalogue.Fibre); If(o.Cable is not null, PartCatalogue.Cable); If(o.Sounder is not null, PartCatalogue.Sounder); If(o.Launcher is not null, PartCatalogue.Launcher);
+        if (o.Arm is { } arm) Need(arm.Part); If(o.Fibre is not null, PartCatalogue.Fibre); If(o.Cable is not null, PartCatalogue.Cable); If(o.Sounder is not null, PartCatalogue.Sounder); If(o.Launcher is not null, PartCatalogue.Launcher);
         If(o.Utility is not null, PartCatalogue.Utility); If(o.Siren is not null, PartCatalogue.Siren); If(o.Flamer is not null, PartCatalogue.Flamer); If(o.Turret is not null, PartCatalogue.Turret);
         If(d.Shotgun is not null, d.Shotgun is { Shells: > 1 } ? PartCatalogue.Autoloader : PartCatalogue.Shotgun);
         // the sensor head has a camera and a strobe in it

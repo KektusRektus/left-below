@@ -5,6 +5,7 @@ using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots.Walkers;
+using LeftBelow.Sim.Work;
 
 namespace LeftBelow.Sim;
 
@@ -31,7 +32,7 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate, Take, Swap, Load }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate, Take, Swap, Load, Dismantle, Demolish, Rewire }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
@@ -82,6 +83,7 @@ public sealed partial class World
         _salvage = level.Salvage;
         _taken = new bool[_salvage.Count];
         AddRemains(level);
+        foreach (WorkSpec s in level.Works) AddWork(s.Make());
     }
 
     /// <summary>One more thing to carry out than the level had.</summary>
@@ -120,9 +122,9 @@ public sealed partial class World
                 double u = MathUtil.Clamp(Vec3.Dot(s - h.At, d) / Math.Max(1e-9, Vec3.Dot(d, d)), 0, 1);
                 Try(h.At + d * u, 0, ArmTask.CutWire, "tripwire", i);
             }
-        for (int i = 0; i < _salvage.Count; i++)
+        for (int i = 0; i < _salvage.Count && arm.Basket > 0; i++)
             if (!_taken[i]) Try(_salvage[i].At, 0, ArmTask.PickUp, _salvage[i].Kind.Name, i);
-        for (int i = 0; i < _put.Count; i++)
+        for (int i = 0; i < _put.Count && arm.Basket > 0; i++)
             if (!_put[i].Gone) Try(_put[i].At, 0, ArmTask.Take, _put[i].Name, i);
         for (int i = 0; i < _doors.Count; i++)
         {
@@ -130,13 +132,15 @@ public sealed partial class World
             if (_doors[i].State is not (Door.Shut or Door.Open) || _doors[i].Target != _doors[i].State) continue;
             // the nearest point of the doorway; an open one stands along the wall behind it
             Vec3 across = d.AlongX ? Vec3.UnitY : Vec3.UnitX;
+            if (!arm.Doors) continue;
             double u = MathUtil.Clamp(Vec3.Dot(s - d.At, across), -d.Width / 2, d.Width / 2);
             bool open = _doors[i].State == Door.Open;
             Try(new Vec3(d.At.X, d.At.Y, s.Z) + across * u, open ? 0.35 : 0.05, open ? ArmTask.CloseDoor : ArmTask.OpenDoor, "door", i);
         }
+        for (int i = 0; i < _works.Count; i++) if (JobOf(arm, _works[i]) is { } job) Try(Before(_works[i], s), 0.1, job, _works[i].Name, i);
         foreach (Robots.IRobot o in _units)
         {
-            if (ReferenceEquals(o, w)) continue;
+            if (ReferenceEquals(o, w) || !arm.Helps) continue;
             double half = HalfOf(o);
             bool deep = o.Trapped;
             if (o.Limp?.By is null && !Walled(s, o.Position)) Try(o.Position, half + (deep ? PitReach : StrapReach), ArmTask.Tow, NameOf(o), -1, o);
@@ -144,13 +148,13 @@ public sealed partial class World
             if (o.Fallen && CanRun(o) && o.Limp is null) Try(o.Position, half, ArmTask.Upright, NameOf(o), -1, o);
             if (Worn(o) && PackFor(w, o) is not null) Try(o.Position, half, ArmTask.Repair, NameOf(o), -1, o);
         }
-        if (_site is { } level)
+        if (_site is { } level && arm.Doors)
             for (int i = 0; i < level.Vents.Count; i++)
                 if (!level.Vents[i].Sealed) Try(level.Vents[i].Middle, 0.1, ArmTask.SealVent, "vent", i);
         // (a stable order for what is equally far)
         for (int i = 1; i < l.Count; i++)
             for (int k = i; k > 0 && Rank(l[k]) < Rank(l[k - 1]); k--) (l[k], l[k - 1]) = (l[k - 1], l[k]);
-        if (Worn(w) && PackFor(w, w) is not null) l.Add(new(ArmTask.Repair, "itself", -1, 0, 0, w));
+        if (arm.Helps && Worn(w) && PackFor(w, w) is not null) l.Add(new(ArmTask.Repair, "itself", -1, 0, 0, w));
         return l;
     }
 
@@ -195,12 +199,14 @@ public sealed partial class World
         {
             case ArmTask.OpenDoor:
                 DoorLock how = _doors[index].Door.Lock;
+                if (how == DoorLock.Powered) return "ARM: door has no power. Its circuit is beside it";
                 if (how == DoorLock.Welded) return "ARM: door welded. Breaching charge required";
                 time = arm.Turn * (how == DoorLock.Rusted ? 4 : 1);
                 if (how == DoorLock.Rusted) what = "rusted door";
                 break;
             case ArmTask.CloseDoor: time = arm.Turn; break;
             case ArmTask.CutWire: time = arm.Cut; break;
+            case ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire: time = Remaining(_works[index]); break;
             case ArmTask.SealVent: time = 1.5 * arm.Turn; break;
             case ArmTask.Upright: time = arm.Lift; break;
             case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
@@ -217,6 +223,9 @@ public sealed partial class World
             ArmTask.OpenDoor => $"ARM: opening {what}, {time:F0} s. Hold position",
             ArmTask.CloseDoor => $"ARM: closing door, {time:F0} s. Hold position",
             ArmTask.CutWire => $"ARM: cutting {what}, {time:F0} s. Hold position",
+            ArmTask.Dismantle => $"ARM: dismantling {what}, {time:F0} s. Hold position",
+            ArmTask.Demolish => $"ARM: sawing {what}, {time:F0} s. Hold position",
+            ArmTask.Rewire => $"ARM: rewiring {what}, {time:F0} s. Hold position",
             ArmTask.SealVent => $"ARM: sealing vent, {time:F0} s. Hold position",
             ArmTask.Upright => $"ARM: righting {what}, {time:F0} s. Hold position",
             ArmTask.Tow => $"ARM: hooking {what}, {time:F0} s. Hold position",
@@ -253,6 +262,7 @@ public sealed partial class World
             Report(new WorldEvent(Time, "creak", w.Position));
             Noise(w.Position, 7);
         }
+        if (j.Task is ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire && WorkAlone(w, j)) return;
         if (Time < j.Done) return;
         w.ArmJob = null;
         switch (j.Task)
@@ -264,6 +274,9 @@ public sealed partial class World
                 d.MovedAt = Time;
                 if (j.Task == ArmTask.OpenDoor) Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
                 w.ArmReport = j.Task == ArmTask.OpenDoor ? "ARM: door open" : "ARM: door closed";
+                break;
+            case ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire:
+                Complete(w, _works[j.Index]);
                 break;
             case ArmTask.CutWire:
                 _hazards!.Disarm(_hazards.Hazards[j.Index]);
@@ -410,6 +423,7 @@ public sealed partial class World
             Set(d, Door.Blown);
             Report(new WorldEvent(Time, "collapse", d.Door.At));
         }
+        foreach (WorkPiece p in _works) BlowOpen(p, at, reach);
         bool fell = false;
         for (int i = 0; i < _ground.Prims.Count; i++)
         {
@@ -447,7 +461,7 @@ public sealed partial class World
         foreach (DoorState d in _doors)
             if (d.State == Door.Shut && Sees(new Vec3(d.Door.At.X, d.Door.At.Y, 0.62), 2.5, 0.35))
                 found.Add(new Protocol.Find(Protocol.FindKind.Door, r.TransposeMultiply(d.Door.At - w.Position), (int)d.Door.Lock,
-                    d.Door.Lock switch { DoorLock.Shut => "door", DoorLock.Rusted => "door, rusted in", _ => "door, welded" }));
+                    d.Door.Lock switch { DoorLock.Shut => "door", DoorLock.Rusted => "door, rusted in", DoorLock.Powered => "door, no power", _ => "door, welded" }));
         return found;
     }
 }

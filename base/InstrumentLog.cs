@@ -30,6 +30,7 @@ public sealed partial class InstrumentLog
     public double LastTime { get; private set; } = -99;
     public double? Sonar { get; private set; }
     public double? Rangefinder { get; private set; }
+    public WallReading? Wall { get; private set; }
     /// <summary>How far up the instruments that look ahead were turned [rad].</summary>
     public double Tilt { get; private set; }
     public IReadOnlyList<RadarTarget>? Radar { get; private set; }
@@ -86,6 +87,7 @@ public sealed partial class InstrumentLog
         Tilt = p.Tilt;
         Sonar = p.Sonar ?? Sonar;
         Rangefinder = p.Rangefinder ?? Rangefinder;
+        Wall = p.Wall ?? Wall;
         if (p.Radar is { } targets)
         {
             var strange = new List<RadarTarget>();

@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using LeftBelow.Sim.Levels;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
+
+namespace LeftBelow.Sim.Work;
+
+/// <summary>How each kind of thing an arm works on is put together. The measures go with tools/models/make_work.py.</summary>
+public static class WorkKinds
+{
+    /// <summary>Machines with a cover over something worth having: the opening's middle and the front [m], the housing (half of its
+    /// width, how far back it goes, from and to what height), and what is found in it.</summary>
+    /// <param name="Welds">How many of the cover's four fastenings are welds, at most.</param>
+    private sealed record Housing(string Kind, string Name, double Middle, double Front, double Half, double Back, double Low, double High, int Welds, string[] Loot, (Vec3 At, Vec3 Size)[] More);
+
+    private static readonly Housing[] Housings =
+    {
+        new("loader", "power unit", 0.150, 0.120, 0.150, 0.120, 0.0, 0.262, 1, new[] { "motor", "battery pack", "copper wire" }, new[] { (new Vec3(-0.09, -0.06, 0.285), new Vec3(0.03, 0.03, 0.05)) }),
+        new("stalker", "sensor head", 0.130, 0.095, 0.145, 0.095, 0.0, 0.215, 1, new[] { "lens block", "gyroscope" }, new[] { (new Vec3(-0.12, -0.046, 0.27), new Vec3(0.02, 0.02, 0.11)) }),
+        new("rigger", "cable drum", 0.125, 0.095, 0.135, 0.185, 0.0, 0.206, 1, new[] { "platinum contacts", "motor", "copper wire" }, Array.Empty<(Vec3, Vec3)>()),
+        new("sentry", "gun post", 0.145, 0.085, 0.131, 0.060, 0.0, 0.226, 2, new[] { "circuit boards", "data core", "lens block" }, new[] { (new Vec3(0, -0.09, 0.15), new Vec3(0.12, 0.12, 0.30)) }),
+        new("pump", "pump set", 0.150, 0.130, 0.150, 0.145, 0.0, 0.262, 1, new[] { "valve set", "motor", "copper wire" }, new[] { (new Vec3(0.21, -0.06, 0.20), new Vec3(0.16, 0.19, 0.40)) }),
+        new("rack", "equipment rack", 0.170, 0.200, 0.220, 0.200, 0.0, 0.880, 0, new[] { "circuit boards", "platinum contacts", "data core" }, Array.Empty<(Vec3, Vec3)>()),
+    };
+    public static readonly string[] Machines = Array.ConvertAll(Housings, h => h.Kind);
+
+    /// <summary>Width and depth of a machine's place on the floor, and how far its front is before its middle [m].</summary>
+    public static (double Width, double Depth, double Front, double Height) Footprint(string kind)
+    {
+        if (Array.Find(Housings, x => x.Kind == kind) is not { } h) return kind == "cabinet" ? (0.46, 0.40, 0.20, 0.66) : (0.30, 0.30, 0.15, 0.30);
+        double half = kind == "pump" ? 0.30 : h.Half;
+        return (2 * half, h.Front + h.Back + (kind == "rack" ? 0.05 : 0), h.Front, h.High);
+    }
+
+    private const double OpenHalf = 0.100, OpenTall = 0.065, Hollow = 0.110;
+
+    /// <param name="floor">How far down: the better things are found there.</param>
+    public static WorkPiece Machine(string kind, Vec3 at, double yaw, int seed, int floor = 0)
+    {
+        Housing h = Array.Find(Housings, x => x.Kind == kind) ?? throw new ArgumentException(kind);
+        var rng = new Rng(unchecked(seed * 31 + 977));
+        double z = h.Middle, y = h.Front;
+        // what is in it: the first is common, the last rare
+        var can = new List<SalvageKind>();
+        foreach (string n in h.Loot) if (SalvageKind.Named(n) is { } k && k.Deep <= floor + 1) can.Add(k);
+        SalvageKind loot = can[Math.Min(can.Count - 1, (int)(rng.NextDouble() * rng.NextDouble() * 1.35 * can.Count))];
+
+        var joints = new List<Joint>();
+        const int cover = 0, isolator = 1;
+        int welds = h.Welds == 0 ? 0 : h.Welds == 2 ? 2 : rng.NextDouble() < 0.5 ? 2 : 0;
+        foreach (int up in new[] { 1, -1 })
+            foreach (int side in new[] { -1, 1 })
+                if (up < 0 && welds > 0) joints.Add(new Joint { Kind = JointKind.Weld, At = new Vec3(side * 0.116, y + 0.006, z + 0.030), To = new Vec3(side * 0.116, y + 0.006, z - 0.030), Cut = new double[8] });
+                else joints.Add(new Joint { Kind = JointKind.Screw, At = new Vec3(side * 0.102, y + 0.0106, z + up * 0.057) });
+        int held = joints.Count;
+        Vec3 seat = new(0.004, y - 0.062, z - OpenTall);
+        double top = loot.Size.Z;
+        foreach (int side in new[] { -1, 1 })
+        {
+            Vec3 a = new(side * 0.062, y - 0.105, z + 0.042), b = new(side * 0.060, y - 0.040, z + 0.036), c = new(side * 0.34 * loot.Size.X, seat.Y, seat.Z + 0.9 * top);
+            var path = new Vec3[9];
+            for (int i = 0; i < path.Length; i++) { double t = i / 8.0; path[i] = a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t); }
+            joints.Add(new Joint { Kind = JointKind.Cable, At = path[4], Path = path, Radius = 0.0032, Paint = Paint(side < 0 ? 0xB01C14 : 0xD2A319), Behind = cover, LiveBy = isolator });
+        }
+        var parts = new WorkPart[]
+        {
+            new()
+            {
+                Role = PartRole.Cover, Name = "cover", Model = ("housings", "lid_" + kind), Seat = new Vec3(0, y, z), Travel = 0.03, Friction = 5, Grip = new Vec3(0, 0.025, 0.004), GripHalf = 0.028, HeldBy = Range(0, held),
+                Solids = new[] { (new Vec3(0, 0.006, 0), new Vec3(0.232, 0.008, 0.158)) },
+            },
+            new()
+            {
+                Role = PartRole.Isolator, Name = "isolator", Model = ("fittings", "pull"), Seat = new Vec3(-0.072, y - 0.066, z - 0.026), Travel = 0.030, Friction = 7, Stays = true, Grip = new Vec3(0, 0.030, 0), GripHalf = 0.024, Behind = cover,
+            },
+            new()
+            {
+                Role = PartRole.Loot, Name = loot.Name, Model = ("finds", loot.Name), Seat = seat, Travel = 0.10, Friction = 6, Grip = new Vec3(0, Math.Min(0.045, loot.Size.Y / 2), 0.55 * top), GripHalf = 0.3 * loot.Size.X,
+                HeldBy = new[] { held, held + 1 }, Behind = cover, Loot = loot,
+            },
+        };
+        double w = h.Half, deep = y + h.Back;
+        var solids = new List<(Vec3, Vec3)>
+        {
+            (new Vec3(0, (y - Hollow - 0.006 - h.Back) / 2, (h.Low + h.High) / 2), new Vec3(2 * w, Math.Max(0.02, deep - Hollow - 0.006), h.High - h.Low)),
+            (new Vec3(0, y - Hollow / 2, (h.High + z + OpenTall) / 2), new Vec3(2 * w, Hollow, h.High - z - OpenTall)),
+            (new Vec3(0, y - Hollow / 2, (h.Low + z - OpenTall) / 2), new Vec3(2 * w, Hollow, z - OpenTall - h.Low)),
+        };
+        foreach (int side in new[] { -1, 1 }) solids.Add((new Vec3(side * (w + OpenHalf) / 2, y - Hollow / 2, z), new Vec3(w - OpenHalf, Hollow, 2 * OpenTall)));
+        solids.AddRange(h.More);
+        return new WorkPiece
+        {
+            Kind = kind, Name = h.Name, At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, Parts = parts, Fixed = new[] { ("housings", kind, Vec3.Zero) }, Solids = solids,
+            AutoTime = 26 + 3 * joints.Count, Reach = kind == "rack" ? 0.62 : 0.45, Centre = new Vec3(0, 0, kind == "rack" ? 0.44 : 0.17),
+        };
+    }
+
+    private static int Paint(int rgb) => rgb | 1 << 24;
+    private static int[] Range(int from, int count)
+    {
+        var l = new int[count];
+        for (int i = 0; i < count; i++) l[i] = from + i;
+        return l;
+    }
+
+    // ---------------------------------------------------------------- papers
+
+    /// <summary>A filing cabinet: the lowest drawer comes out, and out of it the folder with the red tab.</summary>
+    public static WorkPiece Cabinet(Vec3 at, double yaw)
+    {
+        const double f = 0.198, low = 0.128;
+        var parts = new WorkPart[]
+        {
+            new() { Role = PartRole.Drawer, Name = "drawer", Model = ("papers", "drawer"), Seat = new Vec3(0, f, low), Travel = 0.19, Friction = 5, Stays = true, Grip = new Vec3(0, 0.025, -0.022), GripHalf = 0.05 },
+            new() { Role = PartRole.Paper, Name = "folder", Model = ("papers", "folder"), Seat = new Vec3(0, f + 0.19 - 0.075, low - 0.075), Way = Vec3.UnitZ, Travel = 0.10, Friction = 1.5, Grip = new Vec3(0, 0, 0.178), GripHalf = 0.035, Behind = 0, Loot = SalvageKind.Files },
+        };
+        return new WorkPiece
+        {
+            Kind = "cabinet", Name = "filing cabinet", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Parts = parts, ByHand = true, AutoTime = 6, Reach = 0.62, Centre = new Vec3(0, 0.05, 0.33),
+            Fixed = new[] { ("papers", "cabinet", Vec3.Zero), ("papers", "drawer", new Vec3(0, f, 0.332)), ("papers", "drawer", new Vec3(0, f, 0.536)) },
+            Solids = new (Vec3, Vec3)[]
+            {
+                (new Vec3(0, 0, 0.445), new Vec3(0.46, 0.41, 0.43)), (new Vec3(0, -0.19, 0.115), new Vec3(0.46, 0.02, 0.23)), (new Vec3(0, 0, 0.015), new Vec3(0.46, 0.40, 0.03)),
+                (new Vec3(-0.222, 0, 0.13), new Vec3(0.016, 0.40, 0.20)), (new Vec3(0.222, 0, 0.13), new Vec3(0.016, 0.40, 0.20)),
+            },
+        };
+    }
+
+    /// <summary>A letter in a pocket. It goes where the pocket goes (<see cref="WorkPiece.At"/>); pulled too hard it tears.</summary>
+    public static WorkPiece Letter(Vec3 at, Mat3 turn) => new()
+    {
+        Kind = "letter", Name = "pocket", At = at, Turn = turn, ByHand = true, AutoTime = 4, Reach = 0.16, Centre = Vec3.Zero,
+        Parts = new WorkPart[] { new() { Role = PartRole.Paper, Name = "letter", Model = ("papers", "envelope"), Way = Vec3.UnitY, Travel = 0.09, Friction = 1.2, Grip = new Vec3(0, 0.012, 0), GripHalf = 0.032, Loot = SalvageKind.Letter, Tears = 9 } },
+    };
+
+    // ---------------------------------------------------------------- the circuit of a locked door
+
+    public static readonly Vec3 CircuitSize = new(0.24, 0.11, 0.30);
+
+    /// <summary>The box beside a door that has no current. Its back is on the wall 55 mm behind <paramref name="at"/>.</summary>
+    /// <param name="door">Which door it opens.</param>
+    public static WorkPiece Circuit(Vec3 at, double yaw, int door)
+    {
+        const double back = -0.044;
+        const int cover = 0, burnt = 1;
+        Vec3 clip = new(-0.052, back + 0.008, 0.214), spare = new(0.052, back + 0.008, 0.214), socket = new(-0.060, back + 0.006, 0.045);
+        Vec3 grip = new(0, 0.022, 0);
+        return new WorkPiece
+        {
+            Kind = "circuit", Name = "door circuit", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), ByHand = true, AutoTime = 40, Reach = 0.26, Centre = new Vec3(0, 0, 0.15), Of = door,
+            Fixed = new[] { ("circuit", "box", Vec3.Zero), ("fittings", "clip", clip), ("fittings", "clip", spare), ("fittings", "socket", socket) },
+            Parts = new WorkPart[]
+            {
+                new() { Role = PartRole.Cover, Name = "cover", Model = ("circuit", "cover"), Seat = new Vec3(0, 0.055, 0.15), Travel = 0.02, Friction = 7, Grip = new Vec3(0, 0.023, -0.040), GripHalf = 0.034, Solids = new[] { (new Vec3(0, 0.003, 0), new Vec3(0.236, 0.006, 0.296)) } },
+                new() { Role = PartRole.Burnt, Name = "burnt fuse", Model = ("fittings", "fuse_burnt"), Seat = clip, Travel = 0.025, Friction = 6, Grip = grip, GripHalf = 0.008, Behind = cover },
+                new() { Role = PartRole.Fuse, Name = "spare fuse", Model = ("fittings", "fuse"), Seat = spare, Travel = 0.025, Friction = 4, Grip = grip, GripHalf = 0.008, Behind = cover, Socket = clip, SocketBehind = burnt },
+                new() { Role = PartRole.Plug, Name = "plug", Model = ("fittings", "plug"), Seat = new Vec3(0.045, -0.014, 0.100), Travel = 0.012, Friction = 1, Grip = new Vec3(0, 0.030, 0), GripHalf = 0.009, Behind = cover, Socket = socket + new Vec3(0, 0.006, 0), Lead = new Vec3(0.020, -0.034, 0.100) },
+            },
+            Solids = new (Vec3, Vec3)[]
+            {
+                (new Vec3(0, -0.050, 0.15), new Vec3(0.24, 0.012, 0.30)), (new Vec3(-0.116, 0, 0.15), new Vec3(0.008, 0.11, 0.30)), (new Vec3(0.116, 0, 0.15), new Vec3(0.008, 0.11, 0.30)),
+                (new Vec3(0, 0, 0.004), new Vec3(0.24, 0.11, 0.008)), (new Vec3(0, 0, 0.296), new Vec3(0.24, 0.11, 0.008)),
+            },
+        };
+    }
+
+    // ---------------------------------------------------------------- a bricked-up doorway
+
+    /// <summary>A bricked-up doorway: its size, and the block that can be sawn out of it [m].</summary>
+    public const double WallWide = 1.0, WallHigh = 2.0, WallThick = 0.12, BlockWide = 0.8, BlockHigh = 0.648;
+    private const double Skin = 0.0645;
+
+    /// <param name="locker">Something stands behind it on this side (-1, 1 across), 0: nothing.</param>
+    public static WorkPiece Wall(Vec3 at, double yaw, int locker)
+    {
+        double w = BlockWide / 2, h = BlockHigh, side = (WallWide - BlockWide) / 2;
+        var o = new Vec3(0, Skin, 0);
+        Joint Line(Vec3 a, Vec3 b) => new() { Kind = JointKind.Seam, At = a + o, To = b + o, Deep = 0.09, Cut = new double[(int)Math.Round((b - a).Length / 0.025)] };
+        Joint Bar(int line, Vec3 at_, Vec3 along) => new() { Kind = JointKind.Bar, At = at_ + o - new Vec3(0, 0.012, 0), Across = line, Path = new[] { at_ + new Vec3(0, 0.05, 0) - along * 0.05, at_ + new Vec3(0, 0.05, 0) + along * 0.05 }, Radius = 0.006, Paint = Paint(0x6B3E26) };
+        var joints = new[]
+        {
+            Line(new Vec3(-w, 0, 0.02), new Vec3(-w, 0, h)), Line(new Vec3(-w, 0, h), new Vec3(w, 0, h)), Line(new Vec3(w, 0, h), new Vec3(w, 0, 0.02)),
+            Bar(0, new Vec3(-w, 0, 0.30), Vec3.UnitX), Bar(1, new Vec3(-0.17, 0, h), Vec3.UnitZ), Bar(1, new Vec3(0.17, 0, h), Vec3.UnitZ), Bar(2, new Vec3(w, 0, 0.30), Vec3.UnitX),
+        };
+        var parts = new List<WorkPart>
+        {
+            new() { Role = PartRole.Block, Name = "block", Model = ("brickwork", "block"), HeldBy = Range(0, joints.Length), Solids = new[] { (new Vec3(0, 0, h / 2), new Vec3(BlockWide, WallThick, h)) } },
+        };
+        if (locker != 0)
+            parts.Add(new() { Role = PartRole.Bystander, Name = "locker", Model = ("brickwork", "locker"), Seat = new Vec3(locker * 0.29, -0.28, 0), Turned = Mat3.FromYawPitchRoll(Math.PI, 0, 0), Solids = new[] { (new Vec3(0, 0, 0.525), new Vec3(0.38, 0.31, 1.05)), (new Vec3(0, 0.155 + 0.525, 0.155), new Vec3(0.38, 1.05, 0.31)) } }); // (standing, lying)
+        return new WorkPiece
+        {
+            Kind = "wall", Name = "bricked-up doorway", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, Parts = parts, TwoSided = true, AutoTime = 115, Reach = 1.35, Centre = new Vec3(0, 0, 0.9), Stuff = Materials.Brick,
+            Fixed = new[] { ("brickwork", "wall", Vec3.Zero) },
+            Solids = new (Vec3, Vec3)[]
+            {
+                (new Vec3(-w - side / 2, 0, h / 2), new Vec3(side, WallThick, h)), (new Vec3(w + side / 2, 0, h / 2), new Vec3(side, WallThick, h)), (new Vec3(0, 0, (WallHigh + h) / 2), new Vec3(WallWide, WallThick, WallHigh - h)),
+            },
+        };
+    }
+}

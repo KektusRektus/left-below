@@ -71,7 +71,7 @@ public sealed partial class Quadruped
         QuadrupedParams P = Params;
         double tuckSplay = P.PassSplay, rate = 0.08 * Dt;
         double wantSplay = Narrow ? tuckSplay : P.Splay;
-        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : P.StandHeight;
+        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : Input.Low ? P.PassCrouch : P.StandHeight;
         _splay += MathUtil.Clamp(wantSplay - _splay, -rate, rate);
         _stand += MathUtil.Clamp(wantStand - _stand, -rate, rate);
         if (!P.Squeeze || _rearing || Input.SitUp || Input.Force) { Passing = PassageState.Clear; _aside = 0; return false; }

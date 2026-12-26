@@ -25,8 +25,11 @@ public sealed record SalvageKind(string Name, double Value, double Mass, Vec3 Si
         new("black sample", 260, 0.70, new(0.08, 0.08, 0.10), Materials.Unknown, 0.5, 2),
     };
 
+    /// <summary>Paper, worth something only as an original. Not found lying about.</summary>
+    public static readonly SalvageKind Letter = new("letter", 12, 0.02, new(0.112, 0.078, 0.004), Materials.Wood, 0), Files = new("original files", 45, 0.35, new(0.232, 0.166, 0.015), Materials.Wood, 0);
+
     /// <summary>By its name, as a save has it (null: there is none).</summary>
-    public static SalvageKind? Named(string name) => name == Play.Site.Recorder.Name ? Play.Site.Recorder : Array.Find(All, k => k.Name == name);
+    public static SalvageKind? Named(string name) => name == Play.Site.Recorder.Name ? Play.Site.Recorder : name == Letter.Name ? Letter : name == Files.Name ? Files : Array.Find(All, k => k.Name == name);
 }
 
 /// <summary>One find, lying on the floor.</summary>
@@ -61,7 +64,7 @@ public static class SalvagePlanner
                 if (close) continue;
                 SalvageKind kind = Draw(rng, floor, behind);
                 var c = new Vec3(x, y, z + kind.Size.Z / 2);
-                int prim = ter.AddGhost(c, kind.Size, Mat3.FromYawPitchRoll(rng.NextDouble() * Math.PI, 0, 0), kind.Material, "salvage");
+                int prim = ter.AddDrawn(c, kind.Size, Mat3.FromYawPitchRoll(rng.NextDouble() * Math.PI, 0, 0), kind.Material, "salvage", ghost: true);
                 made.Add(new SalvageItem(kind, c, prim, behind));
                 return;
             }

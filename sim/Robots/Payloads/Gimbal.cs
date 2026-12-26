@@ -21,5 +21,5 @@ public static class Gimbal
 
     /// <summary>Whether a part from the catalogue tilts.</summary>
     public static bool Tilts(string part) => part is Design.PartCatalogue.Head or Design.PartCatalogue.Shotgun or Design.PartCatalogue.Autoloader
-        or Design.PartCatalogue.Launcher or Design.PartCatalogue.Flamer or "sonar" or "rangefinder" or "thermal" or "radar";
+        or Design.PartCatalogue.Launcher or Design.PartCatalogue.Flamer or "sonar" or "rangefinder" or "thermal" or "radar" or "wallradar";
 }
