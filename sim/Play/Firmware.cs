@@ -17,7 +17,7 @@ public sealed record Firmware(string Kind, string Name, int Times, int Price, st
         new("pump", "pump set", 3, 50, PartCatalogue.Rig), new("rack", "equipment rack", 3, 50, PartCatalogue.Rig),
         new("loader", "power unit", 3, 70, PartCatalogue.Rig), new("rigger", "cable drum", 3, 70, PartCatalogue.Rig),
         new("stalker", "sensor head", 3, 70, PartCatalogue.Rig), new("sentry", "gun post", 3, 90, PartCatalogue.Rig),
-        new(Work.ServiceKinds.Battery, "battery change", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Reload, "loading", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Repair, "hull repair", 3, 60, PartCatalogue.Arm),
+        new(Work.ServiceKinds.Battery, "battery change", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Reload, "weapon loading", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Repair, "hull repair", 3, 60, PartCatalogue.Arm),
         new("wall", "bricked-up doorway", 5, 120, PartCatalogue.Saw), new("circuit", "door circuit", 3, 40, PartCatalogue.Arm),
     };
 

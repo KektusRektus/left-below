@@ -24,8 +24,15 @@ T in the depot (`sim/Play/TechTree.cs` for the data, `game/src/Menu/TechScreen.c
 | Item | equipment for every unit that can carry it |
 | Upgrade | relays, fibre, basket, arm speed: of all units, step by step; spare ammunition |
 | Basket | batteries S, M and L; with "spare ammunition" also what the unlocked weapons fire |
+| Arm firmware | an arm does one kind of job by itself (below) |
 | Machine tuning | the right to fit a step of cells, plating, drive, efficiency or quiet drive |
 | Team | two, three, four units in one run |
+
+**Arm firmware** (`sim/Play/Firmware.cs`): taking apart each of the six kinds of machine, cutting a wall, a door circuit, changing a battery, loading, repairing. A
+box can be bought once the same was done by hand three times (a wall: five). Practice is counted on every run that ends, and in a save in the middle of one.
+
+**The lidar** is a part like others since v0.17.0 (box "lidar", 0.18 kg): every unit with a place for it can take one. Without it a unit costs 40 less, its battery
+lasts about twice as long, and its map comes from the dToF alone. An arm hides a part of its view. Units and runs from older saves keep theirs.
 
 **Machine tuning** (`sim/Play/Tuning.cs`) is then paid for machine by machine, under the unit chosen in the depot: of two tracked
 units one can be the quick one. It stays with that machine and is lost with it.

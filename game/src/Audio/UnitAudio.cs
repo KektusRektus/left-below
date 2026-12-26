@@ -507,6 +507,8 @@ public partial class UnitAudio : Node
             case "locker_falls": At(h, "locker_falls", e.At, 9); break;
             case "door_power": At(h, "door_power", e.At, 4); break;
             case "shock": At(h, "zap", e.At, 3); break;
+            case "whip": At(h, "bar_cut", e.At, 2); break;
+            case "stray": At(h, "turret_shot", e.At, 6); Deafen(0.5 - away / 6); break;
             case "slip": Own("dock_release", -10); break;
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;

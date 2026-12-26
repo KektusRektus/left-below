@@ -261,7 +261,7 @@ public sealed class Instruments
         {
             WorldEvent e = world.Events[_eventsHeard];
             if (time - e.Time > 0.5) continue;
-            Hear(e.At, e.Kind switch { "blast" or "breach" => 120, "throw" => 45, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "launch" => 95, "flashbang" => 115, "chirp" => 105, "clank" => 66, "lift" => 78, "door" or "door_shut" => 64, "collapse" => 95, "beep" => 50, "saw" => 60 + 40 * e.Loud, "grind" => 55 + 30 * e.Loud, "screw" => 48, "bar_cut" => 96, "wall_falls" => 108, "locker_falls" => 98, "wall_gives" => 84, "clatter" => 66, "drawer" => 62, "door_power" => 64, "shock" => 78, _ => 30 });
+            Hear(e.At, e.Kind switch { "blast" or "breach" => 120, "throw" => 45, "shot" => 110, "voice" => 58, "decoy" => 66, "siren" => 96, "tripwire" => 48, "creak" => 72, "launch" => 95, "flashbang" => 115, "chirp" => 105, "clank" => 66, "lift" => 78, "door" or "door_shut" => 64, "collapse" => 95, "beep" => 50, "saw" => 60 + 40 * e.Loud, "grind" => 55 + 30 * e.Loud, "screw" => 48, "bar_cut" => 96, "wall_falls" => 108, "locker_falls" => 98, "wall_gives" => 84, "clatter" => 66, "drawer" => 62, "door_power" => 64, "shock" => 78, "steam" => 76, "whip" => 86, "stray" => 108, _ => 30 });
         }
         if (best < own + (keen ? -4 : 3)) return (Math.Max(loud, best), null);
         double az = Math.Atan2(from.Y - eye.Y, from.X - eye.X) - w.Attitude.Yaw + (best < own + 3 ? 25 : 9) * MathUtil.Deg * _rng.NextGaussian();

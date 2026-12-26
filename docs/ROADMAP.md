@@ -49,6 +49,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Step 2: a dismantling arm for the heavier units, machines taken apart by hand
 - [x] Step 3: thin walls, a sensor for how thick they are, concrete saw and shears; a breaching charge does the same
 - [x] Step 4: letters from pockets, the filing cabinet, circuits of locked doors by hand (steps 2 to 4: v0.16.0)
+- [x] Arms learn their jobs from the operator (firmware), six different insides, batteries, repairs and loading by hand, the lidar as a part (v0.17.0)
 - [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")

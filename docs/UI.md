@@ -141,10 +141,23 @@ of reach and a blade that is stuck are said in one line, in red.
 | `rig` | gripper, driver, grinder, cutters | tracks, hexapod, heavy | doors |
 | `saw` | saw, shears | heavy | carry, doors |
 
-The automatic job in the same menu does all of it as well, slower (a wall 115 s instead of 71 s) and as loud.
+**On a tray** (`ServiceKinds`, `sim/WorldService.cs`). A battery, a repair and a load are done by hand too, with fingers only. The unit that is looked
+after holds a tray out before the arm; it goes along with the unit with the arm, and nothing has happened to anybody until all on it is done. Folding the
+arm gives up. New things stand on the right, old ones go to the left.
+- *Battery*: contact block out, old one aside, new one in, contact block back in.
+- *Repair*: torn plate off, burnt board out, new board in, its plug, new plate on. Takes a utility pack, as before.
+- *Shotgun*: shells one by one through the gate, then the pump back and forth. *Turret*: feed cover up, box out and in, the end of the belt into the feed,
+  cover down. *Launcher*: each grenade into a free chamber, lock out. *Flamethrower*: valve shut, tanks changed, hose on, valve open. Mines, charges,
+  decoys and flashbangs: into the holder, safety pin out.
+
+**Practice and firmware** (`Firmware`, only in a career). An arm does a job by itself only after its operator did the same by hand three times (a wall: five
+times) and bought the update in the tech tree. Until then the list says "by hand, practice 1/3". By itself it is about as quick as a practised hand and as
+loud, and the operator can look after other units meanwhile. A quick run and the test lab have every update.
+
+**Boxes in the camera picture.** What an arm can work on has a dashed box, a full one when this unit has the arm for it; beside it stands what is missing.
 The wall scanner (`wallradar`) writes WALL, thickness, bars, WEAK, ROOM BEHIND and OBJECT BEHIND among the instruments, from closer than 0.9 m.
 
-**Test lab** (main menu, T; `--lab`): one room with four breakers and one of everything else, no hostiles, four units with an arm each (TAB). A thing that
+**Test lab** (main menu, T; `--lab`): one hall with four breakers, one of everything else and a tray of each kind, no hostiles, four units with an arm each (TAB). A thing that
 was done is put back after six seconds when nobody stands before it. Each shows the best time. T starts it all again.
 
 ## Radio path on the map

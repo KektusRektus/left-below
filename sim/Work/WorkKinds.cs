@@ -39,7 +39,7 @@ public static class WorkKinds
     {
         ("", "", HandTool.Gripper), ("wall", "bricked-up doorway", HandTool.Saw), ("circuit", "door circuit", HandTool.Gripper), ("cabinet", "filing cabinet", HandTool.Gripper), ("letter", "letter", HandTool.Gripper),
         ("loader", "power unit", HandTool.Driver), ("stalker", "sensor head", HandTool.Driver), ("rigger", "cable drum", HandTool.Driver), ("sentry", "gun post", HandTool.Driver), ("pump", "pump set", HandTool.Driver), ("rack", "equipment rack", HandTool.Driver),
-        (ServiceKinds.Battery, "battery change", HandTool.Gripper), (ServiceKinds.Reload, "loading", HandTool.Gripper), (ServiceKinds.Repair, "hull repair", HandTool.Gripper),
+        (ServiceKinds.Battery, "battery change", HandTool.Gripper), (ServiceKinds.Reload, "weapon loading", HandTool.Gripper), (ServiceKinds.Repair, "hull repair", HandTool.Gripper),
     };
     public static byte SortOf(string kind) => (byte)Math.Max(0, Array.FindIndex(Sorts, s => s.Kind == kind));
 

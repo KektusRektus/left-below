@@ -67,12 +67,12 @@ the floor may have its origin anywhere. For files drawn in centimetres the numbe
 | Breaching_Charge | props/charge | Siren | robots/siren |
 | Decoy | props/decoy | sensor head | robots/head |
 | Directional_mine | props/mine | general sensor | robots/instrument |
-| props/relay (times 0.3) | props/relay | Uarm | robots/arm |
+| props/relay (times 0.3) | props/relay | Uarm | not in use since v0.17.0 (`make_work.py hand`) |
 
-The arm is posed by `ArmModel`: turns about the vertical at 0,0,0; axes of the four links and the gripper at height 8 and y 0, 75, 0, 75, 0 mm.
+All three arms are posed by `RigModel`; the small one is the part `hand` of the script below.
 
 ### Drawn by a script
-The strong arms and everything the arms work on (machines, brickwork, circuits, cabinets, papers, parts) are drawn by `tools/models/make_work.py` with the small
+The arms and everything they work on (machines, brickwork, circuits, cabinets, papers, parts, service trays) are drawn by `tools/models/make_work.py` with the small
 toolkit `forge.py` (boxes, rounded bodies, turned bodies, gears, screws, cables, stamped text):
 
     python tools/models/make_work.py [part ...]
