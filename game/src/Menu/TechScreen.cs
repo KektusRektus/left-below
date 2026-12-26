@@ -39,13 +39,16 @@ public partial class TechMap : Control
 
     /// <summary>The branches as they stand on the screen, two to a row.</summary>
     private static readonly string[][] Rows = { new[] { TechTree.Chassis, TechTree.Sensors }, new[] { TechTree.Tools, TechTree.Defence }, new[] { TechTree.Machines, TechTree.Depot } };
+    /// <summary>The one that stands under another, with a line for its title between them.</summary>
+    private static readonly (string Upper, string Lower) Under = (TechTree.Depot, TechTree.Arms);
+    private static int RowsOf(string branch) => TechTree.All.Where(t => t.Branch == branch).Max(t => t.Row) + 1;
 
     private void Lay()
     {
         _boxes.Clear();
         _titles.Clear();
         const float title = 20, gap = 14, across = 22, down = 8;
-        int High(string[] row) => row.Max(b => TechTree.All.Where(t => t.Branch == b).Max(t => t.Row) + 1);
+        int High(string[] row) => row.Max(b => RowsOf(b) + (b == Under.Upper ? 1 + RowsOf(Under.Lower) : 0));
         int Wide(string branch) => TechTree.All.Where(t => t.Branch == branch).Max(t => t.Column) + 1;
         int columns = Rows.Max(r => r.Sum(Wide)), rows = Rows.Sum(High);
         float w = (Size.X - across * columns - 20) / columns, h = Math.Clamp((Size.Y - Rows.Length * (title + gap) - down * rows) / rows, 26, 46);
@@ -58,6 +61,12 @@ public partial class TechMap : Control
             {
                 float x = b == 0 ? 0 : second * (w + across) + 20;
                 _titles.Add((row[b], new Vector2(x, y + 12)));
+                if (row[b] == Under.Upper)
+                {
+                    float low = y + title + (RowsOf(Under.Upper) + 1) * (h + down);
+                    _titles.Add((Under.Lower, new Vector2(x, low - 8)));
+                    foreach (Tech t in TechTree.All) if (t.Branch == Under.Lower) _boxes[t.Id] = new Rect2(x + t.Column * (w + across), low + t.Row * (h + down), w, h);
+                }
                 foreach (Tech t in TechTree.All)
                     if (t.Branch == row[b]) _boxes[t.Id] = new Rect2(x + t.Column * (w + across), y + title + t.Row * (h + down), w, h);
             }
@@ -110,7 +119,7 @@ public partial class TechMap : Control
             bool two = r.Size.Y >= 36;
             string name = Cut(f, Tr(t.Name), r.Size.X - 14, 12), note = Tr(s switch
             {
-                TechState.Owned => "UNLOCKED", TechState.Hidden => "PLANS MISSING", TechState.Locked => $"{t.Price} · LOCKED", _ => $"{t.Price} SCRAP",
+                TechState.Owned => "UNLOCKED", TechState.Hidden => "PLANS MISSING", TechState.Locked when !_career.Practised(t) => $"{t.Price} · BY HAND {_career.Practised(t.Of)}/{Firmware.Find(t.Of)!.Times}", TechState.Locked => $"{t.Price} · LOCKED", _ => $"{t.Price} SCRAP",
             });
             DrawString(f, r.Position + new Vector2(8, two ? 17 : r.Size.Y / 2 + 4), name, HorizontalAlignment.Left, -1, 12, ink);
             if (two) DrawString(small, r.Position + new Vector2(8, r.Size.Y - 7), Cut(small, note, r.Size.X - 14, 10), HorizontalAlignment.Left, -1, 10, s == TechState.Owned ? ink : s == TechState.Open ? TerminalStyle.WsEdit : TerminalStyle.Muted);
@@ -211,6 +220,7 @@ public static class TechText
                 TechKind.Unit => "One is in the depot already. Choose it under UNIT.",
                 TechKind.Item => "Every machine may take it now. Add it under LOADOUT.",
                 TechKind.Upgrade => "In effect for all units.",
+                TechKind.Firmware => "In every arm that has the tools for it. In the bunker: R.",
                 TechKind.Tuning => "Fit it to a machine under TUNING. It is paid for each machine.",
                 _ => "Add a machine under TEAM.",
             }, TerminalStyle.Type.Body, TerminalStyle.WsEdit);
@@ -221,6 +231,11 @@ public static class TechText
         {
             Head("NEEDS");
             foreach (string id in t.Needs) if (TechTree.Find(id) is { } n) Say((c.Has(id) ? "[x] " : "[ ] ") + n.Name, TerminalStyle.Type.Body, c.Has(id) ? TerminalStyle.Muted : TerminalStyle.Bad);
+        }
+        if (t.Kind == TechKind.Firmware && Firmware.Find(t.Of) is { } f)
+        {
+            Head("PRACTICE");
+            Say($"{(c.Practised(t) ? "[x]" : "[ ]")} Done by hand {Math.Min(f.Times, c.Practised(f.Kind))}/{f.Times}", TerminalStyle.Type.Body, c.Practised(t) ? TerminalStyle.Muted : TerminalStyle.Bad);
         }
         if (t.Plans)
         {

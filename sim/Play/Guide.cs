@@ -13,7 +13,7 @@ public sealed record Guide(string What, string How)
     public static Guide Of(Tech t) => All.TryGetValue(Key(t), out Guide? g) ? g : new Guide(t.Note, "");
 
     /// <summary>All steps of a thing share one text.</summary>
-    public static string Key(Tech t) => t.Kind switch { TechKind.Upgrade or TechKind.Tuning => t.Of, TechKind.Slot => "team", _ => t.Id };
+    public static string Key(Tech t) => t.Kind switch { TechKind.Upgrade or TechKind.Tuning => t.Of, TechKind.Slot => "team", TechKind.Firmware => "firmware", _ => t.Id };
 
     /// <summary>The jobs clients offer only to somebody who has this.</summary>
     public static IReadOnlyList<string> Opens(Tech t) => t.Id switch
@@ -37,6 +37,7 @@ public sealed record Guide(string What, string How)
         ["heavy"] = new("A large quadruped. Survives a mine and carries more than anything else.", "Drives like the walker. Two small units can ride on it: load them in the depot under BERTHS, O releases and docks. It does not fit through every gap."),
         ["hexapod"] = new("Six legs, always three on the floor. Very stable and strong, but wide and slow.", "W A S D walks, Q and E turn, H raises it. One small unit can ride on it: load it in the depot under BERTHS, O releases and docks."),
 
+        ["firmware"] = new("An update for the arms: they do this job by themselves, faster than by hand.", "First do it by hand often enough: park at the thing, R, manual arm. Then buy the update here. In the bunker: R, and the job is in the list."),
         [PartCatalogue.Camera] = new("Sends a still every few seconds and puts boxes round what it recognises.", "Runs by itself. PGUP and PGDN tilt it with the sensors and weapons, F10 enlarges the picture, F6 sets how often. Its light can be seen, and pictures cost data."),
         [PartCatalogue.Laser] = new("Sweeps a line of light over whatever stands ahead. Hundreds of points in a few seconds.", "Stand still, face the target, press Z. Z again stops it. Needs the camera to read the line."),
         ["thermal"] = new("A coarse picture of heat. Machines that run are warm, those that wait are not.", "Runs by itself, needs no light. The picture is in the INSTRUMENTS panel. F6 doubles its resolution."),

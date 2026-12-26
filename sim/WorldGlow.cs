@@ -151,16 +151,23 @@ public sealed partial class World
             Prim p = _ground.Prims[s.Prim];
             if ((p.Center - from).Length < far) l.Add(Target.Box(s.Kind == Play.Site.Recorder ? Sighting.Objective : Sighting.Item, p.Center, p.Type == PrimType.Box ? p.HalfExtents : s.Kind.Size * 0.5, p.Type == PrimType.Box ? p.Rotation : Mat3.Identity));
         }
-        if (Marked is { } marks)
-            foreach (Missions.ObjectiveMark m in marks())
-                if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Objective, m.Center, m.Half, Mat3.FromYawPitchRoll(m.Yaw, 0, 0)));
+        int first = l.Count;
         foreach (Work.WorkPiece w in _works)
         {
             if (w.Finished || (w.Middle - from).Length >= far) continue;
             var (c, half) = Work.WorkKinds.Bounds(w);
-            // (what the job is about has its box already)
-            if (!l.Exists(t => t.What == Sighting.Objective && (t.Centre - w.World(c)).Length < 0.5)) l.Add(Target.Box(Sighting.Work, w.World(c), half, w.Turn) with { Of = Work.WorkKinds.SortOf(w.Kind) });
+            l.Add(Target.Box(Sighting.Work, w.World(c), half, w.Turn) with { Of = Work.WorkKinds.SortOf(w.Kind) });
         }
+        if (Marked is { } marks)
+            foreach (Missions.ObjectiveMark m in marks())
+            {
+                if ((m.Center - from).Length >= far) continue;
+                // (one box for one thing: a cabinet the job is about is the target, whatever else an arm works on is that)
+                int same = l.FindIndex(first, t => t.What == Sighting.Work && (t.Centre - m.Center).Length < 0.4);
+                if (same >= 0 && l[same].Of != Work.WorkKinds.SortOf("cabinet")) continue;
+                if (same >= 0) l.RemoveAt(same);
+                l.Add(Target.Box(Sighting.Objective, m.Center, m.Half, Mat3.FromYawPitchRoll(m.Yaw, 0, 0)));
+            }
         if (Written is { } notes)
             foreach (Missions.ObjectiveMark m in notes())
                 if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Note, m.Center, m.Half, Mat3.Identity));

@@ -30,6 +30,8 @@ public sealed record Primer(string What, string Good, string Bad)
         ["heavy"] = new("A big robot dog that carries other robots on its back.", "Takes the most and lasts the longest", "Expensive, does not fit everywhere"),
         ["hexapod"] = new("Walks like an insect: three of its six legs are always on the floor.", "Very steady and strong", "Wide and slow"),
 
+        ["firmware"] = new("The arm remembers how the operator moved it, and repeats that.", "Quicker than by hand, hands free for other units", "Only after practice by hand, one kind of thing at a time"),
+
         [PartCatalogue.Camera] = new("An ordinary small camera. Software puts boxes around what it recognises.", "The only one that shows what a thing is", "Needs light, and pictures fill the radio channel"),
         [PartCatalogue.Laser] = new("Draws a line of light on things. The camera sees how the line bends, and that gives the shape.", "Very fine detail up close", "2 m at most, and the unit has to stand still"),
         ["thermal"] = new("A camera that sees heat instead of light.", "No light needed, running machines stand out", "Very coarse, and cold things stay hidden"),

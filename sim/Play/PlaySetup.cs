@@ -207,6 +207,10 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public bool Bare { get; init; }
     /// <summary>What the depot has done to its equipment (<see cref="Upgrade.Id"/> and the step): better on every unit.</summary>
     public SortedDictionary<string, int> Depot { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>What the operator has done by hand so far and what the arms have learnt of it (<see cref="Firmware.Kind"/>). Null: nobody
+    /// counts, and every arm does everything by itself.</summary>
+    public SortedDictionary<string, int>? Practice { get; init; }
+    public IReadOnlyList<string> Taught { get; init; } = Array.Empty<string>();
     private int StepOf(Upgrade u) => Depot.TryGetValue(u.Id, out int n) ? n : 0;
     /// <summary>Another change to every unit, for tests and tools (a save does not keep it).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }

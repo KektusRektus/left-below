@@ -20,7 +20,7 @@ public sealed partial class Expedition
         foreach (Site? s in _sites) if (s is not null) foreach (LaidNote n in s.Notes) if (n.Seen) notes.Add(n.Note.Id);
         return new RunState
         {
-            Noted = _noted.ToArray(), NotesSeen = notes,
+            Noted = _noted.ToArray(), Practised = Practised, NotesSeen = notes,
             Setup = SetupState.Of(Setup), GoalMet = GoalMet, Deepest = Deepest, Hauled = hauled, Read = _read.ToArray(), Floors = floors,
             Team = _team.ConvertAll(Save), Wrecks = _wrecks.ConvertAll(Save),
         };
@@ -80,6 +80,7 @@ public sealed partial class Expedition
         (GoalMet, Deepest) = (s.GoalMet, s.Deepest);
         _read.AddRange(s.Read);
         _noted.AddRange(s.Noted);
+        foreach (var (kind, n) in s.Practised) Practised[kind] = n;
         foreach (Site? f in _sites)
             if (f is not null) foreach (LaidNote n in f.Notes)
             {

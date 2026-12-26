@@ -137,7 +137,7 @@ public sealed partial class World
             bool open = _doors[i].State == Door.Open;
             Try(new Vec3(d.At.X, d.At.Y, s.Z) + across * u, open ? 0.35 : 0.05, open ? ArmTask.CloseDoor : ArmTask.OpenDoor, "door", i);
         }
-        for (int i = 0; i < _works.Count; i++) if (JobOf(arm, _works[i]) is { } job) Try(Before(_works[i], s), 0.1, job, _works[i].Name, i);
+        for (int i = 0; i < _works.Count; i++) if (JobOf(arm, _works[i]) is { } job && Knows(_works[i].Kind)) Try(Before(_works[i], s), 0.1, job, _works[i].Name, i);
         foreach (Robots.IRobot o in _units)
         {
             if (ReferenceEquals(o, w) || !arm.Helps) continue;

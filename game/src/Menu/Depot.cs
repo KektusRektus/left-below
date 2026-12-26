@@ -573,7 +573,7 @@ public partial class Depot : Control
         if (s == TechState.Owned) return;
         if (s != TechState.Open)
         {
-            _said = s switch { TechState.Dear => "Insufficient scrap", TechState.Hidden => "Plans missing", _ => "Locked. See NEEDS" };
+            _said = s switch { TechState.Dear => "Insufficient scrap", TechState.Hidden => "Plans missing", _ when !_career.Practised(t) => "Do it by hand first. See PRACTICE", _ => "Locked. See NEEDS" };
             _sounds?.Play("ui_deny");
             Draw_();
             return;

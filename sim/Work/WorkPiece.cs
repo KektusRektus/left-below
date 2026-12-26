@@ -202,6 +202,8 @@ public sealed class WorkPiece
     public int Version { get; internal set; }
     /// <summary>All of it is done.</summary>
     public bool Finished { get; internal set; }
+    /// <summary>An arm did it by itself, or some of it.</summary>
+    internal bool Automatic { get; set; }
     /// <summary>Something of it moves by itself.</summary>
     internal bool Moving { get; set; }
     /// <summary>Raised once when it is done, with what the parts come to.</summary>

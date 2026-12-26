@@ -21,6 +21,7 @@ public class TechTreeTests(ITestOutputHelper o)
     public void It_begins_with_a_bare_hopper_and_everything_else_can_be_reached()
     {
         var c = new Career { Scrap = 1e6 };
+        foreach (Firmware f in Firmware.All) c.Practice[f.Kind] = f.Times; // (see FirmwareTests)
         Assert.Equal(new[] { UnitKind.Hopper.Name }, c.Units.Select(u => u.Unit));
         Assert.Equal(1, c.Slots);
         Assert.Equal(new[] { "relay" }, PackItem.All.Where(c.Has).Select(i => i.Id));
@@ -40,7 +41,7 @@ public class TechTreeTests(ITestOutputHelper o)
                 foreach (Tech t in TechTree.All) if (c.Open(t)) { c = c.Unlock(t)!; more = true; }
             }
             o.WriteLine($"> {c.Techs.Count} of {TechTree.All.Count}, {1e6 - c.Scrap:F0} scrap");
-            if (pass == 0) Assert.Equal(TechTree.Hidden.Append("saw").OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
+            if (pass == 0) Assert.Equal(TechTree.Hidden.Append("saw").Append("fw-wall").OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
             c = c with { Plans = TechTree.Hidden };
         }
         Assert.Equal(TechTree.All.Count, c.Techs.Count);

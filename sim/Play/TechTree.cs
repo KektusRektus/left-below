@@ -8,10 +8,10 @@ using LeftBelow.Sim.Robots.Walkers;
 
 namespace LeftBelow.Sim.Play;
 
-public enum TechKind { Unit, Item, Upgrade, Tuning, Slot }
+public enum TechKind { Unit, Item, Upgrade, Tuning, Slot, Firmware }
 
 /// <summary>One box of the tree: something the depot can have once what it needs is there and it is paid for.</summary>
-/// <param name="Of">The unit's name, the item's, upgrade's or tuning's id ("" for a place in the team).</param>
+/// <param name="Of">The unit's name, the item's, upgrade's or tuning's id, what a firmware works on ("" for a place in the team).</param>
 /// <param name="Step">Upgrades and tunings: which step (from 1); a place in the team: which one.</param>
 /// <param name="Column">Where it is drawn in its branch.</param>
 /// <param name="Needs">Other boxes, all of them.</param>
@@ -24,6 +24,7 @@ public sealed record Tech(string Id, TechKind Kind, string Of, int Step, string 
         TechKind.Item => PackItem.Find(Of)!.Name,
         TechKind.Upgrade => Array.Find(Upgrade.All, u => u.Id == Of) is { Prices.Length: 1 } one ? one.Name : $"{Array.Find(Upgrade.All, u => u.Id == Of)!.Name} {Step}",
         TechKind.Tuning => $"{Tuning.Find(Of)!.Name} {Step}",
+        TechKind.Firmware => Firmware.Find(Of)!.Name is var n ? char.ToUpperInvariant(n[0]) + n[1..] : "",
         _ => $"Team of {Step}",
     };
     /// <summary>One line: what it adds.</summary>
@@ -33,6 +34,7 @@ public sealed record Tech(string Id, TechKind Kind, string Of, int Step, string 
         TechKind.Item => PackItem.Find(Of)!.Note,
         TechKind.Upgrade => Array.Find(Upgrade.All, u => u.Id == Of)!.Note,
         TechKind.Tuning => $"{Tuning.Find(Of)!.Note}, fitted machine by machine",
+        TechKind.Firmware => "The arm does it by itself",
         _ => $"{Step} units in one run",
     };
 }
@@ -43,8 +45,8 @@ public sealed record Tech(string Id, TechKind Kind, string Of, int Step, string 
 /// </summary>
 public static class TechTree
 {
-    public const string Chassis = "Chassis", Sensors = "Sensors", Tools = "Tools", Defence = "Defence", Machines = "Machine tuning", Depot = "Depot";
-    public static readonly string[] Branches = { Chassis, Sensors, Tools, Defence, Machines, Depot };
+    public const string Chassis = "Chassis", Sensors = "Sensors", Tools = "Tools", Defence = "Defence", Machines = "Machine tuning", Depot = "Depot", Arms = "Arm firmware";
+    public static readonly string[] Branches = { Chassis, Sensors, Tools, Defence, Machines, Depot, Arms };
     /// <summary>What everybody has from the start. (Without relays there is no signal at any target, not even in the first
     /// bunker: they are the one thing besides the bare hopper.)</summary>
     public static readonly IReadOnlyList<string> Start = new[] { "hopper", PartCatalogue.Relay };
@@ -128,6 +130,8 @@ public static class TechTree
 
         int[] slots = { 120, 260, 480 };
         for (int i = 0; i < slots.Length; i++) l.Add(new($"team-{i + 2}", TechKind.Slot, "", i + 2, Depot, i, 0, slots[i], new[] { i == 0 ? "rover" : $"team-{i + 1}" }));
+        // (what the arm in question is, is said by the box itself: it is in another branch)
+        for (int i = 0; i < Firmware.All.Count; i++) l.Add(new(Firmware.All[i].Id, TechKind.Firmware, Firmware.All[i].Kind, 0, Arms, i % 3, i / 3, Firmware.All[i].Price, new[] { Firmware.All[i].Needs }));
         return l;
     }
 

@@ -29,6 +29,8 @@ public sealed record RunState
     public IReadOnlyList<int> Read { get; init; } = Array.Empty<int>();
     /// <summary>The notes scanned so far, and those that were seen.</summary>
     public IReadOnlyList<string> Noted { get; init; } = Array.Empty<string>();
+    /// <summary>What was done by hand on this run.</summary>
+    public SortedDictionary<string, int> Practised { get; init; } = new(StringComparer.Ordinal);
     public IReadOnlyList<string> NotesSeen { get; init; } = Array.Empty<string>();
     public IReadOnlyList<SiteState> Floors { get; init; } = Array.Empty<SiteState>();
     public IReadOnlyList<UnitState> Team { get; init; } = Array.Empty<UnitState>();
@@ -84,6 +86,9 @@ public sealed record SetupState
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
     public IReadOnlyList<HazardKind> Wanted { get; init; } = Array.Empty<HazardKind>();
     public SortedDictionary<string, int> Depot { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>(Runs saved before there was such a thing: every arm does everything by itself.)</summary>
+    public SortedDictionary<string, int>? Practice { get; init; }
+    public IReadOnlyList<string> Taught { get; init; } = Array.Empty<string>();
     public IReadOnlyList<CrewState> Team { get; init; } = Array.Empty<CrewState>();
 
     public static SetupState Of(PlaySetup s)
@@ -94,7 +99,7 @@ public sealed record SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
             Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Falls = s.Falls, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Works = s.Works, Return = s.Return,
-            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Notes = s.Notes, Wanted = s.Wanted, Depot = s.Depot, Team = team,
+            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Notes = s.Notes, Wanted = s.Wanted, Depot = s.Depot, Practice = s.Practice, Taught = s.Taught, Team = team,
         };
     }
 
@@ -120,7 +125,7 @@ public sealed record SetupState
         {
             Pits = Named(PitLevel.All, Pits, x => x.Name, PitLevel.None), Hazards = Named(HazardLevel.All, Hazards, x => x.Name, HazardLevel.None), Fauna = Named(Play.Fauna.All, Fauna, x => x.Name, Play.Fauna.Mix),
             Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Falls = Falls, Marks = Marks, DearData = DearData, Fort = Fort, Works = Works, Return = Return,
-            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Notes = Notes, Wanted = Wanted, Depot = Depot, Kinds = kinds,
+            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Notes = Notes, Wanted = Wanted, Depot = Depot, Practice = Practice, Taught = Taught, Kinds = kinds,
         };
         return s.With(team);
     }

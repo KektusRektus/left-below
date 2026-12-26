@@ -253,6 +253,7 @@ public sealed partial class Expedition
     {
         if (_sites[floor] is { } there) return there;
         Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Lidar || Setup.Unit.Walker && !Setup.LaserOn(Setup.Team[0]) ? "lidar" : "laser");
+        (site.World.Untaught, site.World.ByHand) = (Untaught, ByHand);
         site.World.Storey = floor;
         site.LayNotes();
         foreach (LaidNote note in site.Notes)
@@ -341,8 +342,35 @@ public sealed partial class Expedition
         return u.Site.World.Lead(w, to);
     }
 
-    /// <summary>What there is before a unit for its arm to work on (null: nothing).</summary>
-    public string? WorkBy(TeamUnit u) => u.Robot is WalkerRobot w ? u.Site.World.WorkBefore(w, 1.25)?.Name : null;
+    /// <summary>What there is before a unit for its arm to work on (null: nothing), and how far its operator has practised it.</summary>
+    public string? WorkBy(TeamUnit u)
+    {
+        if (u.Robot is not WalkerRobot w || u.Site.World.WorkBefore(w, 1.25) is not { } p) return null;
+        return Untaught(p.Kind) is { } still ? $"{p.Name}, practice {Math.Min(still.Done, still.Of)}/{still.Of}" : p.Name;
+    }
+
+    // ---------------------------------------------------------------- what arms do by themselves
+
+    /// <summary>What was done by hand on this run, by its kind.</summary>
+    public SortedDictionary<string, int> Practised { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The arms cannot do this by themselves yet (null: they can): how often it was done by hand, of how many times.</summary>
+    public (int Done, int Of)? Untaught(string kind)
+    {
+        if (Setup.Practice is not { } before || Firmware.Find(kind) is not { } f) return null;
+        foreach (string k in Setup.Taught) if (k == kind) return null;
+        return ((before.TryGetValue(kind, out int was) ? was : 0) + (Practised.TryGetValue(kind, out int now) ? now : 0), f.Times);
+    }
+
+    /// <summary>Somebody has done it by hand from beginning to end.</summary>
+    /// <returns>What there is to say about it.</returns>
+    private string? ByHand(string kind)
+    {
+        if (Setup.Practice is null || Firmware.Find(kind) is not { } f) return null;
+        Practised[kind] = (Practised.TryGetValue(kind, out int n) ? n : 0) + 1;
+        if (Untaught(kind) is not { } still) return null;
+        return still.Done >= still.Of ? $"Firmware on offer in the depot: {f.Name}" : $"Done by hand {still.Done}/{still.Of}: {f.Name}";
+    }
 
     /// <summary>A hand has brought a lever to one of its ends.</summary>
     internal static void Thrown(Site site, Mission.Switch s, bool on, double loud)

@@ -14,6 +14,11 @@ namespace LeftBelow.Sim;
 /// <summary>What arms take apart, cut open and put right, and what becomes of the pieces.</summary>
 public sealed partial class World
 {
+    /// <summary>What the arms here cannot do by themselves yet (null: they can do everything), and who is told when it was done by hand.</summary>
+    internal Func<string, (int Done, int Of)?>? Untaught { get; set; }
+    internal Func<string, string?>? ByHand { get; set; }
+    private bool Knows(string kind) => Untaught?.Invoke(kind) is null;
+
     private const double WorkDt = 0.005, WorkG = 9.81, StowTime = 0.55, ReturnTime = 0.35;
 
     private readonly List<WorkPiece> _works = new();
@@ -63,7 +68,7 @@ public sealed partial class World
         foreach (WorkPart p in w.Parts) (p.Torn, p.Tip, p.Speed) = (false, 0, Vec3.Zero);
         w.Bits.Clear();
         w.Recall(none);
-        (w.Finished, w.Moving) = (false, false);
+        (w.Finished, w.Moving, w.Automatic) = (false, false, false);
         WorkSolids.Settle((Terrain)Terrain, w);
         Report(new WorldEvent(Time, "tick", w.Middle, 0.3));
     }
@@ -297,9 +302,15 @@ public sealed partial class World
             Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
             Noise(d.Door.At, 8);
         }
+        bool byHand = !w.Automatic;
         foreach (WalkerRobot r in _walkers)
             if (r.Hand is not null && (r.Position - w.At).Length < 1.6)
+            {
                 r.ArmReport = w.Kind switch { "circuit" => "Circuit closed. Door opening", "wall" => "Wall open", _ => r.ArmReport };
+                if (!byHand) continue;
+                byHand = false;
+                if (ByHand?.Invoke(w.Kind) is { } said) r.ArmReport = said;
+            }
         w.OnFinished?.Invoke();
     }
 
@@ -437,6 +448,7 @@ public sealed partial class World
     /// <summary>All that was left to do is done at once.</summary>
     private void Complete(WalkerRobot by, WorkPiece w)
     {
+        w.Automatic = true;
         foreach (Joint j in w.Joints) { (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
         by.ArmReport = w.Kind switch { "wall" => "Wall open", "circuit" => "Circuit closed. Door opening", _ => $"ARM: {w.Name} dismantled" };
         foreach (WorkPart p in w.Parts)

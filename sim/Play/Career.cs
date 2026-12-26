@@ -114,6 +114,13 @@ public sealed record Career
     /// <summary>Drawings that were found: these boxes of the tree can be paid for.</summary>
     public IReadOnlyList<string> Plans { get; init; } = Array.Empty<string>();
 
+    /// <summary>How often something was taken apart, cut open or put right by hand, by its kind (<see cref="Firmware"/>).</summary>
+    public SortedDictionary<string, int> Practice { get; init; } = new(StringComparer.Ordinal);
+    public int Practised(string kind) => Practice.TryGetValue(kind, out int n) ? n : 0;
+    /// <summary>Done by hand often enough for a firmware to be made of it (anything else needs none).</summary>
+    public bool Practised(Tech t) => t.Kind != TechKind.Firmware || Firmware.Find(t.Of) is not { } f || Practised(f.Kind) >= f.Times;
+    private string[] Taught { get { var l = new List<string>(); foreach (Firmware f in Firmware.All) if (Has(f.Id)) l.Add(f.Kind); return l.ToArray(); } }
+
     /// <summary>So many bunkers are on the map from the start.</summary>
     public const int FirstPlaces = 3;
     /// <summary>Bunkers on the map (<see cref="Place.Id"/>).</summary>
@@ -215,7 +222,7 @@ public sealed record Career
     // ---------------------------------------------------------------- the tree (null: cannot be done)
 
     /// <summary>Everything a box needs is there (its drawings too).</summary>
-    public bool Open(Tech t) => !Has(t.Id) && Found(t) && Missing(t).Count == 0;
+    public bool Open(Tech t) => !Has(t.Id) && Found(t) && Practised(t) && Missing(t).Count == 0;
     public bool Found(Tech t) => !t.Plans || Contains(Plans, t.Id);
     /// <summary>The boxes that have to come first.</summary>
     public IReadOnlyList<Tech> Missing(Tech t)
@@ -291,7 +298,7 @@ public sealed record Career
             PlaceState was = StateOf(id);
             var rng = new Rng(unchecked(Seed * 3571 + Runs * 1009 + 31 * id));
             Tech? archive = TechTree.ArchiveAt(Seed, id) is { } a && !Has(a.Id) && !Found(a) ? a : null;
-            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed) };
+            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed) };
             if (!asked.Contains(id)) { l.Add(new Contract(p, "Nobody", 0, where with { Kind = JobKind.Own })); continue; }
             int hard = Array.IndexOf(Difficulty.All, where.Difficulty), traps = Array.IndexOf(HazardLevel.All, where.Hazards);
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());
@@ -313,7 +320,7 @@ public sealed record Career
     }
 
     /// <summary>The training ground: always there, paid for once.</summary>
-    public Contract Course() => new(Drill.Ground, "Depot", Trained ? 0 : Drill.Pay, Drill.Ground.Where with { Bare = true, Depot = Equipment });
+    public Contract Course() => new(Drill.Ground, "Depot", Trained ? 0 : Drill.Pay, Drill.Ground.Where with { Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught });
 
     private static readonly string[] Weapons = { PartCatalogue.Shotgun, PartCatalogue.Autoloader, PartCatalogue.Flamer, PartCatalogue.Launcher, PartCatalogue.Turret, PartCatalogue.Mine };
 
@@ -410,6 +417,9 @@ public sealed record Career
             known.Add(next.Id);
             lines.Add(($"Site located: {next.Name}", 0));
         }
+        SortedDictionary<string, int> practice = Firmware.Add(Practice, run.Practised);
+        foreach (Firmware f in Firmware.All)
+            if (Practised(f.Kind) < f.Times && practice.TryGetValue(f.Kind, out int times) && times >= f.Times) lines.Add(($"Firmware on offer: {f.Name}", 0));
         var notes = new List<string>(Notes);
         foreach (string id in run.Noted) if (!notes.Contains(id)) notes.Add(id);
         if (notes.Count > Notes.Count) lines.Add(($"Notes filed: {notes.Count - Notes.Count}", 0));
@@ -439,7 +449,7 @@ public sealed record Career
         Career after = (this with
         {
             Scrap = Scrap + sum, Earned = Earned + sum, Runs = Runs + 1, Completed = Completed + (done ? 1 : 0), Lost = Lost + lost,
-            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Sent = Sent + run.Team.Count,
+            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Practice = practice, Sent = Sent + run.Team.Count,
         }).Christened();
         return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum, mail));
     }
@@ -467,7 +477,7 @@ public sealed record Career
         {
             if (JsonSerializer.Deserialize<Career>(json, Options) is not { Units: { Count: > 0 }, Techs: not null, Plans: not null } c || !(c.Scrap >= 0)) return null;
             using JsonDocument d = JsonDocument.Parse(json);
-            c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>(), Notes = c.Notes ?? Array.Empty<string>() };
+            c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>(), Notes = c.Notes ?? Array.Empty<string>(), Practice = c.Practice ?? new(StringComparer.Ordinal) };
             if (c.Sent == 0) c = c with { Sent = c.Runs + c.Lost }; // (until v0.11 nobody counted)
             return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Unhaunted().Christened();
         }
