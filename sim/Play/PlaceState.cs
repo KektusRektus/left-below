@@ -29,12 +29,24 @@ public sealed record FloorState(int Floor)
     public IReadOnlyList<Lying> Dead { get; init; } = Array.Empty<Lying>();
     /// <summary>Where barricades and doors were blown up.</summary>
     public IReadOnlyList<Spot> Blasts { get; init; } = Array.Empty<Spot>();
+    /// <summary>The dead that are not there any more.</summary>
+    public IReadOnlyList<int> Gone { get; init; } = Array.Empty<int>();
+    /// <summary>What came down from the ceiling.</summary>
+    public IReadOnlyList<Fall> Falls { get; init; } = Array.Empty<Fall>();
     /// <summary>The mains were on (null: nobody has been here to tell).</summary>
     public bool? Mains { get; init; }
     /// <summary>The papers were read.</summary>
     public bool Read { get; init; }
     /// <summary>Floor on the plan so far, paid for [m²].</summary>
     public double Mapped { get; init; }
+}
+
+/// <summary>A piece of the ceiling, or a length of duct, that came down.</summary>
+/// <param name="Duct">Which solid of the level it is (-1: a heap of concrete, always the same one from its seed).</param>
+public sealed record Fall(double X, double Y, int Duct, int Seed)
+{
+    /// <summary>Who stood there: nothing lies on them (x, y, and how much round them).</summary>
+    public IReadOnlyList<Numerics.Vec3> Spared { get; init; } = Array.Empty<Numerics.Vec3>();
 }
 
 /// <summary>A find or a spare on the floor.</summary>

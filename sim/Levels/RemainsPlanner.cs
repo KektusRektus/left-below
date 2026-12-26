@@ -18,7 +18,7 @@ public static class RemainsPlanner
     private readonly record struct Spot(How How, Vec2 At, double Z, double Yaw, RoomUse Use, bool AtDoor = false);
 
     /// <summary>No floor has more than this (they cost time and are worth less the more there are).</summary>
-    public const int Most = 30;
+    public const int Most = 44;
 
     internal static List<Remains> Lay(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, IReadOnlyList<bool> locked, Gate? gate, int floor, double amount, int seed)
     {
@@ -118,6 +118,39 @@ public static class RemainsPlanner
         }
         int asked = Math.Max(0, (int)Math.Round(Math.Min(13, 3 + 0.30 * furniture.Count) * amount));
         for (int i = 0; i < furniture.Count && i < asked; i++) spots.Add(furniture[i]);
+
+        // those who did not get to any room, singly and two together; and against the walls of rooms that have nobody yet. (Their own
+        // numbers, after all others: who lay on a floor before there were these lies there still.)
+        var more = new Rng(unchecked(seed * 6151 + 211));
+        double Of(double a, double b) => a + (b - a) * more.NextDouble();
+        int halls = (int)Math.Round((5 + 0.3 * rooms.Count) * amount), placed = 0;
+        for (int tries = 0; tries < 900 && placed < halls; tries++)
+        {
+            double o = ter.Origin, size = ter.Resolution * (ter.N - 1);
+            var at = new Vec2(o + size * more.NextDouble(), o + size * more.NextDouble());
+            bool room = false;
+            foreach (Room rm in rooms) room |= Math.Abs(at.X - rm.Center.X) < rm.Width / 2 + 0.2 && Math.Abs(at.Y - rm.Center.Y) < rm.Depth / 2 + 0.2;
+            if (room || !ways.Open(at) || ter.TopAt(at.X, at.Y) is < -0.03 or > 0.1) continue;
+            placed++;
+            double head = Of(-Math.PI, Math.PI);
+            spots.Add(new(How.Crawl, at, 0, head, RoomUse.Store));
+            if (more.NextDouble() < 0.3) spots.Add(new(How.Crawl, new Vec2(at.X + Of(-0.8, 0.8), at.Y + Of(-0.8, 0.8)), 0, head + Of(-0.6, 0.6), RoomUse.Store));
+        }
+        for (int i = 0; i < rooms.Count && i < uses.Count; i++)
+        {
+            Room rm = rooms[i];
+            if (ReferenceEquals(rm, start) || spots.Exists(s => Math.Abs(s.At.X - rm.Center.X) < rm.Width / 2 && Math.Abs(s.At.Y - rm.Center.Y) < rm.Depth / 2) || more.NextDouble() > 0.6 * amount) continue;
+            int side = (int)(4 * more.NextDouble());
+            double along = Of(-0.42, 0.42);
+            var at = side switch
+            {
+                0 => new Vec2(rm.Center.X - rm.Width / 2 + 0.17, rm.Center.Y + along * rm.Depth),
+                1 => new Vec2(rm.Center.X + along * rm.Width, rm.Center.Y - rm.Depth / 2 + 0.17),
+                2 => new Vec2(rm.Center.X + rm.Width / 2 - 0.17, rm.Center.Y + along * rm.Depth),
+                _ => new Vec2(rm.Center.X + along * rm.Width, rm.Center.Y + rm.Depth / 2 - 0.17),
+            };
+            spots.Add(more.NextDouble() < 0.6 ? new(How.Wall, at, 0, side * Math.PI / 2 + Of(-0.2, 0.2), uses[i]) : new(How.Crawl, rm.Center + new Vec2(Of(-0.3, 0.3) * rm.Width, Of(-0.3, 0.3) * rm.Depth), 0, Of(-3.1, 3.1), uses[i]));
+        }
 
         foreach (Spot s in spots)
         {

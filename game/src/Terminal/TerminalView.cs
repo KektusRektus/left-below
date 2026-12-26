@@ -46,6 +46,7 @@ public partial class TerminalView : Control
     /// <summary>The volumes, for the pause menu.</summary>
     public LeftBelow.Game.Audio.AudioLevels? Levels { get; set; }
     private LeftBelow.Game.Audio.UnitAudio _audio = null!;
+    private LeftBelow.Game.Audio.Stingers _stingers = null!;
     private LeftBelow.Game.Menu.PauseMenu? _pause;
     private readonly AlertBoard _board = new();
     private AlertStrip _alerts = null!;
@@ -89,6 +90,7 @@ public partial class TerminalView : Control
         ReadArgs();
         _audio = new LeftBelow.Game.Audio.UnitAudio(Sounds);
         AddChild(_audio);
+        AddChild(_stingers = new LeftBelow.Game.Audio.Stingers(Sounds) { Name = "Stingers" });
 
         var ground = new Panel { MouseFilter = MouseFilterEnum.Ignore };
         ground.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -602,6 +604,7 @@ public partial class TerminalView : Control
         if (h is null) return;
         if (_pause is null) UpdateTension(h);
         _audio.Update(h, _pause is null ? delta : 0);
+        _stingers.Update(h, _pause is null ? delta : 0);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         if (_pause is null) UpdateAlerts(h);
         _photos.Attach(h.Station);
@@ -702,6 +705,8 @@ public partial class TerminalView : Control
             if (ev.Kind == "tripwire" && away < 2) Report("Tripwire contact");
             else if (ev.Kind is "blast" or "breach") Report(away < 4 ? "Detonation, close" : "Detonation, distant");
             else if (ev.Kind == "collapse" && away < 8) Report("Structure collapsed nearby. Path may be open");
+            else if (ev.Kind == "crack" && away < 4) Report("Ceiling giving way overhead");
+            else if (ev.Kind is "ceiling_fall" or "duct_fall" && away < 8) Report(away < 0.9 ? "Hit by falling debris" : ev.Kind == "duct_fall" ? "Air duct came down nearby" : "Ceiling came down nearby");
             else if (ev.Kind == "sentry_challenge" && away < 9) Report("IFF challenge received. No valid reply on file");
             else if (ev.Kind == "sentry_lost" && away < 12 && r.Radio?.Challenge is { } asked && ev.Time - asked.Heard < 4) Report("Sentry lost track");
             else if (ev.Kind == "zap" && away < 0.6) Report("Electric shock. Standing water is live");
@@ -994,6 +999,8 @@ public partial class TerminalView : Control
             else if (a == "--demo-stray") GetTree().CreateTimer(3).Timeout += () => { _callsFrom = -1; _disturbed = 1; Report("UNKNOWN connected to network"); }; // (screenshots)
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
+            else if (a == "--demo-falls") // pieces of the ceiling round the unit (smoke runs)
+                GetTree().CreateTimer(4).Timeout += () => { var rng = new LeftBelow.Sim.Numerics.Rng(5); for (int i = 0; i < 6 && _level.Hopper is { } h; i++) h.World.Loosen(rng); };
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
                 GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new LeftBelow.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();

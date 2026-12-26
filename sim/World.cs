@@ -447,6 +447,8 @@ public sealed partial class World
             _hazardClock = Time;
             hz.Step(Time, this);
         }
+        if (tick) StepFalls();
+        if (tick) StepFigures();
         if (_things.Count > 0 && _units.Count > 0 && Time - _thingClock >= 0.05)
         {
             _thingClock = Time;

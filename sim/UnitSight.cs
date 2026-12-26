@@ -52,6 +52,7 @@ public sealed class UnitSight : ITerrain
                 foreach (Looks.MachineLook m in _world.Machines()) if (m.Hit(origin, dir, hit?.T ?? tMax) is { } it) hit = it;
             }
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
+            if (_world.Apparition()?.Hit(origin, dir, hit?.T ?? tMax) is { } nobody) hit = nobody;
         }
         if (OwnArm() is { } mine) hit = Hand(mine, hit, origin, dir, tMax);
         if (!PastRemains && _world.HitRemains(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
@@ -93,7 +94,7 @@ public sealed class UnitSight : ITerrain
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, arm, _world.Dropped(), _world.Machines(), _world.RemainsSeen());
+            return new WithLooks(batch, looks, arm, _world.Dropped(), _world.Machines(), _world.Apparition() is { } nobody ? new List<Looks.RemainsSight>(_world.RemainsSeen()) { nobody } : _world.RemainsSeen());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());

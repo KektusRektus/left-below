@@ -89,6 +89,8 @@ public sealed class Remains
     public int Version { get; private set; }
     /// <summary>It is not where the generator left it any more.</summary>
     public bool Moved { get; internal set; }
+    /// <summary>It is no longer there.</summary>
+    public bool Gone { get; internal set; }
     internal double HeardAt { get; set; } = double.NegativeInfinity;
     internal double TouchedAt { get; set; }
     internal readonly List<Prim> Around = new();
@@ -240,6 +242,15 @@ public sealed class Remains
         _was[i] -= dv * Dt;
         Wake();
         Moved = true;
+    }
+
+    /// <summary>It is held in a pose.</summary>
+    internal void Stand(Vec3[] at)
+    {
+        at.CopyTo(_p, 0);
+        at.CopyTo(_was, 0);
+        Version++;
+        Measure();
     }
 
     /// <summary>Puts it where it lay the last time.</summary>

@@ -33,6 +33,7 @@ public sealed partial class RemainsView : Node3D
     /// <summary>Puts it where it lies now (nothing to do while nobody moves it).</summary>
     public void Refresh()
     {
+        if (_body.Gone) { Visible = false; return; }
         if (_shown == _body.Version) return;
         _shown = _body.Version;
         _model.Pose(_body.Points, _nodes.At, _nodes.Turn);

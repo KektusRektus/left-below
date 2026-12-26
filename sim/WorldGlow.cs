@@ -38,6 +38,9 @@ public sealed partial class World
 
     private void Shine(Glow g)
     {
+        // (whatever flashes like that shakes the place too)
+        if (g.Kind == GlowKind.Muzzle) Shake(g.At, ShakeOfShot);
+        else if (g.Kind == GlowKind.Blast) Shake(g.At, ShakeOfBlast * Math.Min(2, g.Size));
         _glows.RemoveAll(o => o.Ends < Time);
         _glows.Add(g);
         Snap(g.At);

@@ -152,6 +152,13 @@ public sealed class BunkerDresser
         return d;
     }
 
+    /// <summary>Floor one can be on.</summary>
+    internal bool Open(Vec2 p)
+    {
+        int i = (int)((p.X - _ter.Origin) / _g), j = (int)((p.Y - _ter.Origin) / _g);
+        return i >= 0 && j >= 0 && i < _n && j < _n && _open[j * _n + i];
+    }
+
     /// <summary>Whether something that lies there (lines with a thickness) leaves every way open; if so, it counts as there.</summary>
     internal bool Leaves(IEnumerable<(Vec3 A, Vec3 B, double Radius)> lines)
     {

@@ -879,6 +879,138 @@ def lift(s, v):
 
 
 # ================================================================ writing and measuring
+# ================================================================ the ceiling, stingers
+
+
+def room(s, x, seconds, bright=2600, wet=.5, early=9):
+    """A long bare concrete room round a sound: slaps from the walls, then a tail that gets duller as it fades."""
+    N = int(seconds * SR)
+    t = np.arange(N) / SR
+    ir = np.zeros(N)
+    for top, tau, g in ((bright, seconds / 9, 1.0), (bright / 3, seconds / 5, .9), (bright / 9, seconds / 3.4, .8)):
+        ir += g * s.noise(seconds, pink(45, top))[:N] * np.exp(-t / tau) * np.minimum(1, t / .025)
+    ir = shot_filter(ir, band(140, 9000, 1))  # (bass does not ring for seconds in a corridor)
+    ir *= wet / np.sqrt(np.sum(ir ** 2))
+    for i in range(early):
+        ir[int(s.rng.uniform(.008, .11) * SR)] += s.rng.uniform(-.5, .5) * wet / (1 + .4 * i)
+    n = len(x) + N
+    y = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)
+    y[: len(x)] += x
+    return y
+
+
+@sound("world", "ceiling_crack", variants=3, db=-3)
+def ceiling_crack(s, v):
+    """Concrete under load tears: a few sharp ticks that come closer together, sand runs out of the crack."""
+    n = 1.5
+    out = np.zeros(int(n * SR))
+    at = .01
+    gap = .34
+    while at < 1.2:
+        f = s.rng.uniform(240, 620)
+        add(out, s.modes(.22, [(f, 1, .02), (f * 2.7, .7, .009), (f * 5.3, .5, .004)]) + 1.1 * s.burst(.22, band(700, 9000), .0003, .007), at, s.rng.uniform(.45, 1))
+        gap *= s.rng.uniform(.6, .95)
+        at += max(.05, gap)
+    out += .10 * s.noise(n, band(2500, 9000, 1))[: len(out)] * env(len(out), [(0, 0), (.3, .5), (1.1, 1), (1.5, 0)])
+    return fade_out(room(s, out, 1.6, 3000, .45), .6)
+
+
+@sound("world", "ceiling_fall", variants=3, db=-0.3)
+def ceiling_fall(s, v):
+    """Half a ton of concrete lands: the floor gives a thump, the slab breaks, lumps bounce, dust and crumbs after it;
+    the whole bunker answers."""
+    n = 2.4
+    out = np.zeros(int(n * SR))
+    hit = heavy(s, explosion(s, n, 40 + 4 * v, 3200, 1.3), 34, .5, 2.2)
+    add(out, hit, 0, 1.0)
+    add(out, 1.2 * s.burst(.5, pink(70, 3200), .001, .07), .055, .9)
+    add(out, s.burst(1.1, band(260, 3400, 1), .004, .22), .05, .55)  # what the operator's speaker can still show
+    at = .16
+    for i in range(9):
+        f = s.rng.uniform(75, 210)
+        add(out, s.modes(.4, [(f, 1, .05), (f * 2.4, .6, .025), (f * 4.9, .35, .012)]) + .9 * s.burst(.4, pink(120, 4200), .0006, .03), at, s.rng.uniform(.25, .7) * .87 ** i)
+        at += s.rng.uniform(.05, .2)
+    add(out, rubble(Synth(210 + v), 0), .3, .55)
+    add(out, rubble(Synth(220 + v), 0), .6, .4)
+    return fade_out(drive(level(room(s, out, 4.2, 2600, .62), 0), 1.5), 1.4)
+
+
+@sound("world", "duct_fall", variants=2, db=-0.5)
+def duct_fall(s, v):
+    """A length of air duct: brackets snap, thin sheet metal hits the floor on one corner, then flat, and booms."""
+    n = 2.6
+    out = np.zeros(int(n * SR))
+    for at in (0, .07, .19):
+        add(out, s.modes(.25, s.plate(900, 7, 6, .03, .5)), at, .35)
+    for at, g in ((.34, 1.0), (.52, .85), (.71, .4), (.86, .22), (.97, .12)):
+        sheet = s.modes(1.2, s.plate(s.rng.uniform(62, 80), 26, 40, .34, .45)) + 1.1 * s.burst(1.2, pink(80, 6000), .0008, .05)
+        add(out, sheet, at, g)
+    add(out, s.modes(1.4, s.plate(240, 14, 12, .3, .4)), .36, .35)
+    return fade_out(drive(level(room(s, out, 3.6, 3600, .55), 0), 1.4), 1.2)
+
+
+def strings(s, seconds, base, voices, spread, bright, shake=5.5):
+    """Many bowed voices that do not agree: each saw-like, a little off, trembling on its own."""
+    N = int(seconds * SR)
+    t = np.arange(N) / SR
+    out = np.zeros(N)
+    for i in range(voices):
+        f = base * 2 ** (s.rng.uniform(0, spread) / 12)
+        f = f * (1 + .004 * np.sin(TAU * s.rng.uniform(.7, 1.3) * shake * t + s.rng.uniform(0, 6)) + .0025 * s.wander(seconds, 2, -1, 1)[:N])
+        p = np.cumsum(TAU * f / SR)
+        for k in range(1, 14):
+            if base * k < 9000:
+                out += np.sin(k * p + s.rng.uniform(0, 6)) / k * np.exp(-base * k / bright)
+    return out / voices
+
+
+@sound("world", "stinger_attack", variants=3, db=-1)
+def stinger_attack(s, v):
+    """Something has seen it: a short swell, a hit, and a screaming cluster over a drum the size of a room."""
+    n = 3.0
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    base = (415, 466, 392)[v]
+    scream = strings(s, n, base, 14, 7, 5200, 7) * env(N, [(0, 0), (.16, .25), (.2, 1), (.9, .7), (2.2, .2), (n, 0)])
+    low = strings(s, n, base / 8, 7, 2, 900, 4) * env(N, [(0, 0), (.18, .2), (.22, 1), (1.6, .5), (n, 0)])
+    out = 2.6 * scream + 1.5 * low
+    p = np.cumsum(TAU * (38 + 60 * np.exp(-np.maximum(0, t - .2) / .05)) / SR)
+    out += .55 * (t > .2) * np.sin(p) * np.exp(-np.maximum(0, t - .2) / .3)
+    add(out, s.modes(1.6, s.plate(130 + 15 * v, 16, 24, .4, .5)) + .8 * s.burst(1.6, pink(60, 5000), .001, .05), .2, .5)
+    return fade_out(drive(level(room(s, out, 3.6, 4200, .5), 0), 1.7), 1.6)
+
+
+@sound("world", "stinger_sight", variants=4, db=-3)
+def stinger_sight(s, v):
+    """Something that should not be there: a high cluster comes up out of nothing, stops, and hangs in the walls."""
+    n = 2.8
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    base = (880, 740, 988, 622)[v]
+    e = env(N, [(0, 0), (.5, .08), (1.5, 1), (1.56, .12), (2.4, 0), (n, 0)])
+    out = strings(s, n, base, 12, 4 + v, 6000, 6) * e
+    out += .5 * strings(s, n, base / 2 * 1.06, 8, 2, 3000, 3) * e
+    glass = s.modes(n, [(base * k * s.rng.uniform(.99, 1.01), .5 / k, .9 / k) for k in (1, 1.41, 2.76, 3.9)], .004)
+    add(out, glass, 1.5, .5)
+    add(out, np.sin(TAU * 41 * t) * np.exp(-t / .5), 1.5, .16)
+    return fade_out(room(s, shot_filter(out, band(38, 12000, 1)), 5.0, 5200, .8), 2.0)
+
+
+@sound("world", "stinger_low", variants=3, db=-3)
+def stinger_low(s, v):
+    """What is left of somebody: one low note bends down, breath in the pipes."""
+    n = 3.6
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    base = (61.7, 55, 69.3)[v]
+    p = np.cumsum(TAU * base * (1 - .07 * np.clip(t / n, 0, 1)) / SR)
+    e = env(N, [(0, 0), (.06, 1), (1.4, .6), (n, 0)])
+    out = e * (np.sin(p) + .5 * np.sin(2 * p + 1) + .3 * np.sin(3.02 * p) + .16 * np.sin(4.97 * p))
+    out += .6 * strings(s, n, base * 4, 6, 1.6, 1600, 2.5) * env(N, [(0, 0), (.9, .8), (2, .6), (n, 0)])
+    out += .16 * s.noise(n, band(300, 1100, 2))[:N] * env(N, [(0, 0), (1.2, 1), (n, 0)])
+    return fade_out(room(s, out, 4.2, 2400, .6), 1.8)
+
+
 def write_wav(path, x):
     with wave.open(path, "wb") as w:
         w.setnchannels(1)

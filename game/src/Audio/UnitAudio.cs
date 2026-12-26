@@ -117,7 +117,7 @@ public partial class UnitAudio : Node
             _space.AddChild(p);
             p.Finished += p.QueueFree;
             p.Play();
-            if (cue is "shot" or "launch" or "blast" or "breach") _bangs.Add(p);
+            if (cue is "shot" or "launch" or "blast" or "breach" or "ceiling_fall") _bangs.Add(p);
         }));
     }
 
@@ -471,6 +471,9 @@ public partial class UnitAudio : Node
             case "thud": At(h, "thud_far", e.At, 8); break;
             case "switch": At(h, "switch", e.At, 4); break;
             case "power": At(h, "lift", e.At, 6); At(h, "groan", e.At, 10); break;
+            case "crack": At(h, "ceiling_crack", e.At, 5); break;
+            case "ceiling_fall": At(h, "ceiling_fall", e.At, 13); Deafen(1.1 - away / 9); break;
+            case "duct_fall": At(h, "duct_fall", e.At, 11); Deafen(0.8 - away / 9); break;
             case "collapse": At(h, "collapse", e.At, 4); break;
             case "voice": At(h, "whisper", e.At, -2); break;
             case "upset": _bank!.Play("glitch", -4); break;

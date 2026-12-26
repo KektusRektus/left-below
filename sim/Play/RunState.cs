@@ -64,6 +64,7 @@ public sealed record SetupState
     public int Salvage { get; init; }
     public bool Unrest { get; init; }
     public bool Haunted { get; init; }
+    public bool Falls { get; init; } = true;
     public bool Marks { get; init; } = true;
     public bool DearData { get; init; } = true;
     public bool Fort { get; init; } = true;
@@ -86,7 +87,7 @@ public sealed record SetupState
         return new SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
-            Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Return = s.Return,
+            Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Falls = s.Falls, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Return = s.Return,
             Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Wanted = s.Wanted, Depot = s.Depot, Team = team,
         };
     }
@@ -112,7 +113,7 @@ public sealed record SetupState
         var s = new PlaySetup(Seed, Difficulty == Play.Difficulty.Empty.Name ? Play.Difficulty.Empty : Named(Play.Difficulty.All, Difficulty, x => x.Name, Play.Difficulty.Normal), Named(DebrisLevel.All, Debris, x => x.Name, DebrisLevel.Normal), Named(BunkerSize.All, Size, x => x.Name, BunkerSize.Medium))
         {
             Pits = Named(PitLevel.All, Pits, x => x.Name, PitLevel.None), Hazards = Named(HazardLevel.All, Hazards, x => x.Name, HazardLevel.None), Fauna = Named(Play.Fauna.All, Fauna, x => x.Name, Play.Fauna.Mix),
-            Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Marks = Marks, DearData = DearData, Fort = Fort, Return = Return,
+            Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Falls = Falls, Marks = Marks, DearData = DearData, Fort = Fort, Return = Return,
             Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Wanted = Wanted, Depot = Depot, Kinds = kinds,
         };
         return s.With(team);
@@ -133,6 +134,8 @@ public sealed record SiteState(FloorState Floor)
     public MissionState Mission { get; init; } = new();
     public UnrestState? Unrest { get; init; }
     public HauntState? Haunt { get; init; }
+    /// <summary>How much the place was shaken lately.</summary>
+    public double Shake { get; init; }
     public IReadOnlyList<CreatureState> Things { get; init; } = Array.Empty<CreatureState>();
     public IReadOnlyList<LaidState> Mines { get; init; } = Array.Empty<LaidState>();
     public IReadOnlyList<LaidState> Charges { get; init; } = Array.Empty<LaidState>();
@@ -170,7 +173,15 @@ public sealed record UnrestState
     public double KnockDue { get; init; }
 }
 
-public sealed record HauntState(double NextStray, double NextStill, bool Strayed, bool Pictured);
+public sealed record HauntState(double NextStray, double NextStill, bool Strayed, bool Pictured)
+{
+    /// <summary>When the next of the dead leaves, when one is seen (0: nobody has left yet), and how many were.</summary>
+    public double NextLeave { get; init; } = World.LeaveFrom;
+    public double NextFigure { get; init; }
+    public int Figures { get; init; }
+    /// <summary>The dead that units went by.</summary>
+    public IReadOnlyList<int> Passed { get; init; } = Array.Empty<int>();
+}
 
 /// <summary>A mine, a charge or a decoy that lies there. <see cref="Until"/>: live, fires or runs out then [s].</summary>
 public sealed record LaidState(Vec3 At, double Yaw, double Until, bool Spent);

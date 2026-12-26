@@ -73,6 +73,7 @@ public sealed partial class World
         }
         foreach (Remains b in _remains)
         {
+            if (b.Gone) continue;
             _near.Clear();
             foreach (var (shape, _) in _pushers) if ((shape.Middle - b.Middle).Length < shape.Reach + b.Reach && (!b.Asleep || b.Touched(shape))) _near.Add(shape);
             if (_near.Count == 0 && b.Asleep) continue;
@@ -108,7 +109,7 @@ public sealed partial class World
     {
         foreach (Remains b in _remains)
         {
-            if ((b.Middle - at).Length > 2.5 * size + b.Reach) continue;
+            if (b.Gone || (b.Middle - at).Length > 2.5 * size + b.Reach) continue;
             b.LookAround(_ground!, 0.5);
             for (int i = 0; i < Levels.Remains.Count; i++)
             {
@@ -129,7 +130,7 @@ public sealed partial class World
         {
             Vec3 d = b.Middle - from;
             double along = Vec3.Dot(d, dir);
-            if (along < 0 || along > most + b.Reach || (d - dir * along).Length > b.Reach || b.On(from, dir, most, 0.1) is not (>= 0 and int i)) continue;
+            if (b.Gone || along < 0 || along > most + b.Reach || (d - dir * along).Length > b.Reach || b.On(from, dir, most, 0.1) is not (>= 0 and int i)) continue;
             b.LookAround(_ground!, 0.35);
             b.Jolt(i, dir * 0.8);
             b.TouchedAt = Time;

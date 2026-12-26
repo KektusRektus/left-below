@@ -175,12 +175,12 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys)
             foreach (var (unit, tag) in f.Left) tag.Visible &= !unit.Out && unit.Robot.Limp?.By is null;
         foreach (Storey f in _storeys) ShowStray(f);
-        // what an arm has put down since
+        // what an arm has put down since, what came down from the ceiling
         foreach (Storey f in _storeys)
             for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
-                if (p.Kind != "salvage" || BuildPrim(p) is not { } put) continue;
+                if (p.Kind is not ("salvage" or "rubble" or "rebar") || BuildPrim(p) is not { } put) continue;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
@@ -458,7 +458,7 @@ public partial class LevelDebugView : Node3D
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             f.Root.AddChild(TrueLayer.Put(mi));
-            if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker") f.Loose.Add((mi, p));
+            if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
         }

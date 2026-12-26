@@ -5,7 +5,9 @@ namespace LeftBelow.Sim.Protocol;
 public static class Movable
 {
     /// <summary>Most things on a floor that can be told apart.</summary>
-    public const int Most = 32;
+    public const int Most = 64;
+    /// <summary>The index of what only a camera sees, and is not there.</summary>
+    public const int Nobody = Most - 2;
     private const int Places = 65536 / Most - 1;
 
     public static ushort Tag(int index, int place) => (ushort)(1 + index % (Most - 1) + Most * (place % Places));

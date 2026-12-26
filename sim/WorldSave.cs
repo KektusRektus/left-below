@@ -29,7 +29,8 @@ public sealed partial class World
         {
             Time = Time, Steps = Steps, Things = things, Mines = mines, Charges = charges, Decoys = decoys, Blows = blows,
             Unrest = Unrest?.Save() is { } u ? u with { DoorDue = _doorDue, SendDue = _sendDue, KnockDue = _knockDue } : null,
-            Haunt = _hauntRng is null ? null : new HauntState(_nextStray, _nextStill, _strayed, _pictured),
+            Shake = _shake,
+            Haunt = _hauntRng is null ? null : new HauntState(_nextStray, _nextStill, _strayed, _pictured) { NextLeave = _nextLeave, NextFigure = double.IsPositiveInfinity(_nextFigure) ? 0 : _nextFigure, Figures = _figures, Passed = RemainsPassed() },
         };
     }
 
@@ -39,7 +40,7 @@ public sealed partial class World
     internal void Resume(SiteState s, BunkerLevel level, int before)
     {
         (Time, Steps) = (s.Time, s.Steps);
-        _payloadClock = _hazardClock = _thingClock = _moodClock = _sirenClock = _creakClock = _remainsClock = _hauntDue = Time;
+        _payloadClock = _hazardClock = _thingClock = _moodClock = _sirenClock = _creakClock = _remainsClock = _hauntDue = _fallClock = _figureClock = Time;
         _hazards?.Resume(Time);
         var blasts = new List<Spot>();
         for (int i = before; i < s.Floor.Blasts.Count; i++) blasts.Add(s.Floor.Blasts[i]);
@@ -58,7 +59,13 @@ public sealed partial class World
             mine.Load(u);
             (_doorDue, _sendDue, _knockDue) = (u.DoorDue, u.SendDue, u.KnockDue);
         }
+        _shake = s.Shake;
         if (s.Haunt is { } h && _hauntRng is not null) (_nextStray, _nextStill, _strayed, _pictured) = (h.NextStray, h.NextStill, h.Strayed, h.Pictured);
+        if (s.Haunt is { } g && _figureRng is not null)
+        {
+            (_nextLeave, _nextFigure, _figures) = (g.NextLeave, g.NextFigure > 0 ? g.NextFigure : double.PositiveInfinity, g.Figures);
+            foreach (int i in g.Passed) _passed[i] = Time;
+        }
         _events.Clear();
     }
 

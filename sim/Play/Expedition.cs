@@ -47,6 +47,8 @@ public sealed class Site
         if (setup.Archive is not null && floor == setup.TargetFloor) Mission.LayArchive(Level, new Rng(unchecked(Level.Seed * 103 + 57)));
         if (setup.Unrest) World.AddUnrest(12 * Math.Max(0, Array.IndexOf(Difficulty.All, setup.Difficulty)) + 8 * floor, new Rng(unchecked(Level.Seed * 59 + 3 + again)));
         if (setup.Haunted) World.AddHaunt(new Rng(unchecked(Level.Seed * 67 + 9 + again)), setup.Team.Count + 1);
+        if (setup.Haunted) World.AddFigures(new Rng(unchecked(Level.Seed * 79 + 17 + again)));
+        if (setup.Falls) World.AddFalls(new Rng(unchecked(Level.Seed * 73 + 31 + again)), Matters());
         if (setup.Before is not { } was) return;
         if (floor >= setup.TargetFloor) LayPapers();
         if (was.On(floor) is not { } left) return;
@@ -55,15 +57,22 @@ public sealed class Site
         // it is not quite as they left it
         var odd = new Rng(unchecked(Level.Seed * 71 + 13 + again));
         if (!setup.Haunted || odd.NextDouble() > 0.4) return;
-        var keep = new List<Vec3> { new(Level.Spawn.X, Level.Spawn.Y, 0), new(Level.Base.X, Level.Base.Y, 0) };
-        if (Level.Lift is { } lift) keep.Add(new Vec3(lift.X, lift.Y, 0));
+        List<Vec3> keep = Matters();
         if (Papers is { } p) keep.Add(p);
-        if (Mission.Goal is { } goal) keep.Add(goal);
-        foreach (Mission.Switch s in Mission.Switches) keep.Add(s.At);
         foreach (Spot r in left.Relays) keep.Add(new Vec3(r.X, r.Y, 0));
         foreach (DroppedState d in left.Dropped) keep.Add(d.At with { Z = 0 });
         foreach (Wreck k in was.Wrecks) if (k.Floor == floor) keep.Add(new Vec3(k.X, k.Y, 0));
         NewWall = World.WallUp(Level, odd, keep);
+    }
+
+    /// <summary>What has to stay in reach: the ways in and out and what the job is about.</summary>
+    private List<Vec3> Matters()
+    {
+        var keep = new List<Vec3> { new(Level.Spawn.X, Level.Spawn.Y, 0), new(Level.Base.X, Level.Base.Y, 0) };
+        if (Level.Lift is { } lift) keep.Add(new Vec3(lift.X, lift.Y, 0));
+        if (Mission.Goal is { } goal) keep.Add(goal);
+        foreach (Mission.Switch s in Mission.Switches) keep.Add(s.At);
+        return keep;
     }
 
     /// <summary>The floor in the middle of a run, for a save.</summary>

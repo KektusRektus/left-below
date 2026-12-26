@@ -307,6 +307,7 @@ internal sealed class RemainsSight
 
     public RayHit? Hit(Vec3 origin, Vec3 dir, double tMax)
     {
+        if (_body.Gone) return null;
         Vec3 c = _body.Middle - origin;
         double along = Vec3.Dot(c, dir), reach = _body.Reach;
         if (along < -reach || along > tMax + reach || Vec3.Dot(c, c) - along * along > reach * reach) return null;

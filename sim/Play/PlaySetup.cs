@@ -180,6 +180,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public bool Unrest { get; init; } = true;
     /// <summary>Now and then the data shows what cannot be there (<see cref="World.AddHaunt"/>).</summary>
     public bool Haunted { get; init; } = true;
+    /// <summary>Now and then a piece of the ceiling comes down, or a length of duct (<see cref="World.AddFalls"/>).</summary>
+    public bool Falls { get; init; } = true;
     /// <summary>Which creatures.</summary>
     public Fauna Fauna { get; init; } = Fauna.Mix;
     /// <summary>The other breeds on a floor: a rigger first, then ticks, a sentry, a loader; more of them the harder and the

@@ -54,3 +54,9 @@ should stand 12 dB or more over what plays around it.
 
 Godot's movie mode writes the sound of a run: `godot --path game --fixed-fps 30 --write-movie out.avi --quit-after 360
 -- --play --unit=tracks --demo-drive`.
+
+## Stingers (`Stingers`)
+Three short musical shocks for the operator, on the music bus: `stinger_attack` (something attacks), `stinger_sight` (a picture has
+a machine or somebody in it for the first time), `stinger_low` (the first of the dead, a call nobody made). They ask one clock, and
+most of the time it says no: `Rest`, `RestBeforeAttack` and the pause of each kind are at the top of the class. The placeholder
+`attack_sting` in the music folder is still played as well where the file is there.
