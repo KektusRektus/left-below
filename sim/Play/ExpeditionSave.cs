@@ -16,8 +16,11 @@ public sealed partial class Expedition
         foreach (SalvageKind k in _hauled) hauled.Add(k.Name);
         var floors = new List<SiteState>();
         foreach (Site? s in _sites) if (s is not null) floors.Add(s.Save());
+        var notes = new List<string>();
+        foreach (Site? s in _sites) if (s is not null) foreach (LaidNote n in s.Notes) if (n.Seen) notes.Add(n.Note.Id);
         return new RunState
         {
+            Noted = _noted.ToArray(), NotesSeen = notes,
             Setup = SetupState.Of(Setup), GoalMet = GoalMet, Deepest = Deepest, Hauled = hauled, Read = _read.ToArray(), Floors = floors,
             Team = _team.ConvertAll(Save), Wrecks = _wrecks.ConvertAll(Save),
         };
@@ -76,6 +79,14 @@ public sealed partial class Expedition
         foreach (SiteState f in floors) { At(f.Floor.Floor).Resume(f); _sites[f.Floor.Floor]!.World.HangLines(LineOf); }
         (GoalMet, Deepest) = (s.GoalMet, s.Deepest);
         _read.AddRange(s.Read);
+        _noted.AddRange(s.Noted);
+        foreach (Site? f in _sites)
+            if (f is not null) foreach (LaidNote n in f.Notes)
+            {
+                (n.Seen, n.Read) = (Has(s.NotesSeen, n.Note.Id), Has(s.Noted, n.Note.Id));
+                if (n.Read && n.On is { } body) body.Keeps = false;
+            }
+        static bool Has(IReadOnlyList<string> l, string id) { foreach (string x in l) if (x == id) return true; return false; }
         foreach (string name in s.Hauled)
             if (name == Site.Recorder.Name) _hauled.Add(Site.Recorder);
             else foreach (SalvageKind k in SalvageKind.All) if (k.Name == name) { _hauled.Add(k); break; }

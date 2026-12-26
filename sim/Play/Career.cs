@@ -122,6 +122,13 @@ public sealed record Career
     public IReadOnlyList<PlaceState> Places { get; init; } = Array.Empty<PlaceState>();
     /// <summary>The course on the training ground was finished once.</summary>
     public bool Trained { get; init; }
+    /// <summary>What was read of what the dead wrote (<see cref="Note.Id"/>), in that order.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+    /// <summary>So many times a unit went in.</summary>
+    public int Sent { get; init; }
+    /// <summary>So many of the units that went in are still there.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Below { get { int n = 0; foreach (PlaceState p in Places) foreach (Wreck w in p.Wrecks) if (!w.Foreign) n++; return n; } }
     /// <summary>So many units have been given a name.</summary>
     public int Named { get; init; }
 
@@ -283,7 +290,7 @@ public sealed record Career
             PlaceState was = StateOf(id);
             var rng = new Rng(unchecked(Seed * 3571 + Runs * 1009 + 31 * id));
             Tech? archive = TechTree.ArchiveAt(Seed, id) is { } a && !Has(a.Id) && !Found(a) ? a : null;
-            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Archive = archive?.Id };
+            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed) };
             if (!asked.Contains(id)) { l.Add(new Contract(p, "Nobody", 0, where with { Kind = JobKind.Own })); continue; }
             int hard = Array.IndexOf(Difficulty.All, where.Difficulty), traps = Array.IndexOf(HazardLevel.All, where.Hazards);
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());
@@ -402,6 +409,9 @@ public sealed record Career
             known.Add(next.Id);
             lines.Add(($"Site located: {next.Name}", 0));
         }
+        var notes = new List<string>(Notes);
+        foreach (string id in run.Noted) if (!notes.Contains(id)) notes.Add(id);
+        if (notes.Count > Notes.Count) lines.Add(($"Notes filed: {notes.Count - Notes.Count}", 0));
         // (what was swept is on the base station's map, whoever swept it)
         var plans = new List<string>(Plans);
         if (run.Archived is { } drawings && TechTree.Find(drawings) is { } tech && !plans.Contains(drawings))
@@ -425,7 +435,7 @@ public sealed record Career
         Career after = (this with
         {
             Scrap = Scrap + sum, Earned = Earned + sum, Runs = Runs + 1, Completed = Completed + (done ? 1 : 0), Lost = Lost + lost,
-            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans,
+            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Sent = Sent + run.Team.Count,
         }).Christened();
         return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum));
     }
@@ -453,7 +463,8 @@ public sealed record Career
         {
             if (JsonSerializer.Deserialize<Career>(json, Options) is not { Units: { Count: > 0 }, Techs: not null, Plans: not null } c || !(c.Scrap >= 0)) return null;
             using JsonDocument d = JsonDocument.Parse(json);
-            c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>() };
+            c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>(), Notes = c.Notes ?? Array.Empty<string>() };
+            if (c.Sent == 0) c = c with { Sent = c.Runs + c.Lost }; // (until v0.11 nobody counted)
             return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Unhaunted().Christened();
         }
         catch (JsonException) { return null; }

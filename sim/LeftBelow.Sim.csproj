@@ -14,6 +14,8 @@
     <EmbeddedResource Remove="Protocol/**;Numerics/**" />
   </ItemGroup>
   <ItemGroup>
+    <!-- What the dead wrote (docs/STORY.md). -->
+    <EmbeddedResource Include="../story/notes/*.md" LogicalName="LeftBelow.Sim.Notes.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Looks/*.look" LogicalName="LeftBelow.Sim.Looks.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

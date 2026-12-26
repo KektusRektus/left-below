@@ -81,6 +81,7 @@ public class PhraseBookTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (Tuning t in Tuning.All) said.AddRange(new[] { t.Name, t.Note });
         foreach (Upgrade u in Upgrade.All) said.AddRange(new[] { u.Name, u.Note });
         foreach (Mission.Lesson l in Mission.Course) said.AddRange(new[] { l.Say, l.Task ?? "", l.Keys ?? "" }.Where(t => t.Length > 0));
+        foreach (Note n in NoteBook.All) said.AddRange(new[] { n.Form, n.By });
         for (int seed = 1; seed <= 12; seed++)
         {
             for (int run = 0; run < 14; run += 3)

@@ -831,6 +831,18 @@ def pickup(s, v):
     return fade_out(out, .2)
 
 
+@sound("robot", "paper", variants=2, db=-9)
+def paper(s, v):
+    """A stiff old sheet picked up and turned: many small creases, thick in two places."""
+    n = .75
+    out = np.zeros(int(n * SR))
+    for at, m, loud in ((.02, 22, .6), (.30 + .05 * v, 40, 1.0)):
+        for _ in range(m):
+            t = at + abs(s.rng.normal(0, .075))
+            add(out, s.burst(.03, pink(1200, 9000), .0008, .003 + .006 * s.rng.random()), t, loud * s.rng.uniform(.15, 1))
+    return fade_out(out, .15)
+
+
 @sound("robot", "snip", db=-5)
 def snip(s, v):
     n = .5

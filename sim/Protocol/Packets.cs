@@ -94,7 +94,7 @@ public sealed class TofPacket : Packet
 }
 
 /// <summary>What the picture's recogniser says it sees.</summary>
-public enum Sighting { Unit, Hostile, Objective, Item }
+public enum Sighting { Unit, Hostile, Objective, Item, Note }
 
 /// <summary>Something recognised in a still. The recogniser is sometimes wrong about what it is.</summary>
 /// <param name="Confidence">How sure it is, 0..1.</param>

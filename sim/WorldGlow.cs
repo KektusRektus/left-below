@@ -26,6 +26,8 @@ public sealed partial class World
 
     /// <summary>What the job is about on this floor, for the recogniser (null: nothing).</summary>
     public Func<IEnumerable<Missions.ObjectiveMark>>? Marked { get; set; }
+    /// <summary>Notes that lie about: it knows paper with writing on it.</summary>
+    public Func<IEnumerable<Missions.ObjectiveMark>>? Written { get; set; }
 
     private CameraSensor Eye(CameraSensor cam, IRobot owner)
     {
@@ -150,6 +152,9 @@ public sealed partial class World
         if (Marked is { } marks)
             foreach (Missions.ObjectiveMark m in marks())
                 if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Objective, m.Center, m.Half, Mat3.FromYawPitchRoll(m.Yaw, 0, 0)));
+        if (Written is { } notes)
+            foreach (Missions.ObjectiveMark m in notes())
+                if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Note, m.Center, m.Half, Mat3.Identity));
         return l;
     }
 }

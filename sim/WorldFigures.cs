@@ -125,7 +125,7 @@ public sealed partial class World
         for (int i = 0; i < _remains.Length; i++)
         {
             Remains b = _remains[i];
-            if (b.Gone || !_passed.TryGetValue(i, out double when) || Time - when < 45) continue;
+            if (b.Gone || b.Keeps || !_passed.TryGetValue(i, out double when) || Time - when < 45) continue;
             bool alone = true;
             foreach (IRobot r in _units)
             {

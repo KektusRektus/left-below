@@ -809,6 +809,7 @@ public partial class HopperDebugView : Node3D
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
         if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", _walker is { Armed: true } ? "loud" : "arm required", () => _host.Run.Throw(Member));
         if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
+        if (_host.Run.NoteBy(Member) is { } note) Add("note", "scan note", note.On is null ? "" : "on the body", () => _host.Run.ScanNote(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);
         if (here != LiftUse.None && Member.Ride is null)
             Add("lift", here switch { LiftUse.Down => "lift down", LiftUse.Up => "lift up", _ => "entry" }, here == LiftUse.Out ? "deliver, 2x extract" : "freight lift", () => _host.Run.Use(Member));

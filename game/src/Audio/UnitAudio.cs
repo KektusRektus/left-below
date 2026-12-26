@@ -465,6 +465,7 @@ public partial class UnitAudio : Node
             case "undock": At(h, "dock_release", e.At, -2); break;
             case "snip": Own("snip", -4); break;
             case "papers": Own("pickup", -8); break;
+            case "note": Own("paper", -6); break;
             case "pickup": Own("pickup", -5); break;
             case "knock": At(h, "pipe_knock", e.At, 7); break;
             case "groan": At(h, "groan", e.At, 6); break;

@@ -62,6 +62,7 @@ public partial class SightBoxes : Control
         Sighting.Unit => ("FRIEND", HopperDebugView.UnitColour),
         Sighting.Hostile => ("HOSTILE", HopperDebugView.MovingColour),
         Sighting.Objective => ("TARGET", TerminalStyle.Acc),
+        Sighting.Note => ("NOTE", Debug.TargetView.Paper),
         _ => ("ITEM", new Color("#4fc3ff")),
     };
 

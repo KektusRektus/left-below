@@ -106,6 +106,7 @@ public partial class Main : Node
                 _setup = _setup with { Mates = mates };
             }
             else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
+            else if (a.StartsWith("--notes=")) _setup = _setup with { Notes = a["--notes=".Length..].Split(',') }; // --notes=war-1-1,ai-2-1: these lie there
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
             else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<LeftBelow.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
             else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
@@ -365,7 +366,7 @@ public partial class Main : Node
         _music.StartAmbience();
         bool career = _job is not null;
         System.Func<int, string>? survey = _job is { Contract.Place.Id: >= 0 } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
-        var terminal = new TerminalView { Resumed = _resumed, Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Music = _music, Sounds = _sounds, Levels = _levels };
+        var terminal = new TerminalView { Resumed = _resumed, Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Book = career ? CareerFile.Load() : null, Music = _music, Sounds = _sounds, Levels = _levels };
         _resumed = null;
         terminal.OpenSaves += OpenSaves;
         terminal.QuitToMenu += () =>

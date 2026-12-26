@@ -259,12 +259,15 @@ public partial class Depot : Control
         actions.AddChild(go);
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        if (_career.Notes.Count > 0) Key(actions, "notes", false, Read, $"Notes read: {_career.Notes.Count}").SizeFlagsVertical = SizeFlags.ShrinkCenter;
         Key(actions, "saves", false, () => OpenSaves?.Invoke(), "Save, load").SizeFlagsVertical = SizeFlags.ShrinkCenter;
         Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
     }
+
+    private void Read() => AddChild(new NoteReader { Name = "Notes", Read = _career.Notes, Career = _career, Sounds = _sounds });
 
     /// <summary>All there is to do: the bunkers on the map, and the training ground.</summary>
     private List<Contract> Work() => new(_career.Offers()) { _career.Course() };

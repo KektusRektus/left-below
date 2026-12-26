@@ -186,7 +186,7 @@ public partial class LevelDebugView : Node3D
                 f.Truth.Add(put);
             }
         foreach (Storey f in _storeys)
-            if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
+            if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _run.NotesSeen(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!Filmed) return;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);

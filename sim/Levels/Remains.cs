@@ -91,6 +91,8 @@ public sealed class Remains
     public bool Moved { get; internal set; }
     /// <summary>It is no longer there.</summary>
     public bool Gone { get; internal set; }
+    /// <summary>It has something on it that nobody has read: it stays.</summary>
+    public bool Keeps { get; internal set; }
     internal double HeardAt { get; set; } = double.NegativeInfinity;
     internal double TouchedAt { get; set; }
     internal readonly List<Prim> Around = new();

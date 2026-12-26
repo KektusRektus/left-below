@@ -89,6 +89,7 @@ public partial class SoundBank : Node
         ("tripwire", "Sfx", "a tripwire is pulled"),
         ("arm_loop", "Sfx", "the manipulator works (loop)"),
         ("pickup", "Sfx", "something lands in the basket"),
+        ("paper", "Sfx", "a sheet of paper is turned"),
         ("snip", "Sfx", "a trip wire is cut"),
         ("charge_beep", "Sfx", "a breaching charge counts down"),
         ("lift", "Sfx", "the freight lift starts and stops"),

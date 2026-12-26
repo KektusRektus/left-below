@@ -12,7 +12,7 @@ namespace LeftBelow.Sim.Play;
 
 /// <summary>One floor of a bunker: its level, what lives in it, and its own clock. It stands still while no unit is on
 /// it, and is as it was left when one comes back.</summary>
-public sealed class Site
+public sealed partial class Site
 {
     private const int ThingRngSeed = 1313;
 
@@ -38,6 +38,7 @@ public sealed class Site
         Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind, wanted: setup.Wanted);
         if (Mission is { Kind: JobKind.Signal, Goal: { } sends }) World.AddBeacon(sends, new Rng(unchecked(Level.Seed * 101 + 3)));
         World.Marked = Marks;
+        World.Written = () => _notes.FindAll(n => !n.Read).ConvertAll(n => n.Mark);
         Mains = Mission is { Kind: JobKind.Power, Final: true } ? false : setup.Before?.On(floor)?.Mains ?? new Rng(unchecked(Level.Seed * 83 + 29)).NextDouble() < 0.5;
         if (Mission is { Kind: JobKind.BlackBox, Goal: { } spot })
         {
@@ -228,6 +229,7 @@ public sealed partial class Expedition
         if (_sites[floor] is { } there) return there;
         Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
         site.World.Storey = floor;
+        site.LayNotes();
         if (floor == 0) site.World.LineSource = new Vec3(site.Level.Base.X, site.Level.Base.Y, 0);
         site.World.HangLines(LineOf);
         if (Setup.Before is { } was)
@@ -760,6 +762,7 @@ public sealed partial class Expedition
             if (here.Count == 0 && !s.Mission.Handed) continue;
             if (here.Count == 0) { GoalMet = true; continue; }
             Spot(s);
+            SpotNotes(s);
             if (s.Papers is not null)
                 s.Mission.Side = new Objective($"Scan filing cabinet (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;

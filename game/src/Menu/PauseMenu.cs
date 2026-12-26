@@ -8,6 +8,8 @@ namespace LeftBelow.Game.Menu;
 public partial class PauseMenu : Control
 {
     public event Action? Resume, Abandon, OpenSaves;
+    /// <summary>Set when there is a note to read.</summary>
+    public event Action? OpenNotes;
     /// <summary>Walking away settles the run: units still below are lost.</summary>
     public bool Career { get; init; }
     public LeftBelow.Game.Audio.AudioLevels? Levels { get; init; }
@@ -35,6 +37,12 @@ public partial class PauseMenu : Control
         var saves = new RibbonKey("save · load");
         saves.Pressed += () => OpenSaves?.Invoke();
         v.AddChild(saves);
+        if (OpenNotes is not null)
+        {
+            var notes = new RibbonKey("notes");
+            notes.Pressed += () => OpenNotes?.Invoke();
+            v.AddChild(notes);
+        }
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 6);
         var abandon = new RibbonKey(Career ? "abandon · units below are written off" : "abandon · main menu");

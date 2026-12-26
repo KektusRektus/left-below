@@ -278,6 +278,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public Missions.JobKind Kind { get; init; } = Missions.JobKind.Cabinet;
     /// <summary>The box of the tech tree whose drawings lie on the target floor (null: none).</summary>
     public string? Archive { get; init; }
+    /// <summary>What was written down and lies in the bunker this time (<see cref="Note.Id"/>, see <see cref="Plot"/>).</summary>
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
     /// <summary>What a client who looks for a signal wants measured.</summary>
     public IReadOnlyList<HazardKind> Wanted { get; init; } = Array.Empty<HazardKind>();
     /// <summary>Changes from job to job in the same bunker: where the target is.</summary>

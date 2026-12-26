@@ -48,6 +48,12 @@ public partial class TerminalView : Control
     private LeftBelow.Game.Audio.UnitAudio _audio = null!;
     private LeftBelow.Game.Audio.Stingers _stingers = null!;
     private LeftBelow.Game.Menu.PauseMenu? _pause;
+    private LeftBelow.Game.Menu.NoteReader? _reader;
+    /// <summary>Something is open over the terminal, and everything below waits.</summary>
+    private bool Halted => _pause is not null || _reader is not null;
+    private int _noted = -1, _papers = -1;
+    /// <summary>The career the run belongs to, for the notes read before (null: a run of its own).</summary>
+    public LeftBelow.Sim.Play.Career? Book { get; set; }
     private readonly AlertBoard _board = new();
     private AlertStrip _alerts = null!;
     private object? _boardOf;
@@ -602,11 +608,12 @@ public partial class TerminalView : Control
         using var _ = Perf.Of("terminal");
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
-        if (_pause is null) UpdateTension(h);
-        _audio.Update(h, _pause is null ? delta : 0);
-        _stingers.Update(h, _pause is null ? delta : 0);
+        ShowNote();
+        if (!Halted) UpdateTension(h);
+        _audio.Update(h, !Halted ? delta : 0);
+        _stingers.Update(h, !Halted ? delta : 0);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
-        if (_pause is null) UpdateAlerts(h);
+        if (!Halted) UpdateAlerts(h);
         _photos.Attach(h.Station);
         _photos.Fitted = _cam.Visible = h.Unit.Modules.Camera is not null; // (without one the map has the room)
         _photos.Sights(Sights(h.Walker));
@@ -616,7 +623,7 @@ public partial class TerminalView : Control
         _debug.Apply(h);
         _menu.Show(h);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
-        _lesson.Show(h.Mission, _pause is null ? delta : 0);
+        _lesson.Show(h.Mission, !Halted ? delta : 0);
         _plate.Visible = !h.Mission.Held; // (nothing of it runs yet: "no link" would look like a fault)
         _curtain.Visible = h.Mission.Now is { Id: "hello" };
         _missionPlate.Visible = h.Mission.Kind != LeftBelow.Sim.Missions.JobKind.Training || h.Mission.Objectives.Count > 0;
@@ -781,6 +788,10 @@ public partial class TerminalView : Control
             if (goal.Rough) _presumed.Add(key);
             else if (_presumed.Remove(key)) Report($"Located: {goal.Name.ToLowerInvariant()}");
         }
+        int papers = _level.Run.Noted.Count;
+        foreach (LeftBelow.Sim.Play.Site? s in _level.Run.Sites) if (s is not null) papers += _level.Run.NotesSeen(s).Count;
+        if (papers > _papers && _papers >= 0) Report("Note in view. Scan it from close up: R");
+        _papers = papers;
         _targetsNow.Sort((a, b) => a.Away.CompareTo(b.Away));
         _tape.Targets(_targetsNow);
 
@@ -943,6 +954,31 @@ public partial class TerminalView : Control
         }
     }
 
+    /// <summary>All that was read so far, what this run found last.</summary>
+    private List<string> Notes()
+    {
+        var l = new List<string>(Book?.Notes ?? System.Array.Empty<string>());
+        foreach (string id in _level.Run.Noted) if (!l.Contains(id)) l.Add(id);
+        return l;
+    }
+
+    /// <summary>A new one opens by itself; nothing moves while it is read.</summary>
+    private void ShowNote()
+    {
+        int n = _level.Run.Noted.Count;
+        bool more = _noted >= 0 && n > _noted;
+        _noted = n;
+        if (!more || Halted) return;
+        _level.ProcessMode = ProcessModeEnum.Disabled;
+        _reader = new LeftBelow.Game.Menu.NoteReader { Read = Notes(), Career = Book, Sounds = Sounds };
+        _reader.Left += () =>
+        {
+            _reader = null;
+            _level.ProcessMode = ProcessModeEnum.Inherit;
+        };
+        AddChild(_reader);
+    }
+
     /// <summary>Esc: the pause menu over everything; the level (simulation, robot keys) stops while it is open.</summary>
     private void SetPaused(bool paused)
     {
@@ -955,6 +991,7 @@ public partial class TerminalView : Control
             _pause.Resume += () => SetPaused(false);
             _pause.Abandon += () => QuitToMenu?.Invoke();
             _pause.OpenSaves += () => OpenSaves?.Invoke();
+            if (Notes().Count > 0) _pause.OpenNotes += () => AddChild(new LeftBelow.Game.Menu.NoteReader { Read = Notes(), Career = Book, Sounds = Sounds });
             AddChild(_pause);
         }
         else
@@ -1001,6 +1038,18 @@ public partial class TerminalView : Control
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
             else if (a == "--demo-falls") // pieces of the ceiling round the unit (smoke runs)
                 GetTree().CreateTimer(4).Timeout += () => { var rng = new LeftBelow.Sim.Numerics.Rng(5); for (int i = 0; i < 6 && _level.Hopper is { } h; i++) h.World.Loosen(rng); };
+            else if (a == "--demo-note") // the unit stands before the first note (smoke runs, with --notes=)
+                GetTree().CreateTimer(4).Timeout += () =>
+                {
+                    if (_level.Hopper is not { Site: { Notes: { Count: > 0 } notes } s } hn) return;
+                    var at = new LeftBelow.Sim.Numerics.Vec2(notes[0].At.X, notes[0].At.Y);
+                    for (int k = 0; k < 24; k++)
+                    {
+                        double b = k * System.Math.Tau / 24;
+                        var p = new LeftBelow.Sim.Numerics.Vec2(at.X - 0.85 * System.Math.Cos(b), at.Y - 0.85 * System.Math.Sin(b));
+                        if ((s.Level.NearestWalked(p) - p).Length < 0.15) { s.World.Place(hn.Unit, p, b); return; }
+                    }
+                };
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
                 GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new LeftBelow.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();
