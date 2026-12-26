@@ -232,7 +232,7 @@ public class JobTests
             foreach (Contract o in (c with { Runs = r }).Offers()) { kinds[o.Kind] = kinds.GetValueOrDefault(o.Kind) + 1; Assert.NotEmpty(Briefing.Task(o)); Assert.InRange(Briefing.Hearsay(o).Count, 1, 3); }
         Assert.False(kinds.ContainsKey(JobKind.Recover) || kinds.ContainsKey(JobKind.BlackBox));
         Assert.Equal(new[] { JobKind.Own, JobKind.Cabinet, JobKind.Signal }, kinds.Keys); // a bare hopper
-        Career armed = c with { Units = new[] { new Owned("Rover") }, Techs = new[] { "hopper", "rover", "camera", "shotgun", "arm" } };
+        Career armed = c with { Units = new[] { new Owned("Rover") }, Techs = new[] { "hopper", "rover", "camera", "shotgun", "arm", "lidar" } };
         for (int r = 0; r < 60; r++) foreach (Contract o in (armed with { Runs = r }).Offers()) kinds[o.Kind] = kinds.GetValueOrDefault(o.Kind) + 1;
         _out.WriteLine("> " + string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}")));
         Assert.Equal(Enum.GetValues<JobKind>().Length - 2, kinds.Count); // (neither the training nor the lab is on offer among them)

@@ -83,6 +83,7 @@ public static class TechTree
         Item(PartCatalogue.Camera, Sensors, 0, 0, 50);
         Item(PartCatalogue.Laser, Sensors, 1, 0, 40, "camera");
         Item("thermal", Sensors, 2, 0, 70, "camera");
+        Item(PartCatalogue.Lidar, Sensors, 2, 4, 90, "rover");
         Item("sonar", Sensors, 0, 1, 20);
         Item("rangefinder", Sensors, 1, 1, 40, "sonar");
         Item("wallradar", Sensors, 2, 1, 80, "rangefinder", "rover");
@@ -161,6 +162,7 @@ public static class TechTree
         if (o.Arm is { } arm) Need(arm.Part); If(o.Fibre is not null, PartCatalogue.Fibre); If(o.Cable is not null, PartCatalogue.Cable); If(o.Sounder is not null, PartCatalogue.Sounder); If(o.Launcher is not null, PartCatalogue.Launcher);
         If(o.Utility is not null, PartCatalogue.Utility); If(o.Siren is not null, PartCatalogue.Siren); If(o.Flamer is not null, PartCatalogue.Flamer); If(o.Turret is not null, PartCatalogue.Turret);
         If(d.Shotgun is not null, d.Shotgun is { Shells: > 1 } ? PartCatalogue.Autoloader : PartCatalogue.Shotgun);
+        If(u.Lidar, PartCatalogue.Lidar);
         // the sensor head has a camera and a strobe in it
         Need(PartCatalogue.Camera);
         Need(PartCatalogue.Strobe);

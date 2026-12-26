@@ -17,7 +17,7 @@ public static class DesignTemplates
         Part("microphone", "Microphone", "-20", "30", "height / 2 + 10"), Part(PartCatalogue.Decoy, "Decoy", "-length / 2 + 60", "0", "height / 2 + 15"));
 
     public static readonly RobotDesign Heavy = Make("Percheron", UndercarriageKind.Heavy, "480", "256", "128", "288", true, "cell_5000", 4,
-        Part(PartCatalogue.Arm, "Arm", "length / 2 - 70", "-50", "height / 2 + 12"), Part(PartCatalogue.Turret, "Turret", "-90", "0", "height / 2 + 45"),
+        Part(PartCatalogue.Arm, "Arm", "length / 2 - 90", "0", "height / 2 + 37.5"), Part(PartCatalogue.Turret, "Turret", "-90", "0", "height / 2 + 45"),
         Part(PartCatalogue.Sounder, "Sounder", "20", "80", "height / 2 + 15"), Part("microphone", "Microphone", "-20", "70", "height / 2 + 10"));
 
     public static readonly RobotDesign Hexapod = Make("Beetle", UndercarriageKind.Hexapod, "360", "150", "75", "130", true, "cell_5000", 2,

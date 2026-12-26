@@ -162,14 +162,7 @@ public partial class DesignViewport : SubViewportContainer
             m.Visible = false;
             _model.AddChild(Painted(new LidarLook { Position = SimConvert.ToGodot(p.At - new Vec3(0, 0, p.Part.Size.Z / 2)) }, selected));
         }
-        else if (p.Part.Id is PartCatalogue.Arm)
-        {
-            m.Visible = false;
-            var arm = new ArmLook();
-            arm.Pose(ArmModel.InBox(p.At), 0, Vec3.UnitX);
-            _model.AddChild(Painted(arm, selected));
-        }
-        else if (p.Part.Id is PartCatalogue.Rig or PartCatalogue.Saw)
+        else if (p.Part.Id is PartCatalogue.Arm or PartCatalogue.Rig or PartCatalogue.Saw)
         {
             m.Visible = false;
             var rig = new RigLook();

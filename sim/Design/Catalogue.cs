@@ -49,7 +49,7 @@ public static class PartCatalogue
         l.Add(new(Mine, "Payload", "Directional mine", Loadout.MineMass, 0, new Vec3(0.038, 0.09, 0.073), "set down facing forward, live after 4 s", 4));
         l.Add(new(Siren, "Payload", "Siren", new SirenParams().Mass, 0, new Vec3(0.05, 0.05, 0.036), "keeps creatures away while it sounds; everything hears where the unit is"));
         l.Add(new(Charge, "Payload", "Breaching charge", Loadout.ChargeMass, 0, new Vec3(0.057, 0.07, 0.07), "explodes 8 s after it is set down; destroys doors and barricades", 4));
-        l.Add(new(Arm, "Payload", "Arm", new ArmParams().Mass, 0.4, new Vec3(0.105, 0.021, 0.024), "opens doors, cuts trip wires, carries finds in a basket for 2.5 kg, puts fallen units upright and repairs them with a utility pack; mount it at the front"));
+        l.Add(new(Arm, "Payload", "Arm", new ArmParams().Mass, 0.4, new Vec3(0.20, 0.055, 0.075), "opens doors, cuts trip wires, carries finds in a basket for 2.5 kg, puts fallen units upright and repairs them with a utility pack; mount it at the front"));
         l.Add(new(Rig, "Payload", "Dismantling arm", ArmParams.Dismantling.Mass, 0.6, new Vec3(0.27, 0.10, 0.14), "gripper, driver, grinder and cutters on one head: takes machines apart for what is in them; too coarse for a door wheel; mount it at the front"));
         l.Add(new(Saw, "Payload", "Concrete saw", ArmParams.ConcreteSaw.Mass, 1.0, new Vec3(0.34, 0.14, 0.20), "cuts a way through bricked-up doorways, with shears for the bars in them; very loud, carries nothing; mount it at the front"));
         l.Add(new(Fibre, "Payload", "Fibre spool, 60 m", new FibreParams().Mass, 0, new Vec3(0.07, 0.05, 0.07), "unrolls behind the unit: a perfect link that also relays for the other units"));

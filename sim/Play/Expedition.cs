@@ -252,7 +252,7 @@ public sealed partial class Expedition
     public Site At(int floor)
     {
         if (_sites[floor] is { } there) return there;
-        Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Lidar || Setup.Unit.Walker && !Setup.LaserOn(Setup.Team[0]) ? "lidar" : "laser");
+        Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Walker && !Setup.LaserOn(Setup.Team[0]) ? "lidar" : "laser");
         (site.World.Untaught, site.World.ByHand) = (Untaught, ByHand);
         site.World.Storey = floor;
         site.LayNotes();
@@ -464,7 +464,7 @@ public sealed partial class Expedition
         Vec3 eye = r.Position + new Vec3(0, 0, 0.08), to = m.Center - eye;
         double far = to.Length, off = Math.Abs(Math.IEEERemainder(Math.Atan2(to.Y, to.X) - r.Attitude.Yaw, Math.Tau));
         bool ahead = off < 0.5 || far < 0.6;
-        if (far > SeesAt || !(ahead && (far < KnowsAt || r.Camera is not null) || far < KnowsAt && u.Kind.Lidar && r.Limp is null)) return false;
+        if (far > SeesAt || !(ahead && (far < KnowsAt || r.Camera is not null) || far < KnowsAt && r is WalkerRobot { Lidar: not null } && r.Limp is null)) return false;
         if (w.Hazards is { } air && air.Smoke(eye, m.Center) > 1.5) return false;
         // furniture may hide a part of it: two of seven points on it are enough
         Mat3 turn = Mat3.FromYawPitchRoll(m.Yaw, 0, 0);
@@ -552,7 +552,7 @@ public sealed partial class Expedition
         if (u.Outfit is { } design)
         {
             WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
-                lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k), laserRng: design.HasLaser ? new Rng(LaserRngSeed + k) : null);
+                lidarRng: design.HasLidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k), laserRng: design.HasLaser ? new Rng(LaserRngSeed + k) : null);
             site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, PlaySetup.ShaftLoss(site.Floor));
             body = w;
         }

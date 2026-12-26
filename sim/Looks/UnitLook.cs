@@ -81,6 +81,7 @@ public sealed class UnitLook
         if (w.Lidar is { } lidar)
         {
             double t = w.Armed && lidar.Params.On ? _world.Time : 0;
+            if (c.Fittings.Count == 0 && LidarModel.Post(w.Params) is { } post) _parts.Add((post, Paints.Limb, false));
             Vec3 at = w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight);
             Mat3 tower = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, LidarModel.Tower(t)));
             var pivot = new Vec3(0, 0, LidarModel.AxisHeight);
@@ -102,18 +103,11 @@ public sealed class UnitLook
 
     private void Arm(WalkerRobot w)
     {
-        if (w.Params.Loadout.Arm is null) return;
+        if (w.Params.Loadout.Arm is not { } arm) return;
         var (out_, goal) = ArmModel.Now(w, _world.Time);
-        if (w.Params.Loadout.Arm is { Model: not "arm" } big)
-        {
-            _meshes.AddRange(RigModel.Pose(big, ArmModel.Mount(w.Params), out_, goal, RigModel.State.Of(w, goal, _world.Time), _handOnly));
-            if (w.Towing?.Limp is { } hangs) _parts.Add((BodyPart.Rod(RigModel.Wrist(ArmModel.Mount(w.Params), out_, goal), _attitude.TransposeMultiply(hangs.HookAt - w.Position), 0.004), Paints.Limb, false));
-            return;
-        }
-        var pose = ArmModel.Pose(ArmModel.Mount(w.Params), out_, goal, w.Hand is not null);
-        if (w.Hand is { } led) foreach (var (a, b) in ArmModel.Fingers(pose, led.Grip)) _parts.Add((BodyPart.Rod(a, b, ArmModel.FingerRadius), Paints.Limb, false));
-        for (int i = _handOnly ? pose.Length - 1 : 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
-        if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb, false));
+        Vec3 mount = ArmModel.Mount(w.Params);
+        _meshes.AddRange(RigModel.Pose(arm, mount, out_, goal, RigModel.State.Of(w, goal, _world.Time), _handOnly));
+        if (w.Towing?.Limp is { } hangs) _parts.Add((BodyPart.Rod(RigModel.Wrist(mount, out_, goal), _attitude.TransposeMultiply(hangs.HookAt - w.Position), 0.004), Paints.Limb, false));
     }
 
     private void Hopper(Hopper h)

@@ -48,6 +48,11 @@ public sealed record WalkerParams
     public bool HasCamera { get; init; } = true;
     /// <summary>A line laser is fitted next to the camera, which reads it.</summary>
     public bool HasLaser { get; init; }
+    /// <summary>The spinning lidar is on it.</summary>
+    public bool HasLidar { get; init; }
+    /// <summary>The same with the lidar at the back of the deck: an arm stands where it would be otherwise. From there it looks out over
+    /// the deck and past the arm (<see cref="Payloads.OwnBody"/>); on a short body the arm folds back under it, past its mast.</summary>
+    public WalkerParams LidarBehind() => this with { Lidar = Lidar with { Position = new(-Chassis.BodySize.X / 2 + 0.018, Chassis.BodySize.X < 0.2 ? 0.036 : 0, Chassis.BodySize.X < 0.2 ? Chassis.BodySize.Z / 2 + 0.10 : Lidar.Position.Z + 0.01) } };
     public Sensors.LaserParams Laser { get; init; } = new();
 
     /// <summary>It goes back along its own track when the radio goes quiet (<see cref="Firmware.TrailPilot"/>).</summary>

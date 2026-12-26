@@ -55,44 +55,6 @@ public partial class LidarLook : Node3D
     }
 }
 
-/// <summary>The arm (assets-src/Uarm.obj), posed by <see cref="ArmModel"/>.</summary>
-public partial class ArmLook : Node3D
-{
-    private readonly Node3D?[] _bodies = new Node3D?[ArmModel.Names.Length];
-    private readonly MeshInstance3D[] _fingers = new MeshInstance3D[2];
-
-    public ArmLook()
-    {
-        Name = "Arm";
-        for (int i = 0; i < 2; i++)
-            AddChild(_fingers[i] = new MeshInstance3D
-            {
-                Visible = false, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.32f, 0.34f), Roughness = 0.8f },
-                Mesh = new CylinderMesh { TopRadius = (float)ArmModel.FingerRadius, BottomRadius = (float)ArmModel.FingerRadius, Height = 1, RadialSegments = 6, Rings = 1 },
-            });
-        if (ModuleMesh.Load("res://assets/models/robots/arm.glb", Paints.Cad) is not { } model) return;
-        AddChild(model);
-        for (int i = 0; i < _bodies.Length; i++) _bodies[i] = model.FindChild(ArmModel.Names[i], owned: false) as Node3D;
-    }
-
-    /// <summary>In the parent's frame, as <see cref="ArmModel.Pose"/>.</summary>
-    /// <param name="grip">It is led by hand, with the fingers closed this far (null: it is not).</param>
-    public void Pose(Vec3 mount, double stretch, Vec3 goal, double? grip = null)
-    {
-        var pose = ArmModel.Pose(mount, stretch, goal, grip is not null);
-        for (int i = 0; i < 2; i++)
-        {
-            _fingers[i].Visible = grip is not null;
-            if (grip is null) continue;
-            var (from, to) = ArmModel.Fingers(pose, grip.Value)[i];
-            Vector3 a = SimConvert.ToGodot(from), b = SimConvert.ToGodot(to);
-            _fingers[i].Transform = new Transform3D(new Basis(new Quaternion(Vector3.Up, (b - a).Normalized())).ScaledLocal(new Vector3(1, (b - a).Length(), 1)), (a + b) / 2);
-        }
-        for (int i = 0; i < pose.Length; i++)
-            if (_bodies[i] is { } b) b.Transform = new Transform3D(ModuleMesh.Turn(pose[i].Turn), SimConvert.ToGodot(pose[i].At));
-    }
-}
-
 /// <summary>The turret (assets-src/Turret_.obj): all of it turns, the head with the gun rises.</summary>
 public partial class TurretLook : Node3D
 {

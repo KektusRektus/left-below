@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Robots.Locomotion;
+using LeftBelow.Sim.Robots.Walkers;
 
 namespace LeftBelow.Sim.Looks;
 
@@ -13,6 +15,13 @@ public static class LidarModel
     private const double TowerTurns = 1.1, HeadTurns = 3.7;
     public static readonly Vec3 Axis = new(0, -Math.Cos(AxisAngle), Math.Sin(AxisAngle));
     public static readonly Dictionary<string, MeshLook> Bodies = MeshLook.Load("lidar", Paints.Lidar);
+
+    /// <summary>What it stands on when it is not on the deck itself.</summary>
+    public static BodyPart? Post(WalkerParams p)
+    {
+        double deck = p.Chassis.BodySize.Z / 2, foot = p.Lidar.Position.Z - AxisHeight;
+        return foot - deck < 0.012 ? null : BodyPart.Rod(p.Lidar.Position with { Z = deck }, p.Lidar.Position with { Z = foot + 0.002 }, 0.009);
+    }
 
     public static double Tower(double time) => time * TowerTurns % 1 * Math.Tau;
     public static double Head(double time) => time * HeadTurns % 1 * Math.Tau;

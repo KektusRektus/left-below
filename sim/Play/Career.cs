@@ -331,7 +331,7 @@ public sealed record Career
         var l = new List<JobKind> { JobKind.Cabinet };
         if (arm) l.Add(JobKind.Power); // (a lever takes a hand)
         l.Add(JobKind.Signal);
-        if (Someone(u => u.Lidar) || Can(PartCatalogue.Laser)) l.Add(JobKind.Survey);
+        if (Can(PartCatalogue.Lidar) || Can(PartCatalogue.Laser)) l.Add(JobKind.Survey);
         if (Can(PartCatalogue.Camera) || Someone(u => u.RackOf(true).Camera)) l.Add(JobKind.Evidence);
         if (Array.Exists(Weapons, Can)) l.Add(JobKind.Clear);
         if (arm) { l.Add(JobKind.Recover); l.Add(JobKind.BlackBox); }
@@ -479,7 +479,9 @@ public sealed record Career
             using JsonDocument d = JsonDocument.Parse(json);
             c = c with { Known = c.Known is { Count: > 0 } ? c.Known : FirstKnown, Places = c.Places ?? Array.Empty<PlaceState>(), Notes = c.Notes ?? Array.Empty<string>(), Practice = c.Practice ?? new(StringComparer.Ordinal) };
             if (c.Sent == 0) c = c with { Sent = c.Runs + c.Lost }; // (until v0.11 nobody counted)
-            return (d.RootElement.TryGetProperty("techs", out _) ? c : BeforeTheTree(c, d.RootElement)).Unhaunted().Christened();
+            if (!d.RootElement.TryGetProperty("techs", out _)) c = BeforeTheTree(c, d.RootElement);
+            if (!d.RootElement.TryGetProperty("practice", out _)) c = c.WithLidars();
+            return c.Unhaunted().Christened();
         }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
@@ -500,6 +502,24 @@ public sealed record Career
             places.Add(some ? p with { Wrecks = still } : p);
         }
         return any ? this with { Places = places } : this;
+    }
+
+    /// <summary>Until v0.16 every bigger unit had a lidar built in: whoever had one keeps it.</summary>
+    private Career WithLidars()
+    {
+        static Owned Keep(Owned o) => Array.Find(UnitKind.All, k => k.Name == o.Unit) is { } u ? o with { Pack = u.LidarKept(o.Pack) } : o;
+        var units = new List<Owned>();
+        foreach (Owned o in Units) units.Add(Keep(o));
+        var places = new List<PlaceState>();
+        foreach (PlaceState p in Places)
+        {
+            var lie = new List<Wreck>();
+            foreach (Wreck w in p.Wrecks) lie.Add(w.Foreign ? w : w with { Unit = Keep(w.Unit) });
+            places.Add(p with { Wrecks = lie });
+        }
+        bool had = Has(PartCatalogue.Lidar);
+        foreach (UnitKind u in UnitKind.All) had |= u.Lidar && TechTree.Of(u) is { } t && Has(t.Id);
+        return this with { Units = units, Places = places, Techs = had && !Has(PartCatalogue.Lidar) ? new List<string>(Techs) { PartCatalogue.Lidar } : Techs };
     }
 
     /// <summary>Until 2026-12-24 equipment was sold in kits: what was in them stays bought.</summary>

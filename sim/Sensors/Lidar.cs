@@ -63,6 +63,8 @@ public sealed class Lidar
     public Action<Vec3>? CreatureHit { get; set; }
     /// <summary>What a ray meets before so many metres that can be pushed about: it measures what is behind that, and tells of it apart.</summary>
     public Func<Vec3, Vec3, double, RayHit?>? Movables { get; set; }
+    /// <summary>What is in the way of a ray on the unit itself: from, direction [body frame]. Null: only the back it looks out over.</summary>
+    public Func<Vec3, Vec3, bool>? Shaded { get; set; }
     /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
     public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
@@ -85,7 +87,7 @@ public sealed class Lidar
             Vec3 db = LidarGeometry.Direction(head, fast, p.Tilt);
             double el = Math.Asin(Math.Clamp(db.Z, -1, 1));
             if (el > p.FovUp || el < p.FovDown) continue;
-            if (db.X < 0 && db.Z < 0.15) continue; // over the walker's own back
+            if (Shaded is { } own ? own(p.Position, db) : db.X < 0 && db.Z < 0.15) continue; // over the walker's own back
             Vec3 d = r * db;
             if (_terrain.RayAll(o, d, p.Range, _rng) is not { } hit || hit.T < p.MinRange) continue;
             double refl = Materials.All[hit.Material].Reflectance;

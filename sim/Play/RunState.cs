@@ -47,10 +47,20 @@ public sealed record RunState
     /// <summary>Null when the text is no run, or one this version cannot read.</summary>
     public static RunState? Parse(string json)
     {
-        try { return JsonSerializer.Deserialize<RunState>(json, Options) is { Version: Current, Setup.Team.Count: > 0, Floors.Count: > 0, Team.Count: > 0 } s ? s : null; }
+        try { return JsonSerializer.Deserialize<RunState>(json, Options) is { Version: Current, Setup.Team.Count: > 0, Floors.Count: > 0, Team.Count: > 0 } s ? WithLidars(s, json) : null; }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
         catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>Until v0.16 every bigger unit had a lidar built in.</summary>
+    private static RunState WithLidars(RunState s, string json)
+    {
+        using JsonDocument d = JsonDocument.Parse(json);
+        if (d.RootElement.TryGetProperty("practised", out _) || !s.Setup.Bare) return s;
+        var team = new List<CrewState>();
+        foreach (CrewState c in s.Setup.Team) team.Add(Array.Find(UnitKind.All, k => k.Name == c.Unit) is { } u ? c with { Pack = u.LidarKept(c.Pack) } : c);
+        return s with { Setup = s.Setup with { Team = team } };
     }
 }
 

@@ -53,7 +53,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
         }
         // whatever it was at stays the thing to do until it is done
         Joint? hasty = Careless ? Hasty() : null;
-        (Vec3 At, HandTool Tool, string What)? next = hasty is { } sure ? (w.World(sure.Next), sure.Tool, "part") : w.Next();
+        (Vec3 At, HandTool Tool, string What)? next = hasty is { } sure ? (w.World(sure.Next), sure.Tool, "part") : Careless && Hiding() is { } lid ? (w.GripOf(lid), HandTool.Gripper, "pull out " + lid.Name) : w.Next();
         if (next is not { } n) { To(h.Tip, false, h.Tool); return; }
         Joint? j = hasty;
         if (j is null) foreach (Joint o in w.Joints) if (w.Ready(o) && (w.World(o.Next) - n.At).Length < 1e-9) j = o;
@@ -106,6 +106,13 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
     private Joint? Hasty()
     {
         foreach (Joint j in w.Joints) if (j.LiveBy >= 0 && w.Ready(j)) return j;
+        return null;
+    }
+
+    /// <summary>What sits in front of something live and comes out as it is.</summary>
+    private WorkPart? Hiding()
+    {
+        foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Piece && w.Ready(p) && !p.Off && w.Loose(p)) return p;
         return null;
     }
 

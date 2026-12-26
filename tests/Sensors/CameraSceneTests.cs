@@ -99,27 +99,31 @@ public class CameraSceneTests
         }
     }
 
-    [Fact]
-    public void The_arms_links_hold_together_and_its_gripper_gets_there()
+    [Theory]
+    [InlineData("arm")]
+    [InlineData("rig")]
+    [InlineData("saw")]
+    public void An_arms_links_hold_together_and_its_wrist_gets_there(string which)
     {
-        Vec3 mount = new(0.1, 0.04, 0.03);
-        foreach (Vec3 goal in new[] { new Vec3(0.26, 0, 0.05), new Vec3(0.20, 0, -0.10), new Vec3(0.15, 0.1, 0.1) })
+        var arm = LeftBelow.Sim.Robots.Payloads.ArmParams.Of(which)!;
+        Vec3 mount = new(0.1, 0, 0.03);
+        foreach (Vec3 to in new[] { new Vec3(0.9, 0, 0.17), new Vec3(0.7, 0, -0.34), new Vec3(0.5, 0.34, 0.34) })
         {
+            Vec3 goal = to * arm.Hand.Wrist;
+            double[] links = { 0, 0 };
             for (int k = 0; k <= 10; k++)
             {
-                var pose = ArmModel.Pose(mount, k / 10.0, goal);
-                for (int i = 1; i < ArmModel.Links; i++) // the end of a link is the axis of the next
+                var rods = RigModel.Rods(arm, mount, k / 10.0, goal, RigModel.State.Rest);
+                for (int i = 1; i < 3; i++) // no link grows or shrinks, and each begins where the last one ends
                 {
-                    var joint = new Vec3(0, i % 2 == 1 ? ArmModel.Link : 0, ArmModel.AxisHeight);
-                    Vec3 a = pose[i].At + pose[i].Turn * joint, b = pose[i + 1].At + pose[i + 1].Turn * joint;
-                    Assert.True((a - b).Length < 1e-9, $"link {i} at {k}");
+                    Assert.True((rods[i].From - rods[i - 1].To).Length < 1e-9);
+                    double long_ = (rods[i].To - rods[i].From).Length;
+                    if (k == 0) links[i - 1] = long_;
+                    Assert.Equal(links[i - 1], long_, 9);
                 }
+                if (k == 10) Assert.True((rods[2].To - mount - goal).Length < 1e-6, "short of it");
             }
-            Assert.True((ArmModel.Wrist(ArmModel.Pose(mount, 1, goal)) - mount - goal).Length < 1e-6);
         }
-        // folded it is as it was drawn
-        var rest = ArmModel.Pose(Vec3.Zero, 0, Vec3.UnitX);
-        for (int i = 0; i <= ArmModel.Links; i++) Assert.True(rest[i].At.Length < 1e-9);
     }
 
     [Fact]

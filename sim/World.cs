@@ -78,6 +78,7 @@ public sealed partial class World
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
         UnitSight sight = new(this) { Owner = w }, forMap = new(this) { Owner = w, PastRemains = true };
         if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, forMap, lidarRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
+        if (w.Lidar is not null && p.Loadout.Arm is not null) w.Lidar.Shaded = new OwnBody(w, () => Time).InTheWay;
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, forMap, tofRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (cameraRng != null) w.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = w, Detailed = true }, cameraRng), w);
         if (laserRng != null) w.Laser = new LaserLine(p.Laser, sight, laserRng);

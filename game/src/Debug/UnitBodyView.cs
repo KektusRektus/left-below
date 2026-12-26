@@ -122,6 +122,12 @@ public partial class UnitBodyView : Node3D
         if (w.Turret is not null) _body.AddChild(_turret = new TurretLook { Position = SimConvert.ToGodot(TurretModel.Mount(w.Params.Chassis.BodySize)) });
         if (w.Lidar is not null)
             _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight)) });
+        if (w.Lidar is not null && w.Params.Chassis.Fittings.Count == 0 && LidarModel.Post(w.Params) is { } post)
+        {
+            var mast = new MeshInstance3D { Mesh = PartMesh(post), MaterialOverride = ModelNodes.Paint(Paints.Limb) };
+            PlacePart(mast, post);
+            _body.AddChild(mast);
+        }
         foreach (BodyPart part in w.Params.Chassis.Fittings)
         {
             if (PartModel.Draws(part.Of)) continue;
@@ -138,7 +144,6 @@ public partial class UnitBodyView : Node3D
     private double _tilt;
     private TurretLook? _turret;
     private LidarLook? _lidar;
-    private ArmLook? _arm;
     private RigLook? _rig;
     private MeshInstance3D? _strap;
     private static readonly StandardMaterial3D StrapMaterial = new() { AlbedoColor = new Color(0.85f, 0.5f, 0.1f), Roughness = 0.9f };
@@ -149,14 +154,12 @@ public partial class UnitBodyView : Node3D
     private void UpdateArm(WalkerRobot w)
     {
         if (w.Params.Loadout.Arm is not { } arm) return;
-        bool big = arm.Model != "arm";
-        if (_arm is null && _rig is null) _body.AddChild(big ? _rig = new RigLook() : _arm = new ArmLook());
+        if (_rig is null) _body.AddChild(_rig = new RigLook());
         var (reach, goal) = ArmModel.Now(w, _time);
-        if (w.Hand is { } led)
+        if (w.Hand is not null)
         {
             (_armOut, _armGoal) = (reach, goal);
-            _arm?.Pose(ArmModel.Mount(w.Params), reach, goal, led.Grip);
-            _rig?.Pose(RigModel.Pose(arm, ArmModel.Mount(w.Params), reach, goal, RigModel.State.Of(w, goal, _time)));
+            _rig.Pose(RigModel.Pose(arm, ArmModel.Mount(w.Params), reach, goal, RigModel.State.Of(w, goal, _time)));
             return;
         }
         LimpBody? tow = w.Towing?.Limp;
@@ -165,11 +168,10 @@ public partial class UnitBodyView : Node3D
         // given up halfway it folds as calmly
         _armOut += System.Math.Clamp(reach - _armOut, -0.03, 0.03);
         Vec3 mount = ArmModel.Mount(w.Params), at = _armGoal + new Vec3(0, tow is null ? 0.004 * System.Math.Sin(9 * _time) : 0, 0);
-        _arm?.Pose(mount, _armOut, at);
-        _rig?.Pose(RigModel.Pose(arm, mount, _armOut, at, RigModel.State.Of(w, at, _time)));
+        _rig.Pose(RigModel.Pose(arm, mount, _armOut, at, RigModel.State.Of(w, at, _time)));
         if (tow is null) { if (_strap is not null) _strap.Visible = false; return; }
         if (_strap is null) AddChild(_strap = new MeshInstance3D { Name = "Strap", Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1, RadialSegments = 6, Rings = 1 }, MaterialOverride = StrapMaterial });
-        Vec3 wrist = w.Position + Mat3.FromQuat(w.Attitude) * (big ? RigModel.Wrist(mount, _armOut, at) : ArmModel.Wrist(ArmModel.Pose(mount, _armOut, at)));
+        Vec3 wrist = w.Position + Mat3.FromQuat(w.Attitude) * RigModel.Wrist(mount, _armOut, at);
         Stretch(_strap, SimConvert.ToGodot(wrist), SimConvert.ToGodot(tow.HookAt));
     }
 

@@ -57,7 +57,7 @@ public sealed class March
                 Crew = crew[i], Due = due, Lane = crew.Count == 1 ? 0 : 0.35 * side,
                 Robot = outfit is null
                     ? World.AddHopper(new HopperParams(), rng, at)
-                    : World.AddWalker(outfit, rng, at, lidarRng: crew[i].Unit.Lidar ? new Rng(5 + 1009 * i) : null),
+                    : World.AddWalker(outfit, rng, at, lidarRng: outfit.HasLidar ? new Rng(5 + 1009 * i) : null),
             });
         }
     }

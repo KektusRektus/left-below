@@ -62,6 +62,7 @@ public sealed record HazardLevel(string Name, int Count)
 /// <summary>Which unit goes in: the hopper (its own body and firmware) or any unit built on an undercarriage.</summary>
 /// <param name="Code">Its designation on the terminal.</param>
 /// <param name="Design">Null: the hopper.</param>
+/// <param name="Lidar">It has a place for the spinning lidar.</param>
 /// <param name="Note">One line for the menu: what it is good and bad at.</param>
 public sealed record UnitKind(string Name, string Code, WalkerParams? Design, int Relays, bool Lidar, string Note)
 {
@@ -71,24 +72,26 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public int Price { get; init; }
     /// <summary>Small units it can take on its back.</summary>
     public int Berths => Design?.Chassis switch { HeavyParams => 2, StepperParams { Balancing: false } or RoverParams { Tracked: true } => 1, _ => 0 };
+    /// <summary>What such a unit took along when its lidar was still built in, with the lidar as a part of it.</summary>
+    internal Pack? LidarKept(Pack? p) => Lidar && !AsBuilt && PackItem.Find(LeftBelow.Sim.Design.PartCatalogue.Lidar)! is var l && (p ?? Pack.Empty).CanAdd(RackOf(true), l) ? (p ?? Pack.Empty).With(l, 1) : p;
     /// <summary>Small enough to be carried.</summary>
     public bool Rides => Design is null || Design.Chassis is ScoutParams;
-    /// <summary>Its undercarriage and its eyes (dToF, lidar, a camera if it is built around one): a gun, a strobe and all else
+    /// <summary>Its undercarriage and its eyes (dToF, a camera if it is built around one): a lidar, a gun, a strobe and all else
     /// has to be put on it.</summary>
-    public WalkerParams? BareDesign => Design is not { } d ? null : AsBuilt ? d : d with { Shotgun = null, Electronics = d.Electronics with { StrobeRange = 0 } };
+    public WalkerParams? BareDesign => Design is not { } d ? null : AsBuilt ? d : d with { Shotgun = null, HasLidar = false, Electronics = d.Electronics with { StrobeRange = 0 } };
     /// <summary>What it has on it before anything is packed.</summary>
     public Rack RackOf(bool bare) => Design is null ? bare ? HopperParams.Bare : new HopperParams() : bare ? BareDesign! : Design;
     /// <summary>Anything but the hopper: driven in its own frame, no hop drive.</summary>
     public bool Walker => Design is not null;
 
     public static readonly UnitKind Hopper = new("Hopper", "H-01", null, 4, false, "Jumps obstacles. Line laser, camera. Fast, loud. Dockable.") { Price = 60 };
-    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "Quadruped. Climbs steps, fits narrow gaps. Lidar, camera, shotgun.") { Price = 340 };
-    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "4 wheels. Quick, quiet, long range. Max step 3 cm. No camera.") { Price = 150 };
-    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "Tracked. Crosses rubble, stable weapon platform. Slow, loud. 1 berth. No camera.") { Price = 420 };
-    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "6 legs. Very stable, high payload. Wide, slow. 1 berth. No camera.") { Price = 380 };
-    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "2 legs. Tall, narrow, high viewpoint. Easily toppled, no strafe. Camera.") { Price = 230 };
+    public static readonly UnitKind Quadruped = new("Walker", "Q-01", new WalkerParams { HasLidar = true, CapacityAh = 1.5 * new QuadrupedParams().CellsLeft }, 8, true, "Quadruped. Climbs steps, fits narrow gaps. Camera.") { Price = 300 };
+    public static readonly UnitKind Rover = new("Rover", "R-01", Mounted(RoverParams.Wheeled, 1.8, 0.07) with { HasCamera = false }, 6, true, "4 wheels. Quick, quiet, long range. Max step 3 cm. No camera.") { Price = 110 };
+    public static readonly UnitKind Tracks = new("Tracks", "T-01", Mounted(RoverParams.TrackedUnit, 3.0, 0.07) with { HasCamera = false }, 8, true, "Tracked. Crosses rubble, stable weapon platform. Slow, loud. 1 berth. No camera.") { Price = 380 };
+    public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "6 legs. Very stable, high payload. Wide, slow. 1 berth. No camera.") { Price = 340 };
+    public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "2 legs. Tall, narrow, high viewpoint. Easily toppled, no strafe. Camera.") { Price = 190 };
     public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "Drone. Autonomous exploration. 10 min endurance. Audible everywhere. Camera. Dockable.") { Price = 190 };
-    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "Large quadruped. Survives one mine, highest payload. Loud, wide, expensive. 2 berths. No camera.") { Price = 640 };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "Large quadruped. Survives one mine, highest payload. Loud, wide, expensive. 2 berths. No camera.") { Price = 600 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
@@ -98,7 +101,7 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
         double x = c.BodySize.X / 2, z = c.BodySize.Z / 2;
         return new WalkerParams
         {
-            Drive = c, CapacityAh = capacityAh * c.CellsLeft,
+            HasLidar = c is not ScoutParams, Drive = c, CapacityAh = capacityAh * c.CellsLeft,
             Tof = new TofParams { Position = new Vec3(x, 0, Math.Min(0.02, 0.5 * z)) },
             Lidar = new LidarParams { Position = new Vec3(x - 0.03, 0, z + 0.03 + Math.Max(0, mast - 0.07)) },
             Shotgun = new ShotgunParams { Muzzle = new Vec3(x - 0.02, -0.055, z + 0.015) },
@@ -320,7 +323,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public IReadOnlyList<InstrumentKind> InstrumentsOf(Crew c) => (OutfitOf(c)?.Loadout ?? HopperOf(c)!.Loadout).Instruments;
     public bool CameraOn(Crew c) => OutfitOf(c)?.HasCamera ?? HopperOf(c)!.HasCamera;
     /// <summary>It can sweep something with a laser or a lidar (false: it has its dToF only).</summary>
-    public bool Sweeps(Crew c) => c.Unit.Lidar || LaserOn(c);
+    public bool Sweeps(Crew c) => LidarOn(c) || LaserOn(c);
+    public bool LidarOn(Crew c) => OutfitOf(c) is { HasLidar: true };
     public bool LaserOn(Crew c) => OutfitOf(c)?.HasLaser ?? HopperOf(c)!.HasLaser;
     /// <summary>Whether anybody's outfit is like that.</summary>
     public bool Anybody(Func<WalkerParams, bool> what)

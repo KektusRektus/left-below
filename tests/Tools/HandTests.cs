@@ -42,7 +42,7 @@ public class HandTests(ITestOutputHelper o)
         for (double end = w.Time + seconds; w.Time < end && until?.Invoke() != true;)
         {
             Mat3 r = Mat3.FromQuat(u.Attitude);
-            u.Hand!.Order(r.TransposeMultiply(to() - u.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(u.Params.Chassis), grip);
+            u.Hand!.Order(r.TransposeMultiply(to() - u.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(u.Params), grip);
             w.Run(0.02);
         }
     }

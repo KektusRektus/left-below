@@ -150,6 +150,50 @@ def rig():
     save("rig", out)
 
 
+# ================================================================ the small arm: the same build, with a gripper and nothing else
+
+
+@part
+def hand():
+    out = {}
+    b = out["base"] = Body()
+    b.turned("dark", (0, 0, 0), (0, 0, 1), [(0, 0), (0, 26), (3.5, 26), (4.5, 24.5), (4.5, 21), (8, 21)], 22, mats=["dark", "dark", "alu", "alu", "black"])
+    ring_of_bolts(b, (0, 0, 3.5), (0, 0, 1), 23.4, 6, 2)
+    b.turned("yellow", (0, 0, 8), (0, 0, 1), [(0, 20.5), (7, 20.5), (9.5, 18), (9.5, 0)], 22)
+    for s in (1, -1):
+        b.slab("yellow", [(-11, 0), (11, 0), (9, 17), (5, 22), (-5, 22), (-9, 17)], (0, s * 11.5, 16), (1, 0, 0), (0, 0, 1), (0, s, 0), 4)
+        ring_of_bolts(b, (0, s * 15.5, 32), (0, s, 0), 5.6, 5, 1.6)
+    b.rod("greydark", (-15, -6, 18), (-15, 6, 18), 6, 14, .8)
+    b.fins("greydark", (-15, 0, 18), (14.5, 10, 13), 4, along=1)
+    b.pipe("rubber", [(-19, 3, 20), (-24, 5, 12), (-21, 8, 4), (-15, 14, 2)], 1.4, 6)
+    out["upper"] = link(155, 18, 19, "yellow", 4.2)
+    out["fore"] = link(145, 15, 15.5, "yellow", 3.3)
+    w = out["wrist"] = Body()
+    w.rod("dark", (0, -10, 0), (0, 10, 0), 9, 18, 1)
+    ring_of_bolts(w, (0, 10, 0), (0, 1, 0), 5.8, 5, 1.5)
+    ring_of_bolts(w, (0, -10, 0), (0, -1, 0), 5.8, 5, 1.5)
+    w.rod("yellow", (3, 0, 0), (13, 0, 0), 8, 16, 1.2)
+    w.rod("alu", (13, 0, 0), (15.5, 0, 0), 8.6, 18, .6)
+    w.box("dark", (5, 0, 9), (10, 9, 6), 1)              # the camera's housing over it
+    w.rod("black", (9, 0, 9.6), (12, 0, 9.6), 2.6, 12, .4)
+    w.rod("glass", (12, 0, 9.6), (12.5, 0, 9.6), 1.9, 12)
+    for s in (1, -1): w.rod("white", (9.6, s * 3.4, 10.4), (11, s * 3.4, 10.4), .9, 8)
+    n = out["nose"] = Body()                               # from where the wrist ends
+    n.rod("greydark", (0, 0, 0), (9, 0, 0), 6.6, 16, .8)
+    n.fins("greydark", (4.5, 0, 0), (6, 14.5, 5), 3)
+    n.box("orange", (14, 0, 0), (11, 15, 13), 1.5)
+    n.box("dark", (20.5, 0, 0), (3.4, 10, 34), .8)
+    n.box("alu", (22.4, 0, 0), (.9, 4, 31), .2)
+    for s in (1, -1):
+        n.bolt((14, 7.5 * s, 0), (0, s, 0), 2, washer=False)
+        n.rod("steel", (20.5, 5, 13 * s), (20.5, 6, 13 * s), 1.7, 8)
+    f = out["finger"] = Body()                             # up; the lower one is it mirrored
+    f.box("steel", (24, 0, 3), (5, 7, 5.4), .6)
+    f.slab("steel", [(25.5, .8), (25.5, 5.8), (33, 4), (38.5, 2.2), (38.5, .4)], (0, -3, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 6)
+    for k in range(4): f.box("rubber", (28 + 3 * k, 0, .3), (2, 6.4, 1))
+    save("hand", out)
+
+
 # ================================================================ the concrete saw with the shears
 
 

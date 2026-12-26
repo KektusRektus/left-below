@@ -19,7 +19,7 @@ public sealed record Guide(string What, string How)
     public static IReadOnlyList<string> Opens(Tech t) => t.Id switch
     {
         PartCatalogue.Camera => new[] { "photographic evidence" },
-        PartCatalogue.Laser or "rover" => new[] { "survey" },
+        PartCatalogue.Laser or PartCatalogue.Lidar => new[] { "survey" },
         PartCatalogue.Arm => new[] { "recovery of a disabled unit", "flight recorder" },
         PartCatalogue.Shotgun or PartCatalogue.Autoloader or PartCatalogue.Flamer or PartCatalogue.Launcher or PartCatalogue.Turret or PartCatalogue.Mine => new[] { "clearing a level" },
         "geiger" or "environment" or "magnetometer" => new[] { "hazard logging on signal jobs" },
@@ -29,7 +29,7 @@ public sealed record Guide(string What, string How)
     public static readonly IReadOnlyDictionary<string, Guide> All = new Dictionary<string, Guide>
     {
         ["hopper"] = new("A one-legged jumper. Clears steps and rubble that stop wheels. Carries 30 g.", "W A S D hops that way on the screen, a right click on the map sends it there. C turns it once around to fill in the map. Every landing is heard."),
-        ["rover"] = new("Four wheels, a lidar and room for equipment. Quick and quiet, maps 10 m all round.", "W A S D drives, Q and E turn, SHIFT creeps. Steps over 3 cm stop it. N sends it back along its own track."),
+        ["rover"] = new("Four wheels and room for equipment. Quick and quiet, with a long range.", "W A S D drives, Q and E turn, SHIFT creeps. Steps over 3 cm stop it. N sends it back along its own track."),
         ["scout"] = new("A drone. Sees a whole level in minutes and lasts ten.", "H lands and takes off. I lets it explore by itself and come back. It can be heard everywhere. O docks it on a large unit, where it recharges."),
         ["tracks"] = new("Crosses rubble and wide gaps and does not mind recoil. Slow and loud.", "Drives like the rover. One small unit can ride on it: load it in the depot under BERTHS, O releases and docks."),
         ["walker"] = new("Four legs. Climbs steps, fits through narrow gaps, gets up by itself.", "G changes the gait, H raises it, SPACE lifts the front, CTRL forces a step it refuses."),
@@ -39,6 +39,7 @@ public sealed record Guide(string What, string How)
 
         ["firmware"] = new("An update for the arms: they do this job by themselves, faster than by hand.", "First do it by hand often enough: park at the thing, R, manual arm. Then buy the update here. In the bunker: R, and the job is in the list."),
         [PartCatalogue.Camera] = new("Sends a still every few seconds and puts boxes round what it recognises.", "Runs by itself. PGUP and PGDN tilt it with the sensors and weapons, F10 enlarges the picture, F6 sets how often. Its light can be seen, and pictures cost data."),
+        [PartCatalogue.Lidar] = new("Spins and maps 10 m all round, up and down as well. The map holds together better with one.", "Runs by itself. With an arm aboard it stands at the back, and the arm hides a part of its view. Settings under F6."),
         [PartCatalogue.Laser] = new("Sweeps a line of light over whatever stands ahead. Hundreds of points in a few seconds.", "Stand still, face the target, press Z. Z again stops it. Needs the camera to read the line."),
         ["thermal"] = new("A coarse picture of heat. Machines that run are warm, those that wait are not.", "Runs by itself, needs no light. The picture is in the INSTRUMENTS panel. F6 doubles its resolution."),
         ["sonar"] = new("Distance to the nearest thing ahead by sound. Also finds wires, roots and glass.", "Runs by itself. When it reads less than the dToF, something thin is in the way: stop and look."),

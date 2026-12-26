@@ -14,10 +14,11 @@ namespace LeftBelow.Sim.Play;
 /// <param name="Small">The hopper: nothing but small things can be strapped to it.</param>
 public readonly record struct Rack(double Payload, bool Camera, bool Strobe, bool Laser, ShotgunParams? Gun, bool Small)
 {
+    public bool Lidar { get; init; }
     /// <summary>What an arm's basket on it holds [kg].</summary>
     public double Basket { get; init; } = new ArmParams().Basket;
 
-    public static implicit operator Rack(WalkerParams p) => new(p.Chassis.Payload, p.HasCamera, p.Electronics.StrobeRange > 0, p.HasLaser, p.Shotgun, false);
+    public static implicit operator Rack(WalkerParams p) => new(p.Chassis.Payload, p.HasCamera, p.Electronics.StrobeRange > 0, p.HasLaser, p.Shotgun, false) { Lidar = p.HasLidar };
     public static implicit operator Rack(HopperParams p) => new(p.Payload, p.HasCamera, p.StrobeRange > 0, p.HasLaser, null, true);
 }
 
@@ -53,14 +54,14 @@ public sealed record PackItem(string Id, string Group)
     /// else needs to carry relays: they have a rack for them.</summary>
     public bool Fits(Rack unit) => Id switch
     {
-        PartCatalogue.Camera => !unit.Camera, PartCatalogue.Strobe => !unit.Strobe, PartCatalogue.Laser => !unit.Laser, PartCatalogue.Relay => unit.Small,
+        PartCatalogue.Camera => !unit.Camera, PartCatalogue.Strobe => !unit.Strobe, PartCatalogue.Laser => !unit.Laser, PartCatalogue.Lidar => !unit.Lidar && !unit.Small && unit.Payload >= Part.Mass, PartCatalogue.Relay => unit.Small,
         PartCatalogue.Shotgun => unit.Gun is null && !unit.Small, PartCatalogue.Cable => !unit.Small && unit.Payload >= CableParams.LeastPayload,
         PartCatalogue.Rig or PartCatalogue.Saw => !unit.Small && unit.Payload >= ArmParams.Of(Id)!.LeastPayload, _ => !unit.Small || Part.Instrument is not null,
     };
     /// <summary>The unit comes with it: on until the pack leaves it out (<see cref="Pack.Out"/>). It weighs nothing extra.</summary>
     public bool Fitted(Rack unit) => Id switch
     {
-        PartCatalogue.Camera => unit.Camera, PartCatalogue.Strobe => unit.Strobe, PartCatalogue.Laser => unit.Laser,
+        PartCatalogue.Camera => unit.Camera, PartCatalogue.Strobe => unit.Strobe, PartCatalogue.Laser => unit.Laser, PartCatalogue.Lidar => unit.Lidar,
         PartCatalogue.Shotgun => unit.Gun is { Shells: <= 1 }, _ => false,
     };
     /// <summary>It does nothing without this one.</summary>
@@ -72,7 +73,7 @@ public sealed record PackItem(string Id, string Group)
     /// <summary>In the order they are listed, and taken when not all of them fit.</summary>
     public static readonly PackItem[] All =
     {
-        new(PartCatalogue.Camera, "Instruments"), new(PartCatalogue.Laser, "Instruments"), Instrument(InstrumentKind.Microphone), Instrument(InstrumentKind.Sonar), Instrument(InstrumentKind.Environment), Instrument(InstrumentKind.Magnetometer),
+        new(PartCatalogue.Camera, "Instruments"), new(PartCatalogue.Laser, "Instruments"), new(PartCatalogue.Lidar, "Instruments"), Instrument(InstrumentKind.Microphone), Instrument(InstrumentKind.Sonar), Instrument(InstrumentKind.Environment), Instrument(InstrumentKind.Magnetometer),
         Instrument(InstrumentKind.Geiger), Instrument(InstrumentKind.Rangefinder), Instrument(InstrumentKind.Thermal), Instrument(InstrumentKind.Radar), Instrument(InstrumentKind.WallRadar),
         new(PartCatalogue.Relay, "Tools"), new(PartCatalogue.Strobe, "Tools"), new(PartCatalogue.Arm, "Tools"), new(PartCatalogue.Rig, "Tools"), new(PartCatalogue.Saw, "Tools"), new(PartCatalogue.Utility, "Tools"), new(PartCatalogue.Sounder, "Tools"), new(PartCatalogue.Fibre, "Tools"), new(PartCatalogue.Cable, "Tools"),
         new(PartCatalogue.Charge, "Tools"), new(PartCatalogue.Decoy, "Tools"), new(PartCatalogue.Siren, "Tools"),
@@ -217,11 +218,11 @@ public sealed record Pack
         return l;
     }
 
-    /// <summary>What of it is a part of its own (camera, laser, strobe, relays) [kg].</summary>
+    /// <summary>What of it is a part of its own (camera, laser, lidar, strobe, relays) [kg].</summary>
     private double Loose(Rack unit)
     {
         double m = 0;
-        foreach (string id in new[] { PartCatalogue.Camera, PartCatalogue.Laser, PartCatalogue.Strobe, PartCatalogue.Relay })
+        foreach (string id in new[] { PartCatalogue.Camera, PartCatalogue.Laser, PartCatalogue.Lidar, PartCatalogue.Strobe, PartCatalogue.Relay })
             if (PackItem.Find(id) is { } i && i.Fits(unit)) m += Count(i) * i.Part.Mass;
         return m;
     }
@@ -260,7 +261,8 @@ public sealed record Pack
         ShotgunParams? gun = Has(PartCatalogue.Autoloader) ? ShotgunParams.Autoloader : Has(PartCatalogue.Shotgun) ? new ShotgunParams() : null;
         Vec3 s = unit.Chassis.BodySize;
         double strobe = !Wears(PartCatalogue.Strobe) ? 0 : unit.Electronics.StrobeRange > 0 ? unit.Electronics.StrobeRange : new HopperParams().StrobeRange;
-        WalkerParams on = (unit with { HasCamera = Wears(PartCatalogue.Camera), HasLaser = Wears(PartCatalogue.Laser), Electronics = unit.Electronics with { StrobeRange = strobe } }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        WalkerParams on = (unit with { HasCamera = Wears(PartCatalogue.Camera), HasLaser = Wears(PartCatalogue.Laser), HasLidar = Wears(PartCatalogue.Lidar), Electronics = unit.Electronics with { StrobeRange = strobe } }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        if (load.Arm is not null) on = on.LidarBehind();
         return gun is null && p.Out.Contains(PartCatalogue.Shotgun) ? on with { Shotgun = null } : on;
     }
 
