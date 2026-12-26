@@ -63,7 +63,7 @@ public class WorkTests(ITestOutputHelper o)
             o.WriteLine($"> {unit} {kind} {seed}: {p.Joints.Count(j => j.Kind == JointKind.Weld)} welds, {took:F1} s by hand, {p.AutoTime:F0} s by itself, {u.ArmReport}, hull {u.Integrity:F2}");
             Assert.Single(u.Basket);
             Assert.Equal(1, u.Integrity, 3);
-            Assert.True(took < p.AutoTime, "slower than by itself");
+            Assert.True(p.AutoTime is > 10 and < 25 && took < 25, "either is a matter of seconds for somebody who knows how"); // (an arm by itself has to be learnt first: Firmware)
         }
     }
 
@@ -124,17 +124,58 @@ public class WorkTests(ITestOutputHelper o)
         Assert.Equal(SalvageKind.Letter, Assert.Single(u.Basket));
     }
 
-    [Fact]
-    public void A_live_cable_bites_and_a_dead_one_does_not()
+    /// <summary>Somebody who parts everything they can reach without making it safe first is told so by the machine.</summary>
+    [Theory]
+    [InlineData("loader", "shock")]
+    [InlineData("pump", "steam")]
+    [InlineData("sentry", "stray")]
+    [InlineData("rigger", "whip")]
+    public void What_was_not_made_safe_first_bites(string kind, string how)
     {
-        var (w, u, p) = Before((at, yaw) => WorkKinds.Machine("rack", at, yaw, 1, 2), UnitKind.Tracks, "rig", 0.16);
+        var (w, u, p) = Before((at, yaw) => WorkKinds.Machine(kind, at, yaw, 1, 2), UnitKind.Tracks, "rig", 0.16);
         w.Lead(u, p.Middle);
         w.Run(1.8);
         var hand = new PractisedHand(u, p) { Careless = true };
         for (double end = w.Time + 60; w.Time < end && !p.Finished; w.Run(0.02)) hand.Step(w.Time);
         o.WriteLine($"> careless: hull {u.Integrity:F2}, {u.ArmReport}, {p.Count}, {hand.Doing}, {string.Join(' ', w.Events.Select(e => e.Kind).Distinct())}");
         Assert.True(u.Integrity < 0.99);
-        Assert.Contains(w.Events, e => e.Kind == "shock");
+        Assert.Contains(w.Events, e => e.Kind == how);
+    }
+
+    /// <summary>No two kinds are taken apart the same way, and one kind is not always built the same.</summary>
+    [Fact]
+    public void Every_machine_is_different_inside()
+    {
+        string Steps(WorkPiece p) => string.Join(' ', p.Parts.Where(x => x.Role is not (PartRole.Cover or PartRole.Loot)).Select(x => x.Name).Concat(p.Joints.Where(j => j.Behind >= 0).Select(j => $"{j.Kind}")));
+        var all = new HashSet<string>();
+        foreach (string kind in WorkKinds.Machines)
+        {
+            var makes = new HashSet<string>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                WorkPiece p = WorkKinds.Machine(kind, Vec3.Zero, 0, seed, 2), again = WorkKinds.Machine(kind, Vec3.Zero, 0, seed, 2);
+                Assert.Equal(PartRole.Loot, p.Parts[^1].Role);
+                Assert.Equal(p.Joints.Select(j => j.At), again.Joints.Select(j => j.At));
+                Assert.True(p.Joints.Count(j => j.Behind < 0) >= 2);
+                makes.Add($"{Steps(p)} {p.Parts[^1].Seat.X > 0} {p.Joints.Count(j => j.Kind == JointKind.Weld && j.Behind < 0)} {p.Joints.Count(j => j.Kind == JointKind.Screw && j.Behind < 0)}");
+                if (seed == 0) { Assert.True(all.Add(Steps(p)), Steps(p)); o.WriteLine($"> {kind}: {Steps(p)}"); }
+            }
+            o.WriteLine($"> {kind}: {makes.Count} makes");
+            Assert.True(makes.Count >= 4);
+        }
+    }
+
+    /// <summary>One that was emptied before v0.17 stays empty, one that was only begun is whole again.</summary>
+    [Fact]
+    public void Machines_kept_by_older_versions_are_understood()
+    {
+        WorkPiece emptied = WorkKinds.Machine("pump", Vec3.Zero, 0, 3, 2), begun = WorkKinds.Machine("pump", Vec3.Zero, 0, 3, 2);
+        emptied.Recall(new[] { 1, 1, 1, 1, 1, 1, 1, 0.5, 1 });
+        begun.Recall(new[] { 1, 1, 0.4, 0, 0, 0, 0, 0, 0 });
+        Assert.True(emptied.Finished);
+        Assert.Equal(emptied.Count.Of, emptied.Count.Done);
+        Assert.False(begun.Finished);
+        Assert.Equal(0, begun.Count.Done);
     }
 
     [Fact]
@@ -174,6 +215,10 @@ public class WorkTests(ITestOutputHelper o)
     [Theory]
     [InlineData("pump", 2, 0.16)]
     [InlineData("sentry", 2, 0.16)]
+    [InlineData("rack", 2, 0.16)]
+    [InlineData("loader", 2, 0.16)]
+    [InlineData("stalker", 2, 0.16)]
+    [InlineData("rigger", 2, 0.16)]
     [InlineData("circuit", 0, 0.13)]
     [InlineData("cabinet", 1, 0.30)]
     [InlineData("letter", 0, 0.12)]

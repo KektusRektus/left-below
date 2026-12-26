@@ -229,19 +229,51 @@ def saw():
 OW, OH, OD = 200.0, 130.0, 110.0
 
 
-def cavity(b, zc, y, mat="dark", back="greydark"):
-    """The inside of the opening, seen from the front (at y), and what is bolted to its back."""
-    x, h = OW / 2, OH / 2
+def cavity(b, zc, y, kind, mat="dark", back="greydark"):
+    """The inside of the opening, seen from the front (at y), and what is bolted to its back: every kind of machine has something else there."""
+    x, h, d = OW / 2, OH / 2, y - OD
     for s in (1, -1):
-        b.face(mat, (s * x, y, zc - h), (s * x, y, zc + h), (s * x, y - OD, zc + h), (s * x, y - OD, zc - h))
-        b.face(mat, (-x, y, zc + s * h), (x, y, zc + s * h), (x, y - OD, zc + s * h), (-x, y - OD, zc + s * h))
-    b.face(back, (-x, y - OD, zc - h), (x, y - OD, zc - h), (x, y - OD, zc + h), (-x, y - OD, zc + h))
-    b.box("green", (62, y - OD + 5, zc + 26), (56, 3, 62), 0)
-    for i in range(3):
-        for k in range(2): b.box("black", (46 + 16 * i, y - OD + 9, zc + 12 + 26 * k), (11, 6, 15), 1)
-    for i in range(4): b.rod("brass", (40 + 14 * i, y - OD + 5, zc - 1), (40 + 14 * i, y - OD + 11, zc - 1), 2.4, 8)
-    b.pipe("black", [(-96, y - 80, zc + 44), (-50, y - 84, zc + 52), (0, y - 86, zc + 46), (36, y - 92, zc + 50)], 3.2, 6)
-    b.pipe("rust", [(-96, y - 88, zc + 30), (-40, y - 96, zc + 36), (30, y - 98, zc + 34)], 2.6, 6)
+        b.face(mat, (s * x, y, zc - h), (s * x, y, zc + h), (s * x, d, zc + h), (s * x, d, zc - h))
+        b.face(mat, (-x, y, zc + s * h), (x, y, zc + s * h), (x, d, zc + s * h), (-x, d, zc + s * h))
+    b.face(back, (-x, d, zc - h), (x, d, zc - h), (x, d, zc + h), (-x, d, zc + h))
+    if kind == "loader":                                   # terminals and thick leads
+        b.box("cream", (0, d + 6, zc + 48), (180, 12, 16), 1)
+        for k in range(6): b.bolt((-75 + 30 * k, d + 12, zc + 48), (0, 1, 0), 4, "brass")
+        for k in range(3): b.pipe("red" if k == 1 else "black", [(-60 + 46 * k, d + 14, zc + 44), (-66 + 46 * k, d + 20, zc + 10), (-50 + 40 * k, d + 10, zc - 62)], 5, 7)
+        b.fins("alu", (0, d + 5, zc - 20), (150, 10, 50), 14)
+    elif kind == "stalker":                                # small boards, thin coaxial lines
+        for a, c, w, t in ((-52, 24, 70, 50), (40, 30, 80, 40), (30, -28, 96, 52), (-62, -34, 50, 40)):
+            b.box("green", (a, d + 4, zc + c), (w, 2, t))
+            for k in range(3): b.box("black", (a - w * .3 + w * .3 * k, d + 6.5, zc + c + (6 if k % 2 else -6)), (12, 3, 12), .6)
+            b.rod("gold", (a + w * .38, d + 5, zc + c), (a + w * .38, d + 10, zc + c), 3, 8)
+        for k in range(4): b.pipe("gold" if k % 2 else "white", [(-26, d + 9, zc + 24 - 6 * k), (6, d + 18, zc + 6 - 8 * k), (62, d + 9, zc + 30 - 16 * k)], 1.4, 6)
+    elif kind == "rigger":                                 # the gear of the drum in its grease
+        for r, m, at in ((56, "worn", (-24, 0)), (26, "steel", (54, 16))):
+            cx, cz = at
+            n = int(r * .5)
+            b.turned(m, (cx, d + 1, zc + cz), (0, 1, 0), [(0, r), (12, r), (12, r * .72), (8, r * .7), (8, 14), (15, 14), (15, 0)], 28)
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                b.box(m, (cx + (r + 2) * math.cos(a), d + 7, zc + cz + (r + 2) * math.sin(a)), (5, 12, 5))
+            ring_of_bolts(b, (cx, d + 9, zc + cz), (0, 1, 0), r * .5, 5, 3.4)
+        for a, c in ((-70, -44), (30, -50), (70, -30)): b.turned("soot", (a, d + .5, zc + c), (0, 1, 0), [(0, 15), (1.4, 10), (1.4, 0)], 9)
+    elif kind == "sentry":                                 # the guide of the belt, a recoil spring, the trigger coil
+        for s in (1, -1): b.box("steel", (0, d + 14, zc + 44 + s * 13), (190, 28, 3))
+        for k in range(22): b.tube("steel", (-84 + 6 * k, d + 22, zc - 4), (-81 + 6 * k, d + 22, zc - 4), 12, 9.5, 12)
+        b.rod("alu", (-92, d + 22, zc - 4), (60, d + 22, zc - 4), 6, 10)
+        b.rod("copper", (62, d + 20, zc - 4), (92, d + 20, zc - 4), 17, 16, 1)
+        b.box("olive", (-40, d + 8, zc - 46), (90, 16, 26), 2)
+    elif kind == "pump":                                   # pipework
+        for c, r, m in ((40, 11, "rust"), (4, 14, "bluegrey"), (-40, 9, "copper")):
+            b.rod(m, (-x, d + r + 3, zc + c), (x, d + r + 3, zc + c), r, 14)
+            for a in (-54, 52): b.rod("worn", (a - 5, d + r + 3, zc + c), (a + 5, d + r + 3, zc + c), r + 6, 14, 1)
+        b.rod("bluegrey", (8, d + 17, zc + 44), (8, d + 17, zc - 44), 8, 12)
+    else:                                                  # a backplane with its rows of sockets
+        b.box("green", (0, d + 2, zc), (194, 3, 124))
+        for k in range(9):
+            b.box("cream" if k % 3 else "black", (-80 + 20 * k, d + 7, zc + 4), (8, 8, 96), 1)
+            for q in range(5): b.box("gold", (-80 + 20 * k, d + 11.3, zc - 36 + 20 * q), (3, .8, 10))
+        b.pipe("black", [(-96, d + 14, zc - 54), (0, d + 20, zc - 58), (96, d + 14, zc - 54)], 4, 7)
 
 
 def front(b, mat, zc, y, w, z0, z1, thick=6):
@@ -286,7 +318,7 @@ def housings():
     b = out["loader"] = Body()
     y = 120.0
     front(b, "hazard", 150, y, 300, 30, 260)
-    cavity(b, 150, y - 6)
+    cavity(b, 150, y - 6, "loader")
     b.box("hazard", (0, -3, 145), (300, 234, 230), 10, but="+y")
     b.box("dark", (0, 0, 22), (270, 210, 16))
     for s in (1, -1):
@@ -306,7 +338,7 @@ def housings():
     b = out["stalker"] = Body()
     y = 95.0
     front(b, "olive", 130, y, 280, 40, 215)
-    cavity(b, 130, y - 6)
+    cavity(b, 130, y - 6, "stalker")
     b.box("olive", (0, -3, 127), (280, 184, 175), 22, but="+y")
     b.box("dark", (0, -4, 34), (190, 120, 16), 3)
     b.box("dark", (0, -4, 13), (150, 90, 26), 5)
@@ -322,7 +354,7 @@ def housings():
     b = out["rigger"] = Body()
     y = 95.0
     front(b, "worn", 125, y, 270, 42, 206)
-    cavity(b, 125, y - 6)
+    cavity(b, 125, y - 6, "rigger")
     b.box("worn", (0, 26, 124), (270, 126, 164), 6, but="+y")
     b.rod("rust", (-104, -100, 104), (104, -100, 104), 58, 22)
     for k in range(13): b.tube("dark" if k % 2 else "soot", (-100 + 16 * k, -100, 104), (-92 + 16 * k, -100, 104), 64 + (k * 7 % 5), 50, 18)
@@ -336,7 +368,7 @@ def housings():
     b = out["sentry"] = Body()
     y = 85.0
     front(b, "olive", 145, y, 262, 62, 226)
-    cavity(b, 145, y - 6)
+    cavity(b, 145, y - 6, "sentry")
     b.box("olive", (0, 20, 144), (262, 124, 164), 5, but="+y")
     b.rod("dark", (0, -90, 0), (0, -90, 14), 128, 28, 3)
     ring_of_bolts(b, (0, -90, 14), (0, 0, 1), 108, 8, 8)
@@ -350,7 +382,7 @@ def housings():
     b = out["pump"] = Body()
     y = 130.0
     front(b, "blue", 150, y, 300, 34, 262)
-    cavity(b, 150, y - 6)
+    cavity(b, 150, y - 6, "pump")
     b.box("blue", (0, 58, 148), (300, 132, 228), 8, but="+y")
     b.box("greydark", (40, 0, 17), (470, 290, 34), 5)
     b.rod("blue", (-60, -60, 170), (120, -60, 170), 78, 26, 6)
@@ -374,7 +406,7 @@ def housings():
     b = out["rack"] = Body()
     y = 200.0
     front(b, "greydark", 170, y, 440, 50, 880)
-    cavity(b, 170, y - 6)
+    cavity(b, 170, y - 6, "rack")
     b.box("greydark", (0, -3, 465), (440, 394, 830), 6, but="+y")
     b.box("black", (0, 0, 25), (400, 360, 50), 4)
     for k in range(5):
@@ -450,6 +482,91 @@ def fittings():
     b.rod("red", (0, 22, 0), (0, 30, 0), 8, 12, 1)
     b.tube("steel", (0, -2, 0), (0, 5, 0), 12, 5.6, 16)
     save("fittings", out)
+
+
+@part
+def insides():
+    """What stands between the cover and the find, and is different in every machine. From where it is fixed; out along y."""
+    out = {}
+    b = out["knife"] = Body()                              # the main switch of a power unit: a blade between copper jaws
+    b.box("cream", (0, -34, 0), (40, 8, 46), 2)
+    for s in (1, -1): b.box("copper", (0, -22, s * 14), (14, 18, 3))
+    b.box("copper", (0, -10, 0), (12, 34, 4))
+    b.box("black", (0, 14, 0), (16, 16, 12), 2)
+    b.rod("red", (-26, 28, 0), (26, 28, 0), 7, 12, 2)
+    b.rod("black", (0, 18, 0), (0, 28, 0), 6, 10)
+    b = out["busbar"] = Body()                             # a copper bar on two studs, tabs down to what it feeds
+    b.box("copper", (0, 0, 0), (172, 4, 17), 1)
+    for s in (1, -1):
+        b.box("copper", (s * 26, 0, -20), (15, 3, 26), .8)
+        b.rod("cream", (s * 75, -26, 0), (s * 75, -2, 0), 9, 12, 1)
+        b.box("red", (s * 50, 0, 0), (18, 5, 18), .6)
+    b.box("cream", (0, 9, 0), (52, 14, 9), 2)
+    b = out["board"] = Body()                              # the camera's board, across the opening
+    b.box("green", (0, 0, 0), (168, 2, 92))
+    for a, c, w, t in ((-50, 18, 30, 30), (6, 22, 22, 22), (52, 14, 26, 38), (-54, -26, 24, 16), (44, -28, 40, 14)):
+        b.box("black", (a, 3, c), (w, 4, t), .8)
+        b.box("white", (a, 5.2, c - t * .2), (w * .5, .3, 1.4))
+    for k in range(9): b.box("gold", (-36 + 9 * k, 1.6, -41), (5, 1, 7))
+    for k in range(5): b.rod("alu", (-30 + 12 * k, 1, 2), (-30 + 12 * k, 8, 2), 4, 10, .6)
+    for s in (1, -1):
+        for q in (1, -1): b.rod("gold", (s * 78, -9, q * 40), (s * 78, 2.4, q * 40), 3.4, 8)
+    b.box("cream", (0, 8, -18), (46, 13, 7), 1.5)
+    b = out["brake"] = Body()                              # the brake of a cable drum: a lever on a spring
+    b.box("worn", (0, -34, 0), (44, 10, 30), 2)
+    for k in range(6): b.tube("steel", (0, -28 + 7 * k, 0), (0, -25 + 7 * k, 0), 10, 7.6, 12)
+    b.rod("alu", (0, -40, 0), (0, 22, 0), 5, 10)
+    b.box("hazard", (0, 29, 0), (58, 13, 13), 3)
+    for s in (1, -1): b.box("black", (s * 14, 29.2, 0), (8, 13.4, 13.4), 3)
+    for n, open_ in (("strap", False), ("strap_cut", True)):   # a steel band across the opening
+        b = out[n] = Body()
+        for s in (1, -1):
+            b.box("dark", (s * 91, -3, 0), (15, 10, 26), 2)
+            b.bolt((s * 91, 2, 0), (0, 1, 0), 4.5)
+            if open_:
+                b.pipe("steel", [(s * 84, 0, 0), (s * 62, 4, 0), (s * 52, 16, 2)], 1.6, 6)
+                b.slab("steel", [(0, -9), (30, -9), (30, 9), (0, 9)], (s * 84, 0, 0), norm((-s * 1, .4, 0)), (0, 0, 1), norm((s * .4, 1, 0)), 1.4)
+            else: b.box("steel", (s * 42, 0, 0), (84, 1.6, 18))
+        if not open_: b.box("rust", (34, 1, 0), (20, .6, 18))
+    b = out["pin"] = Body()                                # the safety pin of a gun: a ring and a red ribbon
+    b.box("dark", (0, -30, 0), (34, 18, 34), 2)
+    b.rod("alu", (0, -44, 0), (0, 14, 0), 4, 10)
+    for k in range(18):
+        a, c = 2 * math.pi * k / 18, 2 * math.pi * (k + 1) / 18
+        b.rod("steel", (18 * math.cos(a), 30 + 16 * math.sin(a), 0), (18 * math.cos(c), 30 + 16 * math.sin(c), 0), 2.6, 7)
+    b.box("red", (0, 12, -20), (16, 1.2, 38))
+    b.box("white", (0, 12.8, -16), (12, .4, 5))
+    b = out["belt"] = Body()                               # nine rounds in their links
+    for k in range(9):
+        x = -72 + 18 * k
+        b.turned("brass", (x, -26, 0), (0, 1, 0), [(0, 0), (0, 7), (2, 7), (2.6, 6), (3.6, 6), (4.4, 7), (32, 7), (36, 5.4), (40, 5.4)], 12)
+        b.turned("copper", (x, 14, 0), (0, 1, 0), [(0, 5), (8, 4.4), (15, 2), (17, 0)], 12)
+        for q in (-12, 4): b.tube("dark", (x, q, 0), (x, q + 6, 0), 8.6, 7.2, 12)
+        if k: b.box("dark", (x - 9, -4, 0), (6, 20, 3))
+    b.box("dark", (0, 30, 6), (44, 10, 4), 1)
+    b = out["valve"] = Body()                              # a cock with a yellow lever
+    b.rod("brass", (0, -44, 0), (0, -14, 0), 13, 6)
+    b.rod("brass", (0, -14, 0), (0, 4, 0), 8, 12, 1)
+    b.rod("steel", (0, 0, 0), (0, 26, 0), 5, 10)
+    b.box("yellow", (0, 30, 0), (60, 8, 12), 2.5)
+    b.bolt((0, 34, 0), (0, 1, 0), 3.4, washer=False)
+    b = out["filter"] = Body()                             # a cartridge that is pulled out by its bail
+    b.rod("white", (0, -44, 0), (0, 28, 0), 21, 18, 2)
+    for k in range(12): b.rod("grey", (21.3 * math.cos(math.pi * k / 6), -40, 21.3 * math.sin(math.pi * k / 6)), (21.3 * math.cos(math.pi * k / 6), 22, 21.3 * math.sin(math.pi * k / 6)), 1.3, 5)
+    b.rod("blue", (0, 24, 0), (0, 31, 0), 23.5, 18, 1.5)
+    b.pipe("steel", [(-15, 31, 0), (-13, 42, 0), (0, 47, 0), (13, 42, 0), (15, 31, 0)], 2.6, 7)
+    b.box("rust", (4, 31.4, -12), (14, .6, 8))
+    for n, seed in (("card_a", 1), ("card_b", 2), ("card_c", 3)):   # boards on edge, in their rails
+        rnd = random.Random(seed)
+        b = out[n] = Body()
+        b.box("green" if seed != 2 else "blue", (0, 0, 0), (2, 92, 108))
+        for s in (1, -1): b.box("alu", (0, 0, s * 57), (8, 96, 4))
+        for k in range(8): b.box("black", (3 if seed != 3 else -3, rnd.uniform(-34, 30), -44 + 12.5 * k), (4, rnd.uniform(10, 26), 8), .6)
+        b.box("alu", (0, 45, 0), (13, 3, 112), .8)
+        for s in (1, -1): b.box("red" if s > 0 else "cream", (0, 48, s * 46), (10, 6, 14), 1.5)
+        b.box("cream", (0, 52, 0), (7, 14, 44), 2)
+        for k in range(3): b.rod("lamp_green" if seed == 1 and k == 0 else "soot", (0, 46, 26 + 5 * k), (0, 48.5, 26 + 5 * k), 1.6, 6)
+    save("insides", out)
 
 
 # ================================================================ what comes out: every kind of find

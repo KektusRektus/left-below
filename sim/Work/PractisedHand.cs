@@ -16,7 +16,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
     /// <summary>How hard it leans on its blades: how far beyond the tip it aims [m].</summary>
     public double Lean { get; init; } = 0.017;
 
-    /// <summary>It cuts cables without looking whether they are live.</summary>
+    /// <summary>It parts whatever it can without looking whether that is live.</summary>
     public bool Careless { get; init; }
 
     /// <summary>What it is doing, for a report.</summary>
@@ -52,10 +52,11 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
             return;
         }
         // whatever it was at stays the thing to do until it is done
-        if ((Careless ? Hasty() : null) is { } cable) { Snip(cable, h, out_, To, time); return; }
-        if (w.Next() is not { } n) { To(h.Tip, false, h.Tool); return; }
-        Joint? j = null;
-        foreach (Joint o in w.Joints) if (w.Ready(o) && (w.World(o.Next) - n.At).Length < 1e-9) j = o;
+        Joint? hasty = Careless ? Hasty() : null;
+        (Vec3 At, HandTool Tool, string What)? next = hasty is { } sure ? (w.World(sure.Next), sure.Tool, "part") : w.Next();
+        if (next is not { } n) { To(h.Tip, false, h.Tool); return; }
+        Joint? j = hasty;
+        if (j is null) foreach (Joint o in w.Joints) if (w.Ready(o) && (w.World(o.Next) - n.At).Length < 1e-9) j = o;
         if (j is null)
         {
             Begin(n.What, time);
@@ -104,7 +105,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
 
     private Joint? Hasty()
     {
-        foreach (Joint j in w.Joints) if (j.Kind == JointKind.Cable && w.Ready(j)) return j;
+        foreach (Joint j in w.Joints) if (j.LiveBy >= 0 && w.Ready(j)) return j;
         return null;
     }
 

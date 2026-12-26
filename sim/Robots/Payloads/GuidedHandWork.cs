@@ -42,8 +42,8 @@ public sealed partial class GuidedHand
     public WorkPiece? PartOf => Part is null ? null : _of;
     /// <summary>What it is at (null: nothing near).</summary>
     public WorkPiece? At { get; private set; }
-    /// <summary>It cut something under current.</summary>
-    internal Action<Vec3>? Shocked { get; init; }
+    /// <summary>It parted something that was still live.</summary>
+    internal Action<Vec3, Peril>? Shocked { get; init; }
     /// <summary>It let go of a part that was out of its place.</summary>
     internal Action<WorkPiece, WorkPart>? Released { get; init; }
 
@@ -221,6 +221,7 @@ public sealed partial class GuidedHand
         w.Bits.Add(new Bit { Model = ("fittings", "screw"), At = w.World(on.At + on.Out * (ScrewOut + 0.008)), Turn = w.Turn, Speed = w.Turn * on.Out * 0.25 });
         w.Moving = true;
         heard(new Sound("screw_out", Tip, 0.3));
+        if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
         return f;
     }
 
@@ -290,6 +291,7 @@ public sealed partial class GuidedHand
             Array.Fill(on.Cut, 1);
             on.Done = true;
             heard(new Sound("cut_through", Tip, 0.5));
+            if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
         }
         return f;
     }
@@ -328,7 +330,7 @@ public sealed partial class GuidedHand
         on.Done = true;
         w.Version++;
         heard(new Sound(kind == JointKind.Bar ? "bar_cut" : "snip", Tip, kind == JointKind.Bar ? 1 : 0.25));
-        if (w.Live(on)) Shocked?.Invoke(Tip);
+        if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
         return f;
     }
 

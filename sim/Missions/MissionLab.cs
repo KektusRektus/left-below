@@ -29,7 +29,7 @@ public sealed partial class Mission
     /// <summary>What else there is to work on in the lab. Once done it is put back as soon as nobody is at it any more.</summary>
     public IReadOnlyList<Work.WorkPiece> Bench => _bench;
     private readonly List<Work.WorkPiece> _bench = new();
-    private static readonly string[] BenchNames = { "bricked-up doorway", "pump set, screws", "gun post, welds", "door circuit", "filing cabinet", "letter" };
+    private static readonly string[] BenchNames = { "bricked-up doorway", "pump set, screws", "gun post, welds", "door circuit", "filing cabinet", "letter", "equipment rack", "power unit", "sensor head", "cable drum" };
     private double[] _benchAt = Array.Empty<double>(), _benchBest = Array.Empty<double>();
     public double? BestOf(int bench) => _benchBest[bench] is < 1e9 and var b ? b : null;
 
@@ -57,6 +57,7 @@ public sealed partial class Mission
             _bench.Add(i switch
             {
                 1 => Work.WorkKinds.Machine("pump", foot, yaw, 3), 2 => Work.WorkKinds.Machine("sentry", foot, yaw, 5, 2), 3 => Work.WorkKinds.Circuit(On(0, 0, 0.05), yaw, -1), 4 => Work.WorkKinds.Cabinet(foot, yaw),
+                6 => Work.WorkKinds.Machine("rack", foot, yaw, 4, 2), 7 => Work.WorkKinds.Machine("loader", foot, yaw, 6, 2), 8 => Work.WorkKinds.Machine("stalker", foot, yaw, 7, 2), 9 => Work.WorkKinds.Machine("rigger", foot, yaw, 8, 2),
                 5 => Work.WorkKinds.Letter(On(0, 0.035, 0.18), turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitX, 0.7))), _ => Work.WorkKinds.Wall(foot, yaw, 1),
             });
             _benchNames.Add(BenchNames[i]);

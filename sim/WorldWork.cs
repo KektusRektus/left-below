@@ -314,15 +314,20 @@ public sealed partial class World
         w.OnFinished?.Invoke();
     }
 
-    /// <summary>It cut something under current.</summary>
-    private void Shock(WalkerRobot w, Vec3 at)
+    /// <summary>It parted something that was still live: a cable under current, a hose under pressure, a band under tension, a gun's trigger.</summary>
+    private void Shock(WalkerRobot w, Vec3 at, Peril how)
     {
-        w.Hurt(0.05);
-        if (w.Radio is { } r) r.JamUntil = Time + 1.2;
-        w.ArmReport = "ARM: cable was live. Pull the isolator first";
-        Report(new WorldEvent(Time, "shock", at, 0.8));
-        Noise(at, 9);
-        _hazards?.Ignite(at, this);
+        w.Hurt(how switch { Peril.Spring => 0.08, Peril.Round => 0.04, _ => 0.05 });
+        w.ArmReport = how switch
+        {
+            Peril.Steam => "ARM: hose was under pressure. Close the valve first", Peril.Spring => "ARM: band was under tension. Release the brake first",
+            Peril.Round => "ARM: gun fired. Pull the safety pin first", _ => "ARM: cable was live. Pull the isolator first",
+        };
+        Report(new WorldEvent(Time, how switch { Peril.Steam => "steam", Peril.Spring => "whip", Peril.Round => "stray", _ => "shock" }, at, 0.8));
+        Noise(at, how switch { Peril.Round => 25, Peril.Spring => 12, _ => 9 });
+        if (how == Peril.Round) Shine(new Glow(GlowKind.Muzzle, at, 0.07, Time));
+        if (how == Peril.Current && w.Radio is { } r) r.JamUntil = Time + 1.2;
+        if (how is Peril.Current or Peril.Round) _hazards?.Ignite(at, this);
     }
 
     /// <summary>A blast opens what is thin enough.</summary>

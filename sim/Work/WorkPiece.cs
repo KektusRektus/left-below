@@ -23,6 +23,19 @@ public enum JointKind
     Bar,
 }
 
+/// <summary>What happens to whoever parts something that was still live.</summary>
+public enum Peril
+{
+    /// <summary>It is under current.</summary>
+    Current,
+    /// <summary>Hot water under pressure.</summary>
+    Steam,
+    /// <summary>It is wound up.</summary>
+    Spring,
+    /// <summary>It fires.</summary>
+    Round,
+}
+
 /// <summary>One thing that has to go before something comes loose. Everything in the frame of its <see cref="WorkPiece"/> [m].</summary>
 public sealed class Joint
 {
@@ -36,8 +49,11 @@ public sealed class Joint
     public int Behind { get; init; } = -1;
     /// <summary>A bar: the line it crosses, which has to be open there first (-1: none).</summary>
     public int Across { get; init; } = -1;
-    /// <summary>A cable: under current until this part is pulled (-1: dead).</summary>
+    /// <summary>It bites until this part is pulled (-1: it does not), and how.</summary>
     public int LiveBy { get; init; } = -1;
+    public Peril Peril { get; init; }
+    /// <summary>A line: what is cut, and what is left of it then (null: a weld, and nothing).</summary>
+    public (string File, string Whole, string Parted)? Band { get; init; }
     /// <summary>A line: how deep it has to go [m].</summary>
     public double Deep { get; init; } = 0.006;
     /// <summary>A cable or a bar: the points it runs through, how thick it is [m] and its colour.</summary>
@@ -101,7 +117,7 @@ public enum PartState
 }
 
 /// <summary>What a part is for.</summary>
-public enum PartRole { Cover, Loot, Isolator, Drawer, Paper, Fuse, Burnt, Plug, Block, Bystander }
+public enum PartRole { Cover, Loot, Isolator, Drawer, Paper, Fuse, Burnt, Plug, Block, Bystander, Piece }
 
 /// <summary>Something fingers can take hold of and pull out of a <see cref="WorkPiece"/>. In its frame [m].</summary>
 public sealed class WorkPart
@@ -351,7 +367,14 @@ public sealed class WorkPiece
     /// <summary>Puts it the way <see cref="Keep"/> found it.</summary>
     public void Recall(IReadOnlyList<double> was)
     {
-        if (was.Count != Joints.Count + Parts.Count) return;
+        if (was.Count != Joints.Count + Parts.Count)
+        {
+            // it was another make of machine when it was kept: whether it was emptied is what matters
+            if (was.Count == 0 || Parts.Count == 0 || Parts[^1].Role != PartRole.Loot || was[^1] < 1) return;
+            var all = new double[Joints.Count + Parts.Count];
+            Array.Fill(all, 1);
+            was = all;
+        }
         for (int i = 0; i < Joints.Count; i++)
         {
             Joint j = Joints[i];
@@ -364,7 +387,7 @@ public sealed class WorkPiece
         {
             WorkPart p = Parts[i];
             double w = was[Joints.Count + i];
-            if (p.Stays) p.Out = 2 * w * p.Travel;
+            if (p.Stays) p.Out = Math.Min(1, 2 * w) * p.Travel;
             else p.State = w >= 2 ? PartState.Plugged : w < 1 ? PartState.Seated : p.Role == PartRole.Bystander ? PartState.Lying : PartState.Gone;
             if (p.Role == PartRole.Block && w >= 1) Side = w > 1.2 ? -1 : 1;
             if (p.State == PartState.Lying) (p.At, p.Turn) = Flat(p);

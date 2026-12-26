@@ -142,7 +142,13 @@ public static class WorkLook
     private static void Cut(Sight s, WorkPiece w, Joint j, bool lit)
     {
         bool weld = j.Kind == JointKind.Weld;
-        if (weld) s.Add(WorkModels.Of("fittings", "weld"), w.World((j.At + j.To) * 0.5), w.Turn);
+        if (j.Band is { } band)
+        {
+            Vec3 mid = (j.At + j.To) * 0.5;
+            s.Add(WorkModels.Of(band.File, j.Done ? band.Parted : band.Whole), w.World(mid with { X = 0 }), w.Turn);
+            if (j.Done) return;
+        }
+        else if (weld) s.Add(WorkModels.Of("fittings", "weld"), w.World((j.At + j.To) * 0.5), w.Turn);
         foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Block && p.State != PartState.Seated) return;
         int n = j.Cut.Length;
         Vec3 way = (j.To - j.At) * (1.0 / n);

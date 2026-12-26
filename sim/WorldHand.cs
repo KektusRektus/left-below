@@ -55,7 +55,7 @@ public sealed partial class World
         int seed = unchecked((int)(Steps * 31) + 7919 * ++_led);
         CameraSensor eye = Eye(new CameraSensor(new CameraParams { Resolution = CameraResolution.Video, HorizontalFov = 82 * MathUtil.Deg, Led = CameraLed.On, TilesX = 2 }, new TofParams { Position = Vec3.Zero, Depression = 0 },
             new UnitSight(this) { Owner = w, Detailed = true, OnArm = true }, new Rng(seed)), w);
-        w.Hand = new GuidedHand(w, p, Time, aim, new Rng(seed + 1)) { Eye = eye, Low = low, Shocked = at => Shock(w, at), Released = (piece, part) => LetGo(w, piece, part) };
+        w.Hand = new GuidedHand(w, p, Time, aim, new Rng(seed + 1)) { Eye = eye, Low = low, Shocked = (at, how) => Shock(w, at, how), Released = (piece, part) => LetGo(w, piece, part) };
         return "ARM: manual control";
     }
 

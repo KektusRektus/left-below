@@ -54,6 +54,16 @@ public static class WorkKinds
 
     private const double OpenHalf = 0.100, OpenTall = 0.065, Hollow = 0.110;
 
+    /// <summary>A cable or a hose from one place over another to a third.</summary>
+    private static Joint Wire(Vec3 a, Vec3 b, Vec3 c, int paint, double thick, int behind, int liveBy = -1, Peril peril = Peril.Current)
+    {
+        var path = new Vec3[9];
+        for (int i = 0; i < path.Length; i++) { double t = i / 8.0; path[i] = a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t); }
+        return new Joint { Kind = JointKind.Cable, At = path[4], Path = path, Radius = thick, Paint = Paint(paint), Behind = behind, LiveBy = liveBy, Peril = peril };
+    }
+
+    /// <summary>A machine with a cover, and behind it what every kind has in another way: a bar on studs, a board, bands under tension, a belt,
+    /// hoses, cards. The seed says which way round it is built, how it is fastened and what is in it.</summary>
     /// <param name="floor">How far down: the better things are found there.</param>
     public static WorkPiece Machine(string kind, Vec3 at, double yaw, int seed, int floor = 0)
     {
@@ -66,39 +76,94 @@ public static class WorkKinds
         SalvageKind loot = can[Math.Min(can.Count - 1, (int)(rng.NextDouble() * rng.NextDouble() * 1.35 * can.Count))];
 
         var joints = new List<Joint>();
-        const int cover = 0, isolator = 1;
+        const int cover = 0;
         int welds = h.Welds == 0 ? 0 : h.Welds == 2 ? 2 : rng.NextDouble() < 0.5 ? 2 : 0;
+        // which way round it is built, and which of the upper screws somebody has lost
+        double s = rng.NextDouble() < 0.5 ? 1 : -1;
+        int lost = kind != "rack" && rng.NextDouble() < 0.4 ? (rng.NextDouble() < 0.5 ? 1 : -1) : 0;
         foreach (int up in new[] { 1, -1 })
             foreach (int side in new[] { -1, 1 })
+            {
+                if (up > 0 && side == lost || up < 0 && kind == "rack") continue; // (a rack's cover stands on pins)
                 if (up < 0 && welds > 0) joints.Add(new Joint { Kind = JointKind.Weld, At = new Vec3(side * 0.116, y + 0.006, z + 0.030), To = new Vec3(side * 0.116, y + 0.006, z - 0.030), Cut = new double[8] });
                 else joints.Add(new Joint { Kind = JointKind.Screw, At = new Vec3(side * 0.102, y + 0.0106, z + up * 0.057) });
-        int held = joints.Count;
-        Vec3 seat = new(0.004, y - 0.062, z - OpenTall);
-        double top = loot.Size.Z;
-        foreach (int side in new[] { -1, 1 })
-        {
-            Vec3 a = new(side * 0.062, y - 0.105, z + 0.042), b = new(side * 0.060, y - 0.040, z + 0.036), c = new(side * 0.34 * loot.Size.X, seat.Y, seat.Z + 0.9 * top);
-            var path = new Vec3[9];
-            for (int i = 0; i < path.Length; i++) { double t = i / 8.0; path[i] = a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t); }
-            joints.Add(new Joint { Kind = JointKind.Cable, At = path[4], Path = path, Radius = 0.0032, Paint = Paint(side < 0 ? 0xB01C14 : 0xD2A319), Behind = cover, LiveBy = isolator });
-        }
-        var parts = new WorkPart[]
+            }
+        var parts = new List<WorkPart>
         {
             new()
             {
-                Role = PartRole.Cover, Name = "cover", Model = ("housings", "lid_" + kind), Seat = new Vec3(0, y, z), Travel = 0.03, Friction = 5, Grip = new Vec3(0, 0.025, 0.004), GripHalf = 0.028, HeldBy = Range(0, held),
+                Role = PartRole.Cover, Name = "cover", Model = ("housings", "lid_" + kind), Seat = new Vec3(0, y, z), Travel = 0.03, Friction = 5, Grip = new Vec3(0, 0.025, 0.004), GripHalf = 0.028, HeldBy = Range(0, joints.Count),
                 Solids = new[] { (new Vec3(0, 0.006, 0), new Vec3(0.232, 0.008, 0.158)) },
             },
-            new()
-            {
-                Role = PartRole.Isolator, Name = "isolator", Model = ("fittings", "pull"), Seat = new Vec3(-0.072, y - 0.066, z - 0.026), Travel = 0.030, Friction = 7, Stays = true, Grip = new Vec3(0, 0.030, 0), GripHalf = 0.024, Behind = cover,
-            },
-            new()
-            {
-                Role = PartRole.Loot, Name = loot.Name, Model = ("finds", loot.Name), Seat = seat, Travel = 0.075, Friction = 6, Grip = new Vec3(0, Math.Min(0.045, loot.Size.Y / 2), 0.55 * top), GripHalf = 0.3 * loot.Size.X,
-                HeldBy = new[] { held, held + 1 }, Behind = cover, Loot = loot,
-            },
         };
+        // the find stands to one side, against the back
+        double top = loot.Size.Z;
+        Vec3 seat = new(-s * 0.028, y - Math.Max(0.062, 0.107 - loot.Size.Y / 2), z - OpenTall);
+        var held = new List<int>();
+        int behind = cover;
+        const double column = 0.068, strip = 0.042;
+        void Switch(string name, string model, double up, double friction) => parts.Add(new()
+        {
+            Role = PartRole.Isolator, Name = name, Model = ("insides", model), Seat = new Vec3(s * column, y - 0.058, z + up), Travel = 0.030, Friction = friction, Stays = true, Grip = new Vec3(0, 0.030, 0), GripHalf = 0.020, Behind = cover,
+        });
+        void Lead(int side, int paint, double thick, int liveBy, Peril peril)
+        {
+            Vec3 a = new(seat.X + side * 0.036, y - 0.105, z + 0.046), b = new(seat.X + side * 0.036, y - 0.030, z + 0.040), c = new(seat.X + side * 0.34 * loot.Size.X, seat.Y, seat.Z + 0.9 * top);
+            held.Add(joints.Count);
+            joints.Add(Wire(a, b, c, paint, thick, behind, liveBy, peril));
+        }
+        switch (kind)
+        {
+            case "loader": // a main switch, then a copper bar on two studs across everything
+                Switch("main switch", "knife", -0.026, 8);
+                foreach (int side in new[] { -1, 1 }) joints.Add(new Joint { Kind = JointKind.Screw, At = new Vec3(side * 0.075, y - 0.018, z + strip), Behind = cover, LiveBy = 1 });
+                parts.Add(new() { Role = PartRole.Piece, Name = "copper bar", Model = ("insides", "busbar"), Seat = new Vec3(0, y - 0.022, z + strip), Travel = 0.025, Friction = 4, Grip = new Vec3(0, 0.012, 0), GripHalf = 0.020, Behind = cover, HeldBy = new[] { joints.Count - 2, joints.Count - 1 } });
+                behind = 2;
+                break;
+            case "stalker": // the camera's board, on a ribbon; what is behind it hangs on one or two thin leads
+                joints.Add(Wire(new Vec3(s * 0.094, y - 0.060, z - 0.040), new Vec3(s * 0.096, y - 0.016, z - 0.030), new Vec3(s * 0.070, y - 0.012, z - 0.024), 0xB8B4A8, 0.0040, cover));
+                parts.Add(new() { Role = PartRole.Piece, Name = "camera board", Model = ("insides", "board"), Seat = new Vec3(0, y - 0.016, z), Travel = 0.020, Friction = 5, Grip = new Vec3(0, 0.010, -0.018), GripHalf = 0.018, Behind = cover, HeldBy = new[] { joints.Count - 1 } });
+                behind = 1;
+                Lead((int)s, 0xC9A24A, 0.0022, -1, Peril.Current);
+                if (rng.NextDouble() < 0.5) Lead((int)-s, 0xD9D8D0, 0.0022, -1, Peril.Current);
+                break;
+            case "rigger": // the drum is wound up: a brake, and one or two steel bands
+                Switch("brake", "brake", -0.026, 10);
+                int bands = loot.Size.Z < 0.06 && rng.NextDouble() < 0.6 ? 2 : 1;
+                for (int i = 0; i < bands; i++)
+                {
+                    double at_ = i == 0 ? z - 0.030 : z + 0.036, x = i == 0 ? seat.X : -seat.X;
+                    held.Add(joints.Count);
+                    joints.Add(new Joint { Kind = JointKind.Weld, At = new Vec3(x, y - 0.004, at_ + 0.010), To = new Vec3(x, y - 0.004, at_ - 0.010), Cut = new double[4], Behind = cover, LiveBy = 1, Peril = Peril.Spring, Band = ("insides", "strap", "strap_cut") });
+                }
+                break;
+            case "sentry": // the belt out of the way, a safety pin, the trigger's leads
+                Switch("safety pin", "pin", -0.030, 6);
+                parts.Add(new() { Role = PartRole.Piece, Name = "ammunition belt", Model = ("insides", "belt"), Seat = new Vec3(0, y - 0.034, z + strip), Travel = 0.045, Friction = 7, Grip = new Vec3(0, 0.032, 0.004), GripHalf = 0.018, Behind = cover });
+                behind = 2;
+                Lead(-1, 0xB01C14, 0.0030, 1, Peril.Round);
+                Lead(1, 0x2E6B3C, 0.0030, 1, Peril.Round);
+                break;
+            case "pump": // a cock to close, a filter in front of two hoses
+                Switch("valve", "valve", -0.036, 9);
+                parts.Add(new() { Role = PartRole.Piece, Name = "filter", Model = ("insides", "filter"), Seat = new Vec3(s * column, y - 0.052, z + 0.028), Travel = 0.050, Friction = 6, Grip = new Vec3(0, 0.044, 0), GripHalf = 0.010, Behind = cover });
+                behind = 2;
+                Lead(-1, 0x1E1E20, 0.0062, 1, Peril.Steam);
+                Lead(1, 0x2C4F86, 0.0062, 1, Peril.Steam);
+                break;
+            default: // two or three cards on edge; behind them what feeds the rest
+                int cards = 2 + (rng.NextDouble() < 0.5 ? 1 : 0);
+                for (int i = 0; i < cards; i++)
+                    parts.Add(new() { Role = PartRole.Piece, Name = $"card {i + 1}", Model = ("insides", i switch { 0 => "card_a", 1 => "card_b", _ => "card_c" }), Seat = new Vec3(s * (0.048 + 0.018 * i), y - 0.062, z), Travel = 0.050, Friction = 5, Grip = new Vec3(0, 0.052, 0), GripAlong = Vec3.UnitZ, GripHalf = 0.018, Behind = cover });
+                for (int i = 1; i < cards; i++) { behind = 1 + i; Lead(i == 1 ? (int)s : (int)-s, i == 1 ? 0xD2A319 : 0x2A2A2C, 0.0032, -1, Peril.Current); }
+                behind = 1;
+                break;
+        }
+        parts.Add(new()
+        {
+            Role = PartRole.Loot, Name = loot.Name, Model = ("finds", loot.Name), Seat = seat, Travel = 0.075, Friction = 6, Grip = new Vec3(0, Math.Min(0.045, loot.Size.Y / 2), 0.55 * top), GripHalf = 0.3 * loot.Size.X,
+            HeldBy = held.ToArray(), Behind = behind, Loot = loot,
+        });
         double w = h.Half, deep = y + h.Back;
         var solids = new List<(Vec3, Vec3)>
         {
@@ -111,7 +176,7 @@ public static class WorkKinds
         return new WorkPiece
         {
             Kind = kind, Name = h.Name, At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, Parts = parts, Fixed = new[] { ("housings", kind, Vec3.Zero) }, Solids = solids,
-            AutoTime = 26 + 3 * joints.Count, Reach = kind == "rack" ? 0.62 : 0.45, Centre = new Vec3(0, 0, kind == "rack" ? 0.44 : 0.17),
+            AutoTime = 6 + 1.2 * (joints.Count + parts.Count), Reach = kind == "rack" ? 0.62 : 0.45, Centre = new Vec3(0, 0, kind == "rack" ? 0.44 : 0.17),
         };
     }
 
@@ -167,7 +232,7 @@ public static class WorkKinds
         Vec3 grip = new(0, 0.022, 0);
         return new WorkPiece
         {
-            Kind = "circuit", Name = "door circuit", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), ByHand = true, AutoTime = 40, Reach = 0.26, Centre = new Vec3(0, 0, 0.15), Of = door,
+            Kind = "circuit", Name = "door circuit", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), ByHand = true, AutoTime = 10, Reach = 0.26, Centre = new Vec3(0, 0, 0.15), Of = door,
             Fixed = new[] { ("circuit", "box", Vec3.Zero), ("fittings", "clip", clip), ("fittings", "clip", spare), ("fittings", "socket", socket) },
             Parts = new WorkPart[]
             {
@@ -210,7 +275,7 @@ public static class WorkKinds
             parts.Add(new() { Role = PartRole.Bystander, Name = "locker", Model = ("brickwork", "locker"), Seat = new Vec3(locker * 0.29, -0.28, 0), Turned = Mat3.FromYawPitchRoll(Math.PI, 0, 0), Solids = new[] { (new Vec3(0, 0, 0.525), new Vec3(0.38, 0.31, 1.05)), (new Vec3(0, 0.155 + 0.525, 0.155), new Vec3(0.38, 1.05, 0.31)) } }); // (standing, lying)
         return new WorkPiece
         {
-            Kind = "wall", Name = "bricked-up doorway", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, Parts = parts, TwoSided = true, AutoTime = 115, Reach = 1.35, Centre = new Vec3(0, 0, 0.9), Stuff = Materials.Brick,
+            Kind = "wall", Name = "bricked-up doorway", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, Parts = parts, TwoSided = true, AutoTime = 70, Reach = 1.35, Centre = new Vec3(0, 0, 0.9), Stuff = Materials.Brick,
             Fixed = new[] { ("brickwork", "wall", Vec3.Zero) },
             Solids = new (Vec3, Vec3)[]
             {
