@@ -143,7 +143,7 @@ namespace LeftBelow.Base
             w.Write(c.Gain); w.Write(c.Led); w.Write(c.BlurPx); w.Write(c.HorizontalFov); w.Write(c.Readout); w.Write(c.AtApex); w.Write(c.MountPosition); w.Write(c.Depression);
             w.Write(c.EstimatedPosition); w.Write(c.EstimatedAttitude); w.Write(c.Gyro); w.Write(c.ResetCount); w.Write(c.AppliedCorrection);
             w.Write(c.Detections.Length);
-            foreach (Detection d in c.Detections) { w.Write((byte)d.What); foreach (float v in new[] { d.Confidence, d.X0, d.Y0, d.X1, d.Y1 }) w.Write(v); }
+            foreach (Detection d in c.Detections) { w.Write((byte)((int)d.What | d.Of << 3)); foreach (float v in new[] { d.Confidence, d.X0, d.Y0, d.X1, d.Y1 }) w.Write(v); }
         }
 
         public static CameraPacket Still(this BinaryReader r)
@@ -158,7 +158,11 @@ namespace LeftBelow.Base
             var (gain, led, blur, fov, readout, apex, mount, depression) = (r.ReadDouble(), r.ReadBoolean(), r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadBoolean(), r.Vec3(), r.ReadDouble());
             var (at, attitude, gyro, resets, applied) = (r.Vec3(), r.Quat(), r.Vec3(), r.ReadInt32(), r.Correction());
             var seen = new Detection[r.Many(1000)];
-            for (int i = 0; i < seen.Length; i++) seen[i] = new Detection((Sighting)r.ReadByte(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            for (int i = 0; i < seen.Length; i++)
+            {
+                byte what = r.ReadByte();
+                seen[i] = new Detection((Sighting)(what & 7), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), (byte)(what >> 3));
+            }
             return new CameraPacket
             {
                 Time = time, Sequence = sequence, ThumbWidth = width, ThumbHeight = height, Thumb = thumb, TilesX = tx, TilesY = ty, Labels = labels, Confidence = sure, Gain = gain, Led = led, BlurPx = blur,

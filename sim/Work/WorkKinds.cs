@@ -33,6 +33,25 @@ public static class WorkKinds
         return (2 * half, h.Front + h.Back + (kind == "rack" ? 0.05 : 0), h.Front, h.High);
     }
 
+    /// <summary>Everything there is to work on, for a recogniser: its kind, what the operator reads and what an arm has to have for it.
+    /// Kept in records by its number: only ever add at the end (31 at most).</summary>
+    public static readonly (string Kind, string Name, HandTool Needs)[] Sorts =
+    {
+        ("", "", HandTool.Gripper), ("wall", "bricked-up doorway", HandTool.Saw), ("circuit", "door circuit", HandTool.Gripper), ("cabinet", "filing cabinet", HandTool.Gripper), ("letter", "letter", HandTool.Gripper),
+        ("loader", "power unit", HandTool.Driver), ("stalker", "sensor head", HandTool.Driver), ("rigger", "cable drum", HandTool.Driver), ("sentry", "gun post", HandTool.Driver), ("pump", "pump set", HandTool.Driver), ("rack", "equipment rack", HandTool.Driver),
+    };
+    public static byte SortOf(string kind) => (byte)Math.Max(0, Array.FindIndex(Sorts, s => s.Kind == kind));
+
+    /// <summary>The box round all of it, in its own frame: middle and half its size [m].</summary>
+    public static (Vec3 Middle, Vec3 Half) Bounds(WorkPiece w)
+    {
+        if (w.Kind == "wall") return (new Vec3(0, 0, WallHigh / 2), new Vec3(WallWide / 2, WallThick / 2 + 0.02, WallHigh / 2));
+        if (w.Kind == "circuit") return (new Vec3(0, 0, CircuitSize.Z / 2), CircuitSize * 0.5 + new Vec3(0, 0.03, 0));
+        if (w.Kind == "letter") return (Vec3.Zero, new Vec3(0.05, 0.03, 0.05));
+        var (wide, depth, front, high) = Footprint(w.Kind);
+        return (new Vec3(0, front - depth / 2, high / 2), new Vec3(wide / 2, depth / 2 + 0.02, high / 2));
+    }
+
     private const double OpenHalf = 0.100, OpenTall = 0.065, Hollow = 0.110;
 
     /// <param name="floor">How far down: the better things are found there.</param>

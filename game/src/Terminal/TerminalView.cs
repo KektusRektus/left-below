@@ -679,6 +679,7 @@ public partial class TerminalView : Control
         _photos.Fitted = h.Unit.Modules.Camera is not null;
         _cam.Visible = _photos.Fitted && !h.HandOut; // (without one the map has the room)
         _photos.Sights(Sights(h.Walker));
+        _photos.Arm = h.Walker?.Params.Loadout.Arm;
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }

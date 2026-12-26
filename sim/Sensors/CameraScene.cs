@@ -10,6 +10,8 @@ namespace LeftBelow.Sim.Sensors;
 /// within reach of a point.</summary>
 public readonly record struct Target(Sighting What, Vec3 Centre, Vec3 Half, Mat3 Axes, double Reach)
 {
+    /// <summary>Which sort of thing for an arm it is.</summary>
+    public byte Of { get; init; }
     public static Target Box(Sighting what, Vec3 centre, Vec3 half, Mat3 axes) => new(what, centre, half, axes, half.Length + 0.02);
     public static Target Round(Sighting what, Vec3 centre, double reach) => new(what, centre, Vec3.Zero, Mat3.Identity, reach);
 

@@ -269,6 +269,31 @@ public class CameraSceneTests
         Assert.True(looked > 0 && seen > 0, $"{seen} of {looked}");
     }
 
+    [Theory]
+    [InlineData("pump")]
+    [InlineData("rack")]
+    [InlineData("circuit")]
+    [InlineData("wall")]
+    public void What_an_arm_can_work_on_gets_a_box(string kind)
+    {
+        BunkerLevel level = Payloads.PayloadTests.Room();
+        var w = new World(level.Terrain);
+        WalkerRobot r = w.AddWalker(UnitKind.Rover.Design!, new Rng(1), new Vec2(0, 0), 0, new Rng(2), new Rng(3), new Rng(4));
+        var at = new Vec3(kind == "wall" ? 2.6 : 1.3, 0, 0);
+        w.AddWork(kind switch
+        {
+            "wall" => LeftBelow.Sim.Work.WorkKinds.Wall(at, Math.PI / 2, 0),
+            "circuit" => LeftBelow.Sim.Work.WorkKinds.Circuit(at, Math.PI / 2, -1),
+            _ => LeftBelow.Sim.Work.WorkKinds.Machine(kind, at, Math.PI / 2, 3, 1),
+        });
+        w.Run(0.8);
+        _out.WriteLine($"> {string.Join(", ", r.Camera!.Last!.Detections)}");
+        Detection d = Assert.Single(r.Camera.Last!.Detections);
+        Assert.Equal(Sighting.Work, d.What);
+        Assert.Equal(kind, LeftBelow.Sim.Work.WorkKinds.Sorts[d.Of].Kind);
+        Assert.True(d.Confidence > 0.4);
+    }
+
     [Fact]
     public void A_creature_gets_a_box()
     {

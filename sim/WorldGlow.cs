@@ -154,6 +154,13 @@ public sealed partial class World
         if (Marked is { } marks)
             foreach (Missions.ObjectiveMark m in marks())
                 if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Objective, m.Center, m.Half, Mat3.FromYawPitchRoll(m.Yaw, 0, 0)));
+        foreach (Work.WorkPiece w in _works)
+        {
+            if (w.Finished || (w.Middle - from).Length >= far) continue;
+            var (c, half) = Work.WorkKinds.Bounds(w);
+            // (what the job is about has its box already)
+            if (!l.Exists(t => t.What == Sighting.Objective && (t.Centre - w.World(c)).Length < 0.5)) l.Add(Target.Box(Sighting.Work, w.World(c), half, w.Turn) with { Of = Work.WorkKinds.SortOf(w.Kind) });
+        }
         if (Written is { } notes)
             foreach (Missions.ObjectiveMark m in notes())
                 if ((m.Center - from).Length < far) l.Add(Target.Box(Sighting.Note, m.Center, m.Half, Mat3.Identity));

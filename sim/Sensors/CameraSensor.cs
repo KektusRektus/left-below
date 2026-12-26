@@ -440,7 +440,7 @@ public sealed class CameraSensor
             sure = Math.Min(sure, 0.99);
             Sighting what = _targets[i].What;
             if (slip < 0.02 + 0.35 * (1 - sure) * (1 - sure)) what = (Sighting)(((int)what + other) % 4);
-            all.Add(new Detection(what, (float)sure, (float)x0 / w, (float)y0 / h, (float)(x1 + 1) / w, (float)(y1 + 1) / h));
+            all.Add(new Detection(what, (float)sure, (float)x0 / w, (float)y0 / h, (float)(x1 + 1) / w, (float)(y1 + 1) / h, what == Sighting.Work ? _targets[i].Of : (byte)0));
         }
         all.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
         if (all.Count > 8) all.RemoveRange(8, all.Count - 8);
