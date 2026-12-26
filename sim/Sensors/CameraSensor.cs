@@ -253,10 +253,10 @@ public sealed class CameraSensor
                     bool veiled = fire is { Clouds.Count: > 0 } && fire.Clear(os, hp) < 0.12;
                     if (hit.Material == CreatureMaterial && ((x + y) & 7) == 0 && !veiled) { if (seen is null) CreatureSeen?.Invoke(hp); else seen.Add(hp); }
                     double cosI = Math.Max(0, Math.Abs(Vec3.Dot(hit.Normal, d)));
-                    // (what is not there takes the light as if it were close by)
+                    // (what is not there: grey like dust, a little lighter than the dark behind it and no more)
                     bool nobody = hit.Movable != 0 && Movable.IndexOf(hit.Movable) == Movable.Nobody;
-                    double far = nobody ? 0.32 + 0.05 * hit.T : hit.T;
-                    if (nobody) (a0, a1, a2) = (0.35 + 0.65 * a0, 0.35 + 0.65 * a1, 0.35 + 0.65 * a2);
+                    double far = nobody ? 0.65 + 0.05 * hit.T : hit.T;
+                    if (nobody) (a0, a1, a2) = (0.10 + 0.25 * a0, 0.10 + 0.25 * a1, 0.105 + 0.25 * a2);
                     double e = amb * (0.55 + 0.45 * Math.Max(0, hit.Normal.Z)) + ledOn * _p.LedK * cosI / (far * far + 0.05);
                     if (glows) e = 1;
                     c0 = a0 * e; c1 = a1 * e; c2 = a2 * e;

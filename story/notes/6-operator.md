@@ -39,13 +39,13 @@ CS: Adresát: voj. T. Beck, polní pošta 57.
 Razítko: ADRESÁT NEZNÁMÝ.
 Razítko: VRÁCENO.
 Razítko: VRÁCENO.
-Tužkou na zadní straně: Slečno, příště už nelepte známku. Vrátím vám to i bez ní.
+Tužkou na zadní straně: Příště už nelepte známku. Vrátím vám to i bez ní.
 
 EN: To: Pvt. T. Beck, field post 57.
 Stamp: ADDRESSEE UNKNOWN.
 Stamp: RETURNED.
 Stamp: RETURNED.
-In pencil, on the back: Miss, do not waste a stamp next time. I will bring it back to you without one.
+In pencil, on the back: Do not waste a stamp next time. I will bring it back to you without one.
 
 ### op-1-4
 form: Newspaper cutting · by: Records Office · found: depot

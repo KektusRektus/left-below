@@ -92,7 +92,7 @@ public class FigureTests
         var kinds = new Dictionary<FigureKind, int> { [FigureKind.Lean] = 0, [FigureKind.Cross] = 0 };
         int caught = 0, places = 0;
         var rng = new Rng(seed * 3 + 1);
-        for (int tries = 0; tries < 60 && kinds.Values.Sum() < 5; tries++)
+        for (int tries = 0; tries < 90 && kinds.Values.Sum() < 5; tries++)
         {
             Room rm = level.Rooms[(int)(rng.NextDouble() * level.Rooms.Count)];
             w.Place(u, level.NearestWalked(rm.Center + new Vec2(rng.NextDouble() - 0.5, rng.NextDouble() - 0.5) * 2), rng.NextDouble() * Math.Tau);
@@ -113,8 +113,10 @@ public class FigureTests
                 Vec3 eye = u.Position + new Vec3(0, 0, 0.12), d = now.Head - eye;
                 var bare = new UnitSight(w) { Owner = u }.RayAll(eye, d.Normalized(), 12, null);
                 Assert.Equal(w.Terrain.RayAll(eye, d.Normalized(), 12, null)?.T, w.HitRemains(eye, d.Normalized(), 12) is null ? bare?.T : w.Terrain.RayAll(eye, d.Normalized(), 12, null)?.T);
-                if (pictures is null || u.Camera.Last is not { } still || u.Camera.Shooting || still.Time <= last) continue;
+                if (u.Camera.Last is not { } still || u.Camera.Shooting || still.Time <= last) continue;
                 last = still.Time;
+                Assert.InRange(Shine(still, Pixel(u, now.Head)), 0, 45); // (of 255: a shade in the dark, never a light)
+                if (pictures is null) continue;
                 Write(Path.Combine(pictures, $"{seed}_{places}_{f.Kind}_{shot++}_{Pixel(u, now.Head)}.ppm"), still);
             }
             Assert.Null(w.FigureNow);
@@ -134,7 +136,7 @@ public class FigureTests
         for (int i = 0; i < 30 && w.Gone == 0; i++) { w.HurryFigures(); Run(w, 1); }
         var rng = new Rng(5);
         int met = 0;
-        for (int tries = 0; tries < 80 && met < 3; tries++)
+        for (int tries = 0; tries < 160 && met < 3; tries++)
         {
             Room rm = level.Rooms[(int)(rng.NextDouble() * level.Rooms.Count)];
             w.Place(u, level.NearestWalked(rm.Center), rng.NextDouble() * Math.Tau);
@@ -151,6 +153,22 @@ public class FigureTests
             Assert.Null(w.FigureNow);
         }
         Assert.True(met > 0);
+    }
+
+    /// <summary>How bright the head is, where it is before the dark (0: before something lit, or not in the picture).</summary>
+    private static double Shine(CameraStill s, string pixel)
+    {
+        int[] p = Array.ConvertAll(pixel.Split('_'), int.Parse);
+        double Mean(int r)
+        {
+            double sum = 0;
+            int n = 0;
+            for (int y = p[1] - r; y <= p[1] + r; y++)
+                for (int x = p[0] - r; x <= p[0] + r; x++)
+                    for (int c = 0; c < 3 && x >= 0 && y >= 0 && x < CameraStill.ThumbWidth && y < CameraStill.ThumbHeight; c++, n++) sum += s.Thumb[3 * (y * CameraStill.ThumbWidth + x) + c];
+            return n > 0 ? sum / n : 0;
+        }
+        return Mean(5) > 30 ? 0 : Mean(1);
     }
 
     /// <summary>Where in the small picture a place is, and how far away.</summary>

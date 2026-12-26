@@ -76,7 +76,7 @@ public partial class Stingers : Node
         {
             WorldEvent e = h.World.Events[_events];
             // (when the picture is there, not when it is taken)
-            if (e.Kind == "figure") _soon.Add((_clock + 0.55, "stinger_sight"));
+            if (e.Kind == "figure") _soon.Add((_clock + 0.55, "stinger_low")); // (hardly to be seen, and no louder than that)
         }
         // the first picture of a machine
         if (h.Station.Photos.Count != _photos)

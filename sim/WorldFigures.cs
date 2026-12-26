@@ -15,8 +15,8 @@ public enum FigureKind { Lean, Cross }
 
 /// <summary>
 /// The dead that do not stay. After a while in a bunker one that a unit went by is no longer where it lay, when nobody is near and
-/// nobody could see it go. Some minutes later it is seen: its head and a shoulder round a corner, or walking across the end of a
-/// passage where the camera's light ends. Only a camera's picture has it: no ray of any other sensor ends on it, the recogniser
+/// nobody could see it go. Some minutes later it is seen, if somebody looks closely: its head and a shoulder round a corner, or somebody crossing the end of a
+/// passage where the camera's light ends, a few points of the picture hardly lighter than the dark. Only a camera's picture has it: no ray of any other sensor ends on it, the recogniser
 /// says nothing, and when a unit gets there, there is nobody.
 /// </summary>
 public sealed partial class World
@@ -28,8 +28,8 @@ public sealed partial class World
     /// <summary>One leaves only when everybody is this far away, and no more than so many of a floor do [m].</summary>
     private const double LeaveAway = 6;
     private const int MostGone = 6, MostFigures = 5;
-    /// <summary>It draws back from anything that gets this near [m].</summary>
-    public const double ShyAt = 1.9;
+    /// <summary>It is not there any more for anything that gets this near [m].</summary>
+    public const double ShyAt = 3.4;
     /// <summary>Between two looks round the corner of the search [s].</summary>
     private const double FigureStep = 0.05;
 
@@ -191,6 +191,9 @@ public sealed partial class World
         return true;
     }
 
+    /// <summary>None shows itself closer to the camera than this [m].</summary>
+    private const double Nearest = 3.8;
+
     private const double Tall = 0.83, LeanBy = 0.95;
 
     /// <summary>How far down it crouches, as a part of standing: low first, a small unit's camera does not see much higher up.</summary>
@@ -238,9 +241,9 @@ public sealed partial class World
         // where the view jumps from something near to something far there is an edge to look round: a wall for one that
         // stands, a cabinet will do for one that crouches
         double low = Crouches[(int)(rng.NextDouble() * Crouches.Length)], high = 0.35 + 0.8 * low;
-        // (looked for along the camera's own view of a head some 3.5 m away: what stands before the lens is in the way)
-        double rise = (high - eye.Z) / 3.5, flat = 1 / Math.Sqrt(1 + rise * rise);
-        const int Rays = 72;
+        // (looked for along the camera's own view of a head some 5 m away: what stands before the lens is in the way)
+        double rise = (high - eye.Z) / 5, flat = 1 / Math.Sqrt(1 + rise * rise);
+        const int Rays = 110;
         Span<double> far = stackalloc double[Rays + 1];
         for (int i = 0; i <= Rays; i++)
         {
@@ -248,12 +251,11 @@ public sealed partial class World
             far[i] = flat * (Terrain.RayAll(eye, new Vec3(Math.Cos(a), Math.Sin(a), rise) * flat, 9, null)?.T ?? 9);
         }
         int first = (int)(rng.NextDouble() * Rays);
-        // (corners close by first: far away it is only a few points of the picture)
-        for (int k = 0; k < 2 * Rays; k++)
+        for (int k = 0; k < Rays; k++)
         {
             int i = (first + k) % Rays;
             double near = Math.Min(far[i], far[i + 1]);
-            if (near is < 2.2 or > 5.4 || near < 3.6 != k < Rays || Math.Abs(far[i] - far[i + 1]) < 0.9) continue;
+            if (near is < Nearest or > 7 || Math.Abs(far[i] - far[i + 1]) < 0.9) continue;
             // (left is where the angle grows)
             int open = far[i] > far[i + 1] ? -1 : 1;
             double a = yaw - half + 2 * half * (i + 0.5) / Rays;
@@ -287,10 +289,10 @@ public sealed partial class World
     {
         Vec3 eye = EyeOf(u);
         double yaw = u.Attitude.Yaw, sign = rng.NextDouble() < 0.5 ? 1 : -1;
-        foreach (double off in new[] { 0, 0.09, -0.09, 0.2, -0.2, 0.32, -0.32 })
+        foreach (double off in new[] { 0, 0.06, -0.06, 0.12, -0.12, 0.2, -0.2, 0.28, -0.28, 0.36, -0.36 })
         {
             Vec3 dir = new(Math.Cos(yaw + off), Math.Sin(yaw + off), 0);
-            for (double d = 7.2; d >= 4.2; d -= 0.3)
+            for (double d = 8.4; d >= Nearest + 0.6; d -= 0.3)
             {
                 Vec3 mid = eye with { Z = 0 } + dir * d;
                 if (!Stands(level, mid) || !Framed(u, mid with { Z = 1.35 }) || !Clear(eye, mid with { Z = 1 }) || !Clear(eye, mid with { Z = 1.4 })) continue;
@@ -338,17 +340,18 @@ public sealed partial class World
             (f.Caught, f.CaughtAt) = (true, Time);
             Report(new WorldEvent(Time, "figure", head));
         }
+        // (between two pictures it is simply gone; nobody sees it run)
+        if (near) { _figure = null; return; }
         if (f.Kind == FigureKind.Cross)
         {
-            // (it does not stop for anybody, but nobody gets there in time either)
-            f.Out += (near ? 3 : 0.75 + 0.25 * Math.Sin(3.1 * (Time - f.Start))) * dt;
+            f.Out += (0.65 + 0.2 * Math.Sin(3.1 * (Time - f.Start))) * dt;
             if (f.Out >= f.Length || Time - f.Start > 12) { _figure = null; return; }
             f.Body.Stand(Walking(f.Body.Look.Scale, f.At + f.Way * f.Out, f.Yaw, f.Out));
             return;
         }
-        // out slowly; back when it was seen for a while, when somebody comes, or when nobody looks for long
-        f.Back |= near || (f.Caught && Time - f.CaughtAt > 3.2) || Time - f.Start > 14;
-        f.Out = f.Back ? f.Out - dt / (near ? 0.25 : 0.7) : Math.Min(1, f.Out + dt / 1.3);
+        // out slowly; back when it was seen for a moment, or when nobody looks for long
+        f.Back |= (f.Caught && Time - f.CaughtAt > 1.8) || Time - f.Start > 14;
+        f.Out = f.Back ? f.Out - dt / 0.7 : Math.Min(1, f.Out + dt / 1.3);
         if (f.Out <= 0 && f.Back) { _figure = null; return; }
         double k = MathUtil.Clamp(f.Out, 0, 1);
         f.Body.Stand(Leaning(f.Body.Look.Scale, f.At, f.Way, f.Yaw, k * k * (3 - 2 * k), f.Low));
