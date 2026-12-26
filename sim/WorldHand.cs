@@ -86,7 +86,7 @@ public sealed partial class World
             SwitchLever l = _levers[i];
             double moment = _moments[i];
             _moments[i] = 0;
-            if (l.Held || moment == 0 && l.AtRest) continue;
+            if (l.Held && !l.Give(moment) || moment == 0 && l.AtRest) continue;
             double struck = l.Step(moment, FirmwareDt);
             if (any && SwitchLever.Loud(struck) is > 0 and var loud) Sounds(new GuidedHand.Sound("lever", l.Pin, loud));
             if (Steps % (10 * FirmwareDivider) == 0 || l.AtRest || l.Held) l.Draw();

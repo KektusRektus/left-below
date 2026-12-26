@@ -17,14 +17,17 @@ public sealed record LeverParams
     public double Weight { get; init; } = 0.12;
     public double Drag { get; init; } = 0.02;
     public double Inertia { get; init; } = 0.008;
-    /// <summary>Once closed it stays closed (false: it can be opened again).</summary>
+    /// <summary>Once closed it stays closed (false: a hand can open it again).</summary>
     public bool Latches { get; init; } = true;
+    /// <summary>The catch that holds one that can be opened: what it takes to pull it out [N m].</summary>
+    public double Catch { get; init; } = 0.5;
 }
 
 /// <summary>
 /// A breaker's lever: a rod with a cross grip on a pin, with a spring that pulls it to the nearer end. It hangs while the
 /// breaker is open and stands up once it is closed. A hand turns it by pushing or pulling at it; let go before the middle, it
-/// falls back.
+/// falls back. Closed it sits in a catch: nothing that brushes against it opens it, nor does the hand that closed it, until it
+/// has let go, taken hold again and pulls.
 /// </summary>
 public sealed class SwitchLever
 {
@@ -32,7 +35,8 @@ public sealed class SwitchLever
 
     /// <summary>Its blades meet at this share of the swing.</summary>
     private const double Contact = 0.84;
-    private bool _latched;
+    /// <summary>In its catch; pulled out of it; and a hand took hold of it while it was closed.</summary>
+    private bool _caught, _loose, _taken;
 
     private readonly Terrain _t;
     private readonly Mat3 _r;
@@ -85,6 +89,7 @@ public sealed class SwitchLever
     internal void Set(bool on, bool atOnce)
     {
         On = on;
+        (_caught, _loose, _taken) = (on && atOnce, false, false);
         if (atOnce) { (Angle, Speed) = (on ? Params.Swing : -Params.Swing, 0); Draw(); return; }
         // whoever threw it had it over the middle
         if (on ? Angle < 0 : Angle > 0) (Angle, Speed) = (0, on ? 2 : -2);
@@ -106,19 +111,30 @@ public sealed class SwitchLever
         Angle += Speed * dt;
         // the blades meet, or part, a little before the end
         double meet = Contact * end;
-        if (Math.Abs(Angle) > meet && Angle > 0 != On) { On = Angle > 0; Thrown?.Invoke(On, Loud(Math.Abs(Speed))); }
-        if (On && Params.Latches && Angle < meet && _latched) (Angle, Speed) = (meet, Math.Max(0, Speed));
-        _latched = On && Angle >= meet;
+        if (Math.Abs(Angle) > meet && Angle > 0 != On) { On = Angle > 0; (_loose, _taken) = (false, false); Thrown?.Invoke(On, Loud(Math.Abs(Speed))); }
+        if (On && Angle < meet && _caught) (Angle, Speed) = (meet, Math.Max(0, Speed));
+        _caught = On && Angle >= meet && !_loose;
         if (Math.Abs(Angle) < end) return 0;
-        if (Angle > 0 && Params.Latches) { double last = Speed; (Angle, Speed) = (end, 0); return last; }
+        if (Angle > 0) { double last = Speed; (Angle, Speed, _caught, _loose) = (end, 0, true, false); return last; }
         double struck = Math.Max(0, Speed * Math.Sign(Angle));
         Angle = end * Math.Sign(Angle);
         Speed = struck < 0.6 ? 0 : -0.18 * Speed;
         return struck;
     }
 
-    /// <summary>Closed and latched: nothing moves it any more.</summary>
-    internal bool Held => On && Params.Latches && Angle >= Params.Swing;
+    /// <summary>Closed and in its catch: nothing moves it but <see cref="Give"/>.</summary>
+    internal bool Held => On && _caught && Angle >= Params.Swing;
+
+    /// <summary>A hand has taken hold of it.</summary>
+    internal void Grasped() => _taken = On;
+
+    /// <summary>A hand that took hold of it while it was closed pulls hard enough: it comes out of its catch.</summary>
+    internal bool Give(double moment)
+    {
+        if (Params.Latches || !_taken || moment > -Params.Catch) return false;
+        (_caught, _loose) = (false, true);
+        return true;
+    }
 
     /// <summary>Its solids go where it is now.</summary>
     internal void Draw()

@@ -72,6 +72,44 @@ public class HandTests(ITestOutputHelper o)
         Assert.True(l.On && l.Travel > 0.9);
     }
 
+    /// <summary>Patrik: a closed breaker was thrown open again by accident all the time.</summary>
+    [Theory]
+    [InlineData("Tracks")]
+    [InlineData("Walker")]
+    public void A_closed_breaker_is_not_opened_by_accident_but_by_a_new_grip_and_a_pull(string name)
+    {
+        foreach (Mission.Station s in Mission.Stations)
+        {
+            var (w, u, l) = Before(Named(name), p: s.Lever);
+            w.Lead(u, l.Pin);
+            w.Run(1);
+            Go(w, u, () => l.Grip, false, 3, () => (u.Hand!.Tip - l.Grip).Length < 0.035);
+            Go(w, u, () => l.Grip, true, 1, () => u.Hand!.Holding == l);
+            Go(w, u, () => l.Grip + l.Way * 0.06, true, 7, () => l.On);
+            Assert.True(l.On, s.Name);
+            // the hand that closed it goes down again before it lets go
+            Go(w, u, () => l.Grip + l.Way * -0.08, true, 1.5);
+            Assert.True(l.On && l.Travel > 0.9, $"{s.Name}: dragged down, {l.Travel:F2}");
+            // it lets go and falls on it with all it has, from above and from the side
+            Go(w, u, () => l.Grip, false, 0.5);
+            Go(w, u, () => l.Grip + new Vec3(0, 0, 0.06), false, 1);
+            Go(w, u, () => l.Grip + new Vec3(0, 0, -0.10), false, 1.5);
+            Go(w, u, () => l.Grip + new Vec3(0.08, 0, 0.01), false, 1);
+            Go(w, u, () => l.Grip + new Vec3(-0.08, 0, -0.05), false, 1);
+            Assert.True(l.On && l.Travel > 0.9, $"{s.Name}: brushed against, {l.Travel:F2}");
+            // on purpose
+            Go(w, u, () => u.Hand!.Tip + new Vec3(0, -0.05, 0.03), false, 1);
+            Go(w, u, () => l.Grip + new Vec3(0, -0.03, 0.03), false, 1.5);
+            Go(w, u, () => l.Grip, false, 2, () => (u.Hand!.Tip - l.Grip).Length < 0.035);
+            Go(w, u, () => l.Grip, true, 1, () => u.Hand!.Holding == l);
+            Assert.Same(l, u.Hand!.Holding);
+            w.Run(0.3);
+            Assert.True(l.On, $"{s.Name}: gripped only");
+            Go(w, u, () => l.Grip + l.Way * -0.06, true, 7, () => !l.On);
+            Assert.False(l.On, $"{s.Name}: pulled, {l.Travel:F2}");
+        }
+    }
+
     [Fact]
     public void Let_go_too_early_it_falls_back()
     {

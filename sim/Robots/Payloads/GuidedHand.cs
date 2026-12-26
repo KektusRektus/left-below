@@ -188,6 +188,7 @@ public sealed class GuidedHand
             {
                 if (OnGrip(l, Tip) is var on && (on - Tip).Length > Params.Grasp) continue;
                 Holding = l;
+                l.Grasped();
                 _held = new Vec3(Vec3.Dot(on - l.Grip, l.Across), 0, 0);
                 heard(new Sound("grasp", Tip, 0.1));
                 break;
