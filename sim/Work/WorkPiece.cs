@@ -282,11 +282,12 @@ public sealed class WorkPiece
     /// <summary>What there is to do next (null: nothing).</summary>
     public (Vec3 At, HandTool Tool, string What)? Next()
     {
+        foreach (WorkPart p in Parts)
+            if (p.State == PartState.Held) return p.Socket is not null ? (World(p.Socket.Value + p.Grip), HandTool.Gripper, "insert " + p.Name) : (GripOf(p), HandTool.Gripper, "let go of " + p.Name);
         foreach (WorkPart p in Parts) if (p.Role == PartRole.Isolator && Ready(p) && !p.Off) return (GripOf(p), HandTool.Gripper, "pull " + p.Name);
         foreach (Joint j in Joints) if (Ready(j)) return (World(j.Next), j.Tool, What(j));
         foreach (WorkPart p in Parts)
         {
-            if (p.State == PartState.Held) return p.Socket is not null ? (World(p.Socket.Value + p.Grip), HandTool.Gripper, "insert " + p.Name) : (GripOf(p), HandTool.Gripper, "let go of " + p.Name);
             if (Ready(p) && !p.Off && Loose(p) && (p.Socket is null || Clear(p.SocketBehind))) return (GripOf(p), HandTool.Gripper, p.Socket is null ? "pull out " + p.Name : "take " + p.Name);
         }
         return null;

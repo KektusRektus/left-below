@@ -113,3 +113,54 @@ public partial class TurretLook : Node3D
         if (_head is not null) _head.Basis = ModuleMesh.Turn(TurretModel.Raise(elevation));
     }
 }
+
+/// <summary>Meshes from the drawings that have no file of the game's own (tools/models): the ones the simulated cameras see.</summary>
+public static class LookMesh
+{
+    private static readonly System.Collections.Generic.Dictionary<(MeshLook, bool), ArrayMesh> Made = new();
+
+    /// <param name="mirrored">Upside down (the second of a pair of jaws).</param>
+    public static ArrayMesh Of(MeshLook look, bool mirrored = false)
+    {
+        if (Made.TryGetValue((look, mirrored), out ArrayMesh? mesh)) return mesh;
+        var by = new System.Collections.Generic.Dictionary<int, (System.Collections.Generic.List<Vector3> At, System.Collections.Generic.List<Vector3> Normal)>();
+        Vector3 To(Vec3 v) => SimConvert.ToGodot(mirrored ? v with { Z = -v.Z } : v);
+        foreach (var (a, b, c, n, paint) in look.All())
+        {
+            if (!by.TryGetValue(paint, out var on)) by[paint] = on = (new(), new());
+            // (Godot has the front where the corners go round clockwise)
+            foreach (Vec3 v in mirrored ? new[] { a, b, c } : new[] { a, c, b }) on.At.Add(To(v));
+            for (int k = 0; k < 3; k++) on.Normal.Add(To(n));
+        }
+        mesh = new ArrayMesh();
+        foreach (var (paint, on) in by)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = on.At.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = on.Normal.ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, ModuleMesh.Paint(paint));
+        }
+        return Made[(look, mirrored)] = mesh;
+    }
+}
+
+/// <summary>One of the two strong arms, posed by <see cref="RigModel"/>.</summary>
+public partial class RigLook : Node3D
+{
+    private MeshInstance3D[] _bodies = System.Array.Empty<MeshInstance3D>();
+
+    public RigLook() => Name = "Rig";
+
+    public void Pose(System.Collections.Generic.IReadOnlyList<Placed> bodies)
+    {
+        if (_bodies.Length != bodies.Count)
+        {
+            foreach (MeshInstance3D m in _bodies) m.QueueFree();
+            _bodies = new MeshInstance3D[bodies.Count];
+            for (int i = 0; i < _bodies.Length; i++) AddChild(_bodies[i] = new MeshInstance3D { Mesh = LookMesh.Of(bodies[i].Mesh, bodies[i].Mirrored) });
+        }
+        for (int i = 0; i < _bodies.Length; i++) _bodies[i].Transform = new Transform3D(ModuleMesh.Turn(bodies[i].Turn), SimConvert.ToGodot(bodies[i].At));
+    }
+}

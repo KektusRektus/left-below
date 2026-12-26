@@ -8,6 +8,7 @@ using LeftBelow.Sim.Protocol;
 using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots.Walkers;
 using LeftBelow.Sim.Sensors;
+using LeftBelow.Sim.Work;
 
 namespace LeftBelow.Sim;
 
@@ -113,7 +114,7 @@ public sealed partial class World
 
     /// <summary>What it is at, for the operator's panel: how much of it is done, what is next, and where in the picture there is
     /// something to do.</summary>
-    private static (string Name, int Done, int Of, string Next, List<HandMark> Marks) Job(GuidedHand h, CameraParams eye, Vec3 at, Quat turned)
+    private static (string Name, int Done, int Of, string Next, List<HandMark> Marks) Job(WalkerRobot unit, GuidedHand h, CameraParams eye, Vec3 at, Quat turned)
     {
         var marks = new List<HandMark>();
         if (h.At is not { } w) return ("", 0, 0, "", marks);
@@ -122,7 +123,7 @@ public sealed partial class World
         int width = eye.Width, height = eye.Height;
         foreach (var (p, tool) in w.Marks())
         {
-            Vec3 d = r.TransposeMultiply(p - at);
+            Vec3 d = r.TransposeMultiply(OnSide(w, unit, p) - at);
             if (d.X < 0.02) continue;
             double x = -d.Y / d.X / wide, y = -d.Z / d.X / wide * width / height;
             if (Math.Abs(x) < 1 && Math.Abs(y) < 1) marks.Add(new HandMark((x + 1) / 2, (y + 1) / 2, (int)tool, tool == h.Tool));
@@ -133,6 +134,24 @@ public sealed partial class World
         return (w.Name, done, of, next, marks);
     }
 
+    /// <summary>A place on a wall as it is on the unit's side of it.</summary>
+    private static Vec3 OnSide(WorkPiece w, WalkerRobot unit, Vec3 p)
+    {
+        if (!w.TwoSided || w.Local(unit.Position).Y > 0) return p;
+        Vec3 l = w.Local(p);
+        return w.World(l with { Y = -l.Y });
+    }
+
+    /// <summary>How far the next step is off, and whether it can be done from here.</summary>
+    private static (double? Ahead, int Range) Way(WalkerRobot w, GuidedHand h)
+    {
+        if (h.At is not { } at || at.Next() is not { } n) return (null, 0);
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        Vec3 from = r.TransposeMultiply(OnSide(at, w, n.At) - w.Position) - ArmModel.Mount(w.Params), d = from - h.Local;
+        double away = MathUtil.Hypot(from.X, from.Y), most = MathUtil.Hypot(Math.Max(0, away - h.Params.Fingers), from.Z - h.Params.Rise);
+        return (d.X * Math.Cos(h.Yaw) + d.Y * Math.Sin(h.Yaw), most > h.Params.Wrist + 0.01 ? 1 : away < h.Params.Least - 0.01 ? -1 : 0);
+    }
+
     /// <summary>Its camera: a picture whenever the last one is through, so a weak link shows fewer of them, not late ones.</summary>
     private void Film(WalkerRobot w, GuidedHand h)
     {
@@ -140,10 +159,11 @@ public sealed partial class World
         if (eye.Shooting)
         {
             if (eye.Continue(Time) is not { } s) return;
-            (string job, int done, int of, string next, List<HandMark> marks) = Job(h, eye.Params, h.Shot.At, h.Shot.Turned);
+            (string job, int done, int of, string next, List<HandMark> marks) = Job(w, h, eye.Params, h.Shot.At, h.Shot.Turned);
+            (double? ahead, int range) = Way(w, h);
             var packet = new HandPacket
             {
-                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks,
+                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks, Ahead = ahead, Range = range,
                 Time = s.Time, Sequence = ++h.Pictures, Width = s.Width, Height = s.Height, Rgb = s.Image, Tip = h.Local, Stretch = h.Stretch, Load = h.Load, Grip = h.Grip, Holding = h.Holding is not null, Touching = h.Touching,
             };
             w.Radio?.Push(packet);

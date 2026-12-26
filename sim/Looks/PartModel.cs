@@ -26,7 +26,7 @@ public sealed class PartModel
     private PartModel(string file)
     {
         File = file;
-        foreach (MeshLook m in MeshLook.Load(file, Paints.Cad).Values) Mesh = m;
+        foreach (MeshLook m in MeshLook.Load(file, file == "wallscan" ? Paints.Named : Paints.Cad).Values) Mesh = m;
         if (Mesh is null) throw new InvalidOperationException($"{file}: no body in it");
         Vec3 s = Mesh.High - Mesh.Low;
         Size = new Vec3(s.Y, s.X, s.Z);
@@ -38,7 +38,7 @@ public sealed class PartModel
         var d = new Dictionary<string, PartModel>();
         foreach (string id in new[] { PartCatalogue.Head, PartCatalogue.Relay, PartCatalogue.Decoy, PartCatalogue.Mine, PartCatalogue.Charge, PartCatalogue.Siren }) d[id] = new(id);
         var instrument = new PartModel("instrument");
-        foreach (InstrumentParams p in InstrumentParams.All) d[p.Kind.ToString().ToLowerInvariant()] = instrument;
+        foreach (InstrumentParams p in InstrumentParams.All) d[p.Kind.ToString().ToLowerInvariant()] = p.Kind == InstrumentKind.WallRadar ? new PartModel("wallscan") : instrument;
         return d;
     }
 
@@ -46,7 +46,7 @@ public sealed class PartModel
     public static PartModel? Of(string part) => All.GetValueOrDefault(part);
 
     /// <summary>Whether a mounted part is shown by a drawing, so that its box is not.</summary>
-    public static bool Draws(string part) => part is PartCatalogue.Lidar or PartCatalogue.Arm || All.ContainsKey(part);
+    public static bool Draws(string part) => part is PartCatalogue.Lidar or PartCatalogue.Arm or PartCatalogue.Rig or PartCatalogue.Saw || All.ContainsKey(part);
 
     /// <summary>The file's axes to those of what it stands on, facing <paramref name="yaw"/>.</summary>
     public static Mat3 Turn(double yaw = 0) => Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, yaw + Math.PI / 2));

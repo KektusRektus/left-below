@@ -99,7 +99,7 @@ public partial class PackPanel : VBoxContainer
         double kg = pack.MassOn(d), most = d.Payload;
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
         if (kg > 0 && !d.Small) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
-        if (pack.InBasket() is > 0 and var inside) _load.Text += $" · BASKET {inside:F2} OF {d.Basket:F1} KG";
+        if (pack.InBasket() is > 0 and var inside) _load.Text += $" · BASKET {inside:F2} OF {pack.BasketOn(d):F1} KG";
         if (_bare)
         {
             int spools = 0;
@@ -111,11 +111,11 @@ public partial class PackPanel : VBoxContainer
         {
             bool fitted = i.Fitted(d), on = pack.Wears(d, i);
             int n = fitted ? on ? 1 : 0 : pack.Count(i);
-            bool more = fitted ? i.Requires is not { } r || pack.Wears(d, PackItem.Find(r)!) : pack.CanAdd(d, i);
+            bool more = fitted ? pack.Meets(d, i) : pack.CanAdd(d, i);
             double g = fitted ? 0 : (i.Spare?.Mass ?? i.MassOn(d)) * 1000; // (its own: part of what the unit weighs)
             key.Text = (n > 1 || n > 0 && i.Most > 1 ? $"{n}× " : "") + $"{i.Short} {g:F0} g".ToUpperInvariant();
             key.Shown = n > 0 ? RibbonKey.State.On : RibbonKey.State.Off;
-            cell.Visible = (fitted || i.Fits(d)) && (i.Spare is null || pack.Wears(d, PackItem.Find(i.Requires!)!));
+            cell.Visible = (fitted || i.Fits(d)) && (i.Spare is null || pack.Meets(d, i));
             cell.Modulate = new Color(1, 1, 1, n > 0 || more ? 1 : 0.4f);
             less.Visible = n > 0 && i.Most > 1;
         }
@@ -133,7 +133,7 @@ public partial class PackPanel : VBoxContainer
         if (_unit is null) return;
         Rack d = RackOf(_unit);
         if (i.Most == 1 && _pack.Wears(d, i)) Set(_pack.Remove(d, i));
-        else if (i.Fitted(d) ? i.Requires is not { } r || _pack.Wears(d, PackItem.Find(r)!) : _pack.CanAdd(d, i)) Set(_pack.Add(d, i));
+        else if (i.Fitted(d) ? _pack.Meets(d, i) : _pack.CanAdd(d, i)) Set(_pack.Add(d, i));
         else Refused?.Invoke();
     }
 

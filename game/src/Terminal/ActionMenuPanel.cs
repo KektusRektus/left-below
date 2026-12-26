@@ -63,7 +63,7 @@ public partial class ActionMenuPanel : PanelContainer
 
     internal static string What(ArmOption o) => (o.Task switch
     {
-        ArmTask.OpenDoor => "open door", ArmTask.CloseDoor => "close door", ArmTask.CutWire => "cut wire", ArmTask.SealVent => "seal vent", ArmTask.Tow => $"tow {o.What}", ArmTask.Upright => $"right {o.What}",
+        ArmTask.OpenDoor => "open door", ArmTask.CloseDoor => "close door", ArmTask.CutWire => "cut wire", ArmTask.SealVent => "seal vent", ArmTask.Dismantle => $"dismantle {o.What}", ArmTask.Demolish => $"saw open {o.What}", ArmTask.Rewire => $"repair {o.What}", ArmTask.Tow => $"tow {o.What}", ArmTask.Upright => $"right {o.What}",
         ArmTask.Swap => o.Away <= 0 ? "change own battery" : $"change battery, {o.What}", ArmTask.Load => o.Away <= 0 ? "load self" : $"load {o.What}",
         ArmTask.Repair => o.Away <= 0 ? "repair self" : $"repair {o.What}", _ => $"take {o.What}",
     });

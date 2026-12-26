@@ -697,6 +697,10 @@ public partial class HopperDebugView : Node3D
     public (HandPacket Packet, double At)? HandSeen => _station.Hand is { } got && _walker?.Hand is { } now && got.Packet.Time >= now.Started ? got : null;
     /// <summary>Where the operator wants the tip, from the arm's base in the unit's frame [m].</summary>
     private Vec3 _handAim;
+    /// <summary>The tool the operator asked for.</summary>
+    public LeftBelow.Sim.Work.HandTool HandTool { get; private set; }
+    public System.Collections.Generic.IReadOnlyList<LeftBelow.Sim.Work.HandTool> HandTools => _walker?.Params.Loadout.Arm?.Hand.Tools ?? System.Array.Empty<LeftBelow.Sim.Work.HandTool>();
+    public void PickTool(LeftBelow.Sim.Work.HandTool t) { foreach (var has in HandTools) if (has == t) HandTool = t; }
 
     /// <summary>Takes the arm in hand or folds it. Folding needs no link: it gives up by itself.</summary>
     public void TakeArm()
@@ -711,7 +715,7 @@ public partial class HopperDebugView : Node3D
         CloseMenu();
         StopNavigation();
         string said = _host.Run.Lead(Member);
-        if (w.Hand is { } h) _handAim = h.Wanted;
+        if (w.Hand is { } h) (_handAim, HandTool) = (h.Wanted, h.Tool);
         return said;
     }
 
@@ -723,7 +727,7 @@ public partial class HopperDebugView : Node3D
         double yaw = System.Math.Atan2(_handAim.Y, _handAim.X), far = MathUtil.Hypot(_handAim.X, _handAim.Y);
         yaw += left / System.Math.Max(0.12, far);
         far += out_;
-        Vec3 aim = GuidedHand.Within(new Vec3(far * System.Math.Cos(yaw), far * System.Math.Sin(yaw), _handAim.Z + up), w.Params.Chassis.BodySize, LeftBelow.Sim.Looks.ArmModel.Mount(w.Params.Chassis), h.Params);
+        Vec3 aim = GuidedHand.Within(new Vec3(far * System.Math.Cos(yaw), far * System.Math.Sin(yaw), _handAim.Z + up), w.Params.Chassis.BodySize, LeftBelow.Sim.Looks.ArmModel.Mount(w.Params), h.Params);
         // pressed against something it does not get ahead of itself, or the mouse would have to come all the way back
         if (HandSeen is { } seen)
         {
@@ -732,14 +736,14 @@ public partial class HopperDebugView : Node3D
             if (ahead.Length > most) aim = seen.Packet.Tip + ahead * (most / ahead.Length);
         }
         _handAim = aim;
-        h.Order(aim, grip);
+        h.Order(aim, grip, HandTool);
     }
 
     /// <summary>For smoke runs: the hand goes to a point of the world.</summary>
     public void LeadHandTo(Vec3 at, bool grip)
     {
         if (_walker is not { Hand: { } h } w) return;
-        h.Order(_handAim = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(w.Params.Chassis), grip);
+        h.Order(_handAim = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(w.Params), grip, HandTool);
     }
 
     /// <summary>Debug: the unit's own idea of where it is jumps, as after a bad blow (to try putting the map right by hand).</summary>
@@ -875,7 +879,7 @@ public partial class HopperDebugView : Node3D
         }
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
         if (_walker is { Armed: true, Fallen: false, Airborne: false, Params.Loadout.Arm: not null, Hand: null, ArmJob: null, Towing: null })
-            Add("hand", "manual arm", _host.Run.SwitchBy(Member) is not null ? "breaker" : "mouse control", TakeArmNow);
+            Add("hand", "manual arm", _host.Run.SwitchBy(Member) is not null && HandTools.Contains(LeftBelow.Sim.Work.HandTool.Gripper) ? "breaker" : _host.Run.WorkBy(Member) ?? "mouse control", TakeArmNow);
         if (_host.Run.SwitchBy(Member) is not null && _walker?.Hand is null) Add("switch", "close breaker", _walker is { Armed: true } ? "automatic, loud" : "arm required", () => _host.Run.Throw(Member));
         if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
         if (_host.Run.NoteBy(Member) is { } note) Add("note", "scan note", note.On is null ? "" : "on the body", () => _host.Run.ScanNote(Member));

@@ -470,7 +470,7 @@ public partial class TerminalView : Control
                 LeftBelow.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
                 LeftBelow.Sim.Missions.JobKind.Signal => "Follow signal strength",
                 LeftBelow.Sim.Missions.JobKind.Training => "Training site. Nothing lives here",
-                LeftBelow.Sim.Missions.JobKind.Lab => "Test lab. Drive up to a breaker, then R",
+                LeftBelow.Sim.Missions.JobKind.Lab => "Test lab. Drive up, then R. TAB: other arms",
                 LeftBelow.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
@@ -631,6 +631,33 @@ public partial class TerminalView : Control
         }
     }
 
+    /// <summary>What a practised hand is to show (a kind of <see cref="LeftBelow.Sim.Work.WorkPiece"/>), and after how many steps it stops.</summary>
+    private (string Kind, double Steps)? _demoWork;
+    private LeftBelow.Sim.Work.PractisedHand? _practised;
+
+    /// <summary>The unit in front stands before a piece of work of the lab, and somebody who knows how sets about it.</summary>
+    private void DemoWork(HopperDebugView h, string kind, double steps)
+    {
+        if (h.Walker is not { } w || h.World.Works.FirstOrDefault(p => p.Kind == kind) is not { } p) return;
+        _hand.Scripted = true;
+        if (_demoStep == 0 && h.World.Time > 1.5)
+        {
+            var o = p.Turn * LeftBelow.Sim.Numerics.Vec3.UnitY;
+            double front = kind switch { "wall" => 0.06 + 0.24, "circuit" => 0.055 + 0.13, "letter" => 0.18, "cabinet" => 0.5, _ => LeftBelow.Sim.Work.WorkKinds.Footprint(kind).Front + 0.16 } + w.Params.Chassis.BodySize.X / 2;
+            double yaw = System.Math.Atan2(-o.Y, -o.X);
+            h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(p.At.X - front * System.Math.Cos(yaw), p.At.Y - front * System.Math.Sin(yaw)), yaw + 0.12);
+            _demoStep = 1;
+        }
+        else if (_demoStep == 1 && h.World.Time > 3) { h.TakeArm(); if (w.Hand is not null) { _demoStep = 2; _practised = new(w, p); } }
+        else if (_demoStep == 2 && w.Hand is { Out: >= 1 } hand)
+        {
+            var (done, _) = p.Count;
+            double share = p.Joints.Where(j => !j.Done).Select(j => j.Share).DefaultIfEmpty(0).Max();
+            if (done + 0.99 * share < steps) _practised!.Step(h.World.Time);
+            h.PickTool(hand.Tool);
+        }
+    }
+
     public override void _Process(double delta)
     {
         _elapsed += delta;
@@ -662,6 +689,7 @@ public partial class TerminalView : Control
         _debug.Apply(h);
         _menu.Show(h);
         if (_demoHand >= 0) DemoHand(h);
+        if (_demoWork is { } demo) DemoWork(h, demo.Kind, demo.Steps);
         _hand.Update(h, Halted || h.Paused, delta);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
         _lesson.Show(h.Mission, !Halted ? delta : 0);
@@ -1079,6 +1107,7 @@ public partial class TerminalView : Control
             if (a == "--debug") _openDebug = true;
             else if (a.StartsWith("--panels=")) _openPanels = a["--panels=".Length..]; // 6 modules, 7 telemetry, 8 legend, 9 keys (screenshots)
             else if (a == "--demo-stray") GetTree().CreateTimer(3).Timeout += () => { _callsFrom = -1; _disturbed = 1; Report("UNKNOWN connected to network"); }; // (screenshots)
+            else if (a.StartsWith("--demo-work=")) { string[] of = a["--demo-work=".Length..].Split(':'); _demoWork = (of[0], of.Length > 1 ? double.Parse(of[1], System.Globalization.CultureInfo.InvariantCulture) : 99); } // in the lab: how it is done, up to so many steps
             else if (a.StartsWith("--demo-hand=")) { _demoHand = double.Parse(a["--demo-hand=".Length..], System.Globalization.CultureInfo.InvariantCulture); } // before the first breaker, throws it up to so much of its way (smoke runs)
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
@@ -1098,6 +1127,7 @@ public partial class TerminalView : Control
                 };
             else if (a == "--demo-mine") // a tripwire's mine goes off next to the unit (smoke runs)
                 GetTree().CreateTimer(6).Timeout += () => { if (_level.Hopper is { } hm) hm.World.Blast(hm.Unit.Position + new LeftBelow.Sim.Numerics.Vec3(0.4, 0, 0.05), 1, 8); };
+            else if (a.StartsWith("--tab=")) { for (int k = int.Parse(a["--tab=".Length..]); k > 0; k--) GetTree().CreateTimer(0.5 + 0.2 * k).Timeout += () => _level.NextUnit(); }
             else if (a == "--tab") GetTree().CreateTimer(2).Timeout += () => _level.NextUnit();
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
         }

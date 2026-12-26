@@ -169,6 +169,14 @@ public partial class DesignViewport : SubViewportContainer
             arm.Pose(ArmModel.InBox(p.At), 0, Vec3.UnitX);
             _model.AddChild(Painted(arm, selected));
         }
+        else if (p.Part.Id is PartCatalogue.Rig or PartCatalogue.Saw)
+        {
+            m.Visible = false;
+            var rig = new RigLook();
+            LeftBelow.Sim.Robots.Payloads.ArmParams big = LeftBelow.Sim.Robots.Payloads.ArmParams.Of(p.Part.Id)!;
+            rig.Pose(RigModel.Pose(big, RigModel.InBox(big, p.At, p.Part.Size), 0, Vec3.UnitX, RigModel.State.Rest));
+            _model.AddChild(Painted(rig, selected));
+        }
         if (selected)
         {
             // shines through what it is built into

@@ -37,10 +37,12 @@ public static class RigModel
     /// <summary>Where it stands: a design's place, or in the middle of the deck at the front.</summary>
     public static Vec3 Mount(ChassisParams c, ArmParams a)
     {
-        foreach (BodyPart b in c.Fittings) if (b.Of is Design.PartCatalogue.Rig or Design.PartCatalogue.Saw) return b.A + new Vec3(b.Size.X / 2 - Foot(a), 0, -b.Size.Z / 2);
+        foreach (BodyPart b in c.Fittings) if (b.Of is Design.PartCatalogue.Rig or Design.PartCatalogue.Saw) return InBox(a, b.A, b.Size);
         Vec3 s = c.BodySize;
         return new Vec3(s.X / 2 - Foot(a) + 0.01, 0, s.Z / 2);
     }
+    /// <summary>Where it stands when its box in a design has this middle.</summary>
+    public static Vec3 InBox(ArmParams a, Vec3 centre, Vec3 size) => centre + new Vec3(size.X / 2 - Foot(a), 0, -size.Z / 2);
     private static double Foot(ArmParams a) => a.Model == "saw" ? 0.062 : 0.040;
 
     private static Mat3 Pitch(double yaw, double up) => Mat3.FromYawPitchRoll(yaw, -up, 0);

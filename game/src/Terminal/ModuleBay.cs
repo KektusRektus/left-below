@@ -19,7 +19,7 @@ namespace LeftBelow.Game.Terminal;
 /// </summary>
 public partial class ModuleBay : PanelContainer
 {
-    private enum Module { Hop, Tof, Camera, Led, Laser, Lidar, Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer, Turret, Siren, Sounder }
+    private enum Module { Hop, Tof, Camera, Led, Laser, Lidar, Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer, WallRadar, Turret, Siren, Sounder }
     private enum Page { Sensors, Instruments, Payload }
 
     private HopperDebugView? _session;
@@ -201,6 +201,8 @@ public partial class ModuleBay : PanelContainer
         Instrument(Module.Thermal, InstrumentKind.Thermal, "Thermal camera", Pace("1 Hz", "4 Hz", "8 Hz"),
             new[] { "Coarse", "Fine" }, new[] { "16x12, low noise", "32x24, 2x noise, 4x data" });
         Instrument(Module.Magnetometer, InstrumentKind.Magnetometer, "Magnetometer", Pace("< 2 Hz", "5 Hz", "10 Hz"), null, null);
+
+        Instrument(Module.WallRadar, InstrumentKind.WallRadar, "Wall scanner", Pace("1 Hz", "4 Hz", "8 Hz"), null, null);
 
         _building = Page.Payload;
         if (m.Turret is not null)

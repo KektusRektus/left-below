@@ -38,6 +38,10 @@ public sealed class HandPacket : Packet
     public int Done { get; init; }
     public int Of { get; init; }
     public string Next { get; init; } = "";
+    /// <summary>How far ahead of the tip it is [m], and whether the arm gets there from where the unit stands (1: too far off, -1: too
+    /// near).</summary>
+    public double? Ahead { get; init; }
+    public int Range { get; init; }
     /// <summary>Where the recogniser sees something to do.</summary>
     public IReadOnlyList<HandMark> Marks { get; init; } = Array.Empty<HandMark>();
 

@@ -341,6 +341,9 @@ public sealed partial class Expedition
         return u.Site.World.Lead(w, to);
     }
 
+    /// <summary>What there is before a unit for its arm to work on (null: nothing).</summary>
+    public string? WorkBy(TeamUnit u) => u.Robot is WalkerRobot w ? u.Site.World.WorkBefore(w, 1.25)?.Name : null;
+
     /// <summary>A hand has brought a lever to one of its ends.</summary>
     internal static void Thrown(Site site, Mission.Switch s, bool on, double loud)
     {

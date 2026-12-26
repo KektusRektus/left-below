@@ -100,7 +100,7 @@ public static class Lab
     }.With(new[]
     {
         new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "arm")), new Crew(UnitKind.Quadruped, Pack.Of("camera", "microphone", "arm")),
-        new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "rig")) { Name = "Dismantler" }, new Crew(UnitKind.Heavy, Pack.Of("camera", "microphone", "saw", "wallradar")) { Name = "Cutter" },
+        new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "rig")) { Name = "Rig" }, new Crew(UnitKind.Heavy, Pack.Of("camera", "microphone", "saw", "wallradar")) { Name = "Saw" },
     });
 }
 

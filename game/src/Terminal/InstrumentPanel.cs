@@ -78,6 +78,10 @@ public partial class InstrumentPanel : VBoxContainer
         if (l.Has(InstrumentKind.Sonar)) s.Append($"SONAR {Metres(log.Sonar)}  ");
         if (l.Has(InstrumentKind.Rangefinder)) s.Append($"RANGE {Metres(log.Rangefinder)}");
         s.Append('\n');
+        if (l.Has(InstrumentKind.WallRadar))
+            s.Append(log.Wall is not { } wall ? "WALL --" : double.IsInfinity(wall.Distance) ? "WALL none in reach"
+                : $"WALL {(wall.Thick is double thick ? $"{thick * 100:F0} cm" : "solid")}{(wall.Bars >= 0 ? " · WEAK" : wall.Hollow ? " · ROOM BEHIND" : "")}{(wall.Bars > 0 || wall.Behind ? "\n" : "")}{(wall.Bars > 0 ? $"BARS {wall.Bars}" : "")}{(wall.Bars > 0 && wall.Behind ? " · " : "")}{(wall.Behind ? "OBJECT BEHIND" : "")}");
+        s.Append('\n');
         if (l.Has(InstrumentKind.Microphone)) s.Append($"SOUND {log.SoundLevel ?? 0:F0} dB{(log.Sound is { } b && now - b.Time < 2 ? $" from {Mathf.RadToDeg(-b.Bearing):+0;-0}°" : "")}  ");
         if (l.Has(InstrumentKind.Radar)) s.Append($"RADAR {log.Radar?.Count ?? 0}{(log.RadarUnits.Count > 0 ? $" +{log.RadarUnits.Count} OURS" : "")}");
         s.Append('\n');

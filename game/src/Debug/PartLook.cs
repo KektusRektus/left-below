@@ -16,7 +16,7 @@ public static class PartLook
     /// <summary>The part in its colours, its file's origin at <paramref name="at"/> of the parent.</summary>
     public static Node3D Solid(PartModel m, Vec3 at, Mat3 turn)
     {
-        Node3D n = ModuleMesh.Load(Path(m), Paints.Cad) ?? new Node3D();
+        Node3D n = ResourceLoader.Exists(Path(m)) ? ModuleMesh.Load(Path(m), Paints.Cad) ?? new Node3D() : new MeshInstance3D { Mesh = LookMesh.Of(m.Mesh) };
         n.Name = m.File;
         n.Transform = new Transform3D(ModuleMesh.Turn(turn), SimConvert.ToGodot(at));
         return n;
@@ -48,6 +48,7 @@ public static class PartLook
 
     private static Mesh MeshOf(PartModel m)
     {
+        if (!ResourceLoader.Exists(Path(m))) return LookMesh.Of(m.Mesh);
         Node? scene = GD.Load<PackedScene>(Path(m))?.Instantiate();
         Mesh? mesh = scene is null ? null : Find(scene)?.Mesh;
         scene?.QueueFree();

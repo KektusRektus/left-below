@@ -20,7 +20,7 @@ public partial class MissionPanel : VBoxContainer
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
         AddChild(_salvage = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink));
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 10; i++)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
