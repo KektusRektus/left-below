@@ -101,7 +101,7 @@ public sealed partial class World
         if (b.Given.Length < 0.002 || Time - b.HeardAt < RattleEvery) return;
         b.HeardAt = Time;
         Report(new WorldEvent(Time, "bones", b.Middle));
-        Noise(b.Middle, RattleHeard);
+        if (by is not null) Noise(b.Middle, RattleHeard); // (a machine that came against one would come back to look what it was, again and again)
     }
 
     /// <summary>An explosion throws them about.</summary>
