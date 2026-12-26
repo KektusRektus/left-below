@@ -81,6 +81,7 @@ public partial class TerminalView : Control
     private double _camFlash;
     private double _telemetryDue;
     private ActionMenuPanel _menu = null!;
+    private HandPanel _hand = null!;
     private bool _openDebug;
     private double _laserAt = -1, _demoLift = -1;
     private double _elapsed;
@@ -232,6 +233,9 @@ public partial class TerminalView : Control
 
         _menu = new ActionMenuPanel(slot => { _level.Runner.Settle(); _level.Hopper?.Choose(slot); });
         mapArea.AddChild(_menu);
+        mapArea.AddChild(_hand = new HandPanel());
+        _hand.SetAnchorsPreset(LayoutPreset.Center);
+        (_hand.GrowHorizontal, _hand.GrowVertical) = (GrowDirection.Both, GrowDirection.Both);
         var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
         _review = new ReviewPanel(Career);
@@ -290,6 +294,9 @@ public partial class TerminalView : Control
     private void Fit()
     {
         float w = Mathf.Clamp(Size.X * (_bigCam ? 0.5f : 0.27f), 340, 1100);
+        // (the arm's picture: as large as the window lets it, clear of the bars above and below)
+        float tall = Mathf.Clamp(Size.Y * 0.66f, 300, 980);
+        _hand.CustomMinimumSize = new Vector2(Mathf.Min(tall * 1.18f, Size.X * 0.56f), tall);
         _right.OffsetLeft = -Edge - w;
         _cam.CustomMinimumSize = new Vector2(w, w * 0.75f + 62);
         _right.OffsetTop = _bigCam && _escort.Visible ? Edge + 44 : Edge; // (under the compass)
@@ -463,6 +470,7 @@ public partial class TerminalView : Control
                 LeftBelow.Sim.Missions.JobKind.Evidence => "Photograph one hostile",
                 LeftBelow.Sim.Missions.JobKind.Signal => "Follow signal strength",
                 LeftBelow.Sim.Missions.JobKind.Training => "Training site. Nothing lives here",
+                LeftBelow.Sim.Missions.JobKind.Lab => "Test lab. Drive up to a breaker, then R",
                 LeftBelow.Sim.Missions.JobKind.Clear => "Disable all hostiles on this level. Ammunition at entry",
                 _ => "No contract",
             } + (h.Site.Mains ? ". Mains on" : ". Mains off") : "Unit online. Lift down " + h.Mission.Hint + (h.Site.Mains ? ". Mains on" : ". Mains off"));
@@ -597,6 +605,29 @@ public partial class TerminalView : Control
     }
 
     private double _late;
+    private double _demoHand = -1;
+    private int _demoStep;
+
+    /// <summary>The unit stands askew before a breaker, takes its grip and leads it up as far as asked.</summary>
+    private void DemoHand(HopperDebugView h)
+    {
+        if (h.Walker is not { } w || h.Mission.Switches.Count == 0) return;
+        LeftBelow.Sim.Levels.SwitchLever l = h.Mission.Switches[0].Lever;
+        _hand.Scripted = true;
+        if (_demoStep == 0 && h.World.Time > 1.5)
+        {
+            var front = LeftBelow.Sim.Numerics.Vec3.Cross(LeftBelow.Sim.Numerics.Vec3.UnitZ, l.Across);
+            double yaw = System.Math.Atan2(-front.Y, -front.X) + 0.35;
+            h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(l.Grip.X - 0.25 * System.Math.Cos(yaw), l.Grip.Y - 0.25 * System.Math.Sin(yaw)), yaw);
+            _demoStep = 1;
+        }
+        else if (_demoStep == 1 && h.World.Time > 3) { h.TakeArm(); if (w.Hand is not null) _demoStep = 2; }
+        else if (_demoStep == 2 && w.Hand is { Out: >= 1 } hand)
+        {
+            bool near = (hand.Tip - l.Grip).Length < 0.03 || hand.Holding is not null;
+            h.LeadHandTo(l.Grip + (hand.Holding is not null ? l.Way * (l.Travel < _demoHand ? 0.05 : 0.012) : LeftBelow.Sim.Numerics.Vec3.Zero), near && _demoHand > 0);
+        }
+    }
 
     public override void _Process(double delta)
     {
@@ -615,13 +646,21 @@ public partial class TerminalView : Control
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         if (!Halted) UpdateAlerts(h);
         _photos.Attach(h.Station);
-        _photos.Fitted = _cam.Visible = h.Unit.Modules.Camera is not null; // (without one the map has the room)
+        _photos.Fitted = h.Unit.Modules.Camera is not null;
+        _cam.Visible = _photos.Fitted && !h.HandOut; // (without one the map has the room)
         _photos.Sights(Sights(h.Walker));
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
+        if (_level.Run.TakeNews() is { } news)
+        {
+            Report(news);
+            Sounds?.Play("ui_confirm", -12);
+        }
         _debug.Apply(h);
         _menu.Show(h);
+        if (_demoHand >= 0) DemoHand(h);
+        _hand.Update(h, Halted || h.Paused, delta);
         _mission.Show(h.Mission, _level.Run, h.Site.Floor);
         _lesson.Show(h.Mission, !Halted ? delta : 0);
         _plate.Visible = !h.Mission.Held; // (nothing of it runs yet: "no link" would look like a fault)
@@ -938,7 +977,7 @@ public partial class TerminalView : Control
         if (l.Flashbangs > 0) s.Add($"9 flash {w.FlashbangsLeft}");
         if (l.Launcher is not null) s.Add($"0 grenade {w.GrenadesLeft}");
         if (l.Utility is not null) s.Add(w.PatchDone is double pd ? $"J REPAIR {System.Math.Max(0, pd - now):F0} s" : w.UtilitySpent ? "utility used" : "J repair");
-        if (l.Arm is { } arm) s.Add(w.Towing is not null ? "TOWING" : w.ArmJob is { } j ? $"ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
+        if (l.Arm is { } arm) s.Add(w.Towing is not null ? "TOWING" : w.Hand is not null ? "ARM MANUAL" : w.ArmJob is { } j ? $"ARM {System.Math.Max(0, j.Done - _level.Hopper!.World.Time):F0} s" : $"arm  basket {w.Carried:F1}/{arm.Basket:F1} kg ({w.CarriedValue:F0})");
         return s.Count == 0 ? "empty" : string.Join("  ", s);
     }
 
@@ -1035,6 +1074,7 @@ public partial class TerminalView : Control
             if (a == "--debug") _openDebug = true;
             else if (a.StartsWith("--panels=")) _openPanels = a["--panels=".Length..]; // 6 modules, 7 telemetry, 8 legend, 9 keys (screenshots)
             else if (a == "--demo-stray") GetTree().CreateTimer(3).Timeout += () => { _callsFrom = -1; _disturbed = 1; Report("UNKNOWN connected to network"); }; // (screenshots)
+            else if (a.StartsWith("--demo-hand=")) { _demoHand = double.Parse(a["--demo-hand=".Length..], System.Globalization.CultureInfo.InvariantCulture); } // before the first breaker, throws it up to so much of its way (smoke runs)
             else if (a == "--demo-lift") _demoLift = 2; // sets the unit on the lift and rides down (smoke runs)
             else if (a.StartsWith("--walk-off=")) GetTree().CreateTimer(double.Parse(a["--walk-off=".Length..], System.Globalization.CultureInfo.InvariantCulture)).Timeout += () => QuitToMenu?.Invoke(); // leaves the run (smoke runs)
             else if (a == "--demo-falls") // pieces of the ceiling round the unit (smoke runs)

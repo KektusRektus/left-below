@@ -680,9 +680,60 @@ public partial class HopperDebugView : Node3D
     /// <summary>R: the menu of everything there is to do here opens or closes. The arm is one part of it.</summary>
     public void ToggleMenu()
     {
+        if (HandOut) { TakeArm(); return; }
         if (Menu is not null) { CloseMenu(); return; }
         if (Actions().Count == 0) { CommandReport = "No actions available"; return; }
         Open(null);
+    }
+
+    /// <summary>The operator leads the arm, and what its camera sent last.</summary>
+    public bool HandOut => Controlled && _walker?.Hand is { Leaving: false };
+    public (HandPacket Packet, double At)? HandSeen => _station.Hand is { } got && _walker?.Hand is { } now && got.Packet.Time >= now.Started ? got : null;
+    /// <summary>Where the operator wants the tip, from the arm's base in the unit's frame [m].</summary>
+    private Vec3 _handAim;
+
+    /// <summary>Takes the arm in hand or folds it. Folding needs no link: it gives up by itself.</summary>
+    public void TakeArm()
+    {
+        if (_walker is not { } w) return;
+        CommandReport = w.Hand is not null || _link.SendCommand() ? TakeArmNow() : "Command lost, no link";
+    }
+
+    private string TakeArmNow()
+    {
+        if (_walker is not { } w) return "ARM not fitted";
+        CloseMenu();
+        StopNavigation();
+        string said = _host.Run.Lead(Member);
+        if (w.Hand is { } h) _handAim = h.Wanted;
+        return said;
+    }
+
+    /// <summary>The mouse moved: the hand is to go to the left, up and further out by so much [m].</summary>
+    public void LeadHand(double left, double up, double out_, bool grip)
+    {
+        if (_walker is not { Hand: { Leaving: false } h } w) return;
+        // as its camera has it: to the side of where it points, along it, and straight up
+        double yaw = System.Math.Atan2(_handAim.Y, _handAim.X), far = MathUtil.Hypot(_handAim.X, _handAim.Y);
+        yaw += left / System.Math.Max(0.12, far);
+        far += out_;
+        Vec3 aim = GuidedHand.Within(new Vec3(far * System.Math.Cos(yaw), far * System.Math.Sin(yaw), _handAim.Z + up), w.Params.Chassis.BodySize, LeftBelow.Sim.Looks.ArmModel.Mount(w.Params.Chassis), h.Params);
+        // pressed against something it does not get ahead of itself, or the mouse would have to come all the way back
+        if (HandSeen is { } seen)
+        {
+            Vec3 ahead = aim - seen.Packet.Tip;
+            double most = seen.Packet.Touching ? 0.045 : 0.12;
+            if (ahead.Length > most) aim = seen.Packet.Tip + ahead * (most / ahead.Length);
+        }
+        _handAim = aim;
+        h.Order(aim, grip);
+    }
+
+    /// <summary>For smoke runs: the hand goes to a point of the world.</summary>
+    public void LeadHandTo(Vec3 at, bool grip)
+    {
+        if (_walker is not { Hand: { } h } w) return;
+        h.Order(_handAim = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(w.Params.Chassis), grip);
     }
 
     /// <summary>B: what is in the basket.</summary>
@@ -803,13 +854,16 @@ public partial class HopperDebugView : Node3D
         }
         if (_walker is { Armed: true, Fallen: false } w)
         {
-            if (w.Towing is { } o) Add("drop", "release " + World.NameOf(o), "end tow", () => _world.UseArm(w));
+            if (w.Hand is not null) Add("hand", "fold arm", "manual control ends", TakeArmNow);
+            else if (w.Towing is { } o) Add("drop", "release " + World.NameOf(o), "end tow", () => _world.UseArm(w));
             else if (w.ArmJob is { } j) Add("stop", "stop arm", "abort " + j.What, () => _world.UseArm(w));
             else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w))
                 Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
         }
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
-        if (_host.Run.SwitchBy(Member) is not null) Add("switch", "close breaker", _walker is { Armed: true } ? "loud" : "arm required", () => _host.Run.Throw(Member));
+        if (_walker is { Armed: true, Fallen: false, Airborne: false, Params.Loadout.Arm: not null, Hand: null, ArmJob: null, Towing: null })
+            Add("hand", "manual arm", _host.Run.SwitchBy(Member) is not null ? "breaker" : "mouse control", TakeArmNow);
+        if (_host.Run.SwitchBy(Member) is not null && _walker?.Hand is null) Add("switch", "close breaker", _walker is { Armed: true } ? "automatic, loud" : "arm required", () => _host.Run.Throw(Member));
         if (_host.Run.CanRead(Member)) Add("papers", "scan documents", "filing cabinet", () => _host.Run.ReadPapers(Member));
         if (_host.Run.NoteBy(Member) is { } note) Add("note", "scan note", note.On is null ? "" : "on the body", () => _host.Run.ScanNote(Member));
         LiftUse here = _unit.Fallen || Member.Out ? LiftUse.None : _host.Run.Offers(Member);

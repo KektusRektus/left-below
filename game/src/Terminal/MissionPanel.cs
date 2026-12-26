@@ -12,11 +12,14 @@ public partial class MissionPanel : VBoxContainer
     private readonly List<(Label Box, Label Text, DashBar Bar, Label Note)> _rows = new();
     private Label _state = null!;
 
+    private readonly Label _salvage;
+
     public MissionPanel()
     {
         AddThemeConstantOverride("separation", 4);
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
+        AddChild(_salvage = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink));
         for (int i = 0; i < 8; i++)
         {
             var row = new HBoxContainer();
@@ -53,6 +56,10 @@ public partial class MissionPanel : VBoxContainer
             _ => $"ACTIVE · MAX {Mission.MaxContacts} HITS",
         };
         _state.AddThemeColorOverride("font_color", m.Result == MissionResult.Failed ? TerminalStyle.Bad : TerminalStyle.MutedStrong);
+        // (what the run is worth so far: the part in the baskets still has to come out)
+        var (items, value) = run.Loaded;
+        _salvage.Visible = items > 0 || run.Hauled.Count > 0;
+        _salvage.Text = items > 0 && run.Hauled.Count > 0 ? $"SALVAGE {value:F0} · DELIVERED {run.HauledValue:F0}" : items > 0 ? $"SALVAGE {value:F0}" : $"DELIVERED {run.HauledValue:F0}";
         for (int i = 0; i < _rows.Count; i++)
         {
             var (box, text, bar, note) = _rows[i];

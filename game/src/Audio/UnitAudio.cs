@@ -180,7 +180,7 @@ public partial class UnitAudio : Node
         _stills = h.Station.Photos.Count;
         _shells = h.Walker?.Gun?.Shells ?? 0;
         _grenades = h.Walker?.GrenadesLeft ?? 0;
-        _busyArm = h.Walker?.ArmJob is not null;
+        _busyArm = h.Walker is { ArmJob: not null } or { Hand: not null };
         _airborne = _fallen = false;
         _late.Clear();
         _strides.Clear();
@@ -256,7 +256,7 @@ public partial class UnitAudio : Node
     /// <summary>The unit's own machinery.</summary>
     private void Drive(HopperDebugView h, float on)
     {
-        double wheels = 0, tracks = 0, legs = 0, up = 0, trot = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0, arm = 0;
+        double wheels = 0, tracks = 0, legs = 0, up = 0, trot = 0, rotors = 0, pitch = 1, lidar = 0, turret = 0, flame = 0, siren = 0, ratchet = 0, arm = 0, armPitch = 1;
         string walks = "";
         if (h.Walker is { } w)
         {
@@ -284,6 +284,8 @@ public partial class UnitAudio : Node
             flame = h.World.Time < w.FlameUntil ? 1 : 0;
             siren = w.SirenOn ? 0.55 : 0;
             arm = w.ArmJob is not null ? 0.6 : 0;
+            // (led by hand its motors are heard as fast and as hard as they work)
+            if (w.Hand is { } led) (arm, armPitch) = led.Out < 1 ? (0.6, 1) : (0.06 + 0.5 * Math.Min(1, led.Velocity.Length / led.Params.Speed) + 0.3 * led.Load * led.Load, 0.85 + 0.35 * Math.Min(1, led.Velocity.Length / led.Params.Speed) - 0.12 * led.Load);
         }
         else if (h.Robot is { } hp)
             ratchet = hp.Armed && !hp.Fallen && !hp.Airborne && hp.Hops > 0 && MathUtil.Hypot(hp.Velocity.X, hp.Velocity.Y) < 0.2 && hp.Power.Total > 1.5 ? 0.4 : 0;
@@ -297,7 +299,7 @@ public partial class UnitAudio : Node
         Set("turret_loop", turret * on);
         Set("flame_loop", flame * on);
         Set("siren_loop", siren * on);
-        Set("arm_loop", arm * on);
+        Set("arm_loop", arm * on, armPitch);
     }
 
     /// <summary>The bunker where the unit is, and noises from nobody knows where.</summary>
@@ -377,7 +379,8 @@ public partial class UnitAudio : Node
                 Own("arm_unfold", -7);
                 if (job.Task is LeftBelow.Sim.ArmTask.OpenDoor or LeftBelow.Sim.ArmTask.CloseDoor) _late.Add((_clock + 0.7, () => { if (h.Walker?.ArmJob is not null) Own("door_wheel", -5); }));
             }
-            _busyArm = w.ArmJob is not null;
+            if (w.Hand is not null && !_busyArm) Own("arm_unfold", -7);
+            _busyArm = w.ArmJob is not null || w.Hand is not null;
             if (_fallen && !w.Fallen) Own("servo_strain", -9); // it got up
         }
         if (r.Fallen && !_fallen) Own("fall", -3);
@@ -452,6 +455,10 @@ public partial class UnitAudio : Node
             case "chirp": At(h, "chirp", e.At, 2); break;
             case "launch": At(h, "launch", e.At, 3); Deafen(0.4 - away / 12); break;
             case "flashbang": At(h, "flashbang", e.At, 6); Deafen(1.2 - away / 8); break;
+            case "tap": At(h, "clank", e.At, -16 + 10 * (float)e.Loud); break;
+            case "lever": At(h, "clank", e.At, -12 + 16 * (float)e.Loud); break;
+            case "grasp": Own("dock_lock", -16); break;
+            case "slip": Own("dock_release", -10); break;
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;
             case "beep": At(h, "charge_beep", e.At, 0); break;

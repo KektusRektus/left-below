@@ -102,7 +102,7 @@ public sealed partial class WalkerRobot : IRobot
         var hips = new List<(Vec3, double, Vec3)>();
         for (int i = 0; i < Drive.Hips.Count; i++) hips.Add((Drive.Hips[i].At, Drive.Hips[i].Length, Drive.Feet[i].World));
         Limp = new Locomotion.LimpBody(Params.Chassis.BodySize, Drive.Position, Drive.Attitude, floor, hips);
-        ArmJob = null;
+        (ArmJob, Hand) = (null, null);
         PatchDone = null;
         _kickLeft = 0;
         ResetCount++; // from now on its place is what the one that tows it says
@@ -123,6 +123,8 @@ public sealed partial class WalkerRobot : IRobot
     /// <summary>What the arm is doing (null: nothing), what it last said (the terminal shows it once and clears it), and
     /// what is in its basket.</summary>
     public ArmJob? ArmJob { get; internal set; }
+    /// <summary>The arm while the operator leads it (null: they do not).</summary>
+    public Payloads.GuidedHand? Hand { get; internal set; }
     public string? ArmReport { get; set; }
     public List<Levels.SalvageKind> Basket { get; } = new();
     /// <summary>Batteries and ammunition in the same basket.</summary>
@@ -196,7 +198,7 @@ public sealed partial class WalkerRobot : IRobot
         Spares.Clear();
         Spares.AddRange(o.Spares);
         o.Spares.Clear();
-        o.ArmJob = null;
+        (o.ArmJob, o.Hand) = (null, null);
         o.SirenOn = false;
         if (o.Turret is { } off) off.On = false;
     }
@@ -281,7 +283,7 @@ public sealed partial class WalkerRobot : IRobot
     private void Reset(Vec2 spawn, double yaw, double? below)
     {
         Drive.Reset(spawn, yaw, below);
-        Limp = null;
+        (Limp, Hand) = (null, null);
         Integrity = 1;
         _kickLeft = 0;
         ResetCount++;
@@ -515,7 +517,7 @@ public sealed partial class WalkerRobot : IRobot
             cam += e.PowerCameraActive + (c.Lit(time) ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
-            + (Sounder?.Power ?? 0) + (ArmJob is null && Towing is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
+            + (Sounder?.Power ?? 0) + (ArmJob is null && Hand is null && Towing is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
         double lidar = Armed && Limp is null && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

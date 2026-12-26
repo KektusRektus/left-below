@@ -85,6 +85,18 @@ public sealed record Guide(string What, string How)
     };
 }
 
+/// <summary>The depot's test lab: one empty room with breakers of every kind, for trying the arm by hand. Nothing lives there and
+/// nothing is won or lost.</summary>
+public static class Lab
+{
+    public const int Seed = 11;
+    /// <summary>One on tracks and one on legs.</summary>
+    public static readonly PlaySetup Ground = new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
+    {
+        Floors = 1, Target = 0, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Falls = false, Dressing = 0, Doors = 0, Salvage = 0, Kind = JobKind.Lab,
+    }.With(new[] { new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "arm")), new Crew(UnitKind.Quadruped, Pack.Of("camera", "microphone", "arm")) });
+}
+
 /// <summary>The depot's training ground.</summary>
 public static class Drill
 {

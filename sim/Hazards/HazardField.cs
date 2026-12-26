@@ -8,7 +8,8 @@ namespace LeftBelow.Sim.Hazards;
 
 /// <summary>Something loud or bright that happened in the world (truth side): the game makes the sound, the creatures
 /// hear it.</summary>
-public readonly record struct WorldEvent(double Time, string Kind, Vec3 At);
+/// <param name="Loud">How hard it was, for what is not always the same (0..1).</param>
+public readonly record struct WorldEvent(double Time, string Kind, Vec3 At, double Loud = 1);
 
 /// <summary>
 /// The hazards of a level at work: what a point in the bunker is like (radiation, gas, radio, magnetism, temperature)

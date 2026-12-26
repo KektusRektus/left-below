@@ -235,7 +235,7 @@ public class JobTests
         Career armed = c with { Units = new[] { new Owned("Rover") }, Techs = new[] { "hopper", "rover", "camera", "shotgun", "arm" } };
         for (int r = 0; r < 60; r++) foreach (Contract o in (armed with { Runs = r }).Offers()) kinds[o.Kind] = kinds.GetValueOrDefault(o.Kind) + 1;
         _out.WriteLine("> " + string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}")));
-        Assert.Equal(Enum.GetValues<JobKind>().Length - 1, kinds.Count); // (the training is not on offer among them)
+        Assert.Equal(Enum.GetValues<JobKind>().Length - 2, kinds.Count); // (neither the training nor the lab is on offer among them)
         foreach (Contract o in armed.Offers().Take(4)) _out.WriteLine($"> {Briefing.Task(o)} They spoke of {string.Join(", ", Briefing.Hearsay(o))}.");
         Contract mains = Enumerable.Range(0, 60).SelectMany(r => (armed with { Runs = r }).Offers()).First(o => o.Kind == JobKind.Power);
         Assert.Equal("ARM", mains.Needs);

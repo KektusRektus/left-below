@@ -297,6 +297,19 @@ public sealed class Terrain : ITerrain
         Insert(index);
     }
 
+    /// <summary>Moves a cylinder and points it another way.</summary>
+    public void TurnPrim(int index, Vec3 center, Vec3 axis)
+    {
+        Prim p = _prims[index];
+        // (off the grid as it was, back on it as it is)
+        var (i0, i1, j0, j1) = GridRange(p.Bounds);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                _cells[j * _gridN + i].Remove(index);
+        (p.Center, p.Axis) = (center, axis);
+        Insert(index);
+    }
+
     private List<int> CellList(double x, double y)
     {
         int i = (int)Math.Floor(x - Origin), j = (int)Math.Floor(y - Origin);
@@ -338,12 +351,13 @@ public sealed class Terrain : ITerrain
     // ---- point queries ----------------------------------------------------------------------------------------------
 
     /// <summary>Penetration of point p into prim q, or null. Reference: <c>_penPrim(p, q)</c>.</summary>
-    private static Contact? Penetration(Vec3 p, Prim q)
+    /// <param name="grow">The point is a ball of this radius [m].</param>
+    private static Contact? Penetration(Vec3 p, Prim q, double grow = 0)
     {
         if (q.Type == PrimType.Box)
         {
             Vec3 l = q.Rotation.TransposeMultiply(p - q.Center), e = q.HalfExtents;
-            double dx = e.X - Math.Abs(l.X), dy = e.Y - Math.Abs(l.Y), dz = e.Z - Math.Abs(l.Z);
+            double dx = e.X + grow - Math.Abs(l.X), dy = e.Y + grow - Math.Abs(l.Y), dz = e.Z + grow - Math.Abs(l.Z);
             if (dx <= 0 || dy <= 0 || dz <= 0) return null;
             int ax = 0;
             double pen = dx;
@@ -363,7 +377,7 @@ public sealed class Terrain : ITerrain
             double depth = double.MaxValue;
             foreach (var (fn, fd) in q.Faces)
             {
-                double e = fd - Vec3.Dot(fn, l);
+                double e = fd + grow - Vec3.Dot(fn, l);
                 if (e <= 0) return null;
                 if (e < depth) { depth = e; n = fn; }
             }
@@ -375,10 +389,10 @@ public sealed class Terrain : ITerrain
             double ax = Vec3.Dot(d, q.Axis);
             Vec3 rad = d - q.Axis * ax;
             double rr = rad.Length;
-            if (Math.Abs(ax) >= q.HalfLength || rr >= q.Radius) return null;
+            if (Math.Abs(ax) >= q.HalfLength + grow || rr >= q.Radius + grow) return null;
             bool ring = q.Type == PrimType.Ring;
-            if (ring && rr <= q.InnerRadius) return null;
-            double outR = q.Radius - rr, capD = q.HalfLength - Math.Abs(ax), inR = ring ? rr - q.InnerRadius : 9;
+            if (ring && rr <= q.InnerRadius - grow) return null;
+            double outR = q.Radius + grow - rr, capD = q.HalfLength + grow - Math.Abs(ax), inR = ring ? rr - q.InnerRadius + grow : 9;
             if (capD <= outR && capD <= inR) return new Contact(capD, q.Axis * MathUtil.SignOrOne(ax));
             Vec3 rn = rr > 1e-9 ? rad * (1 / rr) : Vec3.UnitX;
             if (outR <= inR) return new Contact(outR, rn);
@@ -403,6 +417,28 @@ public sealed class Terrain : ITerrain
             Contact? c = Penetration(p, q);
             if (c is { } cc && (best is null || cc.Depth > best.Value.Depth)) best = cc;
         }
+        return best;
+    }
+
+    /// <summary>What a ball of radius <paramref name="r"/> presses into (the deepest of all), without the solids <paramref name="but"/> names.</summary>
+    public Contact? Touch(Vec3 p, double r, Func<int, bool>? but = null)
+    {
+        Contact? best = null;
+        double hz = Height(p.X, p.Y);
+        if (p.Z - r < hz)
+        {
+            Vec3 n = Normal(p.X, p.Y);
+            best = new Contact((hz + r - p.Z) * n.Z, n);
+        }
+        // (a solid in the next cell can still be touched)
+        for (int k = 0; k < 4; k++)
+            foreach (int i in CellList(p.X + ((k & 1) == 0 ? -r : r), p.Y + ((k & 2) == 0 ? -r : r)))
+            {
+                Prim q = _prims[i];
+                Aabb b = q.Bounds;
+                if (q.Porous || p.X < b.X0 - r || p.X > b.X1 + r || p.Y < b.Y0 - r || p.Y > b.Y1 + r || p.Z < b.Z0 - r || p.Z > b.Z1 + r || but?.Invoke(i) == true) continue;
+                if (Penetration(p, q, r) is { } c && (best is null || c.Depth > best.Value.Depth)) best = c;
+            }
         return best;
     }
 

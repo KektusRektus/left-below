@@ -183,6 +183,7 @@ public sealed partial class World
     {
         if (w.Params.Loadout.Arm is not { } arm) return "ARM not fitted";
         if (!w.Armed || w.Fallen || w.Airborne) return "ARM: unit not upright";
+        if (w.Hand is not null) return "ARM: under manual control";
         if (w.Towing is not null) return Unhitch(w);
         if (w.ArmJob is { } busy) { w.ArmJob = null; return $"ARM: {busy.What} aborted"; }
         List<ArmOption> all = ArmOptions(w);
@@ -229,6 +230,7 @@ public sealed partial class World
     internal string Operate(WalkerRobot w, string what, string doing, Vec3 at, double time, Func<string> finish)
     {
         if (!w.Armed || w.Fallen || w.Airborne) return "ARM: unit not upright";
+        if (w.Hand is not null) return "ARM: under manual control";
         if (w.ArmJob is { } busy) return $"ARM: busy, {busy.What}";
         w.ArmJob = new ArmJob(ArmTask.Operate, what, -1, Time, Time + time, w.Position) { At = at, Finish = finish };
         return $"ARM: {doing}, {time:F0} s. Hold position";

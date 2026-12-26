@@ -30,6 +30,8 @@ public enum JobKind
     Signal,
     /// <summary>The depot's own training ground: nothing lives there.</summary>
     Training,
+    /// <summary>The depot's test lab: things to work on with the arm, all in one room.</summary>
+    Lab,
 }
 
 public enum MissionResult { Running, Complete, Failed }
@@ -44,6 +46,8 @@ public sealed record Objective(string Text, bool Done, double Progress, string N
 /// <param name="MapCellsIn">dToF map cells inside a box (a walker has no laser: it maps the cabinet with its dToF).</param>
 public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, int> LaserPointsIn, Func<Vec3, Vec3, int>? MapCellsIn = null)
 {
+    /// <summary>Floor on the map between two corners [m²].</summary>
+    public Func<Vec2, Vec2, double>? FloorIn { get; init; }
     /// <summary>Stills on which the recogniser sees something hostile, and is sure enough.</summary>
     public int Creatures { get; init; }
     /// <summary>The strongest the transmitter was ever heard [dBm] (null: not at all).</summary>
@@ -96,6 +100,7 @@ public sealed partial class Mission
         _spawn = level.Spawn;
         if (wanted is not null) Wanted = wanted;
         if (beyond || kind == JobKind.Own) { Hint = ""; return; }
+        if (kind == JobKind.Lab) { Hint = ""; SetUpLab(level); return; }
         List<Room> far = kind == JobKind.Training ? Near(level) : Far(level);
         if (!final && level.Lift is { } lift)
         {
@@ -217,8 +222,7 @@ public sealed partial class Mission
     private void AddSwitch(Vec2 p, Rng rng)
     {
         var foot = new Vec3(p.X, p.Y, _terrain.Height(p.X, p.Y));
-        MissionProps.Lever lever = MissionProps.Breaker(_terrain, foot, rng.NextDouble() * Math.PI);
-        Switches.Add(new Switch(foot, Way(new Vec3(p.X, p.Y, 0)), lever, _terrain));
+        Switches.Add(new Switch(foot, Way(new Vec3(p.X, p.Y, 0)), MissionProps.Breaker(_terrain, foot, rng.NextDouble() * Math.PI)));
     }
 
     /// <summary>Floor one can stand on without opening anything [m²].</summary>
@@ -249,15 +253,14 @@ public sealed partial class Mission
     public const double SwitchReach = 0.85;
     public sealed class Switch
     {
-        private readonly MissionProps.Lever _lever;
-        private readonly Terrain _terrain;
-        private bool _on;
-        internal Switch(Vec3 at, string way, MissionProps.Lever lever, Terrain terrain) => (At, Way, _lever, _terrain) = (at, way, lever, terrain);
+        internal Switch(Vec3 at, string way, SwitchLever lever) => (At, Way, Lever) = (at, way, lever);
+        /// <summary>What a hand throws it with.</summary>
+        public SwitchLever Lever { get; }
         public Vec3 At { get; }
-        /// <summary>The grip of its lever.</summary>
-        public Vec3 Grip => _lever.Grip;
+        /// <summary>The grip of its lever while it is open.</summary>
+        public Vec3 Grip => Lever.OpenGrip;
         public string Way { get; }
-        public bool On { get => _on; internal set { if (_on != value) _lever.Set(_terrain, _on = value); } }
+        public bool On { get => Lever.On; internal set { if (value != Lever.On) Lever.Set(value, atOnce: false); } }
     }
     public List<Switch> Switches { get; } = new();
     /// <summary>Where the recorder or the foreign unit is (truth).</summary>
@@ -280,7 +283,7 @@ public sealed partial class Mission
     internal void Load(Play.MissionState s)
     {
         (GoalMet, Handed, Result, FailReason, EndTime) = (s.GoalMet, s.Handed, s.Result, s.FailReason, s.EndTime);
-        for (int i = 0; i < Switches.Count && i < s.Switches.Count; i++) Switches[i].On = s.Switches[i];
+        for (int i = 0; i < Switches.Count && i < s.Switches.Count; i++) Switches[i].Lever.Set(s.Switches[i], atOnce: true);
         (ArchiveRead, Traced, _step) = (s.ArchiveRead, s.Traced, s.Step);
     }
 
@@ -289,6 +292,7 @@ public sealed partial class Mission
     {
         if (Kind == JobKind.Signal) return JudgeSignal(seen);
         if (Kind == JobKind.Training) return JudgeCourse(seen, units);
+        if (Kind == JobKind.Lab) return (JudgeLab(), false);
         var l = new List<Objective>();
         bool met;
         switch (Kind)
@@ -471,7 +475,7 @@ public sealed partial class Mission
         {
             var (list, met) = Judge(seen, units, things, time);
             GoalMet |= met;
-            if (_back && Kind != JobKind.Training) list.Add(Home);
+            if (_back && Kind is not (JobKind.Training or JobKind.Lab)) list.Add(Home);
             Objectives = list;
             if (GoalMet && !_back) End(MissionResult.Complete, null, time);
             else Judge(time, units, things);

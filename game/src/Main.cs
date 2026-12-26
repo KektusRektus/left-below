@@ -100,6 +100,7 @@ public partial class Main : Node
             else if (a.StartsWith("--designs=")) DesignStore.Folder = a["--designs=".Length..];
             else if (a.StartsWith("--edit=")) edit = a["--edit=".Length..];
             else if (a.StartsWith("--design=")) LoadDesign(a["--design=".Length..]);
+            else if (a == "--lab") { start = "lab"; explicitStart = true; } // the test lab
             else if (a == "--walker") _setup = _setup with { Unit = UnitKind.Quadruped }; // straight in with the walker
             else if (a.StartsWith("--unit=")) // --unit=tracks
                 foreach (UnitKind u in UnitKind.All) { if (u.Name.Equals(a["--unit=".Length..], System.StringComparison.OrdinalIgnoreCase)) _setup = _setup with { Unit = u }; }
@@ -131,6 +132,7 @@ public partial class Main : Node
         switch (start)
         {
             case "play": ShowTerminal(); break;
+            case "lab": ShowLab(); break;
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
             case "depot": OpenDepot(); break;
@@ -189,6 +191,15 @@ public partial class Main : Node
         AddChild(screen);
     }
 
+    /// <summary>The test lab is a run of its own: the settings of the menu stay as they are.</summary>
+    private PlaySetup? _lab;
+    private void ShowLab()
+    {
+        (_job, _resumed, _lab) = (null, null, Lab.Ground);
+        ShowTerminal();
+        _lab = null;
+    }
+
     private void ShowMenu()
     {
         _music.Play(MusicDirector.Menu);
@@ -201,6 +212,7 @@ public partial class Main : Node
         menu.OpenDepot += () => CallDeferred(MethodName.OpenDepot);
         menu.OpenEditor += () => CallDeferred(MethodName.OpenEditor);
         menu.OpenSaves += OpenSaves;
+        menu.OpenLab += () => CallDeferred(MethodName.ShowLab);
         Show(menu);
     }
 
@@ -394,7 +406,7 @@ public partial class Main : Node
         _music.StartAmbience();
         bool career = _job is not null;
         System.Func<int, string>? survey = _job is { Contract.Place.Id: >= 0 } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
-        var terminal = new TerminalView { Resumed = _resumed, Setup = _job?.Setup ?? _setup, Survey = survey, Career = career, Book = career ? CareerFile.Load() : null, Music = _music, Sounds = _sounds, Levels = _levels };
+        var terminal = new TerminalView { Resumed = _resumed, Setup = _lab ?? _job?.Setup ?? _setup, Survey = survey, Career = career, Book = career ? CareerFile.Load() : null, Music = _music, Sounds = _sounds, Levels = _levels };
         _resumed = null;
         terminal.OpenSaves += OpenSaves;
         terminal.QuitToMenu += () =>

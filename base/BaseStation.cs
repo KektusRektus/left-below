@@ -566,6 +566,7 @@ public sealed partial class BaseStation
         _newest = Math.Max(_newest, packet.Time);
         Now = time;
         if (_erased.Count > 0 && packet.Time <= _erased[^1].To && packet.Time > _erased[^1].From && packet is not CameraPacket) return; // (it was still on its way)
+        if (packet is HandPacket h) { Hand = (h, time); return; }
         SeeMovables(packet);
         if (Others.Count > 0) packet = WithoutUnits(packet, time);
         if (packet is TofPacket f)
@@ -584,6 +585,9 @@ public sealed partial class BaseStation
             Instruments.Add(i, p, q, time, x => Ours(x, 0.4, flat: true));
         }
     }
+
+    /// <summary>The newest picture from the arm's camera with what the arm says of itself, and when it came in (null: none yet).</summary>
+    public (HandPacket Packet, double At)? Hand { get; private set; }
 
     /// <summary>The last word of a call sign that is not one of ours, and when it came in.</summary>
     public (StrayPacket Call, double At)? Stray { get; private set; }

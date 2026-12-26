@@ -3,7 +3,12 @@ using LeftBelow.Sim.Numerics;
 namespace LeftBelow.Sim.Sensors;
 
 /// <summary>OV2640 output size: QQVGA 160x120 (fast) or QVGA 320x240.</summary>
-public enum CameraResolution { Qqvga, Qvga }
+public enum CameraResolution
+{
+    Qqvga, Qvga,
+    /// <summary>The small moving picture from the arm.</summary>
+    Video,
+}
 
 /// <summary>The white LED next to the lens: always, never, or only when it is dark.</summary>
 public enum CameraLed { Auto, On, Off }
@@ -49,6 +54,6 @@ public sealed record CameraParams
     /// <c>ambientOf(P, ter)</c>, which is 0 in the bunker.</summary>
     public double Ambient { get; init; } = 0;
 
-    public int Width => Resolution == CameraResolution.Qvga ? 320 : 160;
-    public int Height => Resolution == CameraResolution.Qvga ? 240 : 120;
+    public int Width => Resolution switch { CameraResolution.Qvga => 320, CameraResolution.Video => 128, _ => 160 };
+    public int Height => Resolution switch { CameraResolution.Qvga => 240, CameraResolution.Video => 96, _ => 120 };
 }

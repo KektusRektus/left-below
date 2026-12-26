@@ -18,55 +18,21 @@ public sealed record ObjectiveMark(string Name, Vec3 Center, Vec3 Half, double Y
 public static class MissionProps
 {
     public static readonly Vec3 BreakerSize = new(0.45, 0.28, 0.95), FileSize = new(0.46, 0.40, 0.66);
-    /// <summary>The lever of a breaker over the floor [m] (low enough for a small arm), and how far it stands out.</summary>
-    public const double LeverAt = 0.32, LeverOut = 0.10;
-
-    /// <summary>A breaker's lever hangs while it is open and stands up, with a lamp over it, once it is closed.</summary>
-    public sealed record Lever(int[] Open, int[] Closed, Vec3[] OpenAt, Vec3[] ClosedAt)
-    {
-        /// <summary>Where a hand takes it.</summary>
-        public Vec3 Grip => OpenAt[1];
-        internal void Set(Terrain t, bool on)
-        {
-            for (int i = 0; i < Open.Length; i++) t.MovePrim(Open[i], on ? OpenAt[i] with { Z = DoorPlanner.Parked } : OpenAt[i]);
-            for (int i = 0; i < Closed.Length; i++) t.MovePrim(Closed[i], on ? ClosedAt[i] : ClosedAt[i] with { Z = DoorPlanner.Parked });
-        }
-    }
 
     /// <summary>A switch box as tall as a man's chest: a dark panel, a yellow plate and a yellow lever on its front.</summary>
-    public static Lever Breaker(Terrain t, Vec3 foot, double yaw)
+    /// <param name="turned">It stands with exactly this yaw (false: with its front to where there is the most room).</param>
+    public static SwitchLever Breaker(Terrain t, Vec3 foot, double yaw, LeverParams? p = null, bool turned = false)
     {
-        yaw = Front(t, foot, yaw);
+        p ??= new LeverParams();
+        if (!turned) yaw = Front(t, foot, yaw);
         Mat3 r = Mat3.FromYawPitchRoll(yaw, 0, 0);
         double f = BreakerSize.Y / 2;
         int Box(Vec3 at, Vec3 size, int material) => t.AddBox(foot + r * at, size, r, material, "breaker");
         Box(new Vec3(0, 0, BreakerSize.Z / 2), BreakerSize, Materials.PaintedSteel);
-        Box(new Vec3(0, f + 0.008, LeverAt), new Vec3(0.34, 0.016, 0.40), Materials.Rubber);
+        Box(new Vec3(0, f + 0.008, p.Height), new Vec3(0.34, 0.016, 0.40), Materials.Rubber);
         Box(new Vec3(0, f + 0.006, 0.72), new Vec3(0.24, 0.012, 0.18), Materials.Sign);
-        foreach (int side in new[] { -1, 1 }) Box(new Vec3(side * 0.055, f + 0.03, LeverAt), new Vec3(0.02, 0.05, 0.08), Materials.RustySteel);
-        // (parts that move wait under the floor)
-        (int[], Vec3[]) Handle(bool on)
-        {
-            Vec3 pin = new(0, f + 0.035, LeverAt), end = pin + new Vec3(0, LeverOut * 0.8, on ? 0.16 : -0.16), mid = foot + r * ((pin + end) * 0.5), grip = foot + r * end;
-            var prims = new System.Collections.Generic.List<int>
-            {
-                t.AddCylinder(mid with { Z = DoorPlanner.Parked }, r * (end - pin).Normalized(), 0.013, (end - pin).Length, Materials.Sign, "breaker"),
-                t.AddCylinder(grip with { Z = DoorPlanner.Parked }, r * Vec3.UnitX, 0.017, 0.12, Materials.Sign, "breaker"),
-            };
-            var home = new System.Collections.Generic.List<Vec3> { mid, grip };
-            if (on)
-            {
-                Vec3 lamp = foot + r * new Vec3(0.12, f + 0.02, LeverAt + 0.14);
-                prims.Add(t.AddBox(lamp with { Z = DoorPlanner.Parked }, new Vec3(0.03, 0.02, 0.03), r, Materials.Lamp, "breaker"));
-                home.Add(lamp);
-            }
-            return (prims.ToArray(), home.ToArray());
-        }
-        var (open, openAt) = Handle(false);
-        var (closed, closedAt) = Handle(true);
-        var lever = new Lever(open, closed, openAt, closedAt);
-        lever.Set(t, false);
-        return lever;
+        foreach (int side in new[] { -1, 1 }) Box(new Vec3(side * 0.055, f + 0.03, p.Height), new Vec3(0.02, 0.05, 0.08), Materials.RustySteel);
+        return new SwitchLever(t, foot + r * new Vec3(0, f + 0.035, p.Height), r, foot + r * new Vec3(0.12, f + 0.02, p.Height + 0.14), p, "breaker");
     }
 
     public static readonly Vec3 TransmitterSize = new(0.30, 0.20, 0.24);

@@ -64,6 +64,13 @@ public sealed class BunkerLevel
     }
     private bool[]? _walk;
 
+    /// <summary>Whether the floor is carved out there.</summary>
+    public bool IsOpen(double x, double y)
+    {
+        int i = (int)Math.Floor((x - Terrain.Origin) / OpenCell), j = (int)Math.Floor((y - Terrain.Origin) / OpenCell);
+        return i >= 0 && j >= 0 && i < OpenN && j < OpenN && Open[j * OpenN + i];
+    }
+
     /// <summary>Open cells one gets to on foot from the way in: through no shut door, no barricade and no furniture, and with
     /// something to spare on both sides. Looked up once; <see cref="Changed"/> forgets it.</summary>
     public bool[] Walk()

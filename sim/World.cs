@@ -435,7 +435,7 @@ public sealed partial class World
         bool tick = Steps % FirmwareDivider == 0;
         var clock = new StepClock(Time, tick, tick, FirmwareDt, FirmwareDt);
         foreach (Hopper h in _robots) h.Step(Dt, h.Input, clock);
-        if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
+        if (tick) { foreach (WalkerRobot w in _walkers) { Creep(w); w.Step(Time); } StepHands(); }
         if (tick) StepLimp();
         if (tick) StepRemains();
         Time += Dt;
@@ -541,7 +541,7 @@ public sealed partial class World
         }
         if (tick && awake && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);
         if (tick && awake && w.Radio is { } eyes) LookForMarks(eyes, w.Position, w.Attitude, w.Estimator.Position, w.Estimator.Attitude, w.AppliedCorrection);
-        if (tick && awake && w.Camera is { } cam) ScheduleCamera(w, cam);
+        if (tick && awake && w.Camera is { } cam && (w.Hand is null || cam.Shooting)) ScheduleCamera(w, cam); // (the arm sends its own picture)
         while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)
         {
             w.Radio?.Push(w.CameraOut[0].Packet);

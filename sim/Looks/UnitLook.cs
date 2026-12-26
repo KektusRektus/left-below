@@ -28,12 +28,14 @@ public sealed class UnitLook
     private Vec3 _position;
     private Mat3 _attitude;
 
-    private readonly bool _armOnly;
+    private readonly bool _armOnly, _handOnly;
 
     /// <param name="armOnly">Only what its own camera has before it: the arm while it works.</param>
-    internal UnitLook(World world, IRobot unit, bool armOnly = false)
+    /// <param name="handOnly">Only what the arm's own camera has before it: the hand (it hangs beside the links).</param>
+    internal UnitLook(World world, IRobot unit, bool armOnly = false, bool handOnly = false)
     {
-        _armOnly = armOnly;
+        (_armOnly, _handOnly) = (armOnly || handOnly, handOnly);
+        armOnly = _armOnly;
         _world = world;
         _unit = unit;
         _model = armOnly ? null : unit is WalkerRobot r ? new ChassisModel(r.Params.Chassis) : unit is Hopper hop ? new ChassisModel(hop.Params) : null;
@@ -103,8 +105,9 @@ public sealed class UnitLook
     {
         if (w.Params.Loadout.Arm is null) return;
         var (out_, goal) = ArmModel.Now(w, _world.Time);
-        var pose = ArmModel.Pose(ArmModel.Mount(w.Params.Chassis), out_, goal);
-        for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
+        var pose = ArmModel.Pose(ArmModel.Mount(w.Params.Chassis), out_, goal, w.Hand is not null);
+        if (w.Hand is { } led) foreach (var (a, b) in ArmModel.Fingers(pose, led.Grip)) _parts.Add((BodyPart.Rod(a, b, ArmModel.FingerRadius), Paints.Limb, false));
+        for (int i = _handOnly ? pose.Length - 1 : 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
         if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb, false));
     }
 

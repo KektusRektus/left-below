@@ -312,6 +312,13 @@ public sealed partial class RadioLink
         while (_waiting > _p.CatchUp && Thin()) { }
     }
 
+    /// <summary>A packet of this kind is still on its way.</summary>
+    public bool Carries<T>() where T : Packet
+    {
+        foreach (Entry e in _queue) if (e.Packet is T) return true;
+        return false;
+    }
+
     /// <summary>Air time of all that waits [s].</summary>
     private double _waiting;
 
@@ -324,7 +331,7 @@ public sealed partial class RadioLink
     /// <summary>What a kind of data is worth on record, by the air it takes: frames that hold the way together before the lidar's
     /// points, and those before pictures. Single small ones (call signs, bearings on relays) are left alone.</summary>
     private static readonly double[] Worth = { 2, 1, 0.5, 1 };
-    private static int KindOf(Packet p) => p switch { TofPacket => 0, LidarPacket { Echo: false } or LaserPacket => 1, CameraPacket => 2, InstrumentPacket => 3, _ => -1 };
+    private static int KindOf(Packet p) => p switch { TofPacket => 0, LidarPacket { Echo: false } or LaserPacket => 1, CameraPacket or HandPacket => 2, InstrumentPacket => 3, _ => -1 };
 
     /// <summary>More waits than can be sent in a moment: one packet of the kind that takes most is dropped, the one whose neighbours in
     /// time are nearest to each other. So however long it takes, what is left is spread evenly over it.</summary>

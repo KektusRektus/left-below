@@ -385,11 +385,23 @@ public sealed partial class SiteMap
     }
 
     /// <summary>Floor on the map [m²], every square once however many units saw it.</summary>
-    public double FloorArea(double cell = 0.25)
+    public double FloorArea(double cell = 0.25) => FloorSquares(cell).Count * cell * cell;
+
+    /// <summary>The squares <see cref="FloorArea"/> counts.</summary>
+    public HashSet<long> FloorSquares(double cell = 0.25)
     {
         var squares = cell == OldCell ? new HashSet<long>(_oldSquares) : new HashSet<long>();
         foreach (BaseStation s in _stations) s.Map.FloorSquares(squares, cell);
-        return squares.Count * cell * cell;
+        return squares;
+    }
+
+    /// <summary>How much of such squares lies between two corners [m²].</summary>
+    public static double AreaIn(HashSet<long> squares, Vec2 min, Vec2 max, double cell = 0.25)
+    {
+        int n = 0;
+        for (long i = (long)Math.Floor(min.X / cell); i * cell < max.X; i++)
+            for (long j = (long)Math.Floor(min.Y / cell); j * cell < max.Y; j++) if (squares.Contains(i * 1_000_003L + j)) n++;
+        return n * cell * cell;
     }
 
     /// <summary>The nearest cell of any unit's map.</summary>

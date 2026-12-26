@@ -60,6 +60,7 @@ public static class ArmModel
     public static (double Out, Vec3 Goal) Now(WalkerRobot w, double time)
     {
         ChassisParams c = w.Params.Chassis;
+        if (w.Hand is { } led) return (led.Out * led.Out * (3 - 2 * led.Out), led.WristGoal);
         if (w.Towing?.Limp is not { } l) return (Stretch(w.ArmJob, time), Goal(w, time));
         // it points at what hangs on the strap, over the deck
         Vec3 d = Mat3.FromQuat(w.Attitude).TransposeMultiply(l.HookAt - w.Position) - Mount(c);
@@ -69,7 +70,8 @@ public static class ArmModel
 
     /// <summary>Position and turn of every body in the unit's frame, in the order of <see cref="Names"/>: from folded (0) to the
     /// gripper at <paramref name="goal"/> (1), the links in an even bend over the straight line there.</summary>
-    public static (Vec3 At, Mat3 Turn)[] Pose(Vec3 mount, double stretch, Vec3 goal)
+    /// <param name="level">The gripper is held level (false: it hangs down with the arm).</param>
+    public static (Vec3 At, Mat3 Turn)[] Pose(Vec3 mount, double stretch, Vec3 goal, bool level = false)
     {
         double ahead = MathUtil.Hypot(goal.X, goal.Y), up = goal.Z - AxisHeight, far = Math.Min(MathUtil.Hypot(ahead, up), 0.985 * Links * Link);
         double rise = Math.Atan2(up, ahead), low = 0, high = 1.6;
@@ -85,7 +87,7 @@ public static class ArmModel
         for (int i = 0; i <= Links; i++)
         {
             bool back = i % 2 == 0 && i < Links; // drawn pointing backwards
-            double folded = back ? Math.PI : i == Links ? GripperUp : 0, out_ = i == Links ? Math.Min(0, 1.5 * rise) : rise + low * (1.5 - i);
+            double folded = back ? Math.PI : i == Links ? GripperUp : 0, out_ = i == Links ? level ? 0 : Math.Min(0, 1.5 * rise) : rise + low * (1.5 - i);
             double a = folded + (out_ - folded) * stretch;
             Mat3 r = TurretModel.Raise(a - (back ? Math.PI : 0));
             var axis = new Vec3(0, i % 2 == 0 ? 0 : Link, AxisHeight);
@@ -94,6 +96,18 @@ public static class ArmModel
         }
         return pose;
     }
+
+    /// <summary>The two fingers of a hand that is led (from, to in the unit's frame), at a pose of <see cref="Pose"/>.</summary>
+    /// <param name="closed">0..1.</param>
+    public static (Vec3 From, Vec3 To)[] Fingers((Vec3 At, Mat3 Turn)[] pose, double closed)
+    {
+        Vec3 wrist = Wrist(pose);
+        Mat3 r = pose[^1].Turn;
+        Vec3 ahead = r * new Vec3(0, -1, 0), up = r * Vec3.UnitZ;
+        double open = 0.022 - 0.016 * closed;
+        return new[] { (wrist + ahead * 0.018 + up * 0.009, wrist + ahead * 0.052 + up * open), (wrist + ahead * 0.018 - up * 0.009, wrist + ahead * 0.052 - up * open) };
+    }
+    public const double FingerRadius = 0.0045;
 
     /// <summary>The middle of the gripper's axis in a pose of <see cref="Pose"/>.</summary>
     public static Vec3 Wrist((Vec3 At, Mat3 Turn)[] pose) => pose[^1].At + pose[^1].Turn * new Vec3(0, 0, AxisHeight);

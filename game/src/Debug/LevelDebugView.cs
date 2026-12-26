@@ -195,7 +195,12 @@ public partial class LevelDebugView : Node3D
             if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _run.NotesSeen(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!Filmed) return;
         foreach (Storey f in _storeys)
-            if (f.Root.Visible) foreach (var (node, prim) in f.Loose) node.Position = SimConvert.ToGodot(prim.Center);
+            if (f.Root.Visible) foreach (var (node, prim) in f.Loose)
+            {
+                node.Position = SimConvert.ToGodot(prim.Center);
+                // (the levers of the breakers turn)
+                if (prim is { Kind: "breaker", Type: PrimType.Cylinder }) node.Basis = new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
+            }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (RemainsView r in f.Dead) r.Refresh();
@@ -230,11 +235,12 @@ public partial class LevelDebugView : Node3D
         var on = new List<HopperDebugView>();
         foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Site, site)) on.Add(v);
         // (asked from the other thread too: nothing is built here)
-        double area = 0;
-        foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) area = f.Cloud.Map.FloorArea();
-        return new(area, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
+        var floor = new HashSet<long>();
+        foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) floor = f.Cloud.Map.FloorSquares();
+        return new(floor.Count * 0.25 * 0.25, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
             (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
         { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == LeftBelow.Sim.Protocol.Sighting.Hostile && d.Confidence >= LeftBelow.Sim.Missions.Mission.Certain))),
+            FloorIn = (a, b) => LeftBelow.Base.SiteMap.AreaIn(floor, a, b),
             Erased = on.Sum(v => v.Station.Erasures),
             Looked = _camera.Tried,
             Sent = on.Sum(v => v.RoutesDone),

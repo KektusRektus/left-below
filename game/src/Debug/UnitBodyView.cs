@@ -150,6 +150,12 @@ public partial class UnitBodyView : Node3D
         if (w.Params.Loadout.Arm is null) return;
         if (_arm is null) _body.AddChild(_arm = new ArmLook());
         var (reach, goal) = ArmModel.Now(w, _time);
+        if (w.Hand is { } led)
+        {
+            (_armOut, _armGoal) = (reach, goal);
+            _arm.Pose(ArmModel.Mount(w.Params.Chassis), reach, goal, led.Grip);
+            return;
+        }
         LimpBody? tow = w.Towing?.Limp;
         if (w.ArmJob is not null) _armGoal = goal;
         else if (tow is not null) _armGoal += (goal - _armGoal) * 0.15; // (it swings round)

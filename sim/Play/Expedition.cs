@@ -37,6 +37,11 @@ public sealed partial class Site
         foreach (Creatures.Breed b in setup.Others(floor)) World.AddPack(Level, otherRng, setup.Difficulty.Thing with { Breed = b });
         Mission = new Mission(Level, new Rng(unchecked(Level.Seed * 31 + 5 + 7001 * setup.Job)), laser, scanner, final: floor == setup.TargetFloor, back: setup.Return, beyond: floor > setup.TargetFloor, kind: setup.Kind, wanted: setup.Wanted);
         if (Mission is { Kind: JobKind.Signal, Goal: { } sends }) World.AddBeacon(sends, new Rng(unchecked(Level.Seed * 101 + 3)));
+        foreach (Mission.Switch s in Mission.Switches)
+        {
+            World.AddLever(s.Lever);
+            s.Lever.Thrown = (on, loud) => Expedition.Thrown(this, s, on, loud);
+        }
         World.Marked = Marks;
         World.Written = () => _notes.FindAll(n => !n.Read).ConvertAll(n => n.Mark);
         Mains = Mission is { Kind: JobKind.Power, Final: true } ? false : setup.Before?.On(floor)?.Mains ?? new Rng(unchecked(Level.Seed * 83 + 29)).NextDouble() < 0.5;
@@ -86,6 +91,9 @@ public sealed partial class Site
         Spotted.UnionWith(s.Spotted);
         Mission.Load(s.Mission);
     }
+
+    /// <summary>The rooms of it that are on the map (from the first look on).</summary>
+    internal Charting? Charting { get; set; }
 
     /// <summary>The breakers are closed: what hangs in the water is live. A job about the breakers finds them open.</summary>
     public bool Mains { get => World.Mains; internal set => World.Mains = value; }
@@ -211,6 +219,17 @@ public sealed partial class Expedition
     public int Floors => _sites.Length;
     public IReadOnlyList<Site?> Sites => _sites;
     public IReadOnlyList<TeamUnit> Team => _team;
+    /// <summary>What the units still in there have in their baskets.</summary>
+    public (int Items, double Value) Loaded
+    {
+        get
+        {
+            (int n, double v) = (0, 0);
+            foreach (TeamUnit u in _team) if (!u.Out && !u.Lost && u.Robot is WalkerRobot w) (n, v) = (n + w.Basket.Count, v + w.CarriedValue);
+            return (n, v);
+        }
+    }
+
     /// <summary>Salvage brought to the way in.</summary>
     public IReadOnlyList<SalvageKind> Hauled => _hauled;
     public double HauledValue { get { double v = 0; foreach (SalvageKind k in _hauled) v += k.Value; return v; } }
@@ -290,15 +309,45 @@ public sealed partial class Expedition
         if (SwitchBy(u) is not { } s) return "No breaker in reach";
         if (u.Robot is not WalkerRobot { Params.Loadout.Arm: { } arm } w) return "ARM not fitted";
         if (w.Towing is not null) return "ARM holds the tow. Release it first";
-        return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, arm.Turn, () => s.On ? "Breaker already closed" : Close(u.Site, s));
+        // (by itself it feels its way: whoever leads it is quicker, and can be quieter)
+        return u.Site.World.Operate(w, "breaker", "closing breaker", s.Grip, 2 * arm.Turn, () =>
+        {
+            if (s.On) return "Breaker already closed";
+            s.On = true;
+            u.Site.World.Noise(s.At, 14);
+            return Closed(u.Site, s);
+        });
     }
 
-    private static string Close(Site site, Mission.Switch s)
+    /// <summary>The operator takes the arm themselves: from where the unit stands, with its breaker or whatever is before it.</summary>
+    public string Lead(TeamUnit u)
     {
-        s.On = true;
+        if (u.Robot is not WalkerRobot { Params.Loadout.Arm: not null } w) return "ARM not fitted";
+        Vec3? to = null;
+        double near = 0.9;
+        foreach (Mission.Switch s in u.Site.Mission.Switches)
+            if ((s.On && s.Lever.Params.Latches, MathUtil.Hypot(w.Position.X - s.At.X, w.Position.Y - s.At.Y)) is (false, var d) && d < near) (near, to) = (d, s.Lever.Pin);
+        return u.Site.World.Lead(w, to);
+    }
+
+    /// <summary>A hand has brought a lever to one of its ends.</summary>
+    internal static void Thrown(Site site, Mission.Switch s, bool on, double loud)
+    {
+        string said = on ? Closed(site, s) : "Breaker open";
+        if (!on) site.World.Report(new WorldEvent(site.World.Time, "switch", s.At));
+        foreach (IRobot r in site.World.Units)
+        {
+            if (r is not WalkerRobot { Hand: { } h } w || (h.Tip - s.Lever.Pin).Length > 0.6) continue;
+            w.ArmReport = said + (loud < 0.15 ? ". Quiet" : "");
+            if (site.Mission.Thrown(s, on, loud, site.World.Time, h.Started + h.Params.Unfold)) w.ArmReport += ". Best time";
+        }
+    }
+
+    private static string Closed(Site site, Mission.Switch s)
+    {
         World w = site.World;
         w.Report(new WorldEvent(w.Time, "switch", s.At));
-        w.Noise(s.At, 14);
+        if (site.Mission.Kind == JobKind.Lab) return "Breaker closed";
         if (!site.Mission.Switches.TrueForAll(o => o.On)) return "Breaker closed. 1 remaining";
         site.Mains = true;
         w.Report(new WorldEvent(w.Time, "power", s.At));
@@ -749,6 +798,15 @@ public sealed partial class Expedition
         return null;
     }
 
+    private string? _news;
+    /// <summary>Something that went well, once: for the log.</summary>
+    public string? TakeNews()
+    {
+        string? n = _news;
+        _news = null;
+        return n;
+    }
+
     /// <summary>Checks how the run stands (a few times a second); <paramref name="seen"/>: what the base station has of
     /// a floor.</summary>
     public void Check(Func<Site, MissionEvidence> seen)
@@ -766,7 +824,10 @@ public sealed partial class Expedition
             if (s.Papers is not null)
                 s.Mission.Side = new Objective($"Scan filing cabinet (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;
-            s.Mission.Update(s.World.Time, here, s.World.Things, seen(s), Deepest > s.Floor);
+            MissionEvidence have = seen(s);
+            s.Mission.Update(s.World.Time, here, s.World.Things, have, Deepest > s.Floor);
+            if (s.Mission.Kind is not (JobKind.Training or JobKind.Lab) && (s.Charting ??= new Charting(s.Level)).Look(have) is { } room)
+                _news = $"Room mapped, {room:F0} m². {s.Charting.Rooms} on this level";
             GoalMet |= s.Mission.GoalMet;
             if (GoalMet && !before) foreach (Site? o in _sites) o?.World.Unrest?.Wake(Creatures.Unrest.AfterGoal);
         }

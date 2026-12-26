@@ -26,7 +26,7 @@ public partial class MainMenu : Control
     /// <summary>The operator chose a run.</summary>
     public event Action<PlaySetup>? Deploy;
     /// <summary>To the robot editor.</summary>
-    public event Action? OpenEditor, OpenDepot, OpenSaves;
+    public event Action? OpenEditor, OpenDepot, OpenSaves, OpenLab;
 
     public MainMenu() : this(PlaySetup.Default(), null, null) { }
 
@@ -126,6 +126,9 @@ public partial class MainMenu : Control
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
+        var lab = new RibbonKey("test lab") { TooltipText = "One room, four breakers, no hostiles. Try the arm by hand", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        lab.Pressed += () => OpenLab?.Invoke();
+        actions.AddChild(lab);
         var saves = new RibbonKey("load · new career") { TooltipText = "Saved careers and runs. Start over", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         saves.Pressed += () => OpenSaves?.Invoke();
         actions.AddChild(saves);
@@ -140,7 +143,7 @@ public partial class MainMenu : Control
         actions.AddChild(quit);
         column.AddChild(actions);
 
-        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · L load, new career · W workshop · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text("> ENTER deploy · ←/→ seed · C career · L load, new career · W workshop · T test lab · S settings · ESC quit", TerminalStyle.Type.Control, TerminalStyle.Muted));
         Refresh();
     }
 
@@ -328,6 +331,7 @@ public partial class MainMenu : Control
             case Key.Right: Seed(_setup.Seed + 1); break;
             case Key.C when !key.Echo: OpenDepot?.Invoke(); break;
             case Key.W when !key.Echo: OpenEditor?.Invoke(); break;
+            case Key.T when !key.Echo: OpenLab?.Invoke(); break;
             case Key.S when !key.Echo: OpenSettings(); break;
             case Key.L when !key.Echo: OpenSaves?.Invoke(); break;
             case Key.Escape when !key.Echo: GetTree().Quit(); break;

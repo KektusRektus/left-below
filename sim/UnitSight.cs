@@ -22,6 +22,9 @@ public sealed class UnitSight : ITerrain
     /// <summary>For a camera: the others in every detail and colour (<see cref="Looks.UnitLook"/>).</summary>
     public bool Detailed { get; init; }
 
+    /// <summary>The camera is on the arm itself: it sees the hand where it is.</summary>
+    public bool OnArm { get; init; }
+
     /// <summary>For what the map is made of: it looks through the dead, who are pushed about and would drag the map with them.</summary>
     public bool PastRemains { get; init; }
 
@@ -54,7 +57,7 @@ public sealed class UnitSight : ITerrain
             foreach (Looks.DroppedLook d in _world.Dropped()) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             if (_world.Apparition()?.Hit(origin, dir, hit?.T ?? tMax) is { } nobody) hit = nobody;
         }
-        if (OwnArm() is { } mine) hit = Hand(mine, hit, origin, dir, tMax);
+        if (OwnArm() is { } mine) hit = Hand(mine, hit, origin, dir, tMax, OnArm ? 0 : Into);
         if (!PastRemains && _world.HitRemains(origin, dir, hit?.T ?? tMax) is { } dead) hit = dead;
         if (_world.Units.Count < Least) return hit;
         foreach (IRobot o in _world.Units)
@@ -63,13 +66,14 @@ public sealed class UnitSight : ITerrain
     }
 
     /// <summary>The arm of the unit the camera is on, while it works before it.</summary>
-    private Looks.UnitLook? OwnArm() => Detailed && Owner is WalkerRobot { ArmJob: not null } w ? _world.ArmOf(w).Now() : null;
+    private Looks.UnitLook? OwnArm() => Detailed && Owner is WalkerRobot w && (w.ArmJob is not null || w.Hand is not null) ? (OnArm ? _hand ??= new Looks.UnitLook(_world, w, handOnly: true) : _world.ArmOf(w)).Now() : null;
+    private Looks.UnitLook? _hand;
 
     /// <summary>With its nose on the thing it works on the hand is still seen on it, not lost in it [m].</summary>
     private const double Into = 0.25;
 
-    private static RayHit? Hand(Looks.UnitLook arm, RayHit? hit, Vec3 origin, Vec3 dir, double tMax) =>
-        arm.Hit(origin, dir, Math.Min(tMax, (hit?.T ?? tMax) + Into)) is not { } on ? hit : hit is { } h && h.T < on.T ? on with { T = h.T } : on;
+    private static RayHit? Hand(Looks.UnitLook arm, RayHit? hit, Vec3 origin, Vec3 dir, double tMax, double into) =>
+        arm.Hit(origin, dir, Math.Min(tMax, (hit?.T ?? tMax) + into)) is not { } on ? hit : hit is { } h && h.T < on.T ? on with { T = h.T } : on;
 
     /// <summary>A camera sees the machine itself, not the cylinder it is for everything else: on through that one.</summary>
     private static RayHit? Past(RayHit? hit, Vec3 origin, Vec3 dir, double tMax, ITerrain? terrain, IRayBatch? batch, RayNotes? notes, Rng? rng)
@@ -94,14 +98,14 @@ public sealed class UnitSight : ITerrain
         {
             var looks = new List<Looks.UnitLook>();
             foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) looks.Add(_world.LookOf(o).Now());
-            return new WithLooks(batch, looks, arm, _world.Dropped(), _world.Machines(), _world.Apparition() is { } nobody ? new List<Looks.RemainsSight>(_world.RemainsSeen()) { nobody } : _world.RemainsSeen());
+            return new WithLooks(batch, looks, arm, OnArm ? 0 : Into, _world.Dropped(), _world.Machines(), _world.Apparition() is { } nobody ? new List<Looks.RemainsSight>(_world.RemainsSeen()) { nobody } : _world.RemainsSeen());
         }
         var others = new List<UnitShape>();
         foreach (IRobot o in _world.Units) if (!ReferenceEquals(o, Owner)) others.Add(_world.ShapeOf(o).Now());
         return new WithUnits(batch, others, _world.RemainsSeen());
     }
 
-    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, Looks.UnitLook? arm, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
+    private sealed class WithLooks(IRayBatch terrain, List<Looks.UnitLook> units, Looks.UnitLook? arm, double into, IReadOnlyList<Looks.DroppedLook> dropped, IReadOnlyList<Looks.MachineLook> machines, IReadOnlyList<Looks.RemainsSight> dead) : IRayBatch
     {
         public RayHit? Cast(Vec3 origin, Vec3 dir, double tMax, RayNotes notes)
         {
@@ -114,7 +118,7 @@ public sealed class UnitSight : ITerrain
             foreach (Looks.DroppedLook d in dropped) if (d.Hit(origin, dir, hit?.T ?? tMax) is { } there) hit = there;
             foreach (Looks.RemainsSight b in dead) if (b.Hit(origin, dir, hit?.T ?? tMax) is { } lies) hit = lies;
             foreach (Looks.UnitLook u in units) if (u.Hit(origin, dir, hit?.T ?? tMax) is { } on) hit = on;
-            if (arm is not null) hit = Hand(arm, hit, origin, dir, tMax);
+            if (arm is not null) hit = Hand(arm, hit, origin, dir, tMax, into);
             return hit;
         }
     }
