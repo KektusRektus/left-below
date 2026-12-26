@@ -261,3 +261,15 @@ Error 14 s after a blow, median of 8 runs [cm] and runs over 30 cm:
 
 Before, rovers were 16-78 cm off after 2.4 m/s and up to 5 m after 7 m/s. Without blows nothing changes that can be measured: 12 bunkers,
 four units, 8.4 % of the points over 10 cm off against 7.7 % (difference 0.7 +- 1.2). Asking for 4 agreeing searches lost more units than it saved.
+
+## Put right by hand (2026-12-26, `base/HandFit.cs`)
+For what the automatic search does not find: the operator draws a line along something that lies wrong and one where it belongs.
+1. Every three graph nodes are asked how much of each line they show. Runs that show the first and not the second are candidates.
+2. For each the drawn move is refined by `MapFit` against everything not in question (the other units, its own record from before), within 45 cm; the place
+   nearest to the drawing wins unless another is clearly better, as along a plain wall many are as good. The candidate the move does most good wins.
+3. Where it begins and ends is taken from which nodes agree better moved. If the unit had found itself again, what came after stays.
+4. If the end of the piece lies a little otherwise than its beginning it is fitted once more alone. Without any map there: as it was drawn.
+
+`HandFitTests`, a jump of 60 to 100 degrees and 64 cm, lines drawn 10 cm off: four of six cases end within 10 cm and 0.5 degrees with a map as good as before
+the hit. A drone that saw little but one plain wall ends at 24 cm and 11 degrees in one case (map 29 % off, then 4 %), and at 78 cm along the wall
+in the other, where the map had been poor before. A second pair of lines helps there.

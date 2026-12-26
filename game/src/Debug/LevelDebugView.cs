@@ -49,6 +49,7 @@ public partial class LevelDebugView : Node3D
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
         /// <summary>Its closed places.</summary>
         public ZoneView Zones = null!;
+        public AlignView Align = null!;
     }
 
     private const int MaxStepsPerFrame = 4000;
@@ -99,6 +100,7 @@ public partial class LevelDebugView : Node3D
         _camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
         AddChild(_camera);
         _camera.Draws = DrawZone;
+        _camera.Lines = DrawLine;
         var ui = new CanvasLayer();
         _help = new Label { Position = new Vector2(12, 10), AutoTranslateMode = AutoTranslateModeEnum.Disabled }; // (debugging stays English)
         _help.AddThemeColorOverride("font_color", Colors.White);
@@ -395,7 +397,7 @@ public partial class LevelDebugView : Node3D
                 break;
             case Key.F11:
                 SetTopDown(!_camera.TopDown);
-                if (_hopper is not null) _hopper.CommandReport = _camera.TopDown ? "Top view. SHIFT + drag: no-go zone. SHIFT + click: remove it" : "Free view";
+                if (_hopper is not null) _hopper.CommandReport = _camera.TopDown ? "Top view. SHIFT + drag: no-go zone. CTRL + drag: align map" : "Free view";
                 GetViewport().SetInputAsHandled();
                 break;
             case Key.Tab:
@@ -426,6 +428,66 @@ public partial class LevelDebugView : Node3D
     {
         _camera.TopDown = on;
         foreach (Storey f in _storeys) f.Zones.Drawn = null;
+        DropLine();
+    }
+
+    /// <summary>The operator puts a crooked piece of map right (Ctrl and drag, twice): a line along something that lies wrong, then one
+    /// where that belongs. What moves goes with the second line while it is drawn.</summary>
+    private (Storey On, LeftBelow.Base.BaseStation Of, string Unit, LeftBelow.Sim.Numerics.Vec2 From, LeftBelow.Sim.Numerics.Vec2 To)? _wrong;
+
+    private void DropLine()
+    {
+        _wrong = null;
+        foreach (Storey f in _storeys) f.Align.Clear();
+    }
+
+    private void DrawLine(Vector2 from, Vector2 to, bool done)
+    {
+        if (_hopper is null) return;
+        Storey f = StoreyOf(_hopper.Site);
+        LeftBelow.Sim.Numerics.Vec2 At(Vector2 p) { var g = SimConvert.ToSim(_camera.ProjectRayOrigin(p)); return new(g.X, g.Y); }
+        var (a, b) = (At(from), At(to));
+        if (_wrong is { } old && !ReferenceEquals(old.On, f)) DropLine();
+        if (!done)
+        {
+            if (_wrong is { } w) f.Align.Second(a, b, (b - a).Length < 0.2 ? null : LeftBelow.Base.SiteMap.Drawn(w.From, w.To, a, b));
+            else f.Align.First(a, b, null);
+            return;
+        }
+        if ((to - from).Length() < 6 || (b - a).Length < 0.2)
+        {
+            _hopper.CommandReport = _wrong is null ? "Line too short" : "Alignment cancelled";
+            DropLine();
+            return;
+        }
+        if (_wrong is not { } wrong)
+        {
+            if (f.Cloud.Map.Under(a, b, _hopper.Station) is not { } under)
+            {
+                f.Align.Clear();
+                _hopper.CommandReport = "Nothing mapped along that line";
+                return;
+            }
+            string unit = "";
+            foreach (HopperDebugView v in _views.Values) if (ReferenceEquals(v.Station, under.Station)) unit = v.Member.Name ?? v.Member.Kind.Code;
+            _wrong = (f, under.Station, unit, a, b);
+            f.Align.First(a, b, under.Points);
+            _hopper.CommandReport = $"{unit}: line 1 set. CTRL + drag where it belongs, same direction";
+            return;
+        }
+        LeftBelow.Base.HandMove? put = f.Cloud.Map.Align(wrong.Of, wrong.From, wrong.To, a, b);
+        DropLine();
+        foreach (HopperDebugView v in _views.Values) v.CommandReport = null; // (this says it better)
+        _hopper.CommandReport = put is null ? "Nothing mapped along that line"
+            : $"{wrong.Unit}: map {(put.Fitted ? "aligned and fitted" : "moved as drawn, no match")}, {Mathf.Abs(Mathf.RadToDeg(put.Move.Turn)):F0}°. Undo: CTRL + Z";
+    }
+
+    /// <summary>Ctrl + Z on the plan: the last alignment by hand is taken back, or the first line.</summary>
+    public string UndoLine()
+    {
+        if (_hopper is null) return "";
+        if (_wrong is not null) { DropLine(); return "Alignment cancelled"; }
+        return StoreyOf(_hopper.Site).Cloud.Map.TakeBack() ? "Alignment undone" : "Nothing to undo";
     }
 
     /// <summary>The operator closes a place on the plan (Shift and drag), or opens it again (Shift and click).</summary>
@@ -438,7 +500,7 @@ public partial class LevelDebugView : Node3D
         if (!done) { f.Zones.Drawn = LeftBelow.Base.Exploration.NoGoZone.Between(a, b); return; }
         f.Zones.Drawn = null;
         if ((to - from).Length() < 6) _hopper.CommandReport = f.Cloud.Map.Allow(b) ? "No-go zone removed" : "No zone there. SHIFT + drag draws one";
-        else if (f.Cloud.Map.Forbid(a, b) is { } z) _hopper.CommandReport = $"No-go zone {z.Size.X:F1} × {z.Size.Y:F1} m. Routes keep out";
+        else if (f.Cloud.Map.Forbid(a, b) is { } z) _hopper.CommandReport = $"No-go zone {z.Size.X:F1} × {z.Size.Y:F1} m. Remove: SHIFT + click";
         else _hopper.CommandReport = "Too small for a zone";
     }
 
@@ -485,6 +547,7 @@ public partial class LevelDebugView : Node3D
         f.Root.AddChild(f.Cloud);
         f.Cloud.Runner = Runner;
         f.Root.AddChild(f.Zones = new ZoneView(f.Cloud.Map));
+        f.Root.AddChild(f.Align = new AlignView());
         f.Root.AddChild(new LinesView(site.World) { Runner = Runner });
         Remember(f);
 

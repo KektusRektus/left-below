@@ -15,6 +15,12 @@ public readonly record struct MapMove(Vec3 Shift, double Turn)
         return new Vec3(c * p.X - s * p.Y + Shift.X, s * p.X + c * p.Y + Shift.Y, p.Z + Shift.Z);
     }
 
+    /// <summary>This one, then another.</summary>
+    public MapMove Then(MapMove next) => new(next.Apply(Shift), Pose4.Wrap(Turn + next.Turn));
+
+    /// <summary>What undoes it.</summary>
+    public MapMove Back() => new(new MapMove(Vec3.Zero, -Turn).Apply(Shift) * -1, -Turn);
+
     /// <summary>A turn about <paramref name="centre"/>, then a shift.</summary>
     public static MapMove About(Vec3 centre, double turn, Vec3 shift)
     {

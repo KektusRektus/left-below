@@ -500,7 +500,7 @@ public sealed partial class BaseStation
     }
 
     /// <summary>The near measurements of a graph node's frames and of the lidar meanwhile, as they lie now.</summary>
-    private List<(Vec3 From, Vec3 To)> Rays(int node)
+    internal List<(Vec3 From, Vec3 To)> Rays(int node)
     {
         var rays = new List<(Vec3 From, Vec3 To)>();
         var (first, count) = Matcher.NodeFrames(node);

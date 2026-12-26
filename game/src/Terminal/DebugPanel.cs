@@ -70,13 +70,14 @@ public partial class DebugPanel : PanelContainer
         }
         Group(v, "Sim speed", speedKeys.ToArray());
 
-        RibbonKey reset = Key("reset unit"), prev = Key("◀"), next = Key("▶");
+        RibbonKey reset = Key("reset unit"), twist = Key("mislead 60°"), prev = Key("◀"), next = Key("▶");
         reset.Pressed += () => { _level.Hopper?.Reset(); _report = "Debug: unit reset at the start"; };
+        twist.Pressed += () => { _level.Hopper?.Twist(); _report = "Debug: unit misled by 60°. Drive on, then F11 and CTRL + drag"; };
         prev.Pressed += () => NewLevel(-1);
         next.Pressed += () => NewLevel(+1);
         _seed = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         _seed.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Group(v, "Unit · level", reset, prev, next);
+        Group(v, "Unit · level", reset, twist, prev, next);
         ((HBoxContainer)v.GetChild(v.GetChildCount() - 1)).AddChild(_seed);
 
         v.AddChild(TerminalStyle.Text("TRUTH", TerminalStyle.Type.Micro, TerminalStyle.Muted));

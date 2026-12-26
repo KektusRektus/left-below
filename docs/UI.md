@@ -108,6 +108,24 @@ with them.
   By hand a unit can be driven in. The way back after a lost link is the one it came by, zones or not. They are kept with the map
   of the place, and in a save.
 
+## A crooked map put right by hand (`SiteMap.Align`, `AlignView`)
+On the plan (F11): **Ctrl and drag** a line along something on the piece that lies wrong (red), then a second one where that belongs (green). Both
+begin with a square and have to run the same way. While the second is drawn the piece is shown as it would lie. The lines give the rough move;
+the base station finds out which part of the record is meant, from when to when, and fits it closely round there. **Ctrl + Z** takes it back,
+a click with Ctrl cancels. The driven unit's map is meant when it has something along the line, else that of whoever has most there.
+To try it: F12, "mislead 60°", drive on for a few seconds. See docs/LOCALIZATION.md.
+
+## The arm led by hand (`HandPanel`, `sim/WorldHand.cs`)
+R, "manual arm". The unit stays exactly where it stands, the world goes on. In the middle of the screen is what the camera on the arm sends: up to 14
+pictures a second over the unit's own link, so a weak signal makes them fewer and none leaves the last one standing.
+Mouse: sideways, up and down. Wheel: in and out. Left button held: grip. Shift: finely. W S A D: the unit creeps. Right button, R or Esc: fold.
+What it touches is a body of its own: the breaker's lever has a spring that goes over the middle, weight and friction, and falls back
+when it is let go too early. Let go past the middle it slams home (loud, enemies hear it); held back all the way it is quiet.
+The automatic job in the same menu does the same, slower (6 s) and loud.
+
+**Test lab** (main menu, T; `--lab`): one room, four breakers of different height, spring and friction, no hostiles. Each shows the best time and the
+least noise. T starts it again.
+
 ## Radio path on the map
 A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;
 the weakest hop decides. `ws-hover` blue: good; `ws-dim` amber under −85 dBm: packets get lost; orange-red under −91:

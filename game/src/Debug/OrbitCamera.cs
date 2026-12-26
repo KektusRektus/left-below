@@ -5,7 +5,7 @@ namespace LeftBelow.Game.Debug;
 /// <summary>
 /// Debug camera orbiting a target point. Left mouse drag: orbit. Wheel: zoom. WASD / arrows: move the target.
 /// Q / E: target down / up. With <see cref="Follow"/> set, the target follows that node and the keys are left to it.
-/// <see cref="TopDown"/>: straight from above without perspective, like a plan. There a drag moves the plan, and one with Shift draws on it.
+/// <see cref="TopDown"/>: straight from above without perspective, like a plan. There a drag moves the plan, and one with Shift or Ctrl draws on it.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -41,6 +41,10 @@ public partial class OrbitCamera : Camera3D
     public System.Action<Vector2, Vector2, bool>? Draws;
     private bool _topDown, _moved;
     private Vector2? _drawFrom;
+    /// <summary>The drag is a line (Ctrl) and not a zone (Shift).</summary>
+    private bool _line;
+    /// <summary>With Ctrl held down: a line from where to where, and whether the button was let go.</summary>
+    public System.Action<Vector2, Vector2, bool>? Lines;
 
     /// <summary>Straight from above, north up, without perspective.</summary>
     public bool TopDown
@@ -60,8 +64,8 @@ public partial class OrbitCamera : Camera3D
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } mb:
-                if (mb.Pressed && mb.ShiftPressed) _drawFrom = mb.Position;
-                else if (!mb.Pressed && _drawFrom is { } from) { _drawFrom = null; Draws?.Invoke(from, mb.Position, true); }
+                if (mb.Pressed && (mb.ShiftPressed || mb.CtrlPressed)) (_drawFrom, _line) = (mb.Position, mb.CtrlPressed);
+                else if (!mb.Pressed && _drawFrom is { } from) { _drawFrom = null; (_line ? Lines : Draws)?.Invoke(from, mb.Position, true); }
                 else _dragging = mb.Pressed;
                 return true;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } mb:
@@ -69,7 +73,7 @@ public partial class OrbitCamera : Camera3D
                 _zoomed++;
                 return true;
             case InputEventMouseMotion mm when _drawFrom is { } from:
-                Draws?.Invoke(from, mm.Position, false);
+                (_line ? Lines : Draws)?.Invoke(from, mm.Position, false);
                 return true;
             case InputEventMouseMotion mm when _dragging:
                 // the floor stays under the hand

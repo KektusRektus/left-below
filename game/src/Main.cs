@@ -84,6 +84,16 @@ public partial class Main : Node
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = to - from, ShiftPressed = true });
                     Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = to, GlobalPosition = to, Pressed = false, ShiftPressed = true });
                 });
+            else if (a.StartsWith("--twist=")) At("x@" + a["--twist=".Length..], _ => (_screen as Terminal.TerminalView)?.Twist()); // the driven unit is misled at that second (smoke runs)
+            else if (a.StartsWith("--line=")) // Ctrl and drag on the plan, as in --line=500:300:700:420@9; with ~ the button stays down
+                At(a["--line=".Length..], p =>
+                {
+                    string[] v = p.TrimEnd('~').Split(':');
+                    Vector2 from = new(v[0].ToFloat(), v[1].ToFloat()), to = new(v[2].ToFloat(), v[3].ToFloat());
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = from, GlobalPosition = from, Pressed = true, CtrlPressed = true });
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = to - from, CtrlPressed = true });
+                    if (!p.EndsWith('~')) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = to, GlobalPosition = to, Pressed = false, CtrlPressed = true });
+                });
             else if (a.StartsWith("--hover=")) // the mouse rests at window pixels, as in --hover=700:400@3
                 At(a["--hover=".Length..], p =>
                 {

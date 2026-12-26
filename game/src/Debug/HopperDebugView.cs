@@ -328,6 +328,7 @@ public partial class HopperDebugView : Node3D
             case Key.T: _host.Restart(); break;
             case Key.X: DropRelay(); break;
             case Key.L: FireStrobe(); break;
+            case Key.Z when key.CtrlPressed: if (_host.TopDown) CommandReport = _host.UndoLine(); break;
             case Key.Z: LaserSweep(); break;
             case Key.C: ScanSpin(); break;
             case Key.P: Paused = !Paused; break;
@@ -734,6 +735,13 @@ public partial class HopperDebugView : Node3D
     {
         if (_walker is not { Hand: { } h } w) return;
         h.Order(_handAim = Mat3.FromQuat(w.Attitude).TransposeMultiply(at - w.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(w.Params.Chassis), grip);
+    }
+
+    /// <summary>Debug: the unit's own idea of where it is jumps, as after a bad blow (to try putting the map right by hand).</summary>
+    public void Twist()
+    {
+        if (_walker is not { } w) return;
+        w.Estimator.Reset(w.Estimator.Position + new Vec3(0.5, -0.4, 0), Quat.FromAxisAngle(Vec3.UnitZ, 60 * MathUtil.Deg) * w.Estimator.Attitude, w.Estimator.GyroBias);
     }
 
     /// <summary>B: what is in the basket.</summary>

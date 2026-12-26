@@ -44,6 +44,11 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Training site; a card after every unlocking; what a module is in plain words under the mouse
 - [x] Signal job: find a transmitter, map, log hazards
 - [x] Czech, by choice (docs/UI.md)
+- [x] A crooked piece of map put right by two lines on the plan (v0.15.0)
+- [x] The arm led by hand, step 1: breakers, and a test lab (v0.15.0)
+- [ ] Step 2: a dismantling arm for the heavier units, machines taken apart by hand
+- [ ] Step 3: thin walls, a sensor for how thick they are, concrete saw and shears; a breaching charge does the same
+- [ ] Step 4: letters from pockets, the filing cabinet, circuits of locked doors by hand
 - [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")
@@ -51,7 +56,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [ ] Models for the placeholders (docs/TWEAKING.md)
 
 ## After VS1 (not now)
-Hop preview · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more tools and weapons · more objective types ·
+Hop preview · more tools and weapons · more objective types ·
 sound that goes round corners · first-person-quality animations ·
 squad of 4 · microphone and sound-based Thing ·
 more level types (bando, sewer, mine) · base-station software in the tech tree · free mechanisms in the
