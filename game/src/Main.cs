@@ -75,6 +75,15 @@ public partial class Main : Node
                     Button(MouseButton.Left, false);
                     for (int i = 0; i < 6; i++) { Button(i < 3 ? MouseButton.WheelUp : MouseButton.WheelDown, true); Button(i < 3 ? MouseButton.WheelUp : MouseButton.WheelDown, false); }
                 });
+            else if (a.StartsWith("--zone=")) // Shift and drag on the plan, as in --zone=500:300:700:420@9 (after --press=F11@8)
+                At(a["--zone=".Length..], p =>
+                {
+                    string[] v = p.Split(':');
+                    Vector2 from = new(v[0].ToFloat(), v[1].ToFloat()), to = new(v[2].ToFloat(), v[3].ToFloat());
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = from, GlobalPosition = from, Pressed = true, ShiftPressed = true });
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = to - from, ShiftPressed = true });
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = to, GlobalPosition = to, Pressed = false, ShiftPressed = true });
+                });
             else if (a.StartsWith("--hover=")) // the mouse rests at window pixels, as in --hover=700:400@3
                 At(a["--hover=".Length..], p =>
                 {

@@ -12,7 +12,7 @@ namespace LeftBelow.Base;
 /// sees better. It is a picture and a plan only; units are not fitted to it.</summary>
 public sealed partial class SiteMap
 {
-    private const int Magic = 0x31504d53;
+    private const int Magic = 0x32504d53, WithoutZones = 0x31504d53;
     /// <summary>A point is kept to this [m].</summary>
     private const double Grain = 0.005;
     private const double OldCell = 0.25;
@@ -51,6 +51,8 @@ public sealed partial class SiteMap
             foreach (float v in Points) to.Write((short)Math.Clamp(Math.Round(v / Grain), short.MinValue, short.MaxValue));
             to.Write(squares.Count);
             foreach (long s in squares) to.Write(s);
+            to.Write(Zones.Length);
+            foreach (Exploration.NoGoZone z in Zones) { to.Write(z.Low.X); to.Write(z.Low.Y); to.Write(z.High.X); to.Write(z.High.Y); }
             to.Write(Plan is not null || _oldPlan is not null);
             if (Plan is not null) Plan.Write(to);
             else if (_oldPlan is not null) to.Write(_oldPlan);
@@ -64,12 +66,15 @@ public sealed partial class SiteMap
         try
         {
             using var from = new BinaryReader(new GZipStream(new MemoryStream(saved), CompressionMode.Decompress));
-            if (from.ReadInt32() != Magic) return false;
+            int kind = from.ReadInt32();
+            if (kind is not (Magic or WithoutZones)) return false;
             double floor = from.ReadDouble();
             var pts = new Vec3[from.ReadInt32()];
             for (int i = 0; i < pts.Length; i++) pts[i] = new Vec3(from.ReadInt16() * Grain, from.ReadInt16() * Grain, from.ReadInt16() * Grain);
             var squares = new long[from.ReadInt32()];
             for (int i = 0; i < squares.Length; i++) squares[i] = from.ReadInt64();
+            var zones = new Exploration.NoGoZone[kind == Magic ? from.ReadInt32() : 0];
+            for (int i = 0; i < zones.Length; i++) zones[i] = new(new(from.ReadDouble(), from.ReadDouble()), new(from.ReadDouble(), from.ReadDouble()));
             byte[]? plan = null;
             if (from.ReadBoolean())
             {
@@ -77,7 +82,7 @@ public sealed partial class SiteMap
                 from.BaseStream.CopyTo(rest);
                 plan = rest.ToArray();
             }
-            (_old, _oldFloor, _oldPlan, _seen) = (pts, floor, plan, -1);
+            (_old, _oldFloor, _oldPlan, _seen, Zones) = (pts, floor, plan, -1, zones);
             _oldSquares.Clear();
             _oldSquares.UnionWith(squares);
             return true;

@@ -85,6 +85,7 @@ public sealed class Instruments
         any |= look;
         if (!any || !w.Armed) return null;
         Mat3 r = Mat3.FromQuat(w.Attitude);
+        Mat3 ahead = r * Gimbal.Turn(w.Tilt);
         Vec3 head = w.Position + r * _nose;
         double? sonar = null, finder = null, level = null, bearing = null, counts = null, temp = null, hum = null, pres = null, gas = null, mag = null;
         RadarTarget[]? radar = null;
@@ -101,8 +102,8 @@ public sealed class Instruments
             if (_due[i] < time) _due[i] = time + period;
             switch (p.Kind)
             {
-                case InstrumentKind.Sonar: sonar = Sonar(eye, r, hz, other); break;
-                case InstrumentKind.Rangefinder: finder = Finder(eye, r); break;
+                case InstrumentKind.Sonar: sonar = Sonar(eye, ahead, hz, other); break;
+                case InstrumentKind.Rangefinder: finder = Finder(eye, ahead); break;
                 case InstrumentKind.Radar: radar = Radar(eye, w, world, other); break;
                 case InstrumentKind.Microphone: (level, bearing) = Listen(time, eye, w, world, other); break;
                 case InstrumentKind.Geiger:
@@ -125,7 +126,7 @@ public sealed class Instruments
                     break;
                 }
                 case InstrumentKind.Magnetometer: mag = Math.Max(0, (hz?.Magnetic(eye) ?? 48) + 0.8 * _rng.NextGaussian()); break;
-                case InstrumentKind.Thermal: thermal = Heat(eye, r, other); break;
+                case InstrumentKind.Thermal: thermal = Heat(eye, ahead, other); break;
             }
         }
         Find[]? finds = null;
@@ -139,7 +140,7 @@ public sealed class Instruments
         {
             Time = time, Sequence = ++_sequence, EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, AppliedCorrection = w.AppliedCorrection,
             Sonar = sonar, Rangefinder = finder, Radar = radar, SoundLevel = level, SoundBearing = bearing, Counts = counts, Temperature = temp,
-            Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : thermal.Length > ThermalWidth * ThermalHeight ? 2 * ThermalWidth : ThermalWidth, Finds = finds,
+            Tilt = w.Tilt, Humidity = hum, Pressure = pres, Gas = gas, Magnetic = mag, Thermal = thermal, ThermalWidth = thermal is null ? 0 : thermal.Length > ThermalWidth * ThermalHeight ? 2 * ThermalWidth : ThermalWidth, Finds = finds,
         };
     }
 
@@ -206,7 +207,8 @@ public sealed class Instruments
         {
             Vec3 d = middle - eye;
             double range = MathUtil.Hypot(d.X, d.Y), az = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, 2 * Math.PI);
-            if (range > far || Math.Abs(az) > 60 * MathUtil.Deg) return;
+            // (as wide up and down about where it is tilted)
+            if (range > far || Math.Abs(az) > 60 * MathUtil.Deg || Math.Abs(Math.Atan2(d.Z, range) - w.Tilt) > 60 * MathUtil.Deg) return;
             double solid = SolidOn(eye, at);
             double chance = (moving ? 0.9 : 0.12) * Math.Min(1, girth / 0.15) * (1 - range / (1.25 * far)) * Math.Max(0, 1 - solid / 0.4) * Math.Exp(-own / 0.25);
             if (_rng.NextDouble() < chance)

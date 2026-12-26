@@ -128,16 +128,18 @@ public sealed partial class World
         {
             if (!w.Armed) { w.SirenOn = false; if (w.Turret is { } off) off.On = false; continue; }
             Mat3 r = Mat3.FromQuat(w.Attitude);
-            Vec3 fwd = r * Vec3.UnitX, eye = w.Position + r * w.Params.Tof.Position;
+            Vec3 fwd = r * (Gimbal.Turn(w.Tilt) * Vec3.UnitX), eye = w.Position + r * w.Params.Tof.Position;
             if (Time < w.FlameUntil && w.Params.Loadout.Flamer is { } f)
             {
                 Snap(eye + fwd);
                 foreach (Thing th in _things)
                 {
-                    Vec3 d = th.Position - eye;
-                    double l = MathUtil.Hypot(d.X, d.Y);
+                    // (the part of it that is nearest to the jet)
+                    double flat = MathUtil.Hypot(th.Position.X - eye.X, th.Position.Y - eye.Y), jet = eye.Z + flat * fwd.Z / Math.Max(0.1, MathUtil.Hypot(fwd.X, fwd.Y));
+                    Vec3 d = th.Position with { Z = MathUtil.Clamp(jet, th.Position.Z - th.Tall / 2, th.Position.Z + th.Tall / 2) } - eye;
+                    double l = d.Length;
                     if (th.Dead || !Clear(eye, th, f.Range + 0.5)) continue;
-                    if (d.X * fwd.X + d.Y * fwd.Y > Math.Cos(f.Spread) * l && l < f.Range) th.Hurt(f.Harm * dt, Time);
+                    if (Vec3.Dot(d, fwd) > Math.Cos(f.Spread) * l && l < f.Range) th.Hurt(f.Harm * dt, Time);
                     else th.Repel(Time, 5);
                 }
                 foreach (Thing th in _things) th.Light(eye, 15, Time);

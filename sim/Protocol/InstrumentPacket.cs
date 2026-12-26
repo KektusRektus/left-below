@@ -36,6 +36,8 @@ public sealed class InstrumentPacket : Packet
     public double? Counts { get; init; }
     /// <summary>Environment: temperature [°C], humidity [%], pressure [hPa], explosive gas [% of the lower limit].</summary>
     public double? Temperature { get; init; }
+    /// <summary>How far up what looks ahead was turned [rad].</summary>
+    public double Tilt { get; init; }
     public double? Humidity { get; init; }
     public double? Pressure { get; init; }
     public double? Gas { get; init; }

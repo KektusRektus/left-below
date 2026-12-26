@@ -41,6 +41,8 @@ public partial class HopperDebugView
         _navGaveUp = _walker?.Pilot?.GivenUp ?? 0;
         _navReturns = _walker?.Pilot?.Returns ?? _hopper?.Recovery?.Retraces ?? 0;
         _sitUp = false; // (a drone takes off)
+        // one that sees its way only ahead looks where it goes
+        if (_walker?.Lidar is null && _unit.Tilt != 0) TiltTo(0);
         return _nav = new Navigator(_host.CloudOf(Site).Map, Autopilot.FootprintOf(_unit));
     }
 
@@ -51,6 +53,7 @@ public partial class HopperDebugView
     public void SendTo(Vec2 goal)
     {
         if (Deaf() is { } why) { CommandReport = why; return; }
+        if (NoGoZone.Any(_host.CloudOf(Site).Map.Zones, goal)) { CommandReport = "That place is in a no-go zone"; return; }
         Fresh().Go(goal);
         _leader = null;
         CommandReport = "Route set. Any movement key: manual";
@@ -146,7 +149,12 @@ public partial class HopperDebugView
         if (n.State == NavState.Following && ahead is null) n.Keep = 0.1; // (to where the other one left: the lift)
         if (n.Step(_world.Time, new Vec2(f.Position.X, f.Position.Y), f.Attitude.Yaw, Autopilot.Busy(_unit), stuck, ahead) is { } order) Autopilot.Send(_unit, order, _world.Time);
         if (n.State == NavState.Arrived) { CommandReport = "Arrived"; RoutesDone++; }
-        else if (n.State == NavState.Blocked) CommandReport = "No way through on the map";
+        else if (n.State == NavState.Blocked)
+        {
+            // (it may be on its way still, to a place that has been closed)
+            Autopilot.Stop(_unit);
+            CommandReport = _host.CloudOf(Site).Map.Zones.Length > 0 ? "No way through on the map, or only through a no-go zone" : "No way through on the map";
+        }
     }
 
     /// <summary>The way ahead as a dashed line, and a ring where it ends.</summary>

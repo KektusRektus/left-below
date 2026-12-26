@@ -58,6 +58,7 @@ public class SiteMapTests
         var (x, _, map) = Go(UnitKind.Rover);
         ((WalkerRobot)x.Team[0].Robot).Input.TurnRate = 0.6;
         x.Team[0].Site.World.Run(8);
+        map.Forbid(new Vec2(1, 1), new Vec2(2, 3));
         byte[] file = map.Save();
         int had = map.Count;
         double area = map.FloorArea(), open = map.Plan!.OpenArea;
@@ -68,6 +69,7 @@ public class SiteMapTests
         var (y, _, next) = Go(UnitKind.Rover);
         var again = new SiteMap();
         Assert.True(again.Recall(file));
+        Assert.Equal(map.Zones, again.Zones);
         Assert.True(again.Refresh());
         Assert.Equal(had, again.Count);
         Assert.Equal(0, again.OldFrom);

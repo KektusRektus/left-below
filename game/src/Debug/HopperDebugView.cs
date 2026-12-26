@@ -135,17 +135,19 @@ public partial class HopperDebugView : Node3D
             : _station.Relocating ? $"Last {EraseSeconds:F0} s erased, {frames} frames. Scan spin (C) to relocate" : $"Last {EraseSeconds:F0} s erased, {frames} frames";
     }
 
-    /// <summary>The camera's servo, by a command over the radio.</summary>
-    private void TiltCamera(double degrees)
+    /// <summary>What looks ahead (camera, sensors, the weapons on the hull) up or down, by a command over the radio.</summary>
+    private void Tilt(double degrees)
     {
-        if (_unit.Modules.Camera is not { } cam) { CommandReport = "CAMERA not fitted"; return; }
-        double max = LeftBelow.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(cam.Tilt + degrees * MathUtil.Deg, -max, max);
-        if (System.Math.Abs(to - cam.Tilt) < 1e-6) { CommandReport = "CAMERA at tilt limit"; return; }
-        if (!_link.SendCommand()) { CommandReport = "CAMERA tilt failed, no ack"; return; }
-        _unit.Configure(_unit.Modules with { Camera = cam with { Tilt = to } });
+        double max = LeftBelow.Sim.Sensors.CameraParams.MaxTilt, to = System.Math.Clamp(_unit.Tilt + degrees * MathUtil.Deg, -max, max);
+        if (System.Math.Abs(to - _unit.Tilt) < 1e-6) { CommandReport = "At tilt limit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Tilt failed, no ack"; return; }
+        TiltTo(to);
         double deg = System.Math.Round(to / MathUtil.Deg);
-        CommandReport = deg == 0 ? "CAMERA level" : $"CAMERA {System.Math.Abs(deg):F0}° {(deg > 0 ? "up" : "down")}";
+        string what = _walker is { } w && (w.Gun is not null || w.Params.Loadout is { Launcher: not null } or { Flamer: not null }) ? "Sensors and weapons" : "Sensors";
+        CommandReport = deg == 0 ? $"{what} level" : $"{what} {System.Math.Abs(deg):F0}° {(deg > 0 ? "up" : "down")}";
     }
+
+    private void TiltTo(double to) => _unit.Configure(_unit.Modules is { Camera: { } cam } m ? m with { Camera = cam with { Tilt = to } } : new LeftBelow.Sim.Robots.ModuleSettings { Tilt = to });
 
     /// <summary>What the terminal calls the unit this radio is on.</summary>
     public string NameOf(LeftBelow.Sim.Radio.RadioLink link)
@@ -333,8 +335,8 @@ public partial class HopperDebugView : Node3D
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.Backspace: EraseLast(); break;
             case Key.Home: Lead(); break;
-            case Key.Pageup: TiltCamera(15); break;
-            case Key.Pagedown: TiltCamera(-15); break;
+            case Key.Pageup: Tilt(key.ShiftPressed ? 5 : 15); break;
+            case Key.Pagedown: Tilt(key.ShiftPressed ? -5 : -15); break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B when key.ShiftPressed: _mapView?.NextMode(); break;
             case Key.B: ToggleBasket(); break;

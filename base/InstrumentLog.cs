@@ -30,6 +30,8 @@ public sealed partial class InstrumentLog
     public double LastTime { get; private set; } = -99;
     public double? Sonar { get; private set; }
     public double? Rangefinder { get; private set; }
+    /// <summary>How far up the instruments that look ahead were turned [rad].</summary>
+    public double Tilt { get; private set; }
     public IReadOnlyList<RadarTarget>? Radar { get; private set; }
     /// <summary>Of the radar's last look: what moved where one of our own units is.</summary>
     public IReadOnlyList<RadarTarget> RadarUnits { get; private set; } = Array.Empty<RadarTarget>();
@@ -81,6 +83,7 @@ public sealed partial class InstrumentLog
         LastTime = p.Time;
         double yaw = q.Yaw;
         Vec3 Way(double bearing) => new(Math.Cos(yaw + bearing), Math.Sin(yaw + bearing), 0);
+        Tilt = p.Tilt;
         Sonar = p.Sonar ?? Sonar;
         Rangefinder = p.Rangefinder ?? Rangefinder;
         if (p.Radar is { } targets)

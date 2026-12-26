@@ -20,7 +20,8 @@ public sealed class UnitLook
 
     private readonly World _world;
     private readonly IRobot _unit;
-    private readonly List<(BodyPart Part, int Paint)> _parts = new();
+    private readonly List<(BodyPart Part, int Paint, bool Tilts)> _parts = new();
+    private Mat3 _tilt = Mat3.Identity;
     private readonly List<Meshed> _meshes = new();
     private List<MountedPart>? _mounted;
     private double _at = double.NegativeInfinity;
@@ -66,10 +67,15 @@ public sealed class UnitLook
         var feet = new Vec3[w.Drive.Feet.Count];
         for (int i = 0; i < feet.Length; i++) feet[i] = _attitude.TransposeMultiply(w.Drive.Feet[i].World - w.Position);
         _model!.Pose(feet, ChassisModel.Motion(w, _world.Time), _joints, _turns);
-        foreach (BodyPart p in c.Fittings) if (!PartModel.Draws(p.Of)) _parts.Add((p, p.Shape == PartShape.Box ? Paints.Shell : Paints.Limb));
+        foreach (BodyPart p in c.Fittings) if (!PartModel.Draws(p.Of)) _parts.Add((p, p.Shape == PartShape.Box ? Paints.Shell : Paints.Limb, p.Shape == PartShape.Box && Gimbal.Tilts(p.Of)));
+        _tilt = Gimbal.Turn(w.Tilt);
         foreach (MountedPart m in _mounted ??= MountedPart.On(w))
-            if (m.StillOn(w)) _meshes.Add(new(m.Model.Mesh, m.At, m.Turn));
-        if (w.Gun is { } gun) _parts.Add((BodyPart.Box(gun.Params.Muzzle - new Vec3(0.07, 0, 0), new Vec3(0.14, 0.022, 0.022)), Paints.Tube));
+            if (m.StillOn(w))
+            {
+                var (at, turn) = m.Placed(w.Tilt);
+                _meshes.Add(new(m.Model.Mesh, at, turn));
+            }
+        if (w.Gun is { } gun) _parts.Add((Barrel(gun.Params), Paints.Tube, true));
         Arm(w);
         if (w.Lidar is { } lidar)
         {
@@ -90,13 +96,16 @@ public sealed class UnitLook
         }
     }
 
+    /// <summary>The barrel of a gun that looks straight ahead.</summary>
+    public static BodyPart Barrel(ShotgunParams p) => BodyPart.Box(p.Muzzle - new Vec3(Gimbal.HalfBarrel, 0, 0), new Vec3(2 * Gimbal.HalfBarrel, 0.022, 0.022));
+
     private void Arm(WalkerRobot w)
     {
         if (w.Params.Loadout.Arm is null) return;
         var (out_, goal) = ArmModel.Now(w, _world.Time);
         var pose = ArmModel.Pose(ArmModel.Mount(w.Params.Chassis), out_, goal);
         for (int i = 0; i < pose.Length; i++) _meshes.Add(new(ArmModel.Bodies[ArmModel.Names[i]], pose[i].At, pose[i].Turn));
-        if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb));
+        if (w.Towing?.Limp is { } l) _parts.Add((BodyPart.Rod(ArmModel.Wrist(pose), _attitude.TransposeMultiply(l.HookAt - w.Position), 0.004), Paints.Limb, false));
     }
 
     private void Hopper(Hopper h)
@@ -113,8 +122,15 @@ public sealed class UnitLook
         Vec3 o = _attitude.TransposeMultiply(c * -1), d = _attitude.TransposeMultiply(dir), n = default;
         double best = tMax;
         int paint = _model?.Shapes.Hit(_joints, _turns, o, d, ref best, out n) ?? 0;
-        foreach (var (p, colour) in _parts)
+        foreach (var (p, colour, tilts) in _parts)
         {
+            if (tilts)
+            {
+                // (the ray as the turned box has it)
+                if (!Geometry.RayBox(p.A + _tilt.TransposeMultiply(o - p.A), _tilt.TransposeMultiply(d), p.A, p.Size * 0.5, best, out double far, out Vec3 face)) continue;
+                (best, n, paint) = (far, _tilt * face, colour);
+                continue;
+            }
             if (p.Shape == PartShape.Box ? !Geometry.RayBox(o, d, p.A, p.Size * 0.5, best, out double t, out Vec3 at) : !Geometry.RayRod(o, d, p.A, p.B, p.Radius, best, out t, out at)) continue;
             (best, n, paint) = (t, at, colour);
         }

@@ -139,7 +139,7 @@ public partial class InstrumentPanel : VBoxContainer
             Vector2 At(double bearing, float d) => c + new Vector2(-(float)Math.Sin(bearing), -(float)Math.Cos(bearing)) * d;
             if (_load.Has(InstrumentKind.Sonar) && _log.Sonar is double s && !double.IsInfinity(s))
             {
-                float d = r * (float)Math.Min(1, s / Metres), a = Mathf.DegToRad(13);
+                float d = r * (float)Math.Min(1, s * Math.Cos(_log.Tilt) / Metres), a = Mathf.DegToRad(13);
                 DrawArc(c, d, -Mathf.Pi / 2 - a, -Mathf.Pi / 2 + a, 8, TerminalStyle.Acc, 2);
             }
             if (_log.Sound is { } snd && _now - snd.Time < 2)

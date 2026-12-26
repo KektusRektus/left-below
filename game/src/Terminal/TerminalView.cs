@@ -424,7 +424,7 @@ public partial class TerminalView : Control
         if (unit.Robot is WalkerRobot { Params.Loadout.Arm: not null }) keys.Insert(4, ("B", "basket"));
         if (_level.Run.Team.Count > 1) keys.AddRange(new[] { ("TAB", "unit"), ("F", "follow me") });
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
-        keys.AddRange(new[] { ("PGUP/DN", "camera"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("SHIFT+F", "map mode"), ("F1", "truth"), ("F2", "map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
+        keys.AddRange(new[] { ("PGUP/DN", "tilt"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("SHIFT+F", "map mode"), ("F1", "truth"), ("F2", "map"), ("F11", "top view, no-go zones"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });
         if (!Career) keys.Insert(keys.Count - 8, ("T", "restart"));
         keys.InsertRange(0, new[] { ("RIGHT CLICK", "go there"), ("LEFT DRAG", "turn map"), ("WHEEL", "zoom") });
         foreach (var (key, what) in keys)
@@ -817,7 +817,8 @@ public partial class TerminalView : Control
         Set("MAP", b.Relocating ? "POSITION LOST. SCAN SPIN (C)" : b.SpinWanted ? "KNOWN AREA. SCAN SPIN (C)" : h.FitLine + $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted || b.Relocating);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}" + (b.MarkOff is double mo ? $"  relay {mo * 100:F0} cm off" : ""), false);
         int z = r.Tof?.Last?.Zones ?? 8;
-        Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
+        double up = System.Math.Round(Mathf.RadToDeg(r.Tilt));
+        Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones" + (up == 0 ? "" : $"  {System.Math.Abs(up):F0}° {(up > 0 ? "up" : "down")}"), false);
         if (h.Robot is { Laser: null }) Set("LASR", "not fitted", false);
         if (h.Robot?.Laser is { } lz)
             Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
@@ -839,7 +840,7 @@ public partial class TerminalView : Control
     {
         var l = new List<(LeftBelow.Sim.Robots.Payloads.Aim, bool)>();
         if (w is not null)
-            foreach (LeftBelow.Sim.Robots.Payloads.Aim a in LeftBelow.Sim.Robots.Payloads.Aim.Of(w.Params))
+            foreach (LeftBelow.Sim.Robots.Payloads.Aim a in LeftBelow.Sim.Robots.Payloads.Aim.Of(w.Params, w.Tilt))
                 l.Add((a, a.Weapon switch { "GUN" => w.Gun is { Loaded: true }, "GRENADE" => w.GrenadesLeft > 0, _ => !w.FlamerSpent }));
         return l;
     }

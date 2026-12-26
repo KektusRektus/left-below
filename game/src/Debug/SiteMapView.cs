@@ -52,7 +52,7 @@ public partial class SiteMapView : MeshInstance3D
                 varying vec3 colour;
                 void vertex() {
                     colour = COLOR.rgb;
-                    float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+                    float away = PROJECTION_MATRIX[3][3] > 0.5 ? REF : length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); // (a plan has no near and far)
                     POINT_SIZE = max(1.0, dot * (fine_near ? clamp(away / REF, 0.25, 1.0) : 1.0));
                 }
                 void fragment() {

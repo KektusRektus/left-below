@@ -125,10 +125,19 @@ public sealed class Navigator
             // on the track: where the other one went there is a way
             if (near > 8) { _track.RemoveRange(0, near - 4); stop -= near - 4; near = 4; }
             if ((_track[^1] - at).Length < Keep && !busy || (_track[stop] - at).Length < There) return null;
-            if (busy && _sentTo is Vec2 e && (e - _track[stop]).Length < 0.25) return null;
+            if (busy && _site.Zones.Length == 0 && _sentTo is Vec2 e && (e - _track[stop]).Length < 0.25) return null;
             var way = new List<Vec2>();
             for (int i = near + 1; i <= stop; i++) if ((_track[i] - (way.Count > 0 ? way[^1] : at)).Length > 0.35 || i == stop) way.Add(_track[i]);
-            return way.Count > 0 ? Send(at, way) : null;
+            if (way.Count == 0) return null;
+            if (_site.Zones.Length > 0 && GroundPlan.Of(_site, _unit, _avoid) is { } fenced && !Allowed(fenced, at, way))
+            {
+                // the operator has closed a place the other one went through: round it, or it waits outside
+                if (fenced.Way(at, _track[stop]) is not { Count: > 0 } outside || (outside[^1] - at).Length < There) return null;
+                if (busy && _sentTo is Vec2 o && (o - outside[^1]).Length < 0.25 && Clear(fenced, at)) return null;
+                return Send(at, outside);
+            }
+            if (busy && _sentTo is Vec2 same && (same - _track[stop]).Length < 0.25) return null;
+            return Send(at, way);
         }
         if (off < Keep && (_track[^1] - at).Length < Keep + There) return null;
         if (GroundPlan.Of(_site, _unit, _avoid) is not { } plan) return null;
@@ -136,6 +145,16 @@ public sealed class Navigator
         if (busy && _way.Count > 0 && _sentTo is Vec2 s && (s - to).Length < 0.6 && Clear(plan, at)) return null;
         if (plan.Way(at, to) is not { Count: > 0 } round || (round[^1] - at).Length < There) return null; // (it waits; the map grows)
         return Send(at, round);
+    }
+
+    private static bool Allowed(GroundPlan plan, Vec2 at, List<Vec2> way)
+    {
+        foreach (Vec2 p in way)
+        {
+            if (!plan.Allowed(at, p)) return false;
+            at = p;
+        }
+        return true;
     }
 
     private bool Clear(GroundPlan plan, Vec2 at)

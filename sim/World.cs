@@ -1,5 +1,7 @@
 using LeftBelow.Sim.Numerics;
 using System.Collections.Generic;
+using System;
+using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Robots;
 using LeftBelow.Sim.Robots.Walkers;
@@ -389,18 +391,19 @@ public sealed partial class World
         if (w.Gun is not { } gun || !w.Awake || !gun.Spend(Time)) return null;
         ShotgunParams p = gun.Params;
         Mat3 r = Mat3.FromQuat(w.Attitude);
-        Vec3 muzzle = w.Position + r * p.Muzzle;
-        Vec3 axis = r * Vec3.UnitX;
+        Mat3 aim = r * Gimbal.Turn(w.Tilt);
+        Vec3 end = Gimbal.Muzzle(p.Muzzle, w.Tilt), muzzle = w.Position + r * end;
+        Vec3 axis = aim * Vec3.UnitX;
         bool killed = false;
         foreach (Vec3 db in gun.PelletDirections())
         {
-            Vec3 d = r * db;
+            Vec3 d = aim * db;
             RayHit? first = Terrain.RayAll(muzzle, d, p.Range, null);
             Riddle(muzzle, d, first?.T ?? p.Range);
             if (first is not { } hit || hit.Material != Levels.Materials.Unknown) continue;
             Vec3 at = muzzle + d * hit.T;
             foreach (Creatures.Thing th in _things)
-                if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < th.Girth + 0.1)
+                if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < th.Girth + 0.1 && Math.Abs(th.Position.Z - at.Z) < th.Tall / 2 + 0.3)
                 {
                     th.Hurt(p.Harm * (1 - 0.5 * hit.T / p.Range), Time);
                     killed |= th.Dead;
@@ -414,8 +417,8 @@ public sealed partial class World
         double m = w.Params.Chassis.BodyMass;
         Vec3 size = w.Params.Chassis.BodySize;
         double iy = m / 12 * (size.X * size.X + size.Z * size.Z);
-        // the tube sits above the centre of mass: the kick also pitches the nose up
-        w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
+        // the tube sits above the centre of mass: the kick also pitches the nose up (less, the higher it aims)
+        w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * (end.Z * Math.Cos(w.Tilt) - end.X * Math.Sin(w.Tilt)) / iy, 0));
         w.Camera?.Rush();
         Unrest?.Noise(muzzle, p.HeardRange, Time);
         Report(new Hazards.WorldEvent(Time, "shot", muzzle));
@@ -470,7 +473,7 @@ public sealed partial class World
                 h.TofLastTime = Time;
                 var est = h.Firmware.Estimator;
                 TofFrame f = tof.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity),
-                    est.Position, est.Attitude, est.Gyro.Length);
+                    est.Position, est.Attitude, est.Gyro.Length, h.Tilt);
                 TofFrameReady?.Invoke(h, f);
                 h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
@@ -520,7 +523,7 @@ public sealed partial class World
         {
             w.TofLastTime = Time;
             TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
-                est.Position, est.Attitude, est.Gyro.Length);
+                est.Position, est.Attitude, est.Gyro.Length, w.Tilt);
             w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null, System.Linq.Enumerable.ToArray(w.EncoderFeet), w.StanceMask, est.Wander));
         }
         if (tick && w.Lidar is { } lidar && w.Armed && w.Limp is null && lidar.Tick(Time, w.Position, w.Attitude))

@@ -107,13 +107,18 @@ public partial class UnitBodyView : Node3D
             _mounted.Add((n, m));
         }
         if (w.Gun is { } gun)
-            _body.AddChild(new MeshInstance3D
+        {
+            Vec3 middle = LeftBelow.Sim.Looks.UnitLook.Barrel(gun.Params).A;
+            var tube = new MeshInstance3D
             {
                 Name = "Shotgun",
                 Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.14, 0.022, 0.022)).Abs() },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.24f, 0.22f), Metallic = 0.7f, Roughness = 0.4f },
-                Position = SimConvert.ToGodot(gun.Params.Muzzle - new Vec3(0.07, 0, 0)),
-            });
+                Position = SimConvert.ToGodot(middle),
+            };
+            _body.AddChild(tube);
+            _tilting.Add(tube);
+        }
         if (w.Turret is not null) _body.AddChild(_turret = new TurretLook { Position = SimConvert.ToGodot(TurretModel.Mount(w.Params.Chassis.BodySize)) });
         if (w.Lidar is not null)
             _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight)) });
@@ -123,10 +128,14 @@ public partial class UnitBodyView : Node3D
             var m = new MeshInstance3D { Mesh = PartMesh(part), MaterialOverride = ModelNodes.Paint(part.Shape == PartShape.Box ? Paints.Shell : Paints.Limb) };
             PlacePart(m, part);
             _body.AddChild(m);
+            if (part.Shape == PartShape.Box && LeftBelow.Sim.Robots.Payloads.Gimbal.Tilts(part.Of)) _tilting.Add(m);
         }
     }
 
     private readonly List<(Node3D Node, MountedPart Part)> _mounted = new();
+    /// <summary>Weapons, which turn about their middle with the sensor head.</summary>
+    private readonly List<Node3D> _tilting = new();
+    private double _tilt;
     private TurretLook? _turret;
     private LidarLook? _lidar;
     private ArmLook? _arm;
@@ -160,6 +169,19 @@ public partial class UnitBodyView : Node3D
         if (_turret is not null && w.Turret is { } tu) _turret.Point(tu.Bearing, tu.Elevation);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
         foreach (var (n, m) in _mounted) n.Visible = m.StillOn(w);
+        if (w.Tilt != _tilt)
+        {
+            // (a servo, not a jump)
+            _tilt += System.Math.Clamp(w.Tilt - _tilt, -0.03, 0.03);
+            foreach (var (n, m) in _mounted)
+                if (m.Pivot is not null)
+                {
+                    var (at, turn) = m.Placed(_tilt);
+                    n.Transform = new Transform3D(ModuleMesh.Turn(turn), SimConvert.ToGodot(at));
+                }
+            Basis up = SimConvert.ToGodot(LeftBelow.Sim.Robots.Payloads.Gimbal.Turn(_tilt));
+            foreach (Node3D n in _tilting) n.Basis = up;
+        }
         UpdateArm(w);
         Mat3 r = Mat3.FromQuat(w.Attitude);
         var feet = new Vec3[w.Drive.Feet.Count];

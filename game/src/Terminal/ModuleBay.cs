@@ -128,7 +128,7 @@ public partial class ModuleBay : PanelContainer
                 new[] { "Low noise, dark", "Balanced", "Low light, grain" });
             Row(cam, Module.Camera, "Tilt", new[] { "−45°", "0°", "+30°", "+60°" }, c => c.Camera!.Tilt < -0.39 ? 0 : c.Camera!.Tilt < 0.26 ? 1 : c.Camera!.Tilt < 0.78 ? 2 : 3,
                 (c, i) => c with { Camera = c.Camera! with { Tilt = (i == 0 ? -45 : i == 1 ? 0 : i == 2 ? 30 : 60) * Math.PI / 180 } },
-                new[] { "Floor ahead", "dToF axis, 15° down", "Walls, table tops", "Ceiling. PGUP / PGDN step 15°" });
+                new[] { "Floor ahead", "Level. Tilts sensors and weapons too", "Walls, table tops", "Ceiling. PGUP / PGDN step 15°" });
             if (hopper)
                 Row(cam, Module.Camera, "Shoot", new[] { "Both", "Apex", "Stand" }, c => (int)c.Camera!.When,
                     (c, i) => c with { Camera = c.Camera! with { When = (CameraWhen)i } },

@@ -337,6 +337,7 @@ public sealed partial class WalkerRobot : IRobot
         Tof = Tof?.Params,
         Camera = Camera?.Params,
         Led = Camera is { } c ? LedParams.Of(c.Params) : null,
+        Tilt = Camera is null ? _tilt : null,
         Lidar = Lidar?.Params,
         Sonar = Of(Payloads.InstrumentKind.Sonar), Rangefinder = Of(Payloads.InstrumentKind.Rangefinder), Radar = Of(Payloads.InstrumentKind.Radar),
         Microphone = Of(Payloads.InstrumentKind.Microphone), Geiger = Of(Payloads.InstrumentKind.Geiger), Environment = Of(Payloads.InstrumentKind.Environment),
@@ -346,6 +347,9 @@ public sealed partial class WalkerRobot : IRobot
 
     private Payloads.InstrumentSetting? Of(Payloads.InstrumentKind k) => Instruments?.Setting(k);
 
+    private double _tilt;
+    public double Tilt => Camera?.Params.Tilt ?? _tilt;
+
     public int ConfigsApplied { get; private set; }
 
     /// <summary>New module settings arrived over the radio: each module uses them from its next frame on.</summary>
@@ -354,6 +358,7 @@ public sealed partial class WalkerRobot : IRobot
         ModuleSettings before = Modules;
         if (m.Tof is { } t && Tof is { } tof) tof.Params = t;
         if (m.Camera is { } cp && Camera is { } cam) cam.Params = cp with { Led = cam.Params.Led, LedK = cam.Params.LedK };
+        if (m.Tilt is { } up && Camera is null) _tilt = up;
         if (m.Led is { } led && Camera is { } cam2) cam2.Params = led.Into(cam2.Params);
         if (m.Lidar is { } l && Lidar is { } lidar) lidar.Params = l;
         if (Instruments is { } ins)

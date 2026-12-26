@@ -56,8 +56,8 @@ public sealed partial class World
         w.GrenadesLeft--;
         w.LauncherReadyAt = Time + l.Reload;
         Mat3 r = Mat3.FromQuat(w.Attitude);
-        Vec3 dir = r * new Vec3(Math.Cos(l.Elevation), 0, Math.Sin(l.Elevation)), size = w.Params.Chassis.BodySize;
-        Vec3 from = w.Position + r * LauncherMuzzle(size);
+        Vec3 dir = r * new Vec3(Math.Cos(l.Elevation + w.Tilt), 0, Math.Sin(l.Elevation + w.Tilt)), size = w.Params.Chassis.BodySize;
+        Vec3 from = w.Position + r * Gimbal.Muzzle(LauncherMuzzle(size), w.Tilt);
         _thrown.Add(new Thrown { Kind = ThrownKind.Grenade, At = from, From = from, Velocity = w.Velocity + dir * l.Speed, FiresAt = Time + 6, ArmsAfter = l.ArmsAfter, Of = l });
         w.Kick(dir * (-l.Recoil / w.Params.Chassis.BodyMass), Vec3.Zero);
         Report(new WorldEvent(Time, "launch", from));

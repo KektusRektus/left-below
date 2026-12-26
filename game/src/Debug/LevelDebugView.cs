@@ -47,6 +47,8 @@ public partial class LevelDebugView : Node3D
         public int Prims;
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
+        /// <summary>Its closed places.</summary>
+        public ZoneView Zones = null!;
     }
 
     private const int MaxStepsPerFrame = 4000;
@@ -65,7 +67,9 @@ public partial class LevelDebugView : Node3D
     /// <summary>The instructor still talks: nothing runs, and no key reaches a unit.</summary>
     public bool Held => _run.At(0).Mission.Held;
     /// <summary>Where the map is seen from [deg].</summary>
-    public float MapYaw => _camera.YawDeg;
+    public float MapYaw => _camera.TopDown ? 0 : _camera.YawDeg;
+    /// <summary>The map is seen as a plan, straight from above (F11).</summary>
+    public bool TopDown => _camera.TopDown;
     /// <summary>What is really there is drawn: for the truth view, or for the instructor's drone alone.</summary>
     private bool Filmed => _showTruth || _run.At(0).Mission.Escorted;
     private bool _filmed;
@@ -94,6 +98,7 @@ public partial class LevelDebugView : Node3D
         AddEnvironment();
         _camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
         AddChild(_camera);
+        _camera.Draws = DrawZone;
         var ui = new CanvasLayer();
         _help = new Label { Position = new Vector2(12, 10), AutoTranslateMode = AutoTranslateModeEnum.Disabled }; // (debugging stays English)
         _help.AddThemeColorOverride("font_color", Colors.White);
@@ -148,6 +153,7 @@ public partial class LevelDebugView : Node3D
         _owed = 0;
         bool still = Paused || Held;
         if (Filmed != _filmed) ApplyTruthVisibility();
+        if (_hopper is not null && StoreyOf(_hopper.Site).Cloud.Map.FloorZ is double low) _camera.Floor = (float)low;
         if (!still)
         {
             foreach (HopperDebugView v in _views.Values) if (v.Present) v.StepAutonomy(_ran);
@@ -381,6 +387,11 @@ public partial class LevelDebugView : Node3D
                 ApplyCameraMode();
                 UpdateHelp();
                 break;
+            case Key.F11:
+                SetTopDown(!_camera.TopDown);
+                if (_hopper is not null) _hopper.CommandReport = _camera.TopDown ? "Top view. SHIFT + drag: no-go zone. SHIFT + click: remove it" : "Free view";
+                GetViewport().SetInputAsHandled();
+                break;
             case Key.Tab:
                 NextUnit();
                 GetViewport().SetInputAsHandled();
@@ -402,6 +413,27 @@ public partial class LevelDebugView : Node3D
                 if (_help != null) _help.Visible = !_help.Visible;
                 break;
         }
+    }
+
+    /// <summary>The map as a plan: from straight above, without perspective and without the ceiling.</summary>
+    public void SetTopDown(bool on)
+    {
+        _camera.TopDown = on;
+        foreach (Storey f in _storeys) f.Zones.Drawn = null;
+    }
+
+    /// <summary>The operator closes a place on the plan (Shift and drag), or opens it again (Shift and click).</summary>
+    private void DrawZone(Vector2 from, Vector2 to, bool done)
+    {
+        if (_hopper is null) return;
+        Storey f = StoreyOf(_hopper.Site);
+        LeftBelow.Sim.Numerics.Vec2 At(Vector2 p) { var g = SimConvert.ToSim(_camera.ProjectRayOrigin(p)); return new(g.X, g.Y); }
+        var (a, b) = (At(from), At(to));
+        if (!done) { f.Zones.Drawn = LeftBelow.Base.Exploration.NoGoZone.Between(a, b); return; }
+        f.Zones.Drawn = null;
+        if ((to - from).Length() < 6) _hopper.CommandReport = f.Cloud.Map.Allow(b) ? "No-go zone removed" : "No zone there. SHIFT + drag draws one";
+        else if (f.Cloud.Map.Forbid(a, b) is { } z) _hopper.CommandReport = $"No-go zone {z.Size.X:F1} × {z.Size.Y:F1} m. Routes keep out";
+        else _hopper.CommandReport = "Too small for a zone";
     }
 
     /// <summary>Generates another bunker (R / Shift+R).</summary>
@@ -446,6 +478,7 @@ public partial class LevelDebugView : Node3D
         _levelRoot!.AddChild(f.Root);
         f.Root.AddChild(f.Cloud);
         f.Cloud.Runner = Runner;
+        f.Root.AddChild(f.Zones = new ZoneView(f.Cloud.Map));
         f.Root.AddChild(new LinesView(site.World) { Runner = Runner });
         Remember(f);
 

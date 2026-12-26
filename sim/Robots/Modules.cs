@@ -43,6 +43,9 @@ public sealed record ModuleSettings
     public TofParams? Tof { get; init; }
     public CameraParams? Camera { get; init; }
     public LedParams? Led { get; init; }
+    /// <summary>How far up a unit without a camera looks and aims [rad]. With one it is the camera's (<see cref="CameraParams.Tilt"/>),
+    /// and this is null.</summary>
+    public double? Tilt { get; init; }
     public LaserParams? Laser { get; init; }
     public LidarParams? Lidar { get; init; }
     public InstrumentSetting? Sonar { get; init; }

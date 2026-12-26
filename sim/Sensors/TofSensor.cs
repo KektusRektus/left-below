@@ -54,12 +54,13 @@ public sealed class TofSensor
     /// <summary>What the air does to a pulse along a ray that hits something after so many metres (NaN: lost).</summary>
     public Func<Vec3, Vec3, double, double>? Air { get; set; }
 
-    public TofFrame Capture(double time, TofPose truth, Vec3 estimatedPosition, Quat estimatedAttitude, double gyroRate)
+    /// <param name="tilt">How far up the head is turned from where it is mounted [rad].</param>
+    public TofFrame Capture(double time, TofPose truth, Vec3 estimatedPosition, Quat estimatedAttitude, double gyroRate, double tilt = 0)
     {
         int n = _p.Zones;
         double fov = _p.FieldOfView, zw = fov / n;
         Mat3 r = Mat3.FromQuat(truth.Attitude);
-        double cd = Math.Cos(_p.Depression), sd = Math.Sin(_p.Depression);
+        double down = _p.Depression - tilt, cd = Math.Cos(down), sd = Math.Sin(down);
         Vec3 o = truth.Position + r * _p.Position;
         Vec3 wWorld = r * truth.AngularVelocity;
         const int mt = TofFrame.MaxTargets;
@@ -185,7 +186,7 @@ public sealed class TofSensor
         Frames++;
         Last = new TofFrame
         {
-            Time = time, Sequence = Frames, Zones = n, FieldOfView = fov, Depression = _p.Depression, MountPosition = _p.Position,
+            Time = time, Sequence = Frames, Zones = n, FieldOfView = fov, Depression = down, MountPosition = _p.Position,
             Movables = movables?.ToArray(), Ranges = ranges, Valid = valid, TargetCount = nT, TargetDistance = tD, TargetSigma = tSig, TargetSignal = tSnr,
             TargetReflectance = tRefl, DroppedDark = dropDark, ValidCount = nv, MinRange = nv > 0 ? mn : 0, MaxRange = mx,
             EstimatedPosition = estimatedPosition, EstimatedAttitude = estimatedAttitude, GyroRate = gyroRate,

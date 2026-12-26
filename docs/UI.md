@@ -91,8 +91,8 @@ within 2 s, as it now and then sees what is not there.
 A mine, a charge or a decoy is on the map in its colour while it works and grey (`#4a5058`) once it has gone off or fallen
 silent. A mine also has its arc on the floor: what comes in there sets it off; the arrow is the way it fires.
 Over the camera's still there is a cross for every weapon fixed to the hull (gun, grenade launcher, flamer), where the shot
-goes at 4 m (`Aim`), with a ring as wide as it scatters there. Grey: it cannot fire. The cross follows the camera's tilt and
-is not there when the camera looks elsewhere.
+goes at 4 m (`Aim`), with a ring as wide as it scatters there. Grey: it cannot fire. The weapons tilt with the camera (PgUp / PgDn), and the crosses
+with them.
 
 ## Sending units, and following
 - **Right click** on the map sends the driven unit there, whatever it moves on. The base station finds the way on the shared map (`Navigator`,
@@ -101,6 +101,12 @@ is not there when the camera looks elsewhere.
   the map, does it for one pair, R lists it as well. The list says after whom each one goes. At a lift they wait.
 - W is forward for every unit, the hopper included: where its front points, however the map is turned.
 - **Shift+F**: the map goes along with the unit, turns with it, or is free (WASD moves it).
+- **F11**: the map as a plan, from straight above, north up, without perspective. All that is higher than 1.9 m over the floor is cut away
+  (`OrbitCamera.CutAt`), so there is no ceiling in it. A drag moves it, the wheel zooms, a right click sends the unit as ever.
+- **No-go zones**, on the plan only: **Shift and drag** closes a rectangle, **Shift and click** opens it again. Whatever finds its own way (a
+  right click, following, AUTO-EXPLORE) goes round it or says that there is no way; one drawn before a moving unit turns it at once.
+  By hand a unit can be driven in. The way back after a lost link is the one it came by, zones or not. They are kept with the map
+  of the place, and in a save.
 
 ## Radio path on the map
 A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;
@@ -125,9 +131,11 @@ The unit's own recogniser draws boxes over the still (`SightBoxes`): FRIEND mint
 with how sure it is. It is wrong now and then, most often about what is small or dark. A flash (shot, blast, flame) triggers a
 still at once.
 
-## Camera tilt and erasing
-**PgUp / PgDn** tilt the camera in steps of 15° (60° at most either way; CAM ribbon, row TILT, for the usual ones). It is
-a command over the radio and fails without a link. **Backspace** takes the last 5 s of the driven unit's record out of
+## Tilt and erasing
+**PgUp / PgDn** tilt all that looks ahead (`Gimbal`): camera, dToF, line laser, sonar, rangefinder, radar, thermal camera, and the weapons
+on the hull; in steps of 15°, with **Shift** 5°, 60° at most either way (CAM ribbon, row TILT, for the usual ones; it works without a camera too).
+The lidar and the turret have no part in it. It is a command over the radio and fails without a link. A unit without a lidar that is sent
+somewhere, or follows, levels itself first: tilted up it would not see what stands in its way. **Backspace** takes the last 5 s of the driven unit's record out of
 the map; pressed again, the 5 s before those. The unit then looks for its place: MAP says "POSITION LOST" and draws
 nothing new until it has found it (turning on the spot helps), for at most 30 batches of frames (about 12 s). Photos stay.
 

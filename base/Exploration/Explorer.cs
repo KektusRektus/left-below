@@ -28,6 +28,8 @@ public sealed class Explorer
 {
     /// <summary>Free space it wants around its path, in squares [m / <see cref="FloorPlan.Cell"/>].</summary>
     private const double Clearance = 1.6;
+    /// <summary>Kept from a closed zone [m].</summary>
+    private const double Fence = 0.25;
     /// <summary>A shorter edge is a gap between two rays, not a way on [squares].</summary>
     private const int SmallestEdge = 4;
     public const double RelayRssi = -74, LowBattery = 0.3;
@@ -71,6 +73,11 @@ public sealed class Explorer
         Edges = 0;
         if (start < 0) return null;
         bool[] clear = Clear(plan);
+        // closed zones; one it stands in it may leave, but looks at nothing there
+        NoGoZone[] zones = _site.Zones;
+        bool inside = NoGoZone.Any(zones, at);
+        if (!inside)
+            for (int s = 0; s < clear.Length && zones.Length > 0; s++) if (clear[s]) foreach (NoGoZone z in zones) clear[s] &= z.From(plan.Centre(s)) > Fence;
         // distances over open squares with room around them; from where it is, also out of a tight spot
         var dist = new double[n * n];
         var from = new int[n * n];
@@ -88,7 +95,7 @@ public sealed class Explorer
                 int t = Beside(s, k, n);
                 if (t < 0) continue;
                 bool nearStart = (plan.Centre(t) - at).Length < 0.45;
-                if (!clear[t] && !(nearStart && !plan.Blocked(t) && (tight || s == start))) continue;
+                if (!clear[t] && !(nearStart && (inside || !NoGoZone.Any(zones, plan.Centre(t))) && !plan.Blocked(t) && (tight || s == start))) continue;
                 double d = dist[s] + ((k & 1) == 0 ? 1 : Math.Sqrt(2)) * FloorPlan.Cell;
                 if (d >= dist[t] - 1e-12) continue;
                 dist[t] = d;
@@ -100,7 +107,7 @@ public sealed class Explorer
         var edge = new bool[n * n];
         for (int s = 0; s < edge.Length; s++)
         {
-            if (!clear[s] || double.IsInfinity(dist[s])) continue;
+            if (!clear[s] || double.IsInfinity(dist[s]) || inside && NoGoZone.Any(zones, plan.Centre(s))) continue;
             for (int k = 0; k < 8 && !edge[s]; k++) edge[s] = Beside(s, k, n) is var t && t >= 0 && NearUnknown(plan, t, k, n);
         }
         double best = 0;

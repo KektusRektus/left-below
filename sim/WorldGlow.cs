@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Protocol;
+using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots;
 using LeftBelow.Sim.Robots.Walkers;
 using LeftBelow.Sim.Sensors;
@@ -123,7 +124,8 @@ public sealed partial class World
     {
         const int balls = 12;
         Mat3 r = Mat3.FromQuat(w.Attitude);
-        Vec3 fwd = r * Vec3.UnitX, from = w.Position + r * (w.Params.Tof.Position + new Vec3(0.03, -0.06, 0.02));
+        Mat3 aim = r * LeftBelow.Sim.Robots.Payloads.Gimbal.Turn(w.Tilt);
+        Vec3 fwd = aim * Vec3.UnitX, from = w.Position + r * w.Params.Tof.Position + aim * new Vec3(0.03, -0.06, 0.02);
         double free = Terrain.RayAll(from, fwd, gun.Range, null)?.T ?? gun.Range, reach = Math.Min(free, gun.Range * Math.Min(1, 0.4 + 3 * t));
         for (int i = 0; i < balls; i++)
         {

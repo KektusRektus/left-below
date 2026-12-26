@@ -60,6 +60,17 @@ public sealed class PartModel
 /// <param name="Nth">Which of several alike it is, from 0: the last ones are set down first.</param>
 public sealed record MountedPart(string Part, PartModel Model, Vec3 At, Mat3 Turn, int Nth)
 {
+    /// <summary>What it turns about when the unit tilts what looks ahead [m, body frame]; null: it does not.</summary>
+    public Vec3? Pivot { get; init; }
+
+    /// <summary>Where it is at a tilt.</summary>
+    public (Vec3 At, Mat3 Turn) Placed(double tilt)
+    {
+        if (tilt == 0 || Pivot is not { } p) return (At, Turn);
+        Mat3 t = Gimbal.Turn(tilt);
+        return (p + t * (At - p), t * Turn);
+    }
+
     /// <summary>What is drawn on a unit: where its design has it, or for a standard unit the head in front and the small
     /// things on the deck.</summary>
     public static List<MountedPart> On(WalkerRobot w)
@@ -68,7 +79,7 @@ public sealed record MountedPart(string Part, PartModel Model, Vec3 At, Mat3 Tur
         var l = new List<MountedPart>();
         void Stand(string part, Vec3 foot, int nth = 0)
         {
-            if (PartModel.Of(part) is { } m) l.Add(new(part, m, m.On(foot, PartModel.Turn()), PartModel.Turn(), nth));
+            if (PartModel.Of(part) is { } m) l.Add(new(part, m, m.On(foot, PartModel.Turn()), PartModel.Turn(), nth) { Pivot = Gimbal.Tilts(part) ? foot + new Vec3(0, 0, m.Size.Z / 2) : null });
         }
 
         bool designed = false;
@@ -87,7 +98,7 @@ public sealed record MountedPart(string Part, PartModel Model, Vec3 At, Mat3 Tur
         PartModel head = PartModel.Of(PartCatalogue.Head)!;
         Mat3 turn = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitY, p.Tof.Depression)) * PartModel.Turn();
         Vec3 middle = head.Foot + new Vec3(0, 0, head.Size.Z / 2);
-        l.Add(new(PartCatalogue.Head, head, p.Tof.Position - new Vec3(designed ? head.Size.X / 2 : 0, 0, 0) - turn * middle, turn, 0));
+        l.Add(new(PartCatalogue.Head, head, p.Tof.Position - new Vec3(designed ? head.Size.X / 2 : 0, 0, 0) - turn * middle, turn, 0) { Pivot = p.Tof.Position });
 
         if (designed) return l;
         Vec3 s = p.Chassis.BodySize;

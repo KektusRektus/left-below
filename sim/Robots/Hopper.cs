@@ -125,6 +125,8 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         Firmware.Params = _p;
     }
 
+    public double Tilt => _p.Camera.Tilt;
+
     /// <summary>Settings changes applied so far.</summary>
     public int ConfigsApplied { get; private set; }
 
@@ -134,6 +136,7 @@ public sealed partial class Hopper : IHopperSensors, IRobot
         Tof = Tof is null ? null : _p.Tof,
         Camera = Camera is null ? null : _p.Camera,
         Led = Camera is null ? null : LedParams.Of(_p.Camera),
+        Tilt = Camera is null ? _p.Camera.Tilt : null,
         Laser = Laser is null ? null : _p.Laser,
         Sonar = Of(Payloads.InstrumentKind.Sonar), Rangefinder = Of(Payloads.InstrumentKind.Rangefinder), Radar = Of(Payloads.InstrumentKind.Radar),
         Microphone = Of(Payloads.InstrumentKind.Microphone), Geiger = Of(Payloads.InstrumentKind.Geiger), Environment = Of(Payloads.InstrumentKind.Environment),
@@ -149,6 +152,7 @@ public sealed partial class Hopper : IHopperSensors, IRobot
             c = c with { Gait = d.Gait, ScanSpin = d.ScanSpin, ScanRate = d.ScanRate, AssistFacesTarget = d.AssistFacesTarget, AdaptiveLean = d.AdaptiveLean };
         if (m.Tof is { } t && Tof is not null) c = c with { Tof = t };
         if (m.Camera is { } cam && Camera is not null) c = c with { Camera = cam with { Led = c.Camera.Led, LedK = c.Camera.LedK } };
+        if (m.Tilt is { } up && Camera is null) c = c with { Camera = c.Camera with { Tilt = up } };
         if (m.Led is { } led && Camera is not null) c = c with { Camera = led.Into(c.Camera) };
         if (m.Laser is { } l && Laser is not null) c = c with { Laser = l };
         if (Instruments is { } ins)

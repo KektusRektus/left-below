@@ -151,7 +151,7 @@ public sealed class LaserLine
         var (W, H, _, ro) = P.ModeSpec;
         TofParams mount = r.Params.Tof;
         double hfov = r.Params.Camera.HorizontalFov;
-        LaserGeometry G = LaserGeometry.Of(mount.Position, mount.Depression, P.Baseline, P.CrossDistance);
+        LaserGeometry G = LaserGeometry.Of(mount.Position, mount.Depression - r.Tilt, P.Baseline, P.CrossDistance);
         double th = Math.Tan(hfov / 2), tv = th * H / W;
         Mat3 R0 = Mat3.FromQuat(r.Attitude);
         Vec3 wW = R0 * r.AngularVelocity;
@@ -222,7 +222,7 @@ public sealed class LaserLine
         return new LaserPacket
         {
             Time = time, Sequence = Frames, Width = W, Height = H, Rows = rows, HorizontalFov = hfov, Readout = ro,
-            Geometry = LaserGeometry.Of(mount.Position, mount.Depression, P.Baseline, P.CrossDistance, cb, ct),
+            Geometry = LaserGeometry.Of(mount.Position, mount.Depression - r.Tilt, P.Baseline, P.CrossDistance, cb, ct),
             EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, EstimatedVelocity = est.Velocity, Gyro = est.Gyro,
             ResetCount = r.ResetCount, AppliedCorrection = r.AppliedCorrection,
         };

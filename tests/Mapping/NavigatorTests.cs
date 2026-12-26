@@ -144,6 +144,127 @@ public abstract class NavigatorBench(ITestOutputHelper o)
         Assert.Equal(NavState.Following, nav.State);
     }
 
+    /// <summary>Drives one unit until its navigator is done; the least distance of its middle from any zone meanwhile [m].</summary>
+    private static double Drive(TeamUnit u, BaseStation st, SiteMap map, Navigator nav, double seconds, Action? meanwhile = null)
+    {
+        World w = u.Site.World;
+        double until = w.Time + seconds, least = double.PositiveInfinity;
+        int gave = 0;
+        while (nav.Active && w.Time < until && !u.Robot.Fallen)
+        {
+            if (nav.Step(w.Time, At(st), st.LastFrame!.Value.Attitude.Yaw, Autopilot.Busy(u.Robot), Autopilot.Stuck(u.Robot, ref gave)) is { } order) Autopilot.Send(u.Robot, order, w.Time);
+            w.Run(0.1);
+            Hear(u);
+            meanwhile?.Invoke();
+            foreach (NoGoZone z in map.Zones) least = Math.Min(least, z.From(At(st)));
+        }
+        Autopilot.Stop(u.Robot);
+        w.Run(0.5);
+        return least;
+    }
+
+    /// <summary>Zones across the way there, one drawn while it is on its way, one with the goal in it, one with the unit in it.</summary>
+    protected void Keeps(string name, int seed)
+    {
+        var (x, map, st) = Start(seed, Kind(name));
+        TeamUnit u = x.Team[0];
+        BunkerLevel l = u.Site.Level;
+        var f = Autopilot.FootprintOf(u.Robot);
+        bool rolls = name is "Rover" or "Tracks";
+        var nav = new Navigator(map, f);
+        Vec2 home = At(st[0]);
+        nav.Go(l.NearestWalked(new((u.Site.Mission.Cabinet.X0 + u.Site.Mission.Cabinet.X1) / 2, (u.Site.Mission.Cabinet.Y0 + u.Site.Mission.Cabinet.Y1) / 2)));
+        Drive(u, st[0], map, nav, 45);
+        double Long(IEnumerable<Vec2> way, Vec2 from) { double s = 0; foreach (Vec2 p in way) { s += (p - from).Length; from = p; } return s; }
+
+        // a zone on the straight way home that leaves another one
+        Vec2 at = At(st[0]);
+        List<Vec2> way = GroundPlan.Of(map, f)!.Way(at, home)!;
+        double plain = Long(way, at), round = 0;
+        var on = new List<Vec2>();
+        Vec2 back = at;
+        foreach (Vec2 p in way) { for (double s = 0; s < (p - back).Length; s += 0.1) on.Add(back + (p - back) * (s / (p - back).Length)); back = p; }
+        foreach (Vec2 p in on.Where(p => (p - at).Length > 1 && (p - home).Length > 1))
+        {
+            map.Recall(Array.Empty<NoGoZone>());
+            map.Forbid(p - new Vec2(0.2, 0.2), p + new Vec2(0.2, 0.2));
+            if (GroundPlan.Of(map, f)!.Way(at, home) is { } other && (other[^1] - home).Length < 0.1 && (round = Long(other, at)) > plain + 0.02) break;
+            map.Recall(Array.Empty<NoGoZone>());
+        }
+        Assert.Single(map.Zones);
+        nav.Go(home);
+        double least = Drive(u, st[0], map, nav, 60);
+        o.WriteLine(FormattableString.Invariant($"> {name}: {round:F2} m instead of {plain:F2}, {nav.State}, never nearer than {least:F2} m, half width {f.HalfWidth:F2}, {(At(st[0]) - home).Length:F2} m off the goal, map {(At(st[0]) - new Vec2(u.Robot.Position.X, u.Robot.Position.Y)).Length:F2} m off"));
+        Assert.True(least > 0.6 * f.HalfWidth);
+        // (the walker is slow, and to the scout the way round turns out too narrow from close by: it waits before it)
+        if (rolls) Assert.Equal(NavState.Arrived, nav.State);
+
+        // one drawn before its nose while it drives: it goes round, or it stops
+        map.Recall(Array.Empty<NoGoZone>());
+        nav.Go(at);
+        double begun = u.Site.World.Time;
+        least = Drive(u, st[0], map, nav, 60, () =>
+        {
+            if (map.Zones.Length > 0 || u.Site.World.Time < begun + 3 || nav.Way.Count == 0) return;
+            Vec2 here = new(u.Robot.Position.X, u.Robot.Position.Y), d = nav.Way[0] - here;
+            if (d.Length < 0.9) return;
+            Vec2 mid = here + d * (0.9 / d.Length);
+            map.Forbid(mid - new Vec2(0.15, 0.15), mid + new Vec2(0.15, 0.15));
+        });
+        o.WriteLine(FormattableString.Invariant($"> {name}: drawn on the way: {nav.State}, never nearer than {least:F2} m"));
+        if (rolls) Assert.Single(map.Zones);
+        Assert.True(least > 0.5 * f.HalfWidth);
+
+        // the unit stands in one: out it goes, and not back in to a goal inside
+        map.Recall(Array.Empty<NoGoZone>());
+        Vec2 now = At(st[0]);
+        map.Forbid(now - new Vec2(0.5, 0.5), now + new Vec2(0.5, 0.5));
+        nav.Go(now + new Vec2(0.05, 0));
+        Drive(u, st[0], map, nav, 40);
+        double out_ = map.Zones[0].From(new Vec2(u.Robot.Position.X, u.Robot.Position.Y));
+        o.WriteLine(FormattableString.Invariant($"> {name}: sent within its zone: {nav.State}, {out_:F2} m outside"));
+        Assert.True(out_ > 0 || nav.State == NavState.Arrived);
+        nav.Go((home - now).Length > 1.5 ? home : at);
+        Drive(u, st[0], map, nav, 60);
+        if (rolls) Assert.Equal(NavState.Arrived, nav.State);
+        if (rolls) Assert.True(map.Zones[0].From(new Vec2(u.Robot.Position.X, u.Robot.Position.Y)) > 0.5 * f.HalfWidth);
+        Assert.False(u.Robot.Fallen);
+    }
+
+    /// <summary>The one ahead was driven through a place that has been closed since.</summary>
+    protected void FollowsRound(string first, string second, int seed)
+    {
+        var (_, map, st, a, b) = Pair(seed, first, second);
+        World w = a.Site.World;
+        var f = Autopilot.FootprintOf(b.Robot);
+        Navigator lead = new(map, Autopilot.FootprintOf(a.Robot)), nav = new(map, f);
+        nav.Follow();
+        int gave = 0;
+        BunkerLevel l = a.Site.Level;
+        lead.Go(l.NearestWalked(new((a.Site.Mission.Cabinet.X0 + a.Site.Mission.Cabinet.X1) / 2, (a.Site.Mission.Cabinet.Y0 + a.Site.Mission.Cabinet.Y1) / 2)));
+        var track = new List<Vec2>();
+        Drive(a, st[0], map, lead, 45, () =>
+        {
+            Hear(b);
+            track.Add(At(st[0]));
+            nav.Step(w.Time, At(st[1]), 0, false, false, At(st[0])); // (it looks on, and stays where it is)
+        });
+        Vec2 from = At(st[1]);
+        Vec2 mid = track.First(p => (p - from).Length > 1.3);
+        map.Forbid(mid - new Vec2(0.2, 0.2), mid + new Vec2(0.2, 0.2));
+        double least = double.PositiveInfinity, until = w.Time + 45, moved = 0;
+        while (w.Time < until && !b.Robot.Fallen)
+        {
+            if (nav.Step(w.Time, At(st[1]), st[1].LastFrame!.Value.Attitude.Yaw, Autopilot.Busy(b.Robot), Autopilot.Stuck(b.Robot, ref gave), At(st[0])) is { } after) Autopilot.Send(b.Robot, after, w.Time);
+            w.Run(0.1);
+            Hear(b);
+            least = Math.Min(least, map.Zones[0].From(new Vec2(b.Robot.Position.X, b.Robot.Position.Y)));
+            moved = Math.Max(moved, (At(st[1]) - from).Length);
+        }
+        o.WriteLine(FormattableString.Invariant($"> {second} behind {first}: went {moved:F1} m, never nearer than {least:F2} m, {(At(st[1]) - At(st[0])).Length:F1} m behind, {nav.State}"));
+        Assert.True(least > 0.5 * f.HalfWidth);
+    }
+
     private static (Expedition X, SiteMap Map, List<BaseStation> Stations, TeamUnit A, TeamUnit B) Pair(int seed, string first, string second)
     {
         var (x, map, st) = Start(seed, Kind(first), Kind(second));
@@ -160,6 +281,36 @@ public class NavigatorTests(ITestOutputHelper o) : NavigatorBench(o)
     [InlineData("Tracks")]
     [InlineData("Scout")]
     public void Any_unit_finds_its_way_to_where_it_is_sent(string name) => Sent(name);
+}
+
+/// <summary>Places the operator has closed.</summary>
+public class NoGoZoneTests(ITestOutputHelper o) : NavigatorBench(o)
+{
+    [Theory]
+    [InlineData("Rover", 7)]
+    [InlineData("Tracks", 31)]
+    [InlineData("Scout", 7)]
+    [InlineData("Walker", 12)]
+    public void A_unit_that_finds_its_own_way_stays_out(string name, int seed) => Keeps(name, seed);
+
+    [Theory]
+    [InlineData("Rover", "Tracks", 7)]
+    public void One_that_follows_goes_round_what_the_other_was_driven_through(string first, string second, int seed) => FollowsRound(first, second, seed);
+
+    [Fact]
+    public void Zones_are_drawn_opened_and_kept_with_the_map()
+    {
+        var map = new SiteMap();
+        Assert.Null(map.Forbid(new Vec2(1, 1), new Vec2(1.1, 3)));
+        Assert.NotNull(map.Forbid(new Vec2(2, 3), new Vec2(1, 1)));
+        Assert.NotNull(map.Forbid(new Vec2(1.5, 2), new Vec2(4, 4)));
+        Assert.True(map.Zones[0].Has(new Vec2(1.2, 2.9)));
+        Assert.Equal(1, map.Zones[0].From(new Vec2(3, 2)), 9);
+        // where two lie over each other the later one goes first
+        Assert.True(map.Allow(new Vec2(1.8, 2.5)));
+        Assert.Equal(new NoGoZone(new Vec2(1, 1), new Vec2(2, 3)), Assert.Single(map.Zones));
+        Assert.False(map.Allow(new Vec2(5, 5)));
+    }
 }
 
 /// <summary>Those on four, six and two legs.</summary>

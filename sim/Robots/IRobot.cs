@@ -23,6 +23,9 @@ public interface IRobot
     Sensors.TofSensor? Tof { get; }
     Sensors.CameraSensor? Camera { get; }
 
+    /// <summary>How far up its head, its instruments and the weapons on its hull look (<see cref="Payloads.Gimbal"/>) [rad].</summary>
+    double Tilt { get; }
+
     /// <summary>When the strobe's capacitor is charged again [s].</summary>
     double StrobeReadyAt { get; set; }
     int StrobeFlashes { get; set; }
