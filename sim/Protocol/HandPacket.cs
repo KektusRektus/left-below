@@ -42,6 +42,8 @@ public sealed class HandPacket : Packet
     /// near).</summary>
     public double? Ahead { get; init; }
     public int Range { get; init; }
+    /// <summary>The wrist cannot turn square to what it is at: the saw does not go in.</summary>
+    public bool Askew { get; init; }
     /// <summary>Where the recogniser sees something to do.</summary>
     public IReadOnlyList<HandMark> Marks { get; init; } = Array.Empty<HandMark>();
 

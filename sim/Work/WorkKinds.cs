@@ -176,7 +176,7 @@ public static class WorkKinds
     {
         double w = BlockWide / 2, h = BlockHigh, side = (WallWide - BlockWide) / 2;
         var o = new Vec3(0, Skin, 0);
-        Joint Line(Vec3 a, Vec3 b) => new() { Kind = JointKind.Seam, At = a + o, To = b + o, Deep = 0.09, Cut = new double[(int)Math.Round((b - a).Length / 0.025)] };
+        Joint Line(Vec3 a, Vec3 b) => new() { Kind = JointKind.Seam, At = a + o, To = b + o, Deep = 0.075, Cut = new double[(int)Math.Round((b - a).Length / 0.025)] };
         Joint Bar(int line, Vec3 at_, Vec3 along) => new() { Kind = JointKind.Bar, At = at_ + o - new Vec3(0, 0.012, 0), Across = line, Path = new[] { at_ + new Vec3(0, 0.05, 0) - along * 0.05, at_ + new Vec3(0, 0.05, 0) + along * 0.05 }, Radius = 0.006, Paint = Paint(0x6B3E26) };
         var joints = new[]
         {

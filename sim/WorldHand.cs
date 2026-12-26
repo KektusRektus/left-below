@@ -163,7 +163,7 @@ public sealed partial class World
             (double? ahead, int range) = Way(w, h);
             var packet = new HandPacket
             {
-                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks, Ahead = ahead, Range = range,
+                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks, Ahead = ahead, Range = range, Askew = h.Tool == HandTool.Saw && h.Askew > GuidedHand.TooAskew - 0.06,
                 Time = s.Time, Sequence = ++h.Pictures, Width = s.Width, Height = s.Height, Rgb = s.Image, Tip = h.Local, Stretch = h.Stretch, Load = h.Load, Grip = h.Grip, Holding = h.Holding is not null, Touching = h.Touching,
             };
             w.Radio?.Push(packet);

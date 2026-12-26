@@ -187,18 +187,10 @@ def saw():
     h.rod("alu", (50, 8, -35), (50, 24, -35), 17, 18, 2)
     h.box("alu", (32, 15, -34), (44, 14, 26), 3)
     ring_of_bolts(h, (50, 24, -35), (0, 1, 0), 11, 6, 2.6)
-    R = 118                                                # its guard: over the back and the top
-    for k in range(12):
-        a, c = math.radians(70 + 15 * k), math.radians(85 + 15 * k)
-        p = [(50 + R * math.cos(q), y, -35 + R * math.sin(q)) for q in (a, c) for y in (-9, 9)]
-        q2 = [(50 + (R - 34) * math.cos(q), -35 + (R - 34) * math.sin(q)) for q in (a, c)]
-        h.face("greydark", p[0], p[1], p[3], p[2])
-        for s, i, j in ((-9, 0, 2), (9, 1, 3)): h.face("greydark", p[i], p[j], (q2[1][0], s, q2[1][1]), (q2[0][0], s, q2[0][1]))
-    for k in range(3):
-        a = math.radians(95 + 35 * k)
-        h.box("hazard", (50 + (R + .6) * math.cos(a), 0, -35 + (R + .6) * math.sin(a)), (9, 18.6, 9))
-    h.pipe("blue", [(8, -6, 14), (30, -13, 40), (60, -13, 70), (74, -12, 74)], 3, 8)      # water to the disc
-    h.rod("brass", (74, -12, 74), (86, -10, 66), 3.4, 8)
+    # no guard: it would go into the wall with the disc
+    h.pipe("blue", [(8, -6, 14), (16, -14, 26), (34, -15, 22), (50, -13, 8)], 3, 8)      # water to the disc
+    h.rod("brass", (50, -13, 8), (56, -8, 0), 3.4, 8)
+    h.box("dark", (24, -13, 16), (10, 8, 14), 1)
     # the shears: they look back while the saw looks ahead
     h.rod("greydark", (-18, 0, 35), (-86, 0, 35), 20, 20, 3)
     h.rod("alu", (-40, 0, 35), (-46, 0, 35), 21, 20, 1)
@@ -775,14 +767,14 @@ def brickwork():
 
 @part
 def wallscan():
-    """The wall scanner: a flat antenna box with a wheel, the front along x."""
+    """The wall scanner: a flat antenna box with a wheel, the front along -y as with every small part."""
     b = Body()
-    b.box("yellow", (-2, 0, 10), (12, 28, 16), 2)
-    b.box("black", (5, 0, 10), (4, 30, 18), 1)
-    for k in range(4): b.box("copper", (7.2, -9 + 6 * k, 10), (.6, 3.4, 12))
-    b.rod("rubber", (2, 14, 5), (2, 17, 5), 5, 14, .6)
-    b.box("dark", (-7, 0, 19), (6, 16, 3), .6)
-    b.pipe("black", [(-8, 6, 12), (-13, 7, 9), (-14, 4, 2)], 1.2, 6)
+    b.box("yellow", (0, 2, 10), (28, 12, 16), 2)
+    b.box("black", (0, -5, 10), (30, 4, 18), 1)
+    for k in range(4): b.box("copper", (-9 + 6 * k, -7.2, 10), (3.4, .6, 12))
+    b.rod("rubber", (14, -2, 5), (17, -2, 5), 5, 14, .6)
+    b.box("dark", (0, 7, 19), (16, 6, 3), .6)
+    b.pipe("black", [(6, 8, 12), (7, 13, 9), (4, 14, 2)], 1.2, 6)
     save("wallscan", {"wallscan": b})
 
 

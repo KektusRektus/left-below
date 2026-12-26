@@ -31,7 +31,7 @@ public class TechTreeTests(ITestOutputHelper o)
         Assert.All(PackItem.All, i => Assert.NotNull(TechTree.Of(i)));
         Assert.Equal(TechTree.All.Count, TechTree.All.Select(t => (t.Branch, t.Column, t.Row)).Distinct().Count());
         Assert.All(TechTree.All, t => Assert.All(t.Needs, n => Assert.NotNull(TechTree.Find(n))));
-        // without the drawings all but eight; with them all
+        // without the drawings all but those eight, and what is built for one of them; with them all
         for (int pass = 0; pass < 2; pass++)
         {
             for (bool more = true; more;)
@@ -40,7 +40,7 @@ public class TechTreeTests(ITestOutputHelper o)
                 foreach (Tech t in TechTree.All) if (c.Open(t)) { c = c.Unlock(t)!; more = true; }
             }
             o.WriteLine($"> {c.Techs.Count} of {TechTree.All.Count}, {1e6 - c.Scrap:F0} scrap");
-            if (pass == 0) Assert.Equal(TechTree.Hidden.OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
+            if (pass == 0) Assert.Equal(TechTree.Hidden.Append("saw").OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
             c = c with { Plans = TechTree.Hidden };
         }
         Assert.Equal(TechTree.All.Count, c.Techs.Count);

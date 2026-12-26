@@ -143,7 +143,7 @@ public sealed record ArmParams
         Hand = new HandParams
         {
             Tools = new[] { Work.HandTool.Saw, Work.HandTool.Shears }, Fingers = 0.168, Wrist = 0.52, Rise = 0.072, Least = 0.20, Swivel = 60 * Numerics.MathUtil.Deg, Torque = 24, Force = 60, Mass = 1.1, Stiffness = 2200, Damping = 95,
-            Speed = 0.24, Unfold = 1.6, Swap = 0.9, Blade = 0.110, Bite = 1.25e-4, Lens = new Numerics.Vec3(-0.06, 0.075, 0.13), LooksDown = 27 * Numerics.MathUtil.Deg,
+            Speed = 0.24, Unfold = 1.6, Swap = 0.9, Blade = 0.110, Bite = 1.4e-4, Lens = new Numerics.Vec3(-0.06, 0.075, 0.13), LooksDown = 27 * Numerics.MathUtil.Deg,
         },
     };
 }

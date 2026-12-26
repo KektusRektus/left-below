@@ -300,6 +300,34 @@ public partial class UnitAudio : Node
         Set("flame_loop", flame * on);
         Set("siren_loop", siren * on);
         Set("arm_loop", arm * on, armPitch);
+        Tools(h, on);
+    }
+
+    /// <summary>A tool that runs somewhere: until when, and how loud it is from here (0..1).</summary>
+    private readonly Dictionary<string, (double Until, double Level)> _running = new();
+
+    /// <summary>Driver, grinder and saw: in the operator's hand as fast and as hard as they work, elsewhere as loud as they are from there.</summary>
+    private void Tools(HopperDebugView h, double on)
+    {
+        double driver = 0, grinder = 0, saw = 0, cutG = 0, cutS = 0, speed = 1;
+        if (h.Walker is { Armed: true, Hand: { } led })
+        {
+            speed = Math.Max(0.3, 0.35 + 0.65 * led.Spin - (led.Cutting > 0 ? 0.10 * led.Load : 0));
+            double run = Math.Sqrt(led.Spin);
+            switch (led.Tool)
+            {
+                case LeftBelow.Sim.Work.HandTool.Driver: driver = 0.5 * run; break;
+                case LeftBelow.Sim.Work.HandTool.Grinder: (grinder, cutG) = (0.45 * run, 0.7 * led.Cutting); break;
+                case LeftBelow.Sim.Work.HandTool.Saw: (saw, cutS) = (0.7 * run, 0.95 * led.Cutting); break;
+            }
+        }
+        double Far(string kind) => _running.TryGetValue(kind, out var r) && _clock < r.Until ? r.Level : 0;
+        double g = Far("grind"), s = Far("saw");
+        Set("driver_loop", Math.Max(driver, 0.5 * Far("screw")) * on, speed);
+        Set("grinder_loop", Math.Max(grinder, 0.4 * g) * on, speed);
+        Set("grinder_cut_loop", Math.Max(cutG, 0.6 * g) * on, 0.5 + 0.5 * speed);
+        Set("saw_loop", Math.Max(saw, 0.6 * s) * on, speed);
+        Set("saw_cut_loop", Math.Max(cutS, 0.9 * s) * on, 0.5 + 0.5 * speed);
     }
 
     /// <summary>The bunker where the unit is, and noises from nobody knows where.</summary>
@@ -458,6 +486,27 @@ public partial class UnitAudio : Node
             case "tap": At(h, "clank", e.At, -16 + 10 * (float)e.Loud); break;
             case "lever": At(h, "clank", e.At, -12 + 16 * (float)e.Loud); break;
             case "grasp": Own("dock_lock", -16); break;
+            case "screw" or "grind" or "saw":
+                if (h.Walker?.Hand is { } mine && (mine.Tip - e.At).Length < 0.5) break; // (that one is heard as it runs)
+                _running[e.Kind] = (_clock + 0.4, Math.Pow(Math.Max(1, away), -0.75));
+                break;
+            case "tick": At(h, "clank", e.At, -20); break;
+            case "screw_out": At(h, "screw_out", e.At, -4); break;
+            case "cut_through": At(h, "cut_through", e.At, 0); break;
+            case "trip": Own("motor_trip", -5); break;
+            case "shears": At(h, "shears_close", e.At, -3); break;
+            case "bar_cut": At(h, "bar_cut", e.At, 5); break;
+            case "tear": At(h, "cable_tear", e.At, 0); break;
+            case "drawer": At(h, "drawer", e.At, 1); break;
+            case "isolator": At(h, "isolator", e.At, 0); break;
+            case "part_out": At(h, "part_out", e.At, -2); break;
+            case "fuse_in": At(h, "fuse_in", e.At, 0); break;
+            case "clatter": At(h, "clatter", e.At, -8 + 10 * (float)e.Loud); break;
+            case "wall_gives": At(h, "wall_gives", e.At, 5); break;
+            case "wall_falls": At(h, "wall_falls", e.At, 12); Deafen(0.7 - away / 9); break;
+            case "locker_falls": At(h, "locker_falls", e.At, 9); break;
+            case "door_power": At(h, "door_power", e.At, 4); break;
+            case "shock": At(h, "zap", e.At, 3); break;
             case "slip": Own("dock_release", -10); break;
             case "clank": At(h, "clank", e.At, -6); break;
             case "patched": Own("mine_armed", -8); break;

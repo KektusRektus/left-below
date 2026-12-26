@@ -189,10 +189,10 @@ public partial class HandPanel : HudPlate
         _load.Value = s.Load;
         _load.Colour = s.Load > 0.95 ? TerminalStyle.Bad : TerminalStyle.Acc;
         var now_ = (HandTool)s.Tool;
-        _state.Text = s.Tripped ? "MOTOR HOT. WAIT" : s.Stalled ? "BLADE STUCK. PULL BACK" : s.Stretch > 0.985 && s.Load > 0.9 ? "END OF REACH. MOVE CLOSER" : s.Holding ? "GRIPPED"
+        _state.Text = s.Tripped ? "MOTOR HOT. WAIT" : s.Stalled ? "BLADE STUCK. PULL BACK" : s.Askew && s.Ahead < 0.05 ? "NOT SQUARE. TURN TO THE WALL" : s.Stretch > 0.985 && s.Load > 0.9 ? "END OF REACH. MOVE CLOSER" : s.Holding ? "GRIPPED"
             : now_ is HandTool.Driver or HandTool.Grinder or HandTool.Saw && s.Spin > 0.1 ? s.Load > 0.8 ? "TOO MUCH PRESSURE" : "RUNNING"
             : s.Touching ? "TOUCHING" : now_ == HandTool.Gripper ? s.Grip > 0.7 ? "GRIP CLOSED" : "GRIP OPEN" : "READY";
-        _state.AddThemeColorOverride("font_color", s.Tripped || s.Stalled ? TerminalStyle.Bad : s.Holding ? TerminalStyle.WsEdit : TerminalStyle.Ink);
+        _state.AddThemeColorOverride("font_color", s.Tripped || s.Stalled || s.Askew && s.Ahead < 0.05 ? TerminalStyle.Bad : s.Holding ? TerminalStyle.WsEdit : TerminalStyle.Ink);
     }
 
     /// <summary>What it is at, how far that is, and what comes next.</summary>

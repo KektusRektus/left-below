@@ -851,6 +851,231 @@ def snip(s, v):
     return fade_out(out, .15)
 
 
+# ================================================================ the strong arms: driver, grinder, saw, shears
+
+
+def motor(s, seconds, base, whine, rough, dirt=(400, 7000)):
+    """A small geared motor at full speed: its turns, the teeth of the gears over them, the brushes."""
+    out = s.hum(seconds, [(base, .5), (2 * base, .35), (3 * base, .18), (whine, .30), (2 * whine, .12), (whine + base, .10), (whine - base, .10)], .006, 5)
+    return out + rough * s.noise(seconds, pink(*dirt))
+
+
+def bite(s, x, seconds, rate, depth):
+    """The load of a cut: it comes and goes unevenly, many times a second."""
+    n = len(x)
+    return x * (1 - depth + depth * np.resize(s.wander(seconds, rate), n))
+
+
+@sound("robot", "driver_loop", loop=True, db=-7)
+def driver_loop(s, v):
+    """The screw head turns."""
+    return motor(s, 2.0, 96, 1240, .10)
+
+
+@sound("robot", "grinder_loop", loop=True, db=-6)
+def grinder_loop(s, v):
+    """A cutting disc at full speed, in the air."""
+    T = 2.0
+    return motor(s, T, 178, 2130, .16) + .22 * s.noise(T, band(2500, 9000))
+
+
+@sound("robot", "grinder_cut_loop", loop=True, db=-3)
+def grinder_cut_loop(s, v):
+    """The disc in steel: a scream that wavers, and sparks."""
+    T = 2.4
+    scream = s.hum(T, [(2640, .5), (3890, .45), (5270, .3), (6810, .2), (1320, .2)], .02, 9)
+    out = bite(s, scream + .8 * s.noise(T, band(2600, 11000)), T, 14, .6)
+    return drive(out + .4 * s.hum(T, [(158, .7), (316, .5), (474, .3)], .015, 6), 1.6)
+
+
+@sound("robot", "saw_loop", loop=True, db=-4)
+def saw_loop(s, v):
+    """The big disc in the air: a heavy motor, the slots of the blade beat the air, water runs."""
+    T = 2.4
+    out = motor(s, T, 88, 1180, .15, (150, 4000)) + .5 * s.hum(T, [(44, .7), (616, .25), (1232, .15)], .008, 4)
+    return out + .18 * s.noise(T, band(3000, 10000))
+
+
+@sound("robot", "saw_cut_loop", loop=True, db=-1)
+def saw_cut_loop(s, v):
+    """Diamonds in brick and mortar: a roar with grit in it."""
+    T = 3.0
+    grit = bite(s, s.noise(T, pink(180, 6500)), T, 22, .55)
+    ring = s.hum(T, [(980, .30), (1610, .26), (2470, .2), (3350, .12)], .02, 8)
+    low = s.hum(T, [(62, .8), (124, .6), (186, .4), (248, .3)], .03, 7)
+    return drive(1.0 * grit + .45 * bite(s, ring, T, 11, .7) + .6 * low, 1.8)
+
+
+@sound("robot", "screw_out", variants=3, db=-8)
+def screw_out(s, v):
+    """The last turn of a screw: it lets go, and lands somewhere below."""
+    n = .7
+    out = np.zeros(int(n * SR))
+    add(out, s.modes(.1, [(2400 + 180 * v, 1, .008), (4100, .5, .005)]), 0, .8)
+    for at, g in ((.26, .7), (.34, .4), (.39, .25), (.42, .15)):
+        add(out, s.modes(.15, s.plate(3900 + 300 * v, 5, 3, .018, .5)), at + .01 * v, g)
+    return fade_out(out, .1)
+
+
+@sound("robot", "cut_through", variants=2, db=-4)
+def cut_through(s, v):
+    """The cut is through: the load drops off, the piece settles a hair."""
+    n = .9
+    out = s.modes(n, s.plate(420 + 60 * v, 9, 9, .10, .5)) + .5 * s.burst(n, pink(200, 6000), .001, .05)
+    add(out, s.modes(.4, [(118, 1, .05), (236, .5, .03)]), .10, .8)
+    return fade_out(out, .3)
+
+
+@sound("robot", "motor_trip", db=-5)
+def motor_trip(s, v):
+    """The motor protects itself: the relay drops, the disc runs down, one long low tone."""
+    n = 1.3
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    out = s.modes(n, [(1700, 1, .006), (820, .8, .01)])
+    p = np.cumsum(TAU * 900 * np.exp(-t / .5) / SR)
+    out += .18 * np.sin(p) * np.exp(-t / .4)
+    return fade_out(out + .35 * np.sign(np.sin(TAU * 310 * t)) * env(N, [(0, 0), (.30, 0), (.31, 1), (.85, 1), (.86, 0), (n, 0)]), .1)
+
+
+@sound("robot", "shears_close", variants=2, db=-6)
+def shears_close(s, v):
+    """The pump of the shears leans on a bar: a hydraulic groan that climbs."""
+    n = 1.0
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    p = np.cumsum(TAU * (150 + 95 * t / n + 6 * v) / SR)
+    x = .5 * np.sin(p) + .35 * np.sin(2 * p + .6) + .22 * np.sin(5 * p) + .12 * np.sin(9 * p)
+    return fade_out((x + .22 * s.noise(n, band(700, 5000))[:N]) * env(N, [(0, 0), (.06, .8), (.9, 1), (1, 0)]), .06)
+
+
+@sound("robot", "bar_cut", variants=2, db=-1)
+def bar_cut(s, v):
+    """A reinforcing bar gives way all at once, and the whole wall hears it."""
+    n = 1.4
+    out = 1.2 * s.burst(n, band(300, 9000), .0002, .012) + s.modes(n, [(92, 1.0, .06), (310, .8, .05), (1240, .6, .03)])
+    add(out, s.modes(1.2, s.plate(610 + 70 * v, 9, 9, .28, .5)), .004, .55)
+    return fade_out(drive(out, 1.5), .5)
+
+
+@sound("robot", "cable_tear", variants=2, db=-5)
+def cable_tear(s, v):
+    """A cable that was still in it is torn out by the strands."""
+    n = .5
+    out = np.zeros(int(n * SR))
+    k = 0.0
+    while k < .16:
+        add(out, s.modes(.06, [(s.rng.uniform(1800, 5200), 1, .004), (900, .5, .006)]), k, s.rng.uniform(.3, 1))
+        k += s.rng.uniform(.006, .022)
+    return fade_out(out + .4 * s.burst(n, pink(300, 5000), .01, .07), .1)
+
+
+@sound("robot", "part_out", variants=2, db=-5)
+def part_out(s, v):
+    """Something comes out of its seat: scrapes along, clicks free."""
+    n = .55
+    out = np.zeros(int(n * SR))
+    m = int(.22 * SR)
+    add(out, s.noise(.22, band(700, 4200))[:m] * env(m, [(0, 0), (.05, .5), (.18, 1), (.22, 0)]), 0, .3)
+    add(out, s.modes(.3, s.plate(760 + 90 * v, 7, 8, .04, .5)), .21, .9)
+    return fade_out(out, .15)
+
+
+@sound("robot", "fuse_in", db=-5)
+def fuse_in(s, v):
+    """A knife fuse goes into its clips: two springs, a hum behind them."""
+    n = .6
+    out = np.zeros(int(n * SR))
+    for at, hz in ((0, 1900), (.035, 2300)):
+        add(out, s.modes(.2, [(hz, 1, .012), (2.7 * hz, .5, .006), (420, .6, .02)]), at, .9)
+    t = np.arange(len(out)) / SR
+    return fade_out(out + .10 * np.sin(TAU * 100 * t) * np.exp(-t / .2), .2)
+
+
+@sound("robot", "isolator", db=-3)
+def isolator(s, v):
+    """A big rotary switch is pulled: spring, contacts, the hum behind it stops."""
+    n = .7
+    out = s.modes(n, [(240, 1, .04), (690, .7, .03), (1850, .8, .015), (3200, .5, .008)])
+    add(out, s.modes(.4, s.plate(330, 8, 9, .06, .5)), .055, .9)
+    return fade_out(out, .2)
+
+
+@sound("world", "drawer", variants=2, db=-4)
+def drawer(s, v):
+    """A steel drawer that has not moved for years runs out on its rollers and hits the stop."""
+    n = 1.0
+    N = int(n * SR)
+    out = .30 * s.noise(n, pink(180, 3600))[:N] * env(N, [(0, 0), (.04, 1), (.42, .8), (.5, 0), (n, 0)])
+    k = .02
+    while k < .46:
+        add(out, s.modes(.08, s.plate(1300 + 200 * v, 5, 4, .010, .5)), k, .25)
+        k += s.rng.uniform(.03, .055)
+    add(out, s.modes(.5, s.plate(140 + 12 * v, 14, 16, .09, .6)), .48, 1.0)
+    return fade_out(out, .2)
+
+
+@sound("world", "clatter", variants=3, db=-4)
+def clatter(s, v):
+    """A sheet of steel or a loose part lands on concrete and rocks to a stop."""
+    n = 1.1
+    out = np.zeros(int(n * SR))
+    at, step = 0.0, .17
+    while step > .018:
+        add(out, s.modes(.4, s.plate(420 + 110 * v, 11, 11, .06, .5)) + .3 * s.burst(.4, band(500, 8000), .0003, .006), at, .3 + 3.4 * step)
+        at += step
+        step *= .66
+    return fade_out(out, .3)
+
+
+@sound("world", "wall_gives", variants=2, db=-3)
+def wall_gives(s, v):
+    """The block has nothing to hold it: mortar cracks, brick grinds over brick."""
+    n = 1.5
+    N = int(n * SR)
+    out = .5 * bite(s, s.noise(n, pink(50, 1500))[:N], n, 16, .8) * env(N, [(0, 0), (.1, .5), (.9, 1), (1.3, 0), (n, 0)])
+    for k in range(9):
+        add(out, s.modes(.12, [(s.rng.uniform(700, 2600), 1, .005), (s.rng.uniform(200, 420), .6, .02)]), .04 + 1.1 * (k / 9) ** 1.4, s.rng.uniform(.3, .9))
+    return fade_out(out, .3)
+
+
+@sound("world", "wall_falls", variants=2, db=-0.3)
+def wall_falls(s, v):
+    """Two hundred kilos of brick go over flat: one blow, then bricks and dust."""
+    n = 3.0
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    out = 1.3 * np.sin(TAU * (34 * t + 26 * .05 * (1 - np.exp(-t / .05)))) * np.exp(-t / .16)
+    out += 1.1 * s.burst(n, pink(30, 2600), .001, .10)
+    for k in range(16):
+        add(out, s.modes(.2, [(s.rng.uniform(380, 1500), 1, .012), (s.rng.uniform(150, 330), .8, .02)]), .08 + 1.5 * (k / 16) ** 1.7, s.rng.uniform(.15, .55))
+    add(out, s.noise(2.2, pink(300, 5000))[:int(2.2 * SR)] * env(int(2.2 * SR), [(0, 0), (.1, 1), (.7, .4), (2.2, 0)]), .1, .12)
+    return fade_out(drive(out, 1.5), .8)
+
+
+@sound("world", "locker_falls", db=-0.5)
+def locker_falls(s, v):
+    """A steel locker behind the wall goes over with everything in it."""
+    n = 2.6
+    out = np.zeros(int(n * SR))
+    add(out, s.modes(1.8, s.plate(64, 22, 40, .30, .55)) + .8 * s.burst(1.8, pink(40, 3000), .001, .08), .02, 1.0)
+    add(out, s.modes(1.0, s.plate(97, 14, 26, .18, .6)), .27, .55)
+    for at in (.12, .2, .33, .41, .55, .74): add(out, s.modes(.3, s.plate(s.rng.uniform(700, 1600), 6, 6, .04, .5)), at, s.rng.uniform(.15, .4))
+    return fade_out(drive(out, 1.4), .8)
+
+
+@sound("world", "door_power", db=-3)
+def door_power(s, v):
+    """Current comes back to a door: the contactor, a transformer takes a breath, the lock draws its bolts."""
+    n = 1.6
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    out = s.modes(n, [(180, 1, .05), (520, .9, .03), (1500, .8, .012), (2900, .4, .006)])
+    out += (.30 * np.sin(TAU * 100 * t) + .16 * np.sin(TAU * 200 * t + .5) + .08 * np.sin(TAU * 500 * t)) * env(N, [(0, 0), (.02, 1), (.3, .45), (1.2, .35), (n, 0)])
+    add(out, s.modes(.6, s.plate(150, 12, 18, .10, .6)), .62, .9)
+    return fade_out(out, .3)
+
+
 @sound("robot", "charge_beep", db=-6)
 def charge_beep(s, v):
     m = int(.09 * SR)

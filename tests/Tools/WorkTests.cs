@@ -211,4 +211,52 @@ public class WorkTests(ITestOutputHelper o)
         Assert.False(p.Finished);
         Assert.Equal(0, p.Count.Done);
     }
+
+    /// <summary>Only the disc goes into the wall: never its guard, its motor or the wrist, however the unit is parked.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0.3, 0)]
+    [InlineData(-0.3, 0)]
+    [InlineData(0.15, -0.1)]
+    [InlineData(-0.5, -0.2)]
+    public void Only_the_disc_of_the_saw_goes_into_the_wall(double askew, double aside)
+    {
+        var run = new Expedition(Lab.Ground);
+        Site site = run.At(0);
+        WorkPiece p = site.World.Works.Single(x => x.Kind == "wall");
+        TeamUnit u = run.Team[3];
+        var w = (WalkerRobot)u.Robot;
+        double front = WorkKinds.WallThick / 2 + 0.24 + w.Params.Chassis.BodySize.X / 2;
+        Vec3 out_ = p.Turn * Vec3.UnitY, at = p.World(new Vec3(aside, front, 0));
+        w.Reset(new Vec2(at.X, at.Y), Math.Atan2(-out_.Y, -out_.X) + askew);
+        site.World.Run(0.4);
+        Assert.Equal("ARM: manual control", run.Lead(u));
+        site.World.Run(2.2);
+        var hand = new PractisedHand(w, p);
+        double worst = 0, deepest = 0, shears = 0;
+        string where = "";
+        for (double end = site.World.Time + 24; site.World.Time < end && !p.Finished; site.World.Run(0.02))
+        {
+            hand.Step(site.World.Time);
+            if ((int)Math.Round(site.World.Time * 50) % 25 != 0) continue;
+            var (reach, goal) = LeftBelow.Sim.Looks.ArmModel.Now(w, site.World.Time);
+            Mat3 r = Mat3.FromQuat(w.Attitude);
+            foreach (var b in LeftBelow.Sim.Looks.RigModel.Pose(w.Params.Loadout.Arm!, LeftBelow.Sim.Looks.ArmModel.Mount(w.Params), reach, goal, LeftBelow.Sim.Looks.RigModel.State.Of(w, goal, site.World.Time)))
+            {
+                string name = new[] { "head", "blade", "jaw", "wrist" }.FirstOrDefault(n => ReferenceEquals(b.Mesh, LeftBelow.Sim.Looks.WorkModels.Of("saw", n))) ?? "link";
+                double into = 0;
+                foreach (var (v, _, _, _, _) in b.Mesh.All())
+                {
+                    Vec3 l = p.Local(w.Position + r * (b.At + b.Turn * (b.Mirrored ? v with { Z = -v.Z } : v)));
+                    if (Math.Abs(l.X) < WorkKinds.WallWide / 2 && l.Z < WorkKinds.WallHigh) into = Math.Max(into, WorkKinds.WallThick / 2 - l.Y);
+                }
+                if (name == "blade") deepest = Math.Max(deepest, into);
+                else if (name == "jaw") shears = Math.Max(shears, into);
+                else if (into > worst) (worst, where) = (into, $"{name} at {hand.Doing}, turned {w.Hand!.Turned:F2}, askew {w.Hand.Askew:F2}");
+            }
+        }
+        o.WriteLine($"> askew {askew}, aside {aside}: disc {deepest * 1000:F0} mm in, the rest {worst * 1000:F0} mm ({where}), jaws {shears * 1000:F0} mm, {p.Count}, unit {p.Local(w.Position)}");
+        if (askew > -0.4) Assert.True(deepest > 0.03, $"disc only {deepest * 1000:F0} mm");
+        Assert.True(worst < 0.004, $"{worst * 1000:F0} mm: {where}");
+    }
 }

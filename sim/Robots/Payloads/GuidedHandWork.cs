@@ -146,19 +146,19 @@ public sealed partial class GuidedHand
     /// <summary>The wrist turns to face what is before it, as far as the arm reaches then, and the head to the line it cuts.</summary>
     private void Face(double dt, Mat3 body)
     {
-        double want = 0, roll = 0;
+        double want = 0, roll = 0, square = 0;
         if (Params.Swivel > 0 && At is { } w)
         {
             Vec3 out_ = w.Turn * Vec3.UnitY;
             if (Behind(w)) out_ *= -1;
             Vec3 way = body.TransposeMultiply(out_ * -1);
-            double off = Math.IEEERemainder(Math.Atan2(way.Y, way.X) - Math.Atan2(Local.Y, Local.X), Math.Tau);
+            double off = square = Math.IEEERemainder(Math.Atan2(way.Y, way.X) - Math.Atan2(Local.Y, Local.X), Math.Tau);
             if (Math.Abs(off) < Params.Swivel + 0.3)
             {
                 off = Math.Clamp(off, -Params.Swivel, Params.Swivel);
-                for (int i = 0; i <= 6; i++)
+                for (int i = 0; i <= 24; i++)
                 {
-                    want = off * (1 - i / 6.0);
+                    want = off * (1 - i / 24.0);
                     double a = Math.Atan2(Local.Y, Local.X) + want;
                     Vec3 wrist = Local - new Vec3(Math.Cos(a), Math.Sin(a), 0) * Params.Fingers;
                     if (MathUtil.Hypot(MathUtil.Hypot(wrist.X, wrist.Y), wrist.Z - Params.Rise) < Params.Wrist * 1.02) break;
@@ -178,8 +178,14 @@ public sealed partial class GuidedHand
         }
         double most = 2.2 * dt;
         Turned += Math.Clamp(want - Turned, -most, most);
+        Askew = At is null ? 0 : Math.Abs(square - Turned);
         Roll += Math.Clamp(roll - Roll, -most, most);
     }
+
+    /// <summary>How far off square the wrist stands to what is before it [rad]: it turns only so far, and reaches only so far when it does.</summary>
+    public double Askew { get; private set; }
+    /// <summary>A disc this far off square does not go into a wall at all: its motor would be the first to touch [rad].</summary>
+    public const double TooAskew = 0.42;
 
     /// <summary>The front of the tool, before the middle of the ball it touches things with.</summary>
     private Vec3 Front(Vec3 l) => l - Vec3.UnitY * Params.Radius;
@@ -245,8 +251,9 @@ public sealed partial class GuidedHand
         if (on is null) return Vec3.Zero;
         Vec3 f = side * Math.Clamp(-3000 * off - 15 * Vec3.Dot(v, side), -14, 14);
         // at the end of the line the disc finds its way too
-        if (deep > 0 || Spin > 0.3) inside = w;
-        if (deep <= 0) return f;
+        double room = Tool == HandTool.Saw ? Math.Clamp((TooAskew - Askew) / 0.12, 0, 1) : 1;
+        if (room > 0 && (deep > 0 || Spin > 0.3)) inside = w;
+        if (deep <= 0 || room <= 0) return f;
         touching = true;
         int n = on.Cut.Length;
         double piece = on.Length / n;
@@ -263,7 +270,8 @@ public sealed partial class GuidedHand
             if (Spin > 0.55) on.Cut[i] = Math.Min(1, on.Cut[i] + Params.Bite * push * Spin / (piece * on.Deep) * dt);
         }
         // the hub, or what is under the weld
-        if (deep > on.Deep + 0.003) f += on.Out * (Hard * (deep - on.Deep - 0.003));
+        double most = on.Deep * room + 0.003;
+        if (deep > most) f += on.Out * (Hard * (deep - most));
         f -= v * 10;
         if (pressed <= 0) return f;
         w.Version++;
