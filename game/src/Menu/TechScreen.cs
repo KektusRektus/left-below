@@ -124,7 +124,7 @@ public partial class TechMap : Control
         return text.TrimEnd() + "…";
     }
 
-    public override string _GetTooltip(Vector2 at) => At(at) is { } id && TechTree.Find(id) is { } t ? Tip.Of(t.Name, Primer.Of(t), t.Kind is TechKind.Upgrade or TechKind.Tuning ? t.Note : "") : "";
+    public override string _GetTooltip(Vector2 at) => At(at) is { } id && TechTree.Find(id) is { } t ? Tip.Of(t.Name, Guide.Key(t), t.Kind is TechKind.Upgrade or TechKind.Tuning ? t.Note : "") : "";
     public override Control _MakeCustomTooltip(string text) => Tip.Make(text);
 
     private string? At(Vector2 p) { foreach (var (id, r) in _boxes) if (r.HasPoint(p)) return id; return null; }

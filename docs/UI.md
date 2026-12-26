@@ -184,3 +184,8 @@ QUIT; Esc again resumes); the level stops processing while it is open.
 
 Display group: **Pts max** 25k / 50k / 100k / all caps the points drawn per cloud (map, laser); over it the points
 far from the unit are thinned first (`CloudThinning`), the maps themselves keep everything.
+
+## Help windows
+The mouse on a module (depot, tech tree, tool bar, module bay) opens a plate: its name, a moving drawing of what it does
+(`ModuleDemo`), the plain words (`Primer`), what is good and bad about it, and its numbers (`Datasheet`). All drawings at once:
+`--modules`. A new module needs a scene in `ModuleDemo.Scenes`, or an entry in the list of those that share one.

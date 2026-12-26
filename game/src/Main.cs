@@ -45,7 +45,7 @@ public partial class Main : Node
         int load = 0;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
-            if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run") { start = a[2..]; explicitStart = true; }
+            if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run" or "--modules") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
             else if (a.StartsWith("--press=")) // presses keys at these seconds, as in --press=K@6,K@6.3,Key9@8 (smoke runs)
                 At(a["--press=".Length..], k =>
@@ -126,8 +126,24 @@ public partial class Main : Node
             case "depot": OpenDepot(); break;
             case "load": if (LoadFrom(load) is { } failed) { GD.PushError($"not loaded: {failed}"); ShowMenu(); } break;
             case "career-run": OpenDepot(); (_screen as Depot)?.DeployNow(); break; // smoke runs
+            case "modules": ShowModules(); break;
             default: ShowMenu(); break;
         }
+    }
+
+    /// <summary>Every help window's drawing at once (screenshots).</summary>
+    private void ShowModules()
+    {
+        var all = new GridContainer { Columns = 5, Scale = new Vector2(0.72f, 0.72f) };
+        foreach (string id in Terminal.ModuleDemo.All)
+            if (Terminal.ModuleDemo.Of(id) is { } d && !id.StartsWith("spare") && id is not ("relays" or "spool" or "hands" or "cells" or "pack_s" or "pack_m" or "pack_l"))
+            {
+                var v = new VBoxContainer();
+                v.AddChild(Terminal.TerminalStyle.Text(id, Terminal.TerminalStyle.Type.Control, Terminal.TerminalStyle.Ink));
+                v.AddChild(d);
+                all.AddChild(v);
+            }
+        Show(all);
     }
 
     /// <summary>Saves, career and settings from when the game had another name (not when a run brings its own files).</summary>
