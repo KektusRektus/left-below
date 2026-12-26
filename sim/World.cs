@@ -73,13 +73,14 @@ public sealed partial class World
     /// <param name="lidarRng">The lidar's own random stream; null = no lidar fitted.</param>
     /// <param name="instrumentRng">The small instruments' own random stream (null: a fixed one).</param>
     public WalkerRobot AddWalker(WalkerParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
-        Rng? cameraRng = null, Rng? lidarRng = null, Rng? instrumentRng = null)
+        Rng? cameraRng = null, Rng? lidarRng = null, Rng? instrumentRng = null, Rng? laserRng = null)
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
         UnitSight sight = new(this) { Owner = w }, forMap = new(this) { Owner = w, PastRemains = true };
         if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, forMap, lidarRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, forMap, tofRng) { CreatureHit = ThingSeen, Air = Air, Movables = HitRemains };
         if (cameraRng != null) w.Camera = Eye(new CameraSensor(p.Camera, p.Tof, new UnitSight(this) { Owner = w, Detailed = true }, cameraRng), w);
+        if (laserRng != null) w.Laser = new LaserLine(p.Laser, sight, laserRng);
         if (p.Loadout.Instruments.Count > 0 || p.Loadout.Arm is not null)
             w.Instruments = new Robots.Payloads.Instruments(p.Loadout, sight, instrumentRng ?? new Rng(6151), p.Tof.Position);
         _walkers.Add(w);
@@ -513,8 +514,8 @@ public sealed partial class World
         foreach (WalkerRobot w in _walkers) SenseWalker(w, tick);
     }
 
-    /// <summary>The walker's dToF frames, camera stills, radio and the base station's correction (as for a hopper,
-    /// without the laser and the assist; its autonomy is the pilot).</summary>
+    /// <summary>The walker's dToF frames, camera stills, line laser, radio and the base station's correction (as for a
+    /// hopper, without the assist; its autonomy is the pilot).</summary>
     private void SenseWalker(WalkerRobot w, bool tick)
     {
         WalkerEstimator est = w.Estimator;
@@ -555,9 +556,14 @@ public sealed partial class World
                 radio.UpdateChannel(Time, w.Position);
             }
             if (tick) { Beat(w); radio.Process(Time); }
-            if (tick && w.Limp is null) w.Pilot?.Tick(Time, radio.Down ? Time : radio.LastAckTime, radio.Rssi);
+            if (tick && w.Limp is null && w.Laser is not { Busy: true }) w.Pilot?.Tick(Time, radio.Down ? Time : radio.LastAckTime, radio.Rssi);
             // (its network is starting again: it knows, and waits where it is)
             if (radio.Down && w.Pilot is not { Steering: true }) (w.Input.Velocity, w.Input.TurnRate) = (default, 0);
+        }
+        if (tick && w.Laser is { Busy: true } laser && laser.Tick(Time, w) is { } line)
+        {
+            Queue(w.CameraOut, Time + laser.Stats.Processing + line.Readout, line);
+            foreach (Creatures.Thing th in _things) th.Light(w.Position, 8, Time);
         }
         if (w.Radio is { CorrectionSource: { } source } link && Time - w.CorrectionLastTime >= CorrectionPeriod)
         {
@@ -578,7 +584,7 @@ public sealed partial class World
         }
         CameraParams p = cam.Params;
         WalkerEstimator est = w.Estimator;
-        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period;
+        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period && w.Laser is not { Busy: true };
         if (!due || w.Tof?.Last is null || (w.Fallen && w.Limp is not { Watches: true } && !cam.Urgent)) return;
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur && !cam.Urgent) return;
         double taken = Time;
@@ -651,6 +657,14 @@ public sealed partial class World
         if (h.Laser is not { Busy: false } laser || h.Fallen) return null;
         h.Assist.Cancel();
         return laser.Start(Time, h.Firmware.Estimator.Attitude);
+    }
+
+    /// <summary>The same on any other unit; a drone has to be in the air. What it was doing by itself is over.</summary>
+    public double? StartLaser(WalkerRobot w)
+    {
+        if (w.Laser is not { Busy: false } laser || !LaserLine.Ready(w)) return null;
+        w.Pilot?.Release();
+        return laser.Start(Time, w.Estimator.Attitude);
     }
 
     /// <summary>Runs whole ticks for (about) <paramref name="seconds"/> of simulated time.</summary>

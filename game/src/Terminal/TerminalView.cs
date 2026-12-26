@@ -844,9 +844,10 @@ public partial class TerminalView : Control
         {
             Set("UNIT", r.Limp is { Folds: true } folded ? Folded(folded) : r.Limp?.By is not null ? r.Integrity <= 0 ? "destroyed, in tow" : "in tow" : r.Integrity <= 0 ? "destroyed" : r.Integrity < 1 && !r.Fallen && !r.Trapped ? $"damaged {(1 - r.Integrity) * 100:F0} %  {wk.Drive.Status}" : r.Trapped ? "snagged" : r.Fallen ? "down, self-righting" : wk.Drive.Status, (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped || wk.Drive.Stalled);
             _rowNames["GOTO"].Text = "NAV";
-            Set("LASR", wk.Lidar is { } ld
+            if (wk.Laser is null or { Busy: false }) Set("LASR", wk.Lidar is { } ld
                 ? (ld.Params.On && r.Limp is null ? $"lidar {ld.Params.SendRate:F0} pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
                 : "not fitted", false);
+            if (wk.Laser is { } wl && (wl.Busy || wk.Lidar is null)) Set("LASR", LaserLine(wl, b), false);
             Set("GOTO", h.NavLine + $"  kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }
         else if (h.Robot is { } hp)
@@ -861,8 +862,7 @@ public partial class TerminalView : Control
         double up = System.Math.Round(Mathf.RadToDeg(r.Tilt));
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones" + (up == 0 ? "" : $"  {System.Math.Abs(up):F0}° {(up > 0 ? "up" : "down")}"), false);
         if (h.Robot is { Laser: null }) Set("LASR", "not fitted", false);
-        if (h.Robot?.Laser is { } lz)
-            Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
+        if (h.Robot?.Laser is { } lz) Set("LASR", LaserLine(lz, b), false);
         if (_instruments is not null)
         {
             _instruments.Show(b.Instruments, LoadOf(r), now, Finds && !h.Mission.Traced);
@@ -899,6 +899,9 @@ public partial class TerminalView : Control
         _plate.State(_rows["UNIT"].Value.Text, (r.Fallen && r.Limp is not { Folds: true }) || r.Trapped || r.Integrity <= 0);
     }
 
+    private static string LaserLine(LeftBelow.Sim.Sensors.LaserLine l, BaseStation b) =>
+        (l.Busy ? $"{l.State.ToString().ToLowerInvariant()} {l.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts";
+
     /// <summary>What a folded unit is at.</summary>
     private static string Folded(LeftBelow.Sim.Robots.Locomotion.LimpBody l) =>
         (l.Asleep ? "deep sleep, network only" : l.Folded || l.By is not null ? "standby, drive off" : "folding") + (l.By is not null ? ", in tow" : "");
@@ -933,7 +936,7 @@ public partial class TerminalView : Control
         Stock("X", "RELAY", h.Link.RelaysLeft);
         if (r.StrobeRange > 0) Add("L", "STROBE", wait: Wait(r.StrobeReadyAt, r.StrobeRecharge));
         Add("C", "SPIN", on: h.Station.SpinWanted || h.Station.Relocating);
-        if (h.Robot?.Laser is { } lz) Add("Z", "LASER", lz.Busy ? $"{lz.Progress * 100:F0}" : "", lz.Busy);
+        if (h.Laser is { } lz) Add("Z", "LASER", lz.Busy ? $"{lz.Progress * 100:F0}" : "", lz.Busy);
         if (h.Walker is { } w)
         {
             var o = w.Params.Loadout;

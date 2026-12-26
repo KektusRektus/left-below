@@ -17,7 +17,7 @@ public readonly record struct Rack(double Payload, bool Camera, bool Strobe, boo
     /// <summary>What an arm's basket on it holds [kg].</summary>
     public double Basket { get; init; } = new ArmParams().Basket;
 
-    public static implicit operator Rack(WalkerParams p) => new(p.Chassis.Payload, p.HasCamera, p.Electronics.StrobeRange > 0, true, p.Shotgun, false);
+    public static implicit operator Rack(WalkerParams p) => new(p.Chassis.Payload, p.HasCamera, p.Electronics.StrobeRange > 0, p.HasLaser, p.Shotgun, false);
     public static implicit operator Rack(HopperParams p) => new(p.Payload, p.HasCamera, p.StrobeRange > 0, p.HasLaser, null, true);
 }
 
@@ -55,7 +55,7 @@ public sealed record PackItem(string Id, string Group)
     /// <summary>The unit comes with it: on until the pack leaves it out (<see cref="Pack.Out"/>). It weighs nothing extra.</summary>
     public bool Fitted(Rack unit) => Id switch
     {
-        PartCatalogue.Camera => unit.Camera, PartCatalogue.Strobe => unit.Strobe, PartCatalogue.Laser => unit.Laser && unit.Small, // (nobody else has a place for one)
+        PartCatalogue.Camera => unit.Camera, PartCatalogue.Strobe => unit.Strobe, PartCatalogue.Laser => unit.Laser,
         PartCatalogue.Shotgun => unit.Gun is { Shells: <= 1 }, _ => false,
     };
     /// <summary>It does nothing without this one.</summary>
@@ -116,8 +116,9 @@ public sealed record Pack
     /// <summary>Whether this unit goes in with it, packed or its own. A gun of its own makes room for another one.</summary>
     public bool Wears(Rack unit, PackItem i)
     {
+        if (i.Requires is { } r && !Wears(unit, PackItem.Find(r)!)) return false;
         if (!i.Fitted(unit)) return i.Fits(unit) && Count(i) > 0;
-        if (Out.Contains(i.Id) || i.Requires is { } r && !Wears(unit, PackItem.Find(r)!)) return false;
+        if (Out.Contains(i.Id)) return false;
         foreach (PackItem o in PackItem.All) if (o.Excludes(i) && Count(o) > 0) return false;
         return true;
     }
@@ -247,7 +248,7 @@ public sealed record Pack
         ShotgunParams? gun = Has(PartCatalogue.Autoloader) ? ShotgunParams.Autoloader : Has(PartCatalogue.Shotgun) ? new ShotgunParams() : null;
         Vec3 s = unit.Chassis.BodySize;
         double strobe = !Wears(PartCatalogue.Strobe) ? 0 : unit.Electronics.StrobeRange > 0 ? unit.Electronics.StrobeRange : new HopperParams().StrobeRange;
-        WalkerParams on = (unit with { HasCamera = Wears(PartCatalogue.Camera), Electronics = unit.Electronics with { StrobeRange = strobe } }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
+        WalkerParams on = (unit with { HasCamera = Wears(PartCatalogue.Camera), HasLaser = Wears(PartCatalogue.Laser), Electronics = unit.Electronics with { StrobeRange = strobe } }).Carrying(load with { Extra = p.Loose(unit) }, gun is null ? null : gun with { Muzzle = new Vec3(s.X / 2 - 0.02, -Math.Min(0.055, s.Y / 2), s.Z / 2 + 0.015) });
         return gun is null && p.Out.Contains(PartCatalogue.Shotgun) ? on with { Shotgun = null } : on;
     }
 

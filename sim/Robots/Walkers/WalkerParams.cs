@@ -46,6 +46,9 @@ public sealed record WalkerParams
     public double Loaded { get; init; }
     /// <summary>A camera is fitted.</summary>
     public bool HasCamera { get; init; } = true;
+    /// <summary>A line laser is fitted next to the camera, which reads it.</summary>
+    public bool HasLaser { get; init; }
+    public Sensors.LaserParams Laser { get; init; } = new();
 
     /// <summary>It goes back along its own track when the radio goes quiet (<see cref="Firmware.TrailPilot"/>).</summary>
     public bool RetraceOnLinkLoss { get; init; }

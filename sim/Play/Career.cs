@@ -534,7 +534,7 @@ public sealed record Career
             Pack pack = o.Pack ?? Pack.Empty;
             if (kind is not null)
                 foreach (string id in new[] { PartCatalogue.Strobe, PartCatalogue.Camera, PartCatalogue.Laser, PartCatalogue.Shotgun })
-                    if (PackItem.Find(id) is { } i && pack.CanAdd(kind.RackOf(true), i) && (id != PartCatalogue.Shotgun || pack.Count(PartCatalogue.Autoloader) == 0 && kind.Design?.Shotgun is not null)) pack = pack.With(i, 1);
+                    if (PackItem.Find(id) is { } i && pack.CanAdd(kind.RackOf(true), i) && (id != PartCatalogue.Laser || kind.Design is null) && (id != PartCatalogue.Shotgun || pack.Count(PartCatalogue.Autoloader) == 0 && kind.Design?.Shotgun is not null)) pack = pack.With(i, 1);
             units.Add(o with { Pack = pack, Tune = tune });
         }
         return c with { Techs = l, Units = units };

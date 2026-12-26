@@ -315,7 +315,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     public IReadOnlyList<InstrumentKind> InstrumentsOf(Crew c) => (OutfitOf(c)?.Loadout ?? HopperOf(c)!.Loadout).Instruments;
     public bool CameraOn(Crew c) => OutfitOf(c)?.HasCamera ?? HopperOf(c)!.HasCamera;
     /// <summary>It can sweep something with a laser or a lidar (false: it has its dToF only).</summary>
-    public bool Sweeps(Crew c) => c.Unit.Design is null ? HopperOf(c)!.HasLaser : c.Unit.Lidar;
+    public bool Sweeps(Crew c) => c.Unit.Lidar || LaserOn(c);
+    public bool LaserOn(Crew c) => OutfitOf(c)?.HasLaser ?? HopperOf(c)!.HasLaser;
     /// <summary>Whether anybody's outfit is like that.</summary>
     public bool Anybody(Func<WalkerParams, bool> what)
     {

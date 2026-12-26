@@ -144,7 +144,7 @@ public partial class HopperDebugView
             if (n.State == NavState.Going) { n.Stop(); CommandReport = "Route cancelled, signal lost. Returning to coverage"; return; }
         }
         bool stuck = Autopilot.Stuck(_unit, ref _navGaveUp);
-        if (Autopilot.Astray(_unit) || !Heard || _hopper?.Laser is { Busy: true } || _world.Time < _spinUntil) return;
+        if (Autopilot.Astray(_unit) || !Heard || Laser is { Busy: true } || _world.Time < _spinUntil) return;
         Vec2? ahead = _leader is { Afoot: true } l && l._station.LastFrame is { } lead ? new Vec2(lead.Position.X, lead.Position.Y) : null;
         if (n.State == NavState.Following && ahead is null) n.Keep = 0.1; // (to where the other one left: the lift)
         if (n.Step(_world.Time, new Vec2(f.Position.X, f.Position.Y), f.Attitude.Yaw, Autopilot.Busy(_unit), stuck, ahead) is { } order) Autopilot.Send(_unit, order, _world.Time);

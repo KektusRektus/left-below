@@ -246,7 +246,7 @@ public sealed partial class Expedition
     public Site At(int floor)
     {
         if (_sites[floor] is { } there) return there;
-        Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Walker ? "lidar" : "laser");
+        Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Lidar || Setup.Unit.Walker && !Setup.LaserOn(Setup.Team[0]) ? "lidar" : "laser");
         site.World.Storey = floor;
         site.LayNotes();
         if (floor == 0) site.World.LineSource = new Vec3(site.Level.Base.X, site.Level.Base.Y, 0);
@@ -510,7 +510,7 @@ public sealed partial class Expedition
         if (u.Outfit is { } design)
         {
             WalkerRobot w = site.World.AddWalker(design with { RetraceOnLinkLoss = true }, new Rng(RngSeed + k), at, tofRng: new Rng(TofRngSeed + k), cameraRng: design.HasCamera ? new Rng(CameraRngSeed + k) : null,
-                lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k));
+                lidarRng: u.Kind.Lidar ? new Rng(LidarRngSeed + k) : null, instrumentRng: new Rng(InstrumentRngSeed + k), laserRng: design.HasLaser ? new Rng(LaserRngSeed + k) : null);
             site.World.FitRadio(w, u.Radio, new Rng(LinkRngSeed + k), level.Base, PlaySetup.ShaftLoss(site.Floor));
             body = w;
         }

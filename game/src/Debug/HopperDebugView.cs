@@ -99,6 +99,8 @@ public partial class HopperDebugView : Node3D
     public World World => _world;
     /// <summary>The hopper (null when the walker went in).</summary>
     public Hopper? Robot => _hopper;
+    /// <summary>The line laser of whichever unit it is (null: not fitted).</summary>
+    public LeftBelow.Sim.Sensors.LaserLine? Laser => _hopper?.Laser ?? _walker?.Laser;
     /// <summary>The walker (null when the hopper went in).</summary>
     public WalkerRobot? Walker => _walker;
     /// <summary>Whichever unit went in.</summary>
@@ -422,7 +424,7 @@ public partial class HopperDebugView : Node3D
     /// <summary>C: one slow turn on the spot (a command over the radio). Back at a known place it removes the drift.</summary>
     public void ScanSpin()
     {
-        if (_hopper?.Laser is { Busy: true }) { CommandReport = "LASER busy"; return; }
+        if (Laser is { Busy: true }) { CommandReport = "LASER busy"; return; }
         if (!_link.SendCommand()) { CommandReport = "SPIN command lost, no link"; return; }
         _hopper?.Assist.Cancel();
         _spinUntil = _world.Time + 2 * System.Math.PI / SpinRate;
@@ -432,15 +434,18 @@ public partial class HopperDebugView : Node3D
     /// <summary>Z: starts a laser sweep (a command over the radio); Z again during a sweep stops it.</summary>
     public void LaserSweep()
     {
-        if (_hopper?.Laser is not { } laser) { CommandReport = "LASER not fitted"; return; }
+        if (Laser is not { } laser) { CommandReport = "LASER not fitted"; return; }
         if (!_link.SendCommand()) { CommandReport = "LASER command lost, no link"; return; }
         if (laser.Busy)
         {
-            laser.Stop(_hopper.Input);
+            if (_hopper is { } h) laser.Stop(h.Input); else laser.Stop(_walker!.Input);
             CommandReport = "LASER sweep aborted";
             return;
         }
-        CommandReport = _world.StartLaser(_hopper) is double t ? $"LASER sweep, {t:F0} s. Hold position" : "LASER unavailable, unit not upright";
+        if (Seated) { CommandReport = "LASER unavailable, drone on the ground. Take off first"; return; }
+        double? takes = _hopper is { } hopper ? _world.StartLaser(hopper) : _world.StartLaser(_walker!);
+        if (takes is not null && _walker is not null) StopExploring();
+        CommandReport = takes is double t ? $"LASER sweep, {t:F0} s. Hold position" : "LASER unavailable, unit not upright";
     }
 
     /// <summary>L: the strobe goes off (a command over the radio, then the capacitor recharges).</summary>
@@ -1046,6 +1051,7 @@ public partial class HopperDebugView : Node3D
     private void ReadWalkerKeys(WalkerRobot w)
     {
         if (Member.Ride is not null) { if (w.Pilot is { Steering: true } onLift) onLift.Release(); w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
+        if (w.Laser is { Busy: true }) return; // the sweep turns it; Z stops it
         WalkerInput input = w.Input;
         input.Force = false;
         ChassisParams p = w.Params.Chassis;

@@ -4,6 +4,7 @@ using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Protocol;
 using LeftBelow.Sim.Robots;
+using LeftBelow.Sim.Robots.Walkers;
 
 namespace LeftBelow.Sim.Sensors;
 
@@ -13,19 +14,39 @@ public enum LaserState { Idle, Settle, Turn, Sweep, Back }
 /// <summary>Counts of the last laser frame.</summary>
 public readonly record struct LaserStats(int Lit, int Shadow, int Dim, int Rows, double SigmaPx, double Processing);
 
+/// <summary>The unit under the laser at one moment: where it really is, where it believes to be, how the camera sits on it.</summary>
+public readonly record struct LaserCarrier(Vec3 Position, Quat Attitude, Vec3 Velocity, Vec3 AngularVelocity, double Tilt, TofParams Mount, double HorizontalFov,
+    Vec3 EstimatedPosition, Quat EstimatedAttitude, Vec3 EstimatedVelocity, Vec3 Gyro, int ResetCount, MapCorrection? Correction)
+{
+    public static LaserCarrier Of(Hopper r)
+    {
+        var est = r.Firmware.Estimator;
+        return new(r.Position, r.Attitude, r.Velocity, r.AngularVelocity, r.Tilt, r.Params.Tof, r.Params.Camera.HorizontalFov,
+            est.Position, est.Attitude, est.Velocity, est.Gyro, r.ResetCount, r.AppliedCorrection);
+    }
+
+    public static LaserCarrier Of(WalkerRobot r)
+    {
+        var est = r.Estimator;
+        return new(r.Position, r.Attitude, r.Velocity, r.AngularVelocity, r.Tilt, r.Params.Tof, r.Params.Camera.HorizontalFov,
+            est.Position, est.Attitude, est.Velocity, est.Gyro, r.ResetCount, r.AppliedCorrection);
+    }
+}
+
 /// <summary>
 /// Structured light: a 1 mW red line laser sits <see cref="LaserParams.Baseline"/> to the left of the ESP32-CAM, its fan
 /// vertical and toed in. Each camera row sees the line once; the ESP32 finds the brightest column per row (sub-pixel)
 /// and sends only those numbers. A sweep stands the robot still, turns it to the start of the sector, then turns it
 /// slowly through the sector taking a line every frame, and turns back. Reference: <c>class LaserLine</c> in core.js
-/// (own random stream here: calibration error first, then the per-row noise).
+/// (own random stream here: calibration error first, then the per-row noise). Any unit with a camera can carry it (new, not
+/// in the reference): what turns on the spot can sweep.
 /// </summary>
 public sealed class LaserLine
 {
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
     private readonly double _calBaseline, _calToe;
-    private double _t0, _yaw0, _from, _to, _acc, _lastYaw;
+    private double _t0, _since, _yaw0, _from, _to, _acc, _lastYaw;
     private bool _full;
 
     public LaserLine(LaserParams p, ITerrain terrain, Rng rng)
@@ -96,61 +117,100 @@ public sealed class LaserLine
         input.Jump = false;
         input.SpinContinuous = false;
         var est = r.Firmware.Estimator;
-        double yaw = est.Attitude.Yaw, dy = yaw - _lastYaw;
+        bool shoot = Advance(time, est.Attitude.Yaw, r.Phase == Firmware.HopPhase.Locked && r.Contact && est.Gyro.Length < 0.05, 0.8, 1e9, out double rate);
+        input.YawRate = rate;
+        return shoot ? Capture(time, LaserCarrier.Of(r)) : null;
+    }
+
+    /// <summary>The same on anything else that turns on the spot. What puts the unit out of action ends the sweep.</summary>
+    public LaserPacket? Tick(double time, WalkerRobot r)
+    {
+        if (State == LaserState.Idle) return null;
+        WalkerInput input = r.Input;
+        if (!Ready(r)) { Stop(input); return null; }
+        input.Velocity = new Vec2(0, 0);
+        input.SitUp = input.RearUp = input.Force = false;
+        var est = r.Estimator;
+        bool still = est.Gyro.Length < 0.05 && MathUtil.Hypot(est.Velocity.X, est.Velocity.Y) < 0.03;
+        // (feet and tracks do not end a turn to the last degree: it is over after a while)
+        bool shoot = Advance(time, est.Attitude.Yaw, still, Math.Min(0.8, r.Params.Chassis.CarefulTurn), 25, out double rate);
+        input.TurnRate = rate;
+        return shoot ? Capture(time, LaserCarrier.Of(r)) : null;
+    }
+
+    /// <summary>It stands (a drone: hovers) and can turn: nobody carries it, its arm is not at work.</summary>
+    public static bool Ready(WalkerRobot r) => r is { Fallen: false, Armed: true, Limp: null, Hand: null, ArmJob: null } && r.Drive is not Robots.Locomotion.Scout { Landed: true };
+
+    public void Stop(WalkerInput input)
+    {
+        State = LaserState.Idle;
+        input.TurnRate = 0;
+    }
+
+    private void Next(double time, LaserState s)
+    {
+        State = s;
+        _since = time;
+    }
+
+    /// <summary>One tick of the sweep.</summary>
+    /// <param name="still">The unit stands still.</param>
+    /// <param name="quick">Turn rate to the start of the sector and back [rad/s].</param>
+    /// <param name="longest">...which ends after so long at the latest [s].</param>
+    /// <param name="rate">The turn rate it wants [rad/s].</param>
+    /// <returns>A frame is due.</returns>
+    private bool Advance(double time, double yaw, bool still, double quick, double longest, out double rate)
+    {
+        double dy = yaw - _lastYaw;
         dy = Math.Atan2(Math.Sin(dy), Math.Cos(dy));
         _acc += dy;
         _lastYaw = yaw;
         double cur = _yaw0 + _acc;
+        rate = 0;
         switch (State)
         {
             case LaserState.Settle: // wait until it stands still on its foot
-                input.YawRate = 0;
-                if ((r.Phase == Firmware.HopPhase.Locked && r.Contact && est.Gyro.Length < 0.05 && time - _t0 > 0.4) || time - _t0 > 6)
-                    State = LaserState.Turn;
-                return null;
+                if ((still && time - _t0 > 0.4) || time - _t0 > 6) Next(time, LaserState.Turn);
+                return false;
             case LaserState.Turn: // quickly to the start of the sector
             {
                 double e = _from - cur;
-                input.YawRate = MathUtil.Clamp(e * 2, -0.8, 0.8);
-                if (Math.Abs(e) < 0.4 * MathUtil.Deg)
-                {
-                    State = LaserState.Sweep;
-                    input.YawRate = 0;
-                }
-                return null;
+                if (Math.Abs(e) < 0.4 * MathUtil.Deg || time - _since > longest) Next(time, LaserState.Sweep);
+                else rate = MathUtil.Clamp(e * 2, -quick, quick);
+                return false;
             }
             case LaserState.Sweep:
             {
                 var m = Params.ModeSpec;
-                input.YawRate = Params.Step * m.Fps; // one step of yaw per frame
-                LaserPacket? pk = null;
-                if (time >= BusyUntil && time - LastTime >= 1 / m.Fps) pk = Capture(time, r);
+                rate = Params.Step * m.Fps; // one step of yaw per frame
+                bool shoot = time >= BusyUntil && time - LastTime >= 1 / m.Fps;
                 Progress = MathUtil.Clamp((cur - _from) / (_to - _from), 0, 1);
-                if (cur >= _to) State = LaserState.Back;
-                return pk;
+                if (cur >= _to) Next(time, LaserState.Back);
+                return shoot;
             }
             default: // back to where it looked before
             {
                 double e = _yaw0 + (_full ? 2 * Math.PI : 0) - cur;
-                input.YawRate = MathUtil.Clamp(e * 2, -0.8, 0.8);
-                if (Math.Abs(e) < 1 * MathUtil.Deg)
+                if (Math.Abs(e) < 1 * MathUtil.Deg || time - _since > longest)
                 {
                     State = LaserState.Idle;
-                    input.YawRate = 0;
                     DoneTime = time;
                 }
-                return null;
+                else rate = MathUtil.Clamp(e * 2, -quick, quick);
+                return false;
             }
         }
     }
 
     /// <summary>One frame: where the fan's rays land, seen by the camera row by row. Reference: <c>LaserLine.capture</c>.</summary>
-    public LaserPacket Capture(double time, Hopper r, double ambient = 0)
+    public LaserPacket Capture(double time, Hopper r, double ambient = 0) => Capture(time, LaserCarrier.Of(r), ambient);
+
+    public LaserPacket Capture(double time, in LaserCarrier r, double ambient = 0)
     {
         LaserParams P = Params;
         var (W, H, _, ro) = P.ModeSpec;
-        TofParams mount = r.Params.Tof;
-        double hfov = r.Params.Camera.HorizontalFov;
+        TofParams mount = r.Mount;
+        double hfov = r.HorizontalFov;
         LaserGeometry G = LaserGeometry.Of(mount.Position, mount.Depression - r.Tilt, P.Baseline, P.CrossDistance);
         double th = Math.Tan(hfov / 2), tv = th * H / W;
         Mat3 R0 = Mat3.FromQuat(r.Attitude);
@@ -218,13 +278,12 @@ public sealed class LaserLine
         LastHits = truth;
         Stats = new LaserStats(lit, shadow, dim, H, lit > 0 ? sSum / lit : 0, tProc);
         var (cb, ct) = CalibrationError;
-        var est = r.Firmware.Estimator;
         return new LaserPacket
         {
             Time = time, Sequence = Frames, Width = W, Height = H, Rows = rows, HorizontalFov = hfov, Readout = ro,
             Geometry = LaserGeometry.Of(mount.Position, mount.Depression - r.Tilt, P.Baseline, P.CrossDistance, cb, ct),
-            EstimatedPosition = est.Position, EstimatedAttitude = est.Attitude, EstimatedVelocity = est.Velocity, Gyro = est.Gyro,
-            ResetCount = r.ResetCount, AppliedCorrection = r.AppliedCorrection,
+            EstimatedPosition = r.EstimatedPosition, EstimatedAttitude = r.EstimatedAttitude, EstimatedVelocity = r.EstimatedVelocity, Gyro = r.Gyro,
+            ResetCount = r.ResetCount, AppliedCorrection = r.Correction,
         };
     }
 }

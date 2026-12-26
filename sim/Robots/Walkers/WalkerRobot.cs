@@ -10,7 +10,7 @@ namespace LeftBelow.Sim.Robots.Walkers;
 /// <summary>
 /// The quadruped as a unit in the game: body and gait (<see cref="Quadruped"/>), the hopper's IMU, the navigation
 /// filter (<see cref="WalkerEstimator"/>: IMU, leg odometry and the base station's SLAM correction in one Kalman
-/// filter), dToF and camera on the nose, radio, strobe and battery. No laser.
+/// filter), dToF and camera on the nose (a line laser next to it if one is packed), radio, strobe and battery.
 /// <para>The gait controller balances on the true body state (it stands in for an on-board stabiliser that is good
 /// enough over one step); everything that leaves the robot (packets, the operator's view) uses the filter's
 /// estimate.</para>
@@ -71,6 +71,8 @@ public sealed partial class WalkerRobot : IRobot
 
     public Sensors.TofSensor? Tof { get; internal set; }
     public Sensors.CameraSensor? Camera { get; internal set; }
+    /// <summary>The line laser next to the camera (null = not fitted).</summary>
+    public Sensors.LaserLine? Laser { get; internal set; }
     public Radio.RadioLink? Radio { get; internal set; }
     /// <summary>What it can do by itself (null: nothing).</summary>
     public Firmware.TrailPilot? Pilot { get; internal set; }
@@ -341,6 +343,7 @@ public sealed partial class WalkerRobot : IRobot
         Led = Camera is { } c ? LedParams.Of(c.Params) : null,
         Tilt = Camera is null ? _tilt : null,
         Lidar = Lidar?.Params,
+        Laser = Laser?.Params,
         Sonar = Of(Payloads.InstrumentKind.Sonar), Rangefinder = Of(Payloads.InstrumentKind.Rangefinder), Radar = Of(Payloads.InstrumentKind.Radar),
         Microphone = Of(Payloads.InstrumentKind.Microphone), Geiger = Of(Payloads.InstrumentKind.Geiger), Environment = Of(Payloads.InstrumentKind.Environment),
         Thermal = Of(Payloads.InstrumentKind.Thermal), Magnetometer = Of(Payloads.InstrumentKind.Magnetometer),
@@ -363,6 +366,7 @@ public sealed partial class WalkerRobot : IRobot
         if (m.Tilt is { } up && Camera is null) _tilt = up;
         if (m.Led is { } led && Camera is { } cam2) cam2.Params = led.Into(cam2.Params);
         if (m.Lidar is { } l && Lidar is { } lidar) lidar.Params = l;
+        if (m.Laser is { } ll && Laser is { Busy: false } line) line.Params = ll;
         if (Instruments is { } ins)
             foreach (Payloads.InstrumentKind k in System.Enum.GetValues<Payloads.InstrumentKind>())
                 if (m.Of(k) is { } s) ins.Set(k, s);

@@ -1030,6 +1030,7 @@ LASER command lost, no link => LASER: povel ztracen, bez spojení
 LASER sweep aborted => LASER zastaven
 LASER sweep, {#} s. Hold position => LASER měří, {} s. Nehýbat se
 LASER unavailable, unit not upright => LASER nejde, jednotka nestojí
+LASER unavailable, drone on the ground. Take off first => LASER nejde, dron sedí na zemi. Nejdřív vzlétnout
 STROBE not fitted => STROBO chybí
 STROBE charging, {#} s => STROBO se nabíjí, {} s
 STROBE command lost, no link => STROBO: povel ztracen, bez spojení
