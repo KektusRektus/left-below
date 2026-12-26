@@ -85,12 +85,12 @@ form: Signals log · by: Cpl. D. Reiss · found: signals room
 
 CS: Den 3. Volám každou celou hodinu na všech třech frekvencích. Bez odpovědi.
 Den 6. Každou celou hodinu. Bez odpovědi.
-Den 9. Už vím proč. Kabel k anténě vede rámem vrat. Přestřihli jsme ho sami, když jsme zavírali.
+Den 9. Prošla jsem kabel až na konec. Stálá anténa čeká od jara na díl, tak mi zatím postavili polní, venku na dvoře. Provizorně. Kabel natáhli nejkratší cestou, vraty. Přestřihli jsme ho sami, když jsme zavírali.
 Řekla jsem to seržantovi. Chce, abych volala dál každou celou hodinu. Aby to muži slyšeli.
 
 EN: Day 3. Calling every full hour on all three frequencies. No answer.
 Day 6. Every full hour. No answer.
-Day 9. I know why. The aerial cable runs through the gate frame. We cut it ourselves when we sealed.
+Day 9. I followed the cable to its end. The fixed aerial has been waiting for a part since spring, so they put up a field one for me, out in the yard. Temporary. They ran the cable the shortest way, through the gate. We cut it ourselves when we sealed.
 I told the sergeant. He wants me to go on calling every full hour. So that the men can hear it.
 
 ### war-2-4
@@ -137,11 +137,11 @@ EN: Anna, the cook says it is out of the last tins, and I said thank you. Yester
 form: Ledger, last page · by: Sgt. M. Holub · found: signals room, on the last body
 
 CS: PŘIŠLO: 57. ODEŠLO: 0. ZŮSTALO DOLE: 1.
-Anténa zase funguje. Trvalo mi to dvě stě dní a poznámky po Reiss.
+Stálá anténa funguje, i bez toho dílu. Trvalo mi to dvě stě dní a poznámky po Reiss.
 Každou celou hodinu hlásí z pásku totéž. Rozkaz 5. Otevřete vrata, venku čeká pomoc.
 Datum na pásku: den 12.
 
 EN: IN: 57. OUT: 0. LEFT BELOW: 1.
-The aerial works again. It took me two hundred days and the notes Reiss left.
+The fixed aerial works, even without the part. It took me two hundred days and the notes Reiss left.
 Every full hour a tape says the same thing. Order 5. Open the gate, help is waiting outside.
 Date on the tape: day 12.
