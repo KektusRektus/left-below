@@ -528,6 +528,283 @@ def fittings():
     save("fittings", out)
 
 
+def t_handle(b, y0, y1, half=17, mat="red", z=0.0, x=0.0):
+    """Something fingers take hold of: a cross bar in front of what is pulled."""
+    b.rod("alu", (x, y0, z), (x, y1, z), 3.4, 10)
+    b.rod(mat, (x - half, y1, z), (x + half, y1, z), 5, 12, 1.5)
+
+
+@part
+def service():
+    """The tray a unit holds out to be looked after, and what is on it (sim/Work/ServiceKinds.cs). New things on x < 0."""
+    out = {}
+    b = out["tray"] = Body()
+    b.box("greydark", (0, 0, 4), (260, 120, 8), 2)
+    b.box("grey", (0, -57, 94), (260, 6, 188), 2)
+    for s in (1, -1):
+        b.box("steel", (s * 127, -10, 16), (6, 100, 24), 1)
+        b.box("steel", (s * 70, 0, -3), (16, 116, 6), 1)
+        b.box("dark", (s * 44, -52, 94), (4, 5, 176))
+        for z in (18, 172): b.bolt((s * 118, -54, z), (0, 1, 0), 5)
+    for k in range(9):
+        b.box("yellow" if k % 2 else "black", (-104 + 26 * k, 60.4, 4), (26, 1.2, 6))
+    b.box("dark", (0, -50, 180), (120, 8, 10), 2)
+    for x, m in ((-44, "lamp_green"), (0, "lamp_amber"), (44, "lamp_green")): b.box(m, (x, -45.6, 180), (20, 1.4, 4))
+    b = out["bin"] = Body()                                # where old things go: a box open to the front
+    b.box("olive", (88, -48, 80), (74, 6, 130), 1)
+    for s in (1, -1): b.box("olive", (88 + s * 36, -14, 70), (5, 66, 112), 1)
+    b.box("olive", (88, 18, 26), (74, 5, 34), 1)
+    b.box("olive", (88, -14, 11), (74, 66, 6), 1)
+    b.box("soot", (88, -44, 70), (64, 1, 100))
+    b.box("yellow", (88, 21, 28), (44, 1, 14))
+    for k in range(3): b.box("black", (74 + 14 * k, 21.8, 28), (5, .6, 14))
+
+    # ---------------------------------------------------------------- a battery
+    b = out["bay"] = Body()
+    for x in (0, 88):
+        for s in (1, -1): b.box("steel", (x + s * 38, -8, 40), (3, 56, 64), 1)
+        b.box("dark", (x, -6, 12), (74, 60, 8), 1)
+    b.box("dark", (0, -40, 150), (84, 26, 34), 3)          # what the contact block slides on
+    for s in (1, -1): b.rod("steel", (s * 26, -28, 150), (s * 26, 24, 150), 3.6, 10)
+    b.box("white", (88, -53, 150), (46, 1, 20))
+    for k in range(2): b.box("ink", (88, -52.2, 154 - 8 * k), (34, .4, 2.4))
+    b = out["contacts"] = Body()                           # over the pack, on two rods
+    b.box("orange", (0, 0, 0), (76, 34, 24), 3)
+    b.box("black", (0, 17.6, 5), (56, 1, 6))
+    for s in (1, -1):
+        b.box("copper", (s * 18, 0, -16), (10, 22, 10), 1)
+        b.tube("dark", (s * 26, 15, 0), (s * 26, 20, 0), 6, 3.8, 12)
+        b.pipe("red" if s > 0 else "black", [(s * 30, -14, 6), (s * 34, -30, 18), (s * 30, -46, 22)], 3, 8)
+    t_handle(b, 16, 40)
+    for size, w, d, h in (("s", 44, 30, 60), ("m", 60, 45, 92), ("l", 70, 55, 112)):
+        for old in (True, False):
+            b = out[("pack_old_" if old else "pack_new_") + size] = Body()
+            skin, trim = ("bluegrey", "rust") if old else ("blue", "steel")
+            b.box(skin, (0, 0, 0), (w, d, h), 4)
+            for s in (1, -1): b.box("dark", (0, 0, s * (h / 2 - 5)), (w + 3, d + 3, 7), 1.5)
+            for s in (1, -1): b.box("brass" if not old else "worn", (s * w * .26, 0, h / 2 + 1.5), (9, d * .5, 4), .5)
+            for k in range(3): b.box("dark", (0, -d / 2 - .4, -h * .25 + k * h * .25), (w * .8, 1, 3))
+            b.box("white" if not old else "cream", (0, d / 2 + .3, -h * .28), (w * .72, .8, h * .22))
+            for k in range(2): b.box("ink", (-w * .05, d / 2 + .9, -h * .25 - 5 * k), (w * .5, .4, 2))
+            for k in range(4): b.box(("lamp_red" if k == 0 else "soot") if old else "lamp_green", (-w * .27 + w * .18 * k, d / 2 + .6, h * .30), (w * .11, 1.2, 4))
+            t_handle(b, d / 2, d / 2 + 18, 15, trim if old else "red")
+
+    # ---------------------------------------------------------------- a repair
+    b = out["hull"] = Body()                               # a piece of the unit's side with a hole in it
+    for s in (1, -1): b.box("olive", (s * 40, 4, 100), (10, 34, 116), 2)
+    for s in (1, -1): b.box("olive", (0, 4, 100 + s * 52), (90, 34, 12), 2)
+    b.box("black", (0, -46, 100), (74, 6, 94))
+    for s in (1, -1):
+        for z in (1, -1): b.bolt((s * 40, 21, 100 + z * 52), (0, 1, 0), 5)
+    b.box("dark", (0, -44, 100), (54, 6, 78))
+    b.box("green", (0, -40.6, 58), (50, 1, 8))
+    for k in range(6): b.box("gold", (-20 + 8 * k, -39.8, 58), (4, 1, 6))
+    b.box("steel", (0, -34, 26), (24, 40, 20), 2)          # the plug is parked on it
+    for y0, z0 in ((-30, 50),): b.box("dark", (-88, y0 - 10, 8 + 4), (66, 24, 8), 1)
+    b.box("dark", (-88, -20, 98), (74, 44, 5), 1)
+    for s in (1, -1): b.box("steel", (-88 + s * 36, -34, 70), (3, 30, 120), .5)
+    for burnt in (True, False):
+        b = out["board_burnt" if burnt else "board"] = Body()
+        b.box("soot" if burnt else "green", (0, 0, 0), (54, 3, 74))
+        b.box("black", (-10, 4, -20), (20, 6, 20), .6)
+        b.box("dark", (15, 4, -22), (12, 5, 12), .6)
+        for k in range(5): b.box("steel" if not burnt else "rust", (-20 + 5 * k, 2.4, -32), (2, 1, 4))
+        for k in range(3): b.rod("rust" if burnt else "alu", (-18 + 9 * k, 1, 4), (-18 + 9 * k, 9, 4), 3.4, 10, .6)
+        b.box("cream" if not burnt else "worn", (0, 5, -13), (17, 9, 9), .8)
+        for q in (1, -1): b.rod("brass", (q * 4, 9, -13), (q * 4, 10, -13), 1.6, 8)
+        for s in (1, -1):
+            for z in (1, -1): b.tube("gold", (s * 23, 1.5, z * 33), (s * 23, 2.2, z * 33), 3, 1.6, 8)
+        if burnt:
+            b.slab("black", [(16, 10), (4, 22), (-12, 16), (-16, 2), (-2, -8), (14, -2)], (6, 2, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), .6)
+            b.box("rust", (8, 4, 10), (12, 5, 10), 1)
+        b.rod("alu", (-10, 1, 20), (-10, 26, 20), 2.4, 8)
+        b.rod("alu", (10, 1, 20), (10, 26, 20), 2.4, 8)
+        b.rod("rust" if burnt else "red", (-15, 26, 20), (15, 26, 20), 4.6, 12, 1.4)
+    b = out["plug"] = Body()
+    b.box("orange", (0, 6, 0), (20, 12, 12), 2)
+    b.box("orange", (0, 14, 0), (12, 8, 10), 1.6)
+    for k in range(2): b.box("black", (0, 12 + 3.6 * k, 0), (13, 1.4, 11))
+    for q in (1, -1): b.rod("brass", (q * 4, 0, 0), (q * 4, -7, 0), 1.4, 8)
+    for torn in (True, False):
+        b = out["plate_torn" if torn else "plate"] = Body()
+        m = "worn" if torn else "olive"
+        if torn:                                           # a hole with its edges bent out
+            b.slab(m, [(-36, -44), (36, -44), (36, 10), (18, -6), (6, -20), (-14, -14), (-36, -22)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 3)
+            b.slab(m, [(36, 10), (36, 44), (-36, 44), (-36, -22), (-14, -14), (-20, 8), (-8, 24), (12, 22), (18, -6)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 3)
+            for a, c, d in (((-14, 0, -14), (-20, 0, 8), (-24, 14, -4)), ((-8, 0, 24), (12, 0, 22), (2, 15, 30)), ((12, 0, 22), (18, 0, -6), (26, 13, 10)), ((18, 0, -6), (6, 0, -20), (16, 12, -20))):
+                b.face("steel", add(a, (0, 3, 0)), add(c, (0, 3, 0)), d)
+                b.face("soot", add(c, (0, 2.6, 0)), add(a, (0, 2.6, 0)), d)
+            b.rod("alu", (-15, 2, 0), (-15, 18, 0), 2.4, 8)
+            b.rod("alu", (15, 2, 0), (15, 18, 0), 2.4, 8)
+        else:
+            b.box(m, (0, 1.5, 0), (74, 3, 86), 1)
+            b.box("yellow", (0, 3.4, -24), (44, .5, 8))
+            b.rod("alu", (-15, 2, 0), (-15, 18, 0), 2.4, 8)
+            b.rod("alu", (15, 2, 0), (15, 18, 0), 2.4, 8)
+        for s in (1, -1):
+            for z in (1, -1): b.bolt((s * 30, 3, z * 38), (0, 1, 0), 5, "rust" if torn else "steel")
+        b.rod("rust" if torn else "red", (-19, 18, 0), (19, 18, 0), 4.6, 12, 1.4)
+
+    # ---------------------------------------------------------------- shells and grenades stand in it
+    b = out["shell_rack"] = Body()
+    for s in (1, -1): b.box("dark", (-88 + s * 27, -22, 96), (4, 40, 172), 1)
+    b.box("dark", (-88, -40, 96), (54, 4, 172), 1)
+
+    # ---------------------------------------------------------------- a shotgun
+    b = out["gate"] = Body()
+    b.box("dark", (0, -28, 90), (52, 44, 96), 4)           # the receiver, its gate to the front
+    b.tube("steel", (0, -8, 85), (0, 1, 85), 17, 11.5, 20)
+    b.rod("black", (0, -8, 85), (0, -5, 85), 11.6, 20)
+    b.slab("steel", [(-9, -3), (9, -3), (9, 3), (-9, 3)], (0, -4, 80), (1, 0, 0), (0, .5, .87), (0, .87, -.5), 1.2)
+    b.rod("steel", (0, -28, 138), (0, -28, 176), 12, 18, 1.5)
+    b.rod("black", (0, -28, 174), (0, -28, 176.6), 9, 16)
+    b.box("worn", (0, -5.4, 122), (34, 1, 14))
+    for s in (1, -1): b.bolt((s * 20, -6, 52), (0, 1, 0), 5)
+    for s in (1, -1): b.rod("steel", (70 + s * 9, -50, 85), (70 + s * 9, 18, 85), 3.2, 10)
+    b.box("dark", (70, -46, 85), (44, 14, 34), 3)
+    b.box("steel", (48, -42, 85), (30, 8, 14), 1)
+    b = out["shell"] = Body()                              # along y, its brass to the fingers
+    b.rod("red", (0, -30, 0), (0, 14, 0), 9.4, 16, 1.2)
+    b.turned("red", (0, -30, 0), (0, -1, 0), [(0, 8), (1.4, 5), (.4, 0)], 14)
+    b.rod("brass", (0, 14, 0), (0, 25, 0), 9.8, 16, .6)
+    b.rod("brass", (0, 25, 0), (0, 27.4, 0), 11, 16, .6)
+    b.rod("copper", (0, 27.4, 0), (0, 28, 0), 3, 10)
+    b = out["pump"] = Body()
+    b.box("black", (0, 0, 0), (34, 44, 26), 5)
+    for k in range(5): b.box("dark", (0, -16 + 8 * k, 0), (36, 3, 28), 1)
+    t_handle(b, 20, 40)
+
+    # ---------------------------------------------------------------- a turret and its belt
+    b = out["feed"] = Body()
+    for s in (1, -1): b.box("steel", (s * 38, -10, 44), (3, 56, 72), 1)
+    b.box("dark", (0, -8, 12), (76, 62, 8), 1)
+    b.box("greydark", (0, -34, 118), (84, 40, 44), 3)      # the breech
+    b.box("black", (0, -13.6, 112), (44, 1, 20))
+    b.box("steel", (0, -2, 101), (52, 26, 4), 1)           # the feed tray
+    for s in (1, -1): b.box("steel", (s * 24, -2, 107), (3, 26, 12), .6)
+    b.rod("steel", (-60, -34, 124), (-104, -34, 124), 8, 14, 1)
+    b.tube("dark", (-60, -34, 124), (-46, -34, 124), 12, 7, 14)
+    for s in (1, -1): b.rod("steel", (s * 30, -26, 138), (s * 30, -26, 172), 3, 8)
+    b.box("dark", (-88, -8, 12), (74, 60, 8), 1)
+    b = out["cover"] = Body()                              # goes up on two rods
+    b.box("greydark", (0, -6, 6), (76, 52, 10), 3)
+    b.box("hazard", (0, -6, 11.4), (50, 26, .8))
+    for s in (1, -1): b.tube("steel", (s * 30, -26, 0), (s * 30, -26, 16), 6, 3.2, 12)
+    b.box("greydark", (0, 22, 4), (40, 6, 14), 1.5)
+    for s in (1, -1): b.rod("alu", (s * 12, 24, 4), (s * 12, 46, 4), 2.6, 8)
+    b.rod("red", (-17, 46, 4), (17, 46, 4), 5, 12, 1.5)
+    for full in (True, False):
+        b = out["box_full" if full else "box_empty"] = Body()
+        m = "olive" if full else "worn"
+        b.box(m, (0, 0, -4), (66, 48, 60), 3)
+        for s in (1, -1): b.box(m, (0, s * 22, 28), (66, 4, 8), 1)
+        for s in (1, -1): b.box(m, (s * 31, 0, 28), (4, 48, 8), 1)
+        b.box("black", (0, 0, 26.4), (58, 40, 1))
+        b.box("yellow", (0, 24.4, -18), (46, .8, 10))
+        for k in range(3): b.box("black", (-14 + 14 * k, 25, -18), (8, .5, 5))
+        if full:
+            for k in range(6):
+                b.rod("brass", (-24 + 9.6 * k, -14, 29), (-24 + 9.6 * k, 10, 29), 3.8, 10, .5)
+                b.rod("copper", (-24 + 9.6 * k, -14, 29), (-24 + 9.6 * k, -20, 29), 2.6, 10, .4, r2=.8)
+        else:
+            for k in range(2): b.rod("dark", (-10 + 18 * k, -12, 27), (-2 + 18 * k, 8, 27), 2.4, 8)
+        t_handle(b, 24, 40, 15, "red" if full else "rust")
+    b = out["belt"] = Body()                               # its first rounds, points to the back
+    for k in range(4):
+        x = -15 + 10 * k
+        b.rod("brass", (x, -10, 0), (x, 8, 0), 3.8, 10, .5)
+        b.rod("copper", (x, -10, 0), (x, -18, 0), 2.6, 10, .4, r2=.8)
+        b.box("dark", (x, 0, 0), (9.4, 5, 8.6), .8)
+    b.box("orange", (0, 14, 0), (22, 10, 6), 1.5)
+
+    # ---------------------------------------------------------------- a grenade launcher
+    b = out["drum"] = Body()
+    b.tube("greydark", (0, -50, 90), (0, -6, 90), 62, 57, 32)
+    b.rod("dark", (0, -50, 90), (0, -44, 90), 57, 32)
+    for k in range(3):
+        a = math.pi / 2 + 2 * math.pi * k / 3
+        c = (34 * math.cos(a), 90 + 34 * math.sin(a))
+        b.tube("steel", (c[0], -46, c[1]), (c[0], -4, c[1]), 22, 19.4, 20)
+        b.rod("black", (c[0], -46, c[1]), (c[0], -40, c[1]), 19.4, 20)
+        q = a + math.pi / 3
+        b.bolt((46 * math.cos(q), -44, 90 + 46 * math.sin(q)), (0, 1, 0), 6)
+    b.rod("steel", (0, -46, 90), (0, 0, 90), 7, 14, 2)
+    b.box("dark", (88, -44, 90), (42, 22, 34), 3)
+    b.box("steel", (68, -40, 90), (24, 8, 12), 1)
+    b = out["grenade"] = Body()
+    b.turned("olive", (0, -34, 0), (0, 1, 0), [(0, 0), (1, 8), (8, 15), (16, 17.5), (42, 17.5)], 20)
+    b.rod("yellow", (0, -8, 0), (0, -4, 0), 17.9, 20)
+    b.rod("alu", (0, 8, 0), (0, 18, 0), 15, 20, 1.5)
+    b.rod("dark", (0, 18, 0), (0, 25, 0), 9, 16, 1)
+    b.box("red", (0, 30, 0), (18, 10, 7), 2)
+    b = out["lock"] = Body()                               # a pin on a bar
+    b.rod("steel", (0, -34, 0), (0, 16, 0), 4.6, 12, 1)
+    b.box("hazard", (0, 16, 0), (26, 6, 22), 2)
+    t_handle(b, 18, 40)
+
+    # ---------------------------------------------------------------- a flamethrower
+    b = out["cradle"] = Body()
+    for s in (0, -88):
+        b.box("dark", (s, -14, 11), (62, 58, 6), 1)
+        for z in (40, 92): b.tube("steel", (s, -10, z), (s, -10, z + 6), 27.5, 24.6, 24)
+        b.box("dark", (s, -42, 66), (30, 14, 70), 2)
+    b.box("dark", (24, -46, 160), (96, 12, 24), 2)         # the manifold with its valve
+    b.tube("brass", (50, -40, 158), (50, -24, 158), 11, 6, 16)
+    b.box("steel", (-45, -34, 165), (18, 40, 18), 2)
+    b.pipe("copper", [(-20, -46, 160), (-34, -48, 150), (-40, -48, 110), (-40, -50, 20)], 4, 8)
+    b = out["valve"] = Body()
+    b.rod("brass", (0, -16, 0), (0, 22, 0), 5.4, 12)
+    b.rod("red", (0, 22, 0), (0, 28, 0), 8, 12, 1)
+    b.tube("red", (0, 32, 0), (0, 40, 0), 17, 12, 20)
+    for a in (0, 60, 120): b.box("red", (0, 36, 0), (28, 4, 4))
+    for full in (True, False):
+        b = out["tank_full" if full else "tank_empty"] = Body()
+        m = "red" if full else "rust"
+        b.turned(m, (0, 0, -46), (0, 0, 1), [(0, 0), (0, 16), (5, 22), (74, 22), (84, 16), (90, 8), (90, 0)], 22)
+        b.rod("brass", (0, 0, 42), (0, 0, 54), 6, 14, 1)
+        b.rod("yellow" if full else "worn", (0, 0, -6), (0, 0, 8), 22.4, 22)
+        b.box("dark", (0, 23, 0), (14, 8, 14), 1.5)
+        t_handle(b, 24, 40, 15, "red" if full else "rust")
+    b = out["coupling"] = Body()                           # goes on the neck of a bottle
+    b.tube("steel", (0, -10, -9), (0, -10, 9), 10, 6.2, 16)
+    b.rod("steel", (0, -10, 9), (0, -10, 13), 10, 16, 1)
+    b.box("orange", (0, 8, 0), (13, 20, 13), 2)
+    b.box("orange", (0, 22, 0), (24, 8, 12), 2)
+
+    # ---------------------------------------------------------------- what is only put into a holder
+    b = out["holder"] = Body()
+    for s in (1, -1): b.box("steel", (s * 34, -14, 90), (4, 50, 160), 1)
+    b.box("dark", (0, -42, 90), (68, 6, 160), 1)
+    for k in range(4): b.box("steel", (0, -18, 11 + 50 * k), (66, 44, 3), .5)
+    b.box("dark", (80, -44, 90), (42, 22, 34), 3)
+    b.box("steel", (56, -40, 90), (40, 8, 12), 1)
+    def knob(b, y=20):
+        b.box("dark", (0, y + 4, 0), (10, 10, 8), 1)
+        b.box("red", (0, y + 11, 0), (24, 7, 9), 2)
+    b = out["mine"] = Body()
+    b.box("olive", (0, -4, 0), (54, 44, 30), 6)
+    b.box("dark", (0, 18.4, 0), (40, 1, 18))
+    b.box("lamp_amber", (-17, 19.4, 8), (6, 1.4, 4))
+    knob(b)
+    b = out["charge"] = Body()
+    for s in (1, 0, -1): b.box("cream", (s * 17, -4, 0), (16, 44, 32), 2)
+    for y in (-16, 8): b.box("black", (0, y, 0), (53, 6, 33.4))
+    b.box("greydark", (0, 17, 2), (30, 6, 18), 1)
+    b.box("lamp_red", (9, 20.6, 6), (6, 1.2, 4))
+    knob(b)
+    b = out["decoy"] = Body()
+    b.rod("grey", (0, -4, -13), (0, -4, 13), 20, 20, 2)
+    b.rod("orange", (0, -4, -4), (0, -4, 4), 20.6, 20)
+    for k in range(3): b.box("black", (-8 + 8 * k, 14, 9), (4, 4, 5))
+    knob(b, 14)
+    b = out["flashbang"] = Body()
+    b.rod("dark", (0, -26, 0), (0, 14, 0), 15, 18, 2)
+    for k in range(4): b.rod("grey", (0, -20 + 9 * k, 0), (0, -16 + 9 * k, 0), 15.6, 18)
+    b.rod("steel", (0, 14, 0), (0, 20, 0), 8, 12, 1)
+    knob(b, 18)
+    save("service", out)
+
+
 @part
 def insides():
     """What stands between the cover and the find, and is different in every machine. From where it is fixed; out along y."""

@@ -136,6 +136,7 @@ public sealed partial class World
             (w.At, w.Turn) = Pocket(on);
             w.Version++;
         }
+        StepServices();
         foreach (WorkPiece w in _works)
         {
             if (!w.Finished && w.Complete()) Finish(w);
@@ -259,7 +260,7 @@ public sealed partial class World
         w.Moving = true;
         if (p.Socket is not null)
         {
-            (p.State, p.To) = (PartState.Returning, () => w.World(p.Seat));
+            (p.State, p.To) = (PartState.Returning, () => w.Home(p));
             return;
         }
         if (p.Loot is not { } find || by is null) { p.State = PartState.Falling; return; }
@@ -302,6 +303,7 @@ public sealed partial class World
             Report(new WorldEvent(Time, "door", d.Door.At + new Vec3(0, 0, 0.6)));
             Noise(d.Door.At, 8);
         }
+        if (w.Service) { Served(w); return; }
         bool byHand = !w.Automatic;
         foreach (WalkerRobot r in _walkers)
             if (r.Hand is not null && (r.Position - w.At).Length < 1.6)
@@ -408,7 +410,7 @@ public sealed partial class World
     /// <summary>What an arm would do to it by itself (null: it has not got what it takes, or it is done).</summary>
     private static ArmTask? JobOf(ArmParams arm, WorkPiece w)
     {
-        if (w.Finished || w.Kind is "letter" or "cabinet") return null; // (those are read)
+        if (w.Finished || w.Service || w.Kind is "letter" or "cabinet") return null; // (those are read)
         foreach (Joint j in w.Joints) if (!arm.Has(j.Tool)) return null;
         if (w.Kind == "wall") return ArmTask.Demolish;
         if (!arm.Has(HandTool.Gripper)) return null;

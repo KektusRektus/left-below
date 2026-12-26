@@ -39,6 +39,7 @@ public static class WorkKinds
     {
         ("", "", HandTool.Gripper), ("wall", "bricked-up doorway", HandTool.Saw), ("circuit", "door circuit", HandTool.Gripper), ("cabinet", "filing cabinet", HandTool.Gripper), ("letter", "letter", HandTool.Gripper),
         ("loader", "power unit", HandTool.Driver), ("stalker", "sensor head", HandTool.Driver), ("rigger", "cable drum", HandTool.Driver), ("sentry", "gun post", HandTool.Driver), ("pump", "pump set", HandTool.Driver), ("rack", "equipment rack", HandTool.Driver),
+        (ServiceKinds.Battery, "battery change", HandTool.Gripper), (ServiceKinds.Reload, "loading", HandTool.Gripper), (ServiceKinds.Repair, "hull repair", HandTool.Gripper),
     };
     public static byte SortOf(string kind) => (byte)Math.Max(0, Array.FindIndex(Sorts, s => s.Kind == kind));
 
@@ -47,6 +48,7 @@ public static class WorkKinds
     {
         if (w.Kind == "wall") return (new Vec3(0, 0, WallHigh / 2), new Vec3(WallWide / 2, WallThick / 2 + 0.02, WallHigh / 2));
         if (w.Kind == "circuit") return (new Vec3(0, 0, CircuitSize.Z / 2), CircuitSize * 0.5 + new Vec3(0, 0.03, 0));
+        if (w.Service) return (new Vec3(0, 0, ServiceKinds.Size.Z / 2), ServiceKinds.Size with { Z = ServiceKinds.Size.Z / 2 });
         if (w.Kind == "letter") return (Vec3.Zero, new Vec3(0.05, 0.03, 0.05));
         var (wide, depth, front, high) = Footprint(w.Kind);
         return (new Vec3(0, front - depth / 2, high / 2), new Vec3(wide / 2, depth / 2 + 0.02, high / 2));

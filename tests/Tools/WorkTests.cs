@@ -223,15 +223,21 @@ public class WorkTests(ITestOutputHelper o)
     [InlineData("cabinet", 1, 0.30)]
     [InlineData("letter", 0, 0.12)]
     [InlineData("wall", 3, 0.24)]
+    [InlineData("battery change", 0, 0.12)]
+    [InlineData("hull repair", 1, 0.12)]
+    [InlineData("shotgun loading", 0, 0.12)]
+    [InlineData("turret loading", 1, 0.12)]
+    [InlineData("launcher loading", 2, 0.12)]
+    [InlineData("flamer loading", 0, 0.12)]
     public void The_lab_has_one_of_each_and_puts_it_back(string kind, int unit, double gap)
     {
         var run = new Expedition(Lab.Ground);
         Site site = run.At(0);
-        WorkPiece p = site.World.Works.Single(x => x.Kind == kind);
+        WorkPiece p = site.World.Works.Single(x => x.Service ? x.Name == kind : x.Kind == kind);
         TeamUnit u = run.Team[unit];
         var w = (WalkerRobot)u.Robot;
         Assert.True((p.At - new Vec3(site.Level.Spawn.X, site.Level.Spawn.Y, 0)).Length < 11);
-        double front = kind switch { "wall" => WorkKinds.WallThick / 2, "circuit" => 0.055, "letter" => 0.06, "cabinet" => 0.2, _ => WorkKinds.Footprint(kind).Front } + gap + w.Params.Chassis.BodySize.X / 2;
+        double front = kind switch { "wall" => WorkKinds.WallThick / 2, "circuit" => 0.055, "letter" => 0.06, "cabinet" => 0.2, _ when p.Service => 0.06, _ => WorkKinds.Footprint(kind).Front } + gap + w.Params.Chassis.BodySize.X / 2;
         Vec3 out_ = p.Turn * Vec3.UnitY;
         if (kind == "letter") out_ = (out_ with { Z = 0 }).Normalized();
         Vec3 at = p.At + out_ * front;

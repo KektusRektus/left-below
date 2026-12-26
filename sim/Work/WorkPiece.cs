@@ -144,8 +144,18 @@ public sealed class WorkPart
     /// <summary>What it is worth outside (null: nothing).</summary>
     public SalvageKind? Loot { get; init; }
     /// <summary>Where it belongs (null: nowhere), once this part is off (-1: at any time).</summary>
-    public Vec3? Socket { get; init; }
+    public Vec3? Socket { get; internal set; }
     public int SocketBehind { get; init; } = -1;
+    /// <summary>It hangs on this part and goes where that goes: <see cref="Seat"/> and <see cref="Lead"/> are from there (-1: on nothing).</summary>
+    public int On { get; init; } = -1;
+    /// <summary>It fits into the socket of every other part of the same family (empty: only into its own), and is out of sight once it is in.</summary>
+    public string Fits { get; init; } = "";
+    public bool Sinks { get; init; }
+    /// <summary>It can be taken once these are where they belong.</summary>
+    public int[] After { get; init; } = Array.Empty<int>();
+    /// <summary>It has to be pulled before all is done, or pulled and, when nothing else is left to do, pushed back in.</summary>
+    public bool Needed { get; init; }
+    public bool Shuts { get; init; }
     /// <summary>Its cable runs to here.</summary>
     public Vec3? Lead { get; init; }
     /// <summary>It tears when it is pulled harder than this [N].</summary>
@@ -157,6 +167,8 @@ public sealed class WorkPart
     /// <summary>How far it is out on its slide [m].</summary>
     public double Out { get; internal set; }
     public bool Torn { get; internal set; }
+    /// <summary>It was all the way out on its slide.</summary>
+    public bool Pulled { get; internal set; }
     /// <summary>Once it has left its place: where it is in the world, how it is turned and how it moves.</summary>
     public Vec3 At { get; internal set; }
     public Mat3 Turn { get; internal set; } = Mat3.Identity;
@@ -210,6 +222,10 @@ public sealed class WorkPiece
     public string Key { get; internal set; } = "";
     /// <summary>The cells one can walk through once it is open.</summary>
     public int[] Cells { get; internal set; } = Array.Empty<int>();
+    /// <summary>A tray that a unit holds out to be looked after: nothing of the place, gone when that is done.</summary>
+    public bool Service { get; init; }
+    /// <summary>Its rails run back to here.</summary>
+    public Vec3? Rails { get; internal set; }
     /// <summary>What it works on besides itself, by index (a door), -1: nothing.</summary>
     public int Of { get; init; } = -1;
 
@@ -252,7 +268,16 @@ public sealed class WorkPiece
     }
 
     /// <summary>Fingers can take it.</summary>
-    public bool Ready(WorkPart p) => p.State == PartState.Seated && p.Role is not (PartRole.Block or PartRole.Bystander) && Clear(p.Behind);
+    public bool Ready(WorkPart p) => p.State == PartState.Seated && p.Role is not (PartRole.Block or PartRole.Bystander) && Clear(p.Behind) && Array.TrueForAll(p.After, i => Settled(Parts[i]));
+
+    /// <summary>All that is left to do with it is to push it back in.</summary>
+    public bool Closing(WorkPart p)
+    {
+        if (!p.Shuts || !p.Pulled || p.State != PartState.Seated || p.Out <= ShutAt * p.Travel) return false;
+        foreach (WorkPart o in Parts) if (!o.Shuts && !Settled(o)) return false;
+        return true;
+    }
+    private const double ShutAt = 0.15;
 
     /// <summary>Nothing holds it any more.</summary>
     public bool Loose(WorkPart p)
@@ -268,10 +293,15 @@ public sealed class WorkPiece
     {
         // (what stands in a drawer goes with it)
         PartState.Seated when p.Behind >= 0 && Parts[p.Behind] is { Role: PartRole.Drawer } d => (World(p.Seat + p.Way * p.Out + d.Way * (d.Out - d.Travel)), Turn * p.Turned),
+        PartState.Seated when p.On >= 0 => (Where(Parts[p.On]).At + Turn * (p.Seat + p.Way * p.Out), Turn * p.Turned),
         PartState.Seated => (World(p.Seat + p.Way * p.Out), Turn * p.Turned),
         PartState.Plugged => (World(p.Socket ?? p.Seat), Turn * p.Turned),
         _ => (p.At, p.Turn),
     };
+
+    /// <summary>Where a part that is not in its place goes back to, and where its cable comes from.</summary>
+    internal Vec3 Home(WorkPart p) => p.On >= 0 ? Where(Parts[p.On]).At + Turn * p.Seat : World(p.Seat);
+    internal Vec3 LeadOf(WorkPart p) => p.On >= 0 ? Where(Parts[p.On]).At + Turn * p.Lead!.Value : World(p.Lead!.Value);
 
     /// <summary>The middle of what fingers hold of a part now.</summary>
     public Vec3 GripOf(WorkPart p)
@@ -291,7 +321,7 @@ public sealed class WorkPiece
             {
                 if (p.Role is PartRole.Block or PartRole.Bystander) continue;
                 of++;
-                if (p.Socket is not null ? p.State == PartState.Plugged : p.Off) done++;
+                if (p.Socket is not null || p.Shuts ? Settled(p) : p.Off) done++;
             }
             return (done, of);
         }
@@ -302,7 +332,8 @@ public sealed class WorkPiece
     {
         foreach (WorkPart p in Parts)
             if (p.State == PartState.Held) return p.Socket is not null ? (World(p.Socket.Value + p.Grip), HandTool.Gripper, "insert " + p.Name) : (GripOf(p), HandTool.Gripper, "let go of " + p.Name);
-        foreach (WorkPart p in Parts) if (p.Role == PartRole.Isolator && Ready(p) && !p.Off) return (GripOf(p), HandTool.Gripper, "pull " + p.Name);
+        foreach (WorkPart p in Parts) if (Closing(p)) return (GripOf(p), HandTool.Gripper, "push in " + p.Name);
+        foreach (WorkPart p in Parts) if (p.Role == PartRole.Isolator && Ready(p) && !p.Off && !(p.Shuts && Settled(p))) return (GripOf(p), HandTool.Gripper, "pull " + p.Name);
         foreach (Joint j in Joints) if (Ready(j)) return (World(j.Next), j.Tool, What(j));
         foreach (WorkPart p in Parts)
         {
@@ -324,20 +355,24 @@ public sealed class WorkPiece
         foreach (WorkPart p in Parts)
         {
             if (p.State == PartState.Held && p.Socket is { } s && Clear(p.SocketBehind)) yield return (World(s + p.Grip), HandTool.Gripper);
-            else if (Ready(p) && !p.Off && Loose(p) && (p.Socket is null || Clear(p.SocketBehind))) yield return (GripOf(p), HandTool.Gripper);
+            else if (Closing(p) || Ready(p) && !p.Off && !(p.Shuts && Settled(p)) && Loose(p) && (p.Socket is null || Clear(p.SocketBehind))) yield return (GripOf(p), HandTool.Gripper);
         }
     }
 
     /// <summary>Whether everything it is about is done: what is worth something is out, everything that belongs somewhere is there.</summary>
     internal bool Complete()
     {
-        foreach (WorkPart p in Parts)
-        {
-            if (p.Role is PartRole.Loot or PartRole.Paper && p.State is PartState.Seated or PartState.Held) return false;
-            if (p.Socket is not null && p.State != PartState.Plugged) return false;
-            if (p.Role == PartRole.Block && !Loose(p)) return false;
-        }
+        foreach (WorkPart p in Parts) if (!Settled(p)) return false;
         return true;
+    }
+
+    private bool Settled(WorkPart p)
+    {
+        if (p.Role is PartRole.Loot or PartRole.Paper && p.State is PartState.Seated or PartState.Held) return false;
+        if (p.Socket is not null && p.State != PartState.Plugged) return false;
+        if (p.Role == PartRole.Block && !Loose(p)) return false;
+        if (p.Needed && !p.Off) return false;
+        return !p.Shuts || p.Pulled && p.Out <= ShutAt * p.Travel;
     }
 
     // ---------------------------------------------------------------- how it is kept
@@ -387,7 +422,7 @@ public sealed class WorkPiece
         {
             WorkPart p = Parts[i];
             double w = was[Joints.Count + i];
-            if (p.Stays) p.Out = Math.Min(1, 2 * w) * p.Travel;
+            if (p.Stays) (p.Out, p.Pulled) = (Math.Min(1, 2 * w) * p.Travel, w > 0.4);
             else p.State = w >= 2 ? PartState.Plugged : w < 1 ? PartState.Seated : p.Role == PartRole.Bystander ? PartState.Lying : PartState.Gone;
             if (p.Role == PartRole.Block && w >= 1) Side = w > 1.2 ? -1 : 1;
             if (p.State == PartState.Lying) (p.At, p.Turn) = Flat(p);

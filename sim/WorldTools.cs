@@ -193,6 +193,7 @@ public sealed partial class World
         List<ArmOption> all = ArmOptions(w);
         ArmOption? now = choice is null ? all.Count > 0 ? all[0] : null : all.Find(choice.SameAs);
         if (now is null) return choice is null ? "ARM: nothing in reach" : $"ARM: {choice.What} out of reach";
+        if (Unlearnt(now.Task) is not null) return Serve(w, now);
         (ArmTask task, string what, int index) = (now.Task, now.What, now.Index);
         double time;
         switch (task)
@@ -301,16 +302,7 @@ public sealed partial class World
                 w.ArmReport = $"ARM: {j.What} in tow. Release: R";
                 break;
             case ArmTask.Repair:
-                Robots.IRobot o = j.Unit!;
-                if (PackFor(w, o) is not { } from) { w.ArmReport = "ARM: utility pack missing"; break; }
-                UtilityParams u = from.Params.Loadout.Utility!;
-                bool dead = !CanRun(o);
-                from.UtilitySpent = true;
-                o.Mend(u.Repair);
-                o.Battery.Set(Math.Min(1, o.Battery.Soc + u.Charge));
-                if (dead) SetUpright(w, o);
-                Report(new WorldEvent(Time, "patched", o.Position));
-                w.ArmReport = $"ARM: {(ReferenceEquals(o, w) ? "self" : j.What)} {(dead ? "back online" : "repaired")}, hull {o.Integrity * 100:F0} %";
+                w.ArmReport = Mended(w, j.Unit!, j.What);
                 break;
             case ArmTask.Take:
                 Dropped lay = _put[j.Index];

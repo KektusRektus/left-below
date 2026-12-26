@@ -94,7 +94,7 @@ public sealed record Guide(string What, string How)
 /// nothing is won or lost.</summary>
 public static class Lab
 {
-    public const int Seed = 11;
+    public const int Seed = 23; // (its entrance hall has room for all of it)
     /// <summary>One on tracks and one on legs with the light arm, and one of each with a strong one.</summary>
     public static readonly PlaySetup Ground = new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
     {
@@ -111,7 +111,7 @@ public static class Drill
 {
     public const int Id = -1, Pay = 60;
     /// <summary>A small and nearly empty bunker, always the same one.</summary>
-    public const int Seed = 11;
+    public const int Seed = 23; // (its entrance hall has room for all of it)
     /// <summary>What the depot lends for it, whoever's units stand there: it does not fall over, sees all round, has a camera and hears.</summary>
     public static readonly Crew Loan = new(UnitKind.Tracks, Pack.Of("camera", "microphone")) { Name = "Trainer" };
     public static readonly Place Ground = new(Id, "Training site", Region.Depot + new Numerics.Vec2(-1.1, -1.4), new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)

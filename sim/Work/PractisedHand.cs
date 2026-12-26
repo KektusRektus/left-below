@@ -35,6 +35,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
         {
             Begin(p, time);
             Doing = "carries " + p.Name;
+            if (w.Closing(p)) { To(h.Tip - w.Turn * p.Way * 0.05, true, HandTool.Gripper); return; }
             if (p.Off && p.Stays) { To(h.Tip + out_ * 0.03, false, HandTool.Gripper); return; }
             if (p.State == PartState.Seated) { To(h.Tip + w.Turn * p.Way * 0.05, true, HandTool.Gripper); return; }
             if (p.Socket is { } s && w.Clear(p.SocketBehind))
@@ -62,7 +63,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
             Begin(n.What, time);
             Doing = n.What;
             WorkPart? part = null;
-            foreach (WorkPart o in w.Parts) if (w.Ready(o) && !o.Off && (w.GripOf(o) - n.At).Length < 1e-9) part = o;
+            foreach (WorkPart o in w.Parts) if ((w.Ready(o) && !o.Off || w.Closing(o)) && (w.GripOf(o) - n.At).Length < 1e-9) part = o;
             Vec3 way = part is null ? out_ : w.Turn * part.Way, before = n.At + way * 0.045;
             if (_phase == 0 && ((h.Tip - before).Length < 0.015 && h.Changed >= 1 && h.Tool == HandTool.Gripper || time - _since > 4)) _phase = 1;
             To(_phase == 0 ? before : n.At, _phase == 1 && (h.Tip - n.At).Length < 0.016, HandTool.Gripper);

@@ -29,7 +29,9 @@ public sealed partial class Mission
     /// <summary>What else there is to work on in the lab. Once done it is put back as soon as nobody is at it any more.</summary>
     public IReadOnlyList<Work.WorkPiece> Bench => _bench;
     private readonly List<Work.WorkPiece> _bench = new();
-    private static readonly string[] BenchNames = { "bricked-up doorway", "pump set, screws", "gun post, welds", "door circuit", "filing cabinet", "letter", "equipment rack", "power unit", "sensor head", "cable drum" };
+    private static readonly string[] BenchNames = { "bricked-up doorway", "pump set, screws", "gun post, welds", "door circuit", "filing cabinet", "letter", "equipment rack", "power unit", "sensor head", "cable drum",
+        "battery change", "hull repair", "shotgun loading", "turret loading", "launcher loading", "flamer loading" };
+    private const int FirstTray = 10;
     private double[] _benchAt = Array.Empty<double>(), _benchBest = Array.Empty<double>();
     public double? BestOf(int bench) => _benchBest[bench] is < 1e9 and var b ? b : null;
 
@@ -44,11 +46,17 @@ public sealed partial class Mission
             double yaw = MissionProps.Front(_terrain, foot, 0.4 + 0.7 * i);
             Mat3 turn = Mat3.FromYawPitchRoll(yaw, 0, 0);
             Vec3 On(double x, double y, double z) => foot + turn * new Vec3(x, y, z);
+            Work.WorkPiece Tray(Work.WorkPiece w) => Work.ServiceKinds.Stand(w, On(0, 0, 0.106), yaw);
+            Work.WorkPiece Loads(string spare) { var k = Robots.Payloads.SpareKind.Find(spare)!; return Tray(Work.ServiceKinds.ForLoading(k, (int)k.Full)); }
             switch (i)
             {
                 case 3: // on a frame
                     foreach (int side in new[] { -1, 1 }) _terrain.AddBox(On(side * 0.10, -0.075, 0.20), new Vec3(0.04, 0.04, 0.40), turn, Materials.PaintedSteel, "stand");
                     _terrain.AddBox(On(0, -0.075, 0.02), new Vec3(0.40, 0.30, 0.03), turn, Materials.PaintedSteel, "stand");
+                    break;
+                case >= FirstTray: // on a post
+                    _terrain.AddBox(On(0, -0.02, 0.05), new Vec3(0.10, 0.06, 0.10), turn, Materials.PaintedSteel, "stand");
+                    _terrain.AddBox(On(0, -0.02, 0.01), new Vec3(0.24, 0.12, 0.02), turn, Materials.PaintedSteel, "stand");
                     break;
                 case 5: // in a tray
                     _terrain.AddBox(On(0, -0.03, 0.09), new Vec3(0.30, 0.14, 0.18), turn, Materials.Wood, "crate");
@@ -58,6 +66,8 @@ public sealed partial class Mission
             {
                 1 => Work.WorkKinds.Machine("pump", foot, yaw, 3), 2 => Work.WorkKinds.Machine("sentry", foot, yaw, 5, 2), 3 => Work.WorkKinds.Circuit(On(0, 0, 0.05), yaw, -1), 4 => Work.WorkKinds.Cabinet(foot, yaw),
                 6 => Work.WorkKinds.Machine("rack", foot, yaw, 4, 2), 7 => Work.WorkKinds.Machine("loader", foot, yaw, 6, 2), 8 => Work.WorkKinds.Machine("stalker", foot, yaw, 7, 2), 9 => Work.WorkKinds.Machine("rigger", foot, yaw, 8, 2),
+                FirstTray => Tray(Work.ServiceKinds.ForBattery(Robots.Payloads.SpareKind.Medium)), FirstTray + 1 => Tray(Work.ServiceKinds.ForRepair()),
+                FirstTray + 2 => Loads("spare_shells"), FirstTray + 3 => Loads("spare_belt"), FirstTray + 4 => Loads("spare_grenades"), FirstTray + 5 => Loads("spare_fuel"),
                 5 => Work.WorkKinds.Letter(On(0, 0.035, 0.18), turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitX, 0.7))), _ => Work.WorkKinds.Wall(foot, yaw, 1),
             });
             _benchNames.Add(BenchNames[i]);
@@ -99,7 +109,8 @@ public sealed partial class Mission
         var taken = new List<Vec2>();
         foreach (Station s in Stations)
         {
-            Vec2 at = Free(level, walk, taken) ?? FreeSpot(level, level.Spawn);
+            // (round a corner rather than on top of each other at the way in)
+            Vec2 at = Free(level, walk, taken) ?? Free(level, walk, taken, seen: false) ?? FreeSpot(level, level.Spawn);
             taken.Add(at);
             // its front (its y) to where the units come in
             double yaw = Math.Atan2(level.Spawn.Y - at.Y, level.Spawn.X - at.X) - Math.PI / 2 + s.Askew;
@@ -121,6 +132,8 @@ public sealed partial class Mission
                 foreach (Vec2 t in taken) ok &= (t - p).Length > apart;
                 // and nothing between it and them
                 for (double d = 0; d < r - 0.4 && ok && seen; d += 0.1) ok = !_terrain.SolidAt(new Vec3(level.Spawn.X + d * Math.Cos(a), level.Spawn.Y + d * Math.Sin(a), 0.2));
+                // (a breaker looks to where the units come in: one of them has to have room there)
+                if (ok && far == 5) ok = Spot(level, new Vec2(p.X - 0.55 * Math.Cos(a), p.Y - 0.55 * Math.Sin(a)), 0.3, 0.1, walk) is not null;
                 if (ok) return p;
             }
         return null;

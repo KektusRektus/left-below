@@ -639,12 +639,12 @@ public partial class TerminalView : Control
     /// <summary>The unit in front stands before a piece of work of the lab, and somebody who knows how sets about it.</summary>
     private void DemoWork(HopperDebugView h, string kind, double steps)
     {
-        if (h.Walker is not { } w || h.World.Works.FirstOrDefault(p => p.Kind == kind) is not { } p) return;
+        if (h.Walker is not { } w || h.World.Works.FirstOrDefault(p => p.Kind == kind || p.Name == kind) is not { } p) return;
         _hand.Scripted = true;
         if (_demoStep == 0 && h.World.Time > 1.5)
         {
             var o = p.Turn * LeftBelow.Sim.Numerics.Vec3.UnitY;
-            double front = kind switch { "wall" => 0.06 + 0.24, "circuit" => 0.055 + 0.13, "letter" => 0.18, "cabinet" => 0.5, _ => LeftBelow.Sim.Work.WorkKinds.Footprint(kind).Front + 0.16 } + w.Params.Chassis.BodySize.X / 2;
+            double front = kind switch { "wall" => 0.06 + 0.24, "circuit" => 0.055 + 0.13, "letter" => 0.18, "cabinet" => 0.5, _ when p.Service => 0.12, _ => LeftBelow.Sim.Work.WorkKinds.Footprint(kind).Front + 0.16 } + w.Params.Chassis.BodySize.X / 2;
             double yaw = System.Math.Atan2(-o.Y, -o.X);
             h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(p.At.X - front * System.Math.Cos(yaw), p.At.Y - front * System.Math.Sin(yaw)), yaw + 0.12);
             _demoStep = 1;

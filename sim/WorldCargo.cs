@@ -112,26 +112,14 @@ public sealed partial class World
         if (!w.Armed || w.Fallen || w.Airborne || w.Limp is not null) return "ARM: unit not upright";
         if (w.ArmJob is { } busy) return $"ARM: busy, {busy.What}";
         if (UsesOf(w, choice.Index).Find(choice.SameAs) is not { Unit: { } on } now || !At(w, now.Index, out Spare? it, out _)) return $"ARM: {choice.What} out of reach";
+        if (Unlearnt(now.Task) is not null) return Serve(w, choice);
         bool self = ReferenceEquals(on, w);
         string who = self ? "self" : now.What;
         double time = w.Params.Loadout.Arm!.Grab * (it!.Kind.Battery ? SwapTime : 1);
         w.ArmJob = new ArmJob(now.Task, now.What, -1, Time, Time + time, w.Position, on, on.Position)
         {
             At = self ? null : now.At,
-            Finish = () =>
-            {
-                bool dead = !CanRun(on);
-                double was = it.Left;
-                it.Into(on);
-                Report(new WorldEvent(Time, "patched", on.Position));
-                if (!it.Kind.Battery)
-                {
-                    if (it.Left < 0.5) w.Spares.Remove(it);
-                    return $"ARM: {it.Kind.Name} loaded, {who}, {was - it.Left:F0} pcs";
-                }
-                if (dead && on is { Integrity: > 0 } && on.Battery.Soc > 0.001 && on is not Robots.Hopper { Broken: true }) SetUpright(w, on); // (it starts again)
-                return $"ARM: battery changed, {who}, {on.Battery.Soc * 100:F0} %. Old one {it.Left * 100:F0} %";
-            },
+            Finish = () => Filled(w, it, on),
         };
         return it.Kind.Battery ? $"ARM: changing battery, {who}, {time:F0} s. Hold position" : $"ARM: loading {it.Kind.Name}, {who}, {time:F0} s. Hold position";
     }

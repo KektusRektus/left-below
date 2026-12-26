@@ -847,7 +847,11 @@ public partial class HopperDebugView : Node3D
         {
             void Add(string id, string what, string where, System.Func<string> act) => l.Add(new UnitAction(id, what, where, () => CommandReport = _link.SendCommand() ? act() : "Command lost, no link"));
             foreach (ArmOption a in _world.UsesOf(w, it.Place))
-                Add($"{a.Task} {_world.Units.ToList().IndexOf(a.Unit!)}", ActionMenuPanel.What(a), a.Away <= 0 ? "on board" : ActionMenuPanel.Where(a), () => _world.Use(w, a));
+            {
+                string id = $"{a.Task} {_world.Units.ToList().IndexOf(a.Unit!)}";
+                if (_world.Unlearnt(a.Task) is null) Add(id, ActionMenuPanel.What(a), a.Away <= 0 ? "on board" : ActionMenuPanel.Where(a), () => _world.Use(w, a));
+                Add(id + " by hand", ActionMenuPanel.What(a), ByHand(a), () => Serve(w, a));
+            }
             Add("drop", "put down", "ahead of the unit", () => _world.Drop(w, it.Place));
             l.Add(new UnitAction("back", "back", "basket", () => Open("")));
             return l;
@@ -856,6 +860,19 @@ public partial class HopperDebugView : Node3D
         foreach (Heap h in all) l.Add(new UnitAction(h.Id, h.Label, h.Weight, () => Open(h.Id)));
         l.Add(new UnitAction("back", "back", all.Count == 0 ? "basket empty" : "actions", () => { if (Actions().Count > 0) Open(null); }));
         return l;
+    }
+
+    /// <summary>How far its operator has practised what the arm could learn to do by itself.</summary>
+    private string ByHand(ArmOption a) => _world.Unlearnt(a.Task) is { } still ? $"by hand, practice {System.Math.Min(still.Done, still.Of)}/{still.Of}" : "by hand";
+
+    /// <summary>A unit holds out its tray, and the arm is in the operator's hand.</summary>
+    private string Serve(WalkerRobot w, ArmOption a)
+    {
+        CloseMenu();
+        StopNavigation();
+        string said = _world.Serve(w, a);
+        if (w.Hand is { } h) (_handAim, HandTool) = (h.Wanted, h.Tool);
+        return said;
     }
 
     private List<UnitAction> Actions()
@@ -875,7 +892,11 @@ public partial class HopperDebugView : Node3D
             else if (w.Towing is { } o) Add("drop", "release " + World.NameOf(o), "end tow", () => _world.UseArm(w));
             else if (w.ArmJob is { } j) Add("stop", "stop arm", "abort " + j.What, () => _world.UseArm(w));
             else if (!w.Airborne) foreach (ArmOption a in _world.ArmOptions(w))
-                Add($"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}", ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
+            {
+                string id = $"{a.Task} {a.Index} {(a.Unit is null ? 0 : _world.Units.ToList().IndexOf(a.Unit))}";
+                if (_world.Unlearnt(a.Task) is null) Add(id, ActionMenuPanel.What(a), ActionMenuPanel.Where(a), () => _world.UseArm(w, a));
+                if (World.FirmwareOf(a.Task) is not null) Add(id + " by hand", ActionMenuPanel.What(a), ByHand(a), () => Serve(w, a));
+            }
         }
         if (_host.Run.AtSource(Member)) Add("source", "identify source", "transmitter", () => _host.Run.Trace(Member));
         if (_walker is { Armed: true, Fallen: false, Airborne: false, Params.Loadout.Arm: not null, Hand: null, ArmJob: null, Towing: null })

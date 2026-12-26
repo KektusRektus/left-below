@@ -357,6 +357,7 @@ public sealed partial class GuidedHand
                 if (p.Out != was)
                 {
                     w.Version++;
+                    p.Pulled |= p.Out > 0.8 * p.Travel;
                     if (p.Stays && (was <= 0.8 * p.Travel) != (p.Out <= 0.8 * p.Travel)) heard(new Sound(p.Role == PartRole.Drawer ? "drawer" : "isolator", Tip, 0.4));
                 }
             }
@@ -372,7 +373,11 @@ public sealed partial class GuidedHand
         p.At = Tip + _carry;
         w.Version++;
         Vec3 f = Velocity * (-10 * Math.Min(1, (p.Loot?.Mass ?? 0.2) * 2)); // it is something to carry
-        if (p.Lead is { } lead && w.World(lead) - p.At is var back && back.Length > 0.22) f += back * (400 * (1 - 0.22 / back.Length));
+        if (p.Lead is not null && w.LeadOf(p) - p.At is var back && back.Length > 0.22) f += back * (400 * (1 - 0.22 / back.Length));
+        // (any free place of its kind will do: the nearest)
+        if (p.Fits.Length > 0)
+            foreach (WorkPart o in w.Parts)
+                if (o.Fits == p.Fits && !ReferenceEquals(o, p) && o.State != PartState.Plugged && (w.World(o.Socket!.Value) - p.At).Length < (w.World(p.Socket!.Value) - p.At).Length - 0.005) (o.Socket, p.Socket) = (p.Socket, o.Socket);
         if (p.Socket is not { } s || !w.Clear(p.SocketBehind)) return f;
         Vec3 to = w.World(s) - p.At;
         if (to.Length < 0.045) f += to * 150;

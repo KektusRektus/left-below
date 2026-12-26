@@ -154,7 +154,7 @@ public sealed partial class World
         int first = l.Count;
         foreach (Work.WorkPiece w in _works)
         {
-            if (w.Finished || (w.Middle - from).Length >= far) continue;
+            if (w.Finished || w.Rails is not null || (w.Middle - from).Length >= far) continue;
             var (c, half) = Work.WorkKinds.Bounds(w);
             l.Add(Target.Box(Sighting.Work, w.World(c), half, w.Turn) with { Of = Work.WorkKinds.SortOf(w.Kind) });
         }

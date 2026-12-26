@@ -20,7 +20,7 @@ public partial class MissionPanel : VBoxContainer
         _state = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
         AddChild(_state);
         AddChild(_salvage = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink));
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 20; i++)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -60,15 +60,17 @@ public partial class MissionPanel : VBoxContainer
         var (items, value) = run.Loaded;
         _salvage.Visible = items > 0 || run.Hauled.Count > 0;
         _salvage.Text = items > 0 && run.Hauled.Count > 0 ? $"SALVAGE {value:F0} · DELIVERED {run.HauledValue:F0}" : items > 0 ? $"SALVAGE {value:F0}" : $"DELIVERED {run.HauledValue:F0}";
+        // (the test lab has a long list: a line for each is enough)
+        bool many = m.Objectives.Count > 8;
         for (int i = 0; i < _rows.Count; i++)
         {
             var (box, text, bar, note) = _rows[i];
             bool used = i < System.Math.Max(1, m.Objectives.Count);
-            _lines[i].Row.Visible = _lines[i].BarRow.Visible = used;
+            (_lines[i].Row.Visible, _lines[i].BarRow.Visible) = (used, used && !many);
             if (i >= m.Objectives.Count) { text.Text = "…"; continue; }
             Objective o = m.Objectives[i];
             box.Text = o.Done ? "[x]" : "[ ]";
-            text.Text = o.Text;
+            text.Text = many && o.Done ? $"{o.Text} · {o.Note}" : o.Text;
             text.AddThemeColorOverride("font_color", o.Done ? TerminalStyle.Muted : TerminalStyle.Ink);
             bar.Value = o.Progress;
             note.Text = o.Note.ToUpperInvariant();

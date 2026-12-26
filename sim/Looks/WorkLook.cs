@@ -84,10 +84,11 @@ public static class WorkLook
                 if (p.Role == PartRole.Block) s.Add(WorkModels.Of("brickwork", "rubble"), w.World(new Vec3(0, -w.Side * 0.46, 0)), w.Turn);
                 continue;
             }
+            if (p.Sinks && p.State == PartState.Plugged) continue;
             var (at, turn) = w.Where(p);
             s.Add(WorkModels.Of(p.Model.File, p.Model.Body), at, turn);
-            if (p.Lead is not { } lead) continue;
-            Vec3 a = w.World(lead), b = at - turn * new Vec3(0, 0.004, 0);
+            if (p.Lead is null) continue;
+            Vec3 a = w.LeadOf(p), b = at - turn * new Vec3(0, 0.004, 0);
             double slack = Math.Max(0, 0.16 - (a - b).Length) * 0.5;
             Vec3 last = a;
             for (int i = 1; i <= 8; i++)
@@ -98,6 +99,8 @@ public static class WorkLook
                 last = q;
             }
         }
+        if (w.Rails is { } to)
+            foreach (int side in new[] { -1, 1 }) s.AddRod(w.World(new Vec3(side * 0.07, -0.055, 0.006)), w.World(to + new Vec3(side * 0.05, 0, 0)), 0.004, Bright);
         for (int i = 0; i < w.Joints.Count; i++) Add(s, w, w.Joints[i], i, lit);
         foreach (Bit b in w.Bits) s.Add(WorkModels.Of(b.Model.File, b.Model.Body), b.At, b.Turn);
         return s;
