@@ -155,7 +155,12 @@ times) and bought the update in the tech tree. Until then the list says "by hand
 loud, and the operator can look after other units meanwhile. A quick run and the test lab have every update.
 
 **Boxes in the camera picture.** What an arm can work on has a dashed box, a full one when this unit has the arm for it; beside it stands what is missing.
-The wall scanner (`wallradar`) writes WALL, thickness, bars, WEAK, ROOM BEHIND and OBJECT BEHIND among the instruments, from closer than 0.9 m.
+The wall scanner (`wallradar`) writes WALL, thickness, bars, WEAK, ROOM BEHIND, ROCK BEHIND and OBJECT BEHIND among the instruments, from closer than 0.9 m, up to
+125 cm deep.
+
+**Cutting walls** (`WorldCuts`). The saw goes through every concrete wall that has a room behind it, up to 125 cm. Park about 25 cm from it, as square as you can, R,
+manual control: a red line shows the block. One metre of wall must be flat and clear. The list says "concrete wall"; with the scanner also how thick it is or that
+there is only rock. Without it the first finished cut tells, and that place is done for. Bricked-up doorways are weak places: 48 s by itself, the usual 75 cm of concrete 80 s.
 
 **Test lab** (main menu, T; `--lab`): one hall with four breakers, one of everything else and a tray of each kind, no hostiles, four units with an arm each (TAB). A thing that
 was done is put back after six seconds when nobody stands before it. Each shows the best time. T starts it all again.

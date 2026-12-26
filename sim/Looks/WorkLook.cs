@@ -81,9 +81,13 @@ public static class WorkLook
         {
             if (p.State == PartState.Gone)
             {
-                if (p.Role == PartRole.Block) s.Add(WorkModels.Of("brickwork", "rubble"), w.World(new Vec3(0, -w.Side * 0.46, 0)), w.Turn);
+                if (p.Role != PartRole.Block) continue;
+                if (!w.Plain) s.Add(WorkModels.Of("brickwork", "rubble"), w.World(new Vec3(0, -w.Side * 0.46, 0)), w.Turn);
+                else // all along the way through, and a little beyond
+                    for (double y = w.Thick / 2; y > -w.Thick / 2 - 0.4; y -= 0.42) s.Add(WorkModels.Of("wallcut", "rubble"), w.World(new Vec3(0, w.Side * (y - 0.2), 0)), w.Turn * Mat3.FromYawPitchRoll(Math.Round(y / 0.42) % 2 == 0 ? 0 : Math.PI, 0, 0));
                 continue;
             }
+            if (p.Model.File is null) continue; // (it looks like the wall it is in)
             if (p.Sinks && p.State == PartState.Plugged) continue;
             var (at, turn) = w.Where(p);
             s.Add(WorkModels.Of(p.Model.File, p.Model.Body), at, turn);
@@ -192,7 +196,7 @@ public static class WorkLook
         bool flat = Math.Abs(along.X) > 0.5;
         foreach (int side in w.TwoSided ? new[] { 1, -1 } : new[] { 1 })
         {
-            Vec3 at = new(j.At.X, side * 0.0665, j.At.Z);
+            Vec3 at = new(j.At.X, side * (w.Thick / 2 + 0.0065), j.At.Z);
             s.AddStrip(w.World(at), flat ? new Vec3(0.075, 0.002, 0.055) : new Vec3(0.055, 0.002, 0.075), w.Turn, Dark);
             at += new Vec3(0, side * 0.004, 0);
             double gap = j.Done ? 0.008 : 0;

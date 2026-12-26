@@ -45,6 +45,8 @@ public partial class LevelDebugView : Node3D
         public double Accumulator;
         /// <summary>So many of the terrain's pieces have been drawn.</summary>
         public int Prims;
+        /// <summary>The walls of the building, and which piece of the terrain each one is: a saw changes them.</summary>
+        public readonly List<(int Index, MeshInstance3D Node, Prim Was)> Walls = new();
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
         /// <summary>Its closed places.</summary>
@@ -185,14 +187,17 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) ShowStray(f);
         // what an arm has put down since, what came down from the ceiling
         foreach (Storey f in _storeys)
+        {
+            if (f.Prims < f.Site.Level.Terrain.Prims.Count) Recut(f);
             for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
-                if (p.Kind is not ("salvage" or "rubble" or "rebar") || BuildPrim(p) is not { } put) continue;
+                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "wall") || BuildPrim(p) is not { } put) continue;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
             }
+        }
         foreach (Storey f in _storeys)
             if (f.Root.Visible) f.Targets.Show(_run.Told(f.Site), _run.NotesSeen(f.Site), _hopper is { Station.LastFrame: { } here } h && ReferenceEquals(h.Site, f.Site) ? here.Position : null, delta);
         if (!Filmed) return;
@@ -206,6 +211,23 @@ public partial class LevelDebugView : Node3D
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
             if (f.Root.Visible) foreach (RemainsView r in f.Dead) r.Refresh();
+    }
+
+    /// <summary>What a saw left of a wall takes the place of the whole of it.</summary>
+    private void Recut(Storey f)
+    {
+        for (int i = 0; i < f.Walls.Count; i++)
+        {
+            var (index, node, was) = f.Walls[i];
+            Prim now = f.Site.Level.Terrain.Prims[index];
+            if (ReferenceEquals(now, was) || BuildPrim(now) is not { } put) continue;
+            f.Root.AddChild(TrueLayer.Put(put));
+            put.Visible = node.Visible;
+            f.Truth.Remove(node);
+            f.Truth.Add(put);
+            node.QueueFree();
+            f.Walls[i] = (index, put, now);
+        }
     }
 
     private void ShowStray(Storey f)
@@ -555,11 +577,13 @@ public partial class LevelDebugView : Node3D
         f.Root.AddChild(TrueLayer.Put(field));
         f.Truth.Add(field);
         f.Prims = level.Terrain.Prims.Count;
-        foreach (Prim p in level.Terrain.Prims)
+        for (int i = 0; i < level.Terrain.Prims.Count; i++)
         {
+            Prim p = level.Terrain.Prims[i];
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             f.Root.AddChild(TrueLayer.Put(mi));
+            if (p.Kind == "wall") f.Walls.Add((i, mi, p));
             if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);

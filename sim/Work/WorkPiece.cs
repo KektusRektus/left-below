@@ -229,6 +229,14 @@ public sealed class WorkPiece
     /// <summary>What it works on besides itself, by index (a door), -1: nothing.</summary>
     public int Of { get; init; } = -1;
 
+    /// <summary>A wall: how thick it is [m], how fast a saw goes through it (1: as usual), and whether it is a piece of the building
+    /// itself, which looks like the rest of it, not something bricked up.</summary>
+    public double Thick { get; init; }
+    public double Ease { get; init; } = 1;
+    public bool Plain { get; init; }
+    /// <summary>There is nothing but rock behind it: the first slit that is through shows that.</summary>
+    public bool Blind { get; init; }
+
     public Vec3 Middle => At + Turn * Centre;
     /// <summary>Counts up whenever something of it changes its look.</summary>
     public int Version { get; internal set; }

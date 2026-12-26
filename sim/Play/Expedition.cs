@@ -338,15 +338,29 @@ public sealed partial class Expedition
         double near = 0.9;
         foreach (Mission.Switch s in u.Site.Mission.Switches)
             if ((s.On && s.Lever.Params.Latches, MathUtil.Hypot(w.Position.X - s.At.X, w.Position.Y - s.At.Y)) is (false, var d) && d < near) (near, to) = (d, s.Lever.Pin);
-        if (u.Site.World.WorkBefore(w, near + 0.35) is { } piece) to = piece.Middle;
-        return u.Site.World.Lead(w, to);
+        World world = u.Site.World;
+        Work.WorkPiece? piece = world.WorkBefore(w, near + 0.35);
+        // (a saw works on the wall it stands before, not on something further along it)
+        if (w.Hand is null && world.WallBefore(w) is { } wall && (piece is null || MathUtil.Hypot(piece.At.X - w.Position.X, piece.At.Y - w.Position.Y) > (wall.At with { Z = w.Position.Z } - w.Position).Length + 0.35)) piece = world.StartOn(w);
+        if (piece is not null) to = piece.Middle;
+        return world.Lead(w, to);
     }
 
     /// <summary>What there is before a unit for its arm to work on (null: nothing), and how far its operator has practised it.</summary>
     public string? WorkBy(TeamUnit u)
     {
-        if (u.Robot is not WalkerRobot w || u.Site.World.WorkBefore(w, 1.25) is not { } p) return null;
-        return Untaught(p.Kind) is { } still ? $"{p.Name}, practice {Math.Min(still.Done, still.Of)}/{still.Of}" : p.Name;
+        if (u.Robot is not WalkerRobot w) return null;
+        string name, kind;
+        if (u.Site.World.WorkBefore(w, 1.25) is { } p) (name, kind) = (p.Name, p.Kind);
+        else if (u.Site.World.WallBefore(w) is { } wall)
+        {
+            // (what is behind it only its scanner knows)
+            bool scans = w.Params.Loadout.Has(Robots.Payloads.InstrumentKind.WallRadar);
+            if (scans && wall.Blind) return "concrete wall, solid rock behind";
+            (name, kind) = (scans ? $"concrete wall, {wall.Thick * 100:F0} cm" : "concrete wall", "wall");
+        }
+        else return u.Site.World.AtWall(w) ? "wall: 1 m of it must be clear" : null;
+        return Untaught(kind) is { } still ? $"{name}, practice {Math.Min(still.Done, still.Of)}/{still.Of}" : name;
     }
 
     // ---------------------------------------------------------------- what arms do by themselves

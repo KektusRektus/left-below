@@ -1204,6 +1204,21 @@ def brickwork():
 
 
 @part
+def wallcut():
+    """What is left of a block of concrete that went to pieces: flat, 740 x 420, from the middle of the floor under it."""
+    b = Body()
+    rnd = random.Random(5)
+    for k in range(34):
+        l = rnd.choice((45, 60, 90, 130))
+        p = Body().box(rnd.choice(("concrete", "concrete", "mortar", "grey")), (0, 0, 0), (l, rnd.uniform(0.5, 0.9) * l, rnd.uniform(18, 40)), 5)
+        b.put(p, at=(rnd.uniform(-330, 330), rnd.uniform(-180, 180), rnd.uniform(6, 16)), turns=(("x", rnd.uniform(-20, 20)), ("y", rnd.uniform(-16, 16)), ("z", rnd.uniform(0, 180))))
+    for k in range(3):
+        x, y = rnd.uniform(-220, 100), rnd.uniform(-130, 130)
+        b.pipe("rust", [(x, y, 14), (x + 70, y + 12, 32), (x + 150, y - 25, 12)], 6, 6)
+    save("wallcut", {"rubble": b})
+
+
+@part
 def wallscan():
     """The wall scanner: a flat antenna box with a wheel, the front along -y as with every small part."""
     b = Body()

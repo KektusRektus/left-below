@@ -22,7 +22,7 @@ public static class Datasheet
             case PartCatalogue.Laser: Far(new LaserParams().MaxRange); break;
             case "sonar": Far(4); break;
             case "rangefinder": Far(40); break;
-            case "wallradar": Say("Works to 0.9 m"); Say("Sees 60 cm into a wall"); break;
+            case "wallradar": Say("Works to 0.9 m"); Say("Sees 125 cm into a wall"); break;
             case PartCatalogue.Sounder: Far(new SounderParams().Range); Heard(new SounderParams().HeardRange); Say($"Recharge {new SounderParams().Recharge:0.#} s"); break;
             case PartCatalogue.Strobe: Far(new Robots.HopperParams().StrobeRange); break;
             case PartCatalogue.Decoy: Say($"Calls for {World.DecoyTime:0} s"); Say($"Lures from {World.DecoyRange:0} m"); break;

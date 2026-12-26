@@ -24,7 +24,7 @@ public class WorkPlannerTests(ITestOutputHelper o)
     [InlineData(3)]
     public void Bunkers_have_work_for_an_arm_and_everything_can_be_got_at(int part)
     {
-        int machines = 0, walls = 0, chambers = 0, circuits = 0, floors = 0;
+        int machines = 0, walls = 0, chambers = 0, circuits = 0, hidden = 0, floors = 0;
         for (int seed = part * 6 + 1; seed <= part * 6 + 6; seed++)
         {
             PlaySetup s = Setup(seed);
@@ -60,12 +60,21 @@ public class WorkPlannerTests(ITestOutputHelper o)
                 else if (w.Kind == "circuit")
                 {
                     circuits++;
-                    Assert.Equal(DoorLock.Powered, l.Doors[w.Of].Lock);
+                    Door d = l.Doors[w.Of];
+                    Assert.Equal(DoorLock.Powered, d.Lock);
+                    // the open door does not stand before it
+                    DoorPlanner.Set(l.Terrain, d, Door.Open);
+                    bool free = true;
+                    for (double x = -0.1; x < 0.11; x += 0.05)
+                        for (double v = 0.075; v < 0.3; v += 0.02) free &= !l.Terrain.SolidAt(p.World(new Vec3(x, v, 0.2)));
+                    if (!free) hidden++;
+                    DoorPlanner.Set(l.Terrain, d, Door.Shut);
                 }
                 else machines++;
             }
         }
-        o.WriteLine($"> {floors} floors: {machines} machines, {walls} walls ({chambers} chambers), {circuits} circuits");
+        o.WriteLine($"> {floors} floors: {machines} machines, {walls} walls ({chambers} chambers), {circuits} circuits, {hidden} behind an open door");
+        Assert.Equal(0, hidden);
         Assert.True(machines >= 1.5 * floors && walls >= 0.6 * floors && circuits >= 0.4 * floors);
     }
 

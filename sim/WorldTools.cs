@@ -138,6 +138,7 @@ public sealed partial class World
             Try(new Vec3(d.At.X, d.At.Y, s.Z) + across * u, open ? 0.35 : 0.05, open ? ArmTask.CloseDoor : ArmTask.OpenDoor, "door", i);
         }
         for (int i = 0; i < _works.Count; i++) if (JobOf(arm, _works[i]) is { } job && Knows(_works[i].Kind)) Try(Before(_works[i], s), 0.1, job, _works[i].Name, i);
+        if (Knows("wall") && WallBefore(w) is { } wall) Try(wall.Face, 0.3, ArmTask.Demolish, "concrete wall", AnyWall);
         foreach (Robots.IRobot o in _units)
         {
             if (ReferenceEquals(o, w) || !arm.Helps) continue;
@@ -195,12 +196,17 @@ public sealed partial class World
         if (now is null) return choice is null ? "ARM: nothing in reach" : $"ARM: {choice.What} out of reach";
         if (Unlearnt(now.Task) is not null) return Serve(w, now);
         (ArmTask task, string what, int index) = (now.Task, now.What, now.Index);
+        if (index == AnyWall)
+        {
+            if (WallBefore(w) is not { } wall) return "ARM: wall out of reach";
+            index = _works.IndexOf(Mark(wall));
+        }
         double time;
         switch (task)
         {
             case ArmTask.OpenDoor:
                 DoorLock how = _doors[index].Door.Lock;
-                if (how == DoorLock.Powered) return "ARM: door has no power. Its circuit is beside it";
+                if (Unpowered(_doors[index])) return "ARM: door has no power. Its circuit is beside it";
                 if (how == DoorLock.Welded) return "ARM: door welded. Breaching charge required";
                 time = arm.Turn * (how == DoorLock.Rusted ? 4 : 1);
                 if (how == DoorLock.Rusted) what = "rusted door";
@@ -353,6 +359,14 @@ public sealed partial class World
         }
     }
 
+    /// <summary>Its magnet holds it: nobody has put its circuit right yet.</summary>
+    private bool Unpowered(DoorState d)
+    {
+        if (d.Door.Lock != DoorLock.Powered) return false;
+        int of = _doors.IndexOf(d);
+        return _works.Exists(w => w.Kind == "circuit" && w.Of == of && !w.Finished);
+    }
+
     private bool InTheWay(DoorState d)
     {
         foreach (Robots.IRobot r in _units) if (MathUtil.Hypot(r.Position.X - d.Door.At.X, r.Position.Y - d.Door.At.Y) < d.Door.Width * 0.7) return true;
@@ -366,6 +380,16 @@ public sealed partial class World
         DoorPlanner.Set(_ground!, d.Door, state);
         foreach (int c in d.Door.Cells) _site!.Open[c] = state is Door.Open or Door.Blown;
         _site!.Changed();
+        // (a door that is open, whatever opened it, has no use for its circuit any more, and may stand before it)
+        if (state == Door.Shut || d.Door.Lock != DoorLock.Powered) return;
+        int of = _doors.IndexOf(d);
+        foreach (Work.WorkPiece w in _works) if (w.Of == of) Retire(w);
+    }
+
+    /// <summary>The circuit of a door that is no longer shut: nothing to do on it.</summary>
+    private void Retire(Work.WorkPiece w)
+    {
+        if (w.Kind == "circuit" && !w.Finished && w.Of >= 0 && w.Of < _doors.Count && _doors[w.Of].State != Door.Shut) (w.Finished, w.Version) = (true, w.Version + 1);
     }
 
     // ---------------------------------------------------------------- charges
@@ -453,7 +477,7 @@ public sealed partial class World
         foreach (DoorState d in _doors)
             if (d.State == Door.Shut && Sees(new Vec3(d.Door.At.X, d.Door.At.Y, 0.62), 2.5, 0.35))
                 found.Add(new Protocol.Find(Protocol.FindKind.Door, r.TransposeMultiply(d.Door.At - w.Position), (int)d.Door.Lock,
-                    d.Door.Lock switch { DoorLock.Shut => "door", DoorLock.Rusted => "door, rusted in", DoorLock.Powered => "door, no power", _ => "door, welded" }));
+                    d.Door.Lock switch { DoorLock.Shut => "door", DoorLock.Rusted => "door, rusted in", DoorLock.Powered => Unpowered(d) ? "door, no power" : "door", _ => "door, welded" }));
         return found;
     }
 }

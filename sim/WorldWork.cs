@@ -140,10 +140,12 @@ public sealed partial class World
         foreach (WorkPiece w in _works)
         {
             if (!w.Finished && w.Complete()) Finish(w);
+            if (!w.Finished && w.Blind) Probe(w);
             if (w.Moving) Move(w, dt);
         }
         if (Time - _coreClock < 0.5) return;
         _coreClock = Time;
+        Unmark();
         for (int i = 0; i < _things.Count; i++) if (_things[i].Dead && _cored.Add(_things[i])) DropCore(_things[i], i);
     }
 
@@ -170,7 +172,7 @@ public sealed partial class World
         {
             if (p.State is not (PartState.Falling or PartState.Stowing or PartState.Returning)) continue;
             any = true;
-            if (p.State == PartState.Falling) { if (p.Role is PartRole.Block or PartRole.Bystander) Topple(w, p, dt); else Fall(w, p, dt); continue; }
+            if (p.State == PartState.Falling) { if (w.Plain) Crumble(w, p); else if (p.Role is PartRole.Block or PartRole.Bystander) Topple(w, p, dt); else Fall(w, p, dt); continue; }
             double k = Math.Min(1, (Time - p.Since) / (p.State == PartState.Stowing ? StowTime : ReturnTime));
             Vec3 to = p.To!();
             double ease = k * k * (3 - 2 * k);
@@ -288,7 +290,7 @@ public sealed partial class World
         foreach (WorkPart p in w.Parts)
         {
             if (p.Role != PartRole.Block || p.State != PartState.Seated) continue;
-            (p.State, w.Moving) = (PartState.Falling, true);
+            (p.State, p.Since, w.Moving) = (PartState.Falling, Time, true);
             // away from whoever cut it
             WalkerRobot? near = null;
             foreach (WalkerRobot r in _walkers) if (r.Params.Loadout.Arm is not null && (near is null || (r.Position - w.At).Length < (near.Position - w.At).Length)) near = r;
@@ -335,7 +337,7 @@ public sealed partial class World
     /// <summary>A blast opens what is thin enough.</summary>
     private void BlowOpen(WorkPiece w, Vec3 at, double reach)
     {
-        if (w.Kind != "wall" || w.Finished) return;
+        if (w.Kind != "wall" || w.Finished || w.Plain) return;
         Vec3 l = w.Local(at);
         double across = Math.Max(0, Math.Abs(l.X) - WorkKinds.BlockWide / 2);
         if (MathUtil.Hypot(across, l.Y) > reach) return;
@@ -390,18 +392,14 @@ public sealed partial class World
     /// and more, or have solid ground behind them.</summary>
     internal Protocol.WallReading ScanWall(Vec3 eye, Vec3 dir, Rng rng)
     {
-        const double near = 0.9, deep = 0.60, step = 0.01;
+        const double near = 0.9;
         if (Terrain.RayAll(eye, dir, near, null) is not { } hit || Math.Abs(hit.Normal.Z) > 0.6 || hit.Material is not (Levels.Materials.Concrete or Levels.Materials.Brick)) return new(double.PositiveInfinity, null, 0, false, false);
         double far = hit.T + 0.004 * rng.NextGaussian();
-        double thick = 0;
-        while (thick < deep && Terrain.SolidAt(eye + dir * (hit.T + thick + step / 2))) thick += step;
-        Vec3 beyond = eye + dir * (hit.T + thick + 0.30);
-        WorkPiece? weak = _works.Find(w => w.Kind == "wall" && !w.Finished && Math.Abs(w.Local(eye + dir * (hit.T + 0.05)).Y) < 0.08 && Math.Abs(w.Local(eye + dir * hit.T).X) < WorkKinds.WallWide / 2);
-        // (what the building ends with has nothing but rock behind it)
-        if (thick >= deep || weak is null && _site is { } level && !level.IsOpen(beyond.X, beyond.Y)) return new(far, null, -1, false, false);
+        WorkPiece? weak = _works.Find(w => w.Kind == "wall" && !w.Finished && !w.Plain && Math.Abs(w.Local(eye + dir * (hit.T + 0.05)).Y) < 0.08 && Math.Abs(w.Local(eye + dir * hit.T).X) < WorkKinds.WallWide / 2);
+        if ((weak?.Thick ?? Through(eye + dir * hit.T, dir)) is not { } thick) return new(far, null, -1, false, false);
         int bars = -1;
         if (weak is not null) { bars = 0; foreach (Joint j in weak.Joints) if (j.Kind == JointKind.Bar && !j.Done) bars++; }
-        bool behind = Terrain.RayAll(eye + dir * (hit.T + thick + 0.005), dir, 0.45, null) is not null;
+        bool behind = Terrain.RayAll(eye + dir * (hit.T + thick + 0.01), dir, 0.45, null) is not null;
         return new(far, Math.Max(0.01, thick + 0.006 * rng.NextGaussian()), bars, true, behind);
     }
 
@@ -456,6 +454,7 @@ public sealed partial class World
     private void Complete(WalkerRobot by, WorkPiece w)
     {
         w.Automatic = true;
+        if (w.Blind) { (w.Joints[0].Done, w.Joints[0].Progress) = (true, 1); Array.Fill(w.Joints[0].Cut, 1); return; }
         foreach (Joint j in w.Joints) { (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
         by.ArmReport = w.Kind switch { "wall" => "Wall open", "circuit" => "Circuit closed. Door opening", _ => $"ARM: {w.Name} dismantled" };
         foreach (WorkPart p in w.Parts)
@@ -477,6 +476,7 @@ public sealed partial class World
     private List<WorkState> KeepWorks()
     {
         var l = new List<WorkState>();
+        KeepCuts(l);
         foreach (var (_, s) in _cores) l.Add(new WorkState(s.Key + ":" + s.Kind, new[] { s.At.X, s.At.Y, s.At.Z, s.Yaw, s.Seed })); // (first where it is, then how far)
         foreach (WorkPiece w in _works) if (w.Key.Length > 0 && w.Touched) l.Add(new WorkState(w.Key, w.Keep()));
         return l;
@@ -486,6 +486,7 @@ public sealed partial class World
     {
         foreach (WorkState s in l)
         {
+            if (RecallCut(s)) continue;
             if (s.Key.Split(':') is [var key, var kind] && s.Did.Count == 5)
             {
                 var spec = new WorkSpec($"old{key}", kind, new Vec3(s.Did[0], s.Did[1], s.Did[2]), s.Did[3], (int)s.Did[4], 1, 0, Array.Empty<int>());
@@ -497,6 +498,8 @@ public sealed partial class World
             w.Recall(s.Did);
             WorkSolids.Settle((Terrain)Terrain, w);
             foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Block && p.State != PartState.Seated) Opened(w);
+            w.Finished |= w.Blind && w.Joints[0].Done;
+            Retire(w);
         }
     }
 }

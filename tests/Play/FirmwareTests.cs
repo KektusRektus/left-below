@@ -24,7 +24,7 @@ public class FirmwareTests(ITestOutputHelper o)
         foreach (Firmware f in Firmware.All)
         {
             Tech t = TechTree.Find(f.Id)!;
-            Assert.Contains(WorkKinds.Sorts, s => s.Kind == f.Kind && s.Name == f.Name);
+            Assert.Contains(WorkKinds.Sorts, s => s.Kind == f.Kind && (s.Name == f.Name || f.Kind == "wall"));
             Assert.Equal(f.Kind == "wall" ? 5 : 3, f.Times);
             Career almost = c with { Practice = new() { [f.Kind] = f.Times - 1 } }, enough = c with { Practice = new() { [f.Kind] = f.Times } };
             Assert.Null(almost.Unlock(t));

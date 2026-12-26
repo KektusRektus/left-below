@@ -268,7 +268,7 @@ public sealed partial class GuidedHand
             double push = stiff * over;
             f += (on.Out * drop - e * q) * (push / r);
             pressed += push;
-            if (Spin > 0.55) on.Cut[i] = Math.Min(1, on.Cut[i] + Params.Bite * push * Spin / (piece * on.Deep) * dt);
+            if (Spin > 0.55) on.Cut[i] = Math.Min(1, on.Cut[i] + Params.Bite * w.Ease * push * Spin / (piece * on.Deep) * dt);
         }
         // the hub, or what is under the weld
         double most = on.Deep * room + 0.003;

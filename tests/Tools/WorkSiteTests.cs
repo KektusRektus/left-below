@@ -121,6 +121,26 @@ public class WorkSiteTests(ITestOutputHelper o)
             site.World.Run(3);
             Assert.Equal(Door.Open, site.World.Doors[p.Of].State);
             o.WriteLine($"> seed {seed}: door {p.Of} open");
+            // shut again, it opens like any other: it has its current back
+            w.Hand?.Leave();
+            site.World.Run(3);
+            var mid = new Vec2(d.At.X, d.At.Y);
+            Vec2 along = d.AlongX ? new(1, 0) : new(0, 1);
+            int side = Math.Sign((w.Position.X - mid.X) * along.X + (w.Position.Y - mid.Y) * along.Y);
+            void Use(ArmTask t)
+            {
+                w.Reset(mid + along * (side * (t == ArmTask.CloseDoor ? 0.75 : 0.45)), Math.Atan2(-along.Y * side, -along.X * side));
+                site.World.Run(0.4);
+                string said = site.World.UseArm(w, site.World.ArmOptions(w).First(a => a.Task == t));
+                Assert.StartsWith(t == ArmTask.CloseDoor ? "ARM: closing door" : "ARM: opening door", said);
+                site.World.Run(5);
+                w.Reset(mid + along * (side * 1.4), 0); // (a door does not shut on anybody)
+                site.World.Run(3);
+            }
+            Use(ArmTask.CloseDoor);
+            Assert.Equal(Door.Shut, site.World.Doors[p.Of].State);
+            Use(ArmTask.OpenDoor);
+            Assert.Equal(Door.Open, site.World.Doors[p.Of].State);
             return;
         }
         Assert.Fail("no circuit in 40 bunkers");

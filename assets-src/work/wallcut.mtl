@@ -1,0 +1,8 @@
+newmtl concrete#a39f96
+Kd 0.639 0.624 0.588
+newmtl grey#7d8288
+Kd 0.490 0.510 0.533
+newmtl mortar#8b8780
+Kd 0.545 0.529 0.502
+newmtl rust#6b3e26
+Kd 0.420 0.243 0.149

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Numerics;
@@ -14,13 +15,17 @@ public static class WorkSolids
     public static (int[] Fixed, int[][] Parts) Lay(Terrain t, WorkPiece w)
     {
         var l = new List<int>();
-        foreach (var (at, size) in w.Solids) l.Add(t.AddDrawn(w.World(at), size, w.Turn, w.Stuff, Kind));
+        // (a piece of the building is a wall like the others: upright boxes)
+        int Add(Vec3 at, Vec3 size, Mat3 turn) => w.Plain
+            ? t.AddBox(at, new Vec3(Math.Abs(turn.M00) * size.X + Math.Abs(turn.M01) * size.Y, Math.Abs(turn.M10) * size.X + Math.Abs(turn.M11) * size.Y, size.Z), w.Stuff, "wall")
+            : t.AddDrawn(at, size, turn, w.Stuff, Kind);
+        foreach (var (at, size) in w.Solids) l.Add(Add(w.World(at), size, w.Turn));
         var parts = new int[w.Parts.Count][];
         for (int i = 0; i < parts.Length; i++)
         {
             WorkPart p = w.Parts[i];
             parts[i] = new int[p.Solids.Length];
-            for (int k = 0; k < parts[i].Length; k++) parts[i][k] = t.AddDrawn(Home(w, p, k), p.Solids[k].Size, w.Turn * p.Turned, w.Stuff, Kind);
+            for (int k = 0; k < parts[i].Length; k++) parts[i][k] = Add(Home(w, p, k), p.Solids[k].Size, w.Turn * p.Turned);
         }
         return (l.ToArray(), parts);
     }
@@ -54,7 +59,7 @@ public static class WorkSolids
         foreach (WorkPart p in w.Parts)
             for (int k = 0; k < p.Prims.Length; k++)
             {
-                Vec3 home = Home(w, p, k), want = (p.Role == PartRole.Bystander && k == 1 ? p.State == PartState.Lying : p.State == PartState.Seated) ? home : home with { Z = DoorPlanner.Parked };
+                Vec3 home = Home(w, p, k), want = (p.Role == PartRole.Bystander && k == 1 ? p.State == PartState.Lying : p.State == PartState.Seated || w.Plain && p.State == PartState.Falling) ? home : home with { Z = DoorPlanner.Parked };
                 if ((t.Prims[p.Prims[k]].Center - want).Length > 1e-9) t.MovePrim(p.Prims[k], want);
             }
     }

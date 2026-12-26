@@ -55,7 +55,7 @@ an arm, no clearing without a weapon, no hazard logging without the instrument f
 Careers from before the tree keep everything they had (`Career.BeforeTheTree`), a full team too.
 
 **Three arms.** The small one opens doors, carries and repairs. After it come the dismantling arm (tracks, hexapod, heavy: takes machines apart, carries 4 kg)
-and the concrete saw (heavy only: a way through bricked-up doorways). A unit has one of them; contracts that ask for an arm mean one that can carry.
+and the concrete saw (heavy only: a way through any wall, quickest where a doorway was bricked up). A unit has one of them; contracts that ask for an arm mean one that can carry.
 After the rangefinder comes the wall scanner.
 
 ## The map
@@ -171,7 +171,7 @@ heard from the next room, and there would be nothing to follow. Above -44 dBm th
 ## Work for an arm
 `WorkPlanner` puts it into every bunker, from the seed: machines with parts in them, now and then a bricked-up doorway (12 cm, to a chamber with
 finds or as a shorter way), and doors without current whose circuit is on the wall beside them. Enemies that were stopped can be taken apart too, with the
-dismantling arm. A wall is also opened by a breaching charge, at once and louder. What was done stays done (`PlaceState.Works`), half-done things as well.
+dismantling arm. Any other wall can be sawn through as well, in more time (`WorldCuts`); half of them have only rock behind. A bricked-up doorway is also opened by a breaching charge, at once and louder. What was done stays done (`PlaceState.Works`), half-done things as well.
 All of it by hand or by itself: docs/UI.md.
 
 ## Traps that end a run

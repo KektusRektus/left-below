@@ -87,7 +87,7 @@ public sealed partial class World
         var can = new List<DoorState>();
         foreach (DoorState d in _doors)
         {
-            if (d.State != Door.Shut || d.Target != Door.Shut || d.Door.Lock == DoorLock.Welded) continue;
+            if (d.State != Door.Shut || d.Target != Door.Shut || d.Door.Lock == DoorLock.Welded || Unpowered(d)) continue;
             bool alone = true;
             Vec3 mid = d.Door.At with { Z = 0.6 };
             foreach (IRobot r in here)

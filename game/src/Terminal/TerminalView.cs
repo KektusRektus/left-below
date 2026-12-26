@@ -639,7 +639,15 @@ public partial class TerminalView : Control
     /// <summary>The unit in front stands before a piece of work of the lab, and somebody who knows how sets about it.</summary>
     private void DemoWork(HopperDebugView h, string kind, double steps)
     {
-        if (h.Walker is not { } w || h.World.Works.FirstOrDefault(p => p.Kind == kind || p.Name == kind) is not { } p) return;
+        if (h.Walker is not { } w) return;
+        if (kind == "cut" && _demoStep == 0 && h.World.Time > 1.5) _demoStep = FaceWall(h, w) ? 1 : 0;
+        if (h.World.Works.LastOrDefault(p => kind == "cut" ? p.Plain : p.Kind == kind || p.Name == kind) is not { } p)
+        {
+            // (a wall becomes a piece of work once an arm is out before it)
+            if (kind == "cut" && _demoStep == 1 && h.World.Time > 3 && w.Hand is null) h.TakeArm();
+            return;
+        }
+        if (kind == "cut" && _demoStep == 1 && w.Hand is not null) { _demoStep = 2; _practised = new(w, p); }
         _hand.Scripted = true;
         if (_demoStep == 0 && h.World.Time > 1.5)
         {
@@ -657,6 +665,32 @@ public partial class TerminalView : Control
             if (done + 0.99 * share < steps) _practised!.Step(h.World.Time);
             h.PickTool(hand.Tool);
         }
+    }
+
+    /// <summary>The unit stands before the nearest wall of the building that its saw gets through.</summary>
+    private static bool FaceWall(HopperDebugView h, LeftBelow.Sim.Robots.Walkers.WalkerRobot w)
+    {
+        var from = w.Position;
+        for (double r = 0; r < 12; r += 0.25)
+            for (int k = 0; k < 4 + (int)(r * 16); k++)
+            {
+                double a = k * System.Math.Tau / (4 + (int)(r * 16));
+                var p = new LeftBelow.Sim.Numerics.Vec2(from.X + r * System.Math.Cos(a), from.Y + r * System.Math.Sin(a));
+                if ((h.Site.Level.NearestWalked(p) - p).Length > 0.01) continue;
+                // (in sight of the antenna: without a link nobody leads an arm)
+                var antenna = new LeftBelow.Sim.Numerics.Vec3(h.Site.Level.Base.X, h.Site.Level.Base.Y, 0.3);
+                var sight = new LeftBelow.Sim.Numerics.Vec3(p.X, p.Y, 0.3) - antenna;
+                if (h.Site.Level.Terrain.RayAll(antenna, sight.Normalized(), sight.Length, null) is not null) continue;
+                for (int q = 0; q < 4; q++)
+                {
+                    h.World.Place(w, p, q * System.Math.PI / 2);
+                    if (h.World.WallBefore(w) is not { Blind: false } s) continue;
+                    double front = (s.Face with { Z = w.Position.Z } - w.Position).Length - 0.24 - w.Params.Chassis.BodySize.X / 2;
+                    h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(p.X + front * System.Math.Cos(q * System.Math.PI / 2), p.Y + front * System.Math.Sin(q * System.Math.PI / 2)), q * System.Math.PI / 2);
+                    if (h.World.WallBefore(w) is { Blind: false }) return true;
+                }
+            }
+        return false;
     }
 
     public override void _Process(double delta)

@@ -232,6 +232,7 @@ public static class WorkPlanner
             if (d.Lock == DoorLock.Welded) continue;
             Vec2 along = d.AlongX ? new(1, 0) : new(0, 1), across = new(-along.Y, along.X), mid = new(d.At.X, d.At.Y);
             (Vec2 At, double Yaw)? best = null;
+            int least = int.MaxValue;
             foreach (int near in new[] { -1, 1 })
             {
                 // from where one comes first
@@ -242,13 +243,32 @@ public static class WorkPlanner
                     foreach (int wall in new[] { 1, -1 })
                     {
                         Vec2 at = mid + along * (near * off) + across * (wall * (d.Width / 2 - 0.055));
-                        if (best is null && Fits(at, across * -wall)) best = (at, Math.Atan2(across.X * wall, -across.Y * wall));
+                        // (rather where the open door does not stand before it, and where it does not swing at whoever works there)
+                        int bad = Leaf(d, at, across * -wall);
+                        if (bad < least && Fits(at, across * -wall)) (least, best) = (bad, (at, Math.Atan2(across.X * wall, -across.Y * wall)));
                     }
             }
             if (best is not { } b) continue;
             doors[i] = d with { Lock = DoorLock.Powered };
             Add(ter, made, new WorkSpec("", "circuit", new Vec3(b.At.X, b.At.Y, 0.05), b.Yaw, 0, 0, i, Array.Empty<int>()));
             count--;
+        }
+
+        // 2: the leaf hides it once it is open; 1: it comes to rest on this side of the doorway; 0: neither
+        int Leaf(Door d, Vec2 at, Vec2 out_)
+        {
+            var (prim, home) = d.Leaves[Door.Open][0];
+            Prim leaf = ter.Prims[prim];
+            var s = new Vec2(-out_.Y, out_.X);
+            for (double u = -0.12; u <= 0.13; u += 0.04)
+                for (double v = -0.05; v < 0.40; v += 0.02)
+                {
+                    Vec2 p = at + s * u + out_ * v;
+                    Vec3 l = leaf.Rotation.TransposeMultiply(new Vec3(p.X - home.X, p.Y - home.Y, 0));
+                    if (Math.Abs(l.X) < leaf.HalfExtents.X + 0.10 && Math.Abs(l.Y) < leaf.HalfExtents.Y) return 2; // (with its wheels)
+                }
+            Vec2 along = d.AlongX ? new(1, 0) : new(0, 1);
+            return ((home.X - d.At.X) * along.X + (home.Y - d.At.Y) * along.Y) * ((at.X - d.At.X) * along.X + (at.Y - d.At.Y) * along.Y) > 0 ? 1 : 0;
         }
 
         bool Fits(Vec2 at, Vec2 out_)
