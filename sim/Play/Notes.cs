@@ -275,11 +275,20 @@ public sealed partial class Expedition
     public string ScanNote(TeamUnit u)
     {
         if (NoteBy(u) is not { } n) return "No note in reach";
-        n.Read = n.Seen = true;
-        if (n.On is { } body) body.Keeps = false;
-        _noted.Add(n.Note.Id);
-        u.Site.World.Report(new WorldEvent(u.Site.World.Time, "note", n.At));
+        Take(u.Site, n);
         return "Note scanned";
+    }
+
+    private void Take(Site site, LaidNote n)
+    {
+        n.Read = n.Seen = true;
+        if (n.On is { } body)
+        {
+            body.Keeps = false;
+            site.World.Forget(body);
+        }
+        _noted.Add(n.Note.Id);
+        site.World.Report(new WorldEvent(site.World.Time, "note", n.At));
     }
 
     /// <summary>The notes on a floor the operator knows of and has not read.</summary>

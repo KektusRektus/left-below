@@ -43,7 +43,6 @@ public class WorkTests(ITestOutputHelper o)
         {
             hand.Step(w.Time);
             w.Run(0.02);
-            if (Environment.GetEnvironmentVariable("TRACE") is not null && w.Time - began < double.Parse(Environment.GetEnvironmentVariable("TILL") ?? "4")) System.IO.File.AppendAllText(Environment.GetEnvironmentVariable("TRACE")!, $"{w.Time - began:F2} {hand.Doing} tip {p.Local(u.Hand!.Tip)} v {u.Hand.Velocity.Length:F2} load {u.Hand.Load:F2} spin {u.Hand.Spin:F2} heat {u.Hand.Heat:F2} cut {u.Hand.Cutting:F2} stall {u.Hand.Stalled} z {u.Position.Z:F3}" + "\n");
         }
         if (!p.Finished) Assert.Fail($"{p.Kind}: not done after {most} s, {p.Count}, {hand.Doing}, next {p.Next()?.What}, tip {p.Local(u.Hand!.Tip)}, tool {u.Hand.Tool}, stretch {u.Hand.Stretch:F2}, touching {u.Hand.Touching}, at {u.Hand.At?.Kind}, next at {(p.Next() is { } n ? p.Local(n.At) : default)}");
         return w.Time - began;
@@ -170,5 +169,46 @@ public class WorkTests(ITestOutputHelper o)
         Assert.Equal(p.Count, again.Count);
         Assert.Equal(p.Next()?.What, again.Next()?.What);
         Assert.False(again.Finished);
+    }
+
+    [Theory]
+    [InlineData("pump", 2, 0.16)]
+    [InlineData("sentry", 2, 0.16)]
+    [InlineData("circuit", 0, 0.13)]
+    [InlineData("cabinet", 1, 0.30)]
+    [InlineData("letter", 0, 0.12)]
+    [InlineData("wall", 3, 0.24)]
+    public void The_lab_has_one_of_each_and_puts_it_back(string kind, int unit, double gap)
+    {
+        var run = new Expedition(Lab.Ground);
+        Site site = run.At(0);
+        WorkPiece p = site.World.Works.Single(x => x.Kind == kind);
+        TeamUnit u = run.Team[unit];
+        var w = (WalkerRobot)u.Robot;
+        Assert.True((p.At - new Vec3(site.Level.Spawn.X, site.Level.Spawn.Y, 0)).Length < 11);
+        double front = kind switch { "wall" => WorkKinds.WallThick / 2, "circuit" => 0.055, "letter" => 0.06, "cabinet" => 0.2, _ => WorkKinds.Footprint(kind).Front } + gap + w.Params.Chassis.BodySize.X / 2;
+        Vec3 out_ = p.Turn * Vec3.UnitY;
+        if (kind == "letter") out_ = (out_ with { Z = 0 }).Normalized();
+        Vec3 at = p.At + out_ * front;
+        w.Reset(new Vec2(at.X, at.Y), Math.Atan2(-out_.Y, -out_.X));
+        site.World.Run(0.4);
+        Assert.Equal("ARM: manual control", run.Lead(u));
+        site.World.Run(kind == "wall" ? 2.2 : 1.8);
+        var hand = new PractisedHand(w, p);
+        for (double end = site.World.Time + (kind == "wall" ? 100 : 40); site.World.Time < end && !p.Finished; site.World.Run(0.02))
+        {
+            hand.Step(site.World.Time);
+            if ((int)(site.World.Time * 50) % 10 == 0) run.Check(_ => new LeftBelow.Sim.Missions.MissionEvidence(0, (_, _) => 0));
+        }
+        Assert.True(p.Finished, $"{kind}: {p.Count}, {hand.Doing}, {p.Next()?.What}, tip {p.Local(w.Hand?.Tip ?? default)}, tool {w.Hand?.Tool}, stretch {w.Hand?.Stretch:F2}, at {w.Hand?.At?.Kind}, unit {p.Local(w.Position)}, {w.ArmReport}, next {(p.Next() is { } n ? p.Local(n.At) : default)}");
+        run.Check(_ => new LeftBelow.Sim.Missions.MissionEvidence(0, (_, _) => 0));
+        o.WriteLine("> " + string.Join(" | ", site.Mission.Objectives.Where(x => x.Done).Select(x => $"{x.Text} {x.Note}")));
+        Assert.Contains(site.Mission.Objectives, x => x.Done);
+        // away with the unit, and it is as before
+        run.Lead(u);
+        w.Reset(new Vec2(at.X + 2 * out_.X, at.Y + 2 * out_.Y), 0);
+        for (int i = 0; i < 40; i++) { site.World.Run(0.25); run.Check(_ => new LeftBelow.Sim.Missions.MissionEvidence(0, (_, _) => 0)); }
+        Assert.False(p.Finished);
+        Assert.Equal(0, p.Count.Done);
     }
 }

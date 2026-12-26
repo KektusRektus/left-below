@@ -408,6 +408,7 @@ public sealed partial class Mission
                 int cell = (int)((p.Y - t.Origin) / level.OpenCell) * level.OpenN + (int)((p.X - t.Origin) / level.OpenCell);
                 bool clear = cell >= 0 && cell < level.Open.Length && walk[cell];
                 foreach (Remains d in level.Remains) foreach (Vec3 q in d.Points) clear &= MathUtil.Hypot(q.X - p.X, q.Y - p.Y) > half + 0.08;
+                foreach (Work.WorkSpec s in level.Works) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.4;
                 foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.05;
                 for (double dx = -half; dx <= half + 1e-9 && clear; dx += 0.15)
                     for (double dy = -half; dy <= half + 1e-9 && clear; dy += 0.15)

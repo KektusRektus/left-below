@@ -57,33 +57,8 @@ public static class MissionProps
         return foot + new Vec3(0, 0, s.Z / 2);
     }
 
-    /// <summary>A filing cabinet with its bottom drawer pulled out, papers in it and on the floor in front.</summary>
-    /// <returns>The middle of the drawer.</returns>
-    public static Vec3 Files(Terrain t, Vec3 foot, double yaw)
-    {
-        yaw = Front(t, foot, yaw);
-        Mat3 r = Mat3.FromYawPitchRoll(yaw, 0, 0);
-        double f = FileSize.Y / 2;
-        void Box(Vec3 at, Vec3 size, int material, double turn = 0) => t.AddBox(foot + r * at, size, turn == 0 ? r : r * Mat3.FromYawPitchRoll(turn, 0, 0), material, "papers");
-        Box(new Vec3(0, 0, FileSize.Z / 2), FileSize, Materials.PaintedSteel);
-        for (int i = 0; i < 2; i++)
-        {
-            Box(new Vec3(0, f + 0.006, 0.33 + 0.20 * i), new Vec3(0.42, 0.012, 0.18), Materials.PaintedSteel);
-            Box(new Vec3(0, f + 0.02, 0.36 + 0.20 * i), new Vec3(0.12, 0.02, 0.02), Materials.RustySteel);
-        }
-        // the drawer and what stands in it
-        Box(new Vec3(0, f + 0.09, 0.06), new Vec3(0.40, 0.18, 0.015), Materials.PaintedSteel);
-        foreach (int side in new[] { -1, 1 }) Box(new Vec3(side * 0.195, f + 0.09, 0.12), new Vec3(0.012, 0.18, 0.12), Materials.PaintedSteel);
-        Box(new Vec3(0, f + 0.186, 0.13), new Vec3(0.42, 0.012, 0.18), Materials.PaintedSteel);
-        Box(new Vec3(0, f + 0.20, 0.15), new Vec3(0.12, 0.02, 0.02), Materials.RustySteel);
-        for (int i = 0; i < 5; i++) Box(new Vec3(0, f + 0.03 + 0.03 * i, 0.145 + 0.012 * (i % 3)), new Vec3(0.34, 0.012, 0.16), i % 2 == 0 ? Materials.Concrete : Materials.Wood);
-        Box(new Vec3(-0.10, f + 0.32, 0.006), new Vec3(0.21, 0.30, 0.008), Materials.Concrete, 0.5);
-        Box(new Vec3(0.13, f + 0.28, 0.004), new Vec3(0.21, 0.30, 0.006), Materials.Concrete, -0.3);
-        return foot + r * new Vec3(0, f + 0.10, 0.20);
-    }
-
     /// <summary>The way of the four that has the most room before it: there the front is.</summary>
-    private static double Front(Terrain t, Vec3 foot, double yaw)
+    internal static double Front(Terrain t, Vec3 foot, double yaw)
     {
         double best = -1, at = yaw;
         for (int k = 0; k < 4; k++)

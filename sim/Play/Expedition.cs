@@ -42,6 +42,7 @@ public sealed partial class Site
             World.AddLever(s.Lever);
             s.Lever.Thrown = (on, loud) => Expedition.Thrown(this, s, on, loud);
         }
+        foreach (Work.WorkPiece w in Mission.Bench) World.AddWork(w);
         World.Marked = Marks;
         World.Written = () => _notes.FindAll(n => !n.Read).ConvertAll(n => n.Mark);
         Mains = Mission is { Kind: JobKind.Power, Final: true } ? false : setup.Before?.On(floor)?.Mains ?? new Rng(unchecked(Level.Seed * 83 + 29)).NextDouble() < 0.5;
@@ -60,6 +61,7 @@ public sealed partial class Site
         if (was.On(floor) is not { } left) return;
         World.Recall(left, setup.RadioOf(setup.Team[0]), new Rng(unchecked(Level.Seed * 43 + 7)), Level);
         PapersRead = left.Read;
+        if (PapersRead && Cabinet is { } leafed) World.Leaf(leafed);
         // it is not quite as they left it
         var odd = new Rng(unchecked(Level.Seed * 71 + 13 + again));
         if (!setup.Haunted || odd.NextDouble() > 0.4) return;
@@ -88,6 +90,7 @@ public sealed partial class Site
     {
         World.Resume(s, Level, Setup.Before?.On(Floor)?.Blasts.Count ?? 0);
         PapersRead = s.PapersRead;
+        if (PapersRead && Cabinet is { } leafed) World.Leaf(leafed);
         Spotted.UnionWith(s.Spotted);
         Mission.Load(s.Mission);
     }
@@ -131,14 +134,17 @@ public sealed partial class Site
         Vec2 at = Mission.FreeSpot(Level, new Vec2(room.Center.X + 0.8 * (rng.NextDouble() - 0.5), room.Center.Y + 0.8 * (rng.NextDouble() - 0.5)));
         double z = Level.Terrain.Height(at.X, at.Y);
         Papers = new Vec3(at.X, at.Y, z + MissionProps.FileSize.Z / 2);
-        _drawer = MissionProps.Files(Level.Terrain, new Vec3(at.X, at.Y, z), rng.NextDouble() * Math.PI);
+        var foot = new Vec3(at.X, at.Y, z);
+        Cabinet = World.AddWork(Work.WorkKinds.Cabinet(foot, MissionProps.Front(Level.Terrain, foot, rng.NextDouble() * Math.PI)));
+        Cabinet.Key = "papers";
     }
 
     /// <summary>A filing cabinet with papers that tell of another bunker (null: none on this floor), and in what kind of room it is.</summary>
     public Vec3? Papers { get; private set; }
-    private Vec3 _drawer;
+    /// <summary>The cabinet itself: its lowest drawer comes out, and the folder out of that.</summary>
+    internal Work.WorkPiece? Cabinet { get; private set; }
     /// <summary>Where a hand goes through them.</summary>
-    internal Vec3 Drawer => _drawer;
+    internal Vec3 Drawer => Cabinet!.World(new Vec3(0, 0.24, 0.17));
     public string PapersIn { get; private set; } = "";
     public bool PapersRead { get; internal set; }
     /// <summary>The names of the <see cref="Marks"/> a unit has had before it: from then on the operator knows exactly where they are.</summary>
@@ -249,6 +255,9 @@ public sealed partial class Expedition
         Site site = _sites[floor] = new Site(Setup, floor, Laser, Setup.Unit.Lidar || Setup.Unit.Walker && !Setup.LaserOn(Setup.Team[0]) ? "lidar" : "laser");
         site.World.Storey = floor;
         site.LayNotes();
+        foreach (LaidNote note in site.Notes)
+            if (note.On is { } body) site.World.AddLetter(body, () => { if (!note.Read) Take(site, note); });
+        site.Cabinet?.OnOutOf(p => { if (p.Role == Work.PartRole.Paper && !site.PapersRead) Scan(site); });
         if (floor == 0) site.World.LineSource = new Vec3(site.Level.Base.X, site.Level.Base.Y, 0);
         site.World.HangLines(LineOf);
         if (Setup.Before is { } was)
@@ -328,6 +337,7 @@ public sealed partial class Expedition
         double near = 0.9;
         foreach (Mission.Switch s in u.Site.Mission.Switches)
             if ((s.On && s.Lever.Params.Latches, MathUtil.Hypot(w.Position.X - s.At.X, w.Position.Y - s.At.Y)) is (false, var d) && d < near) (near, to) = (d, s.Lever.Pin);
+        if (u.Site.World.WorkBefore(w, near + 0.35) is { } piece) to = piece.Middle;
         return u.Site.World.Lead(w, to);
     }
 
@@ -616,6 +626,7 @@ public sealed partial class Expedition
     private string Scan(Site site)
     {
         site.PapersRead = true;
+        site.World.Leaf(site.Cabinet!);
         _read.Add(site.Floor);
         site.World.Report(new WorldEvent(site.World.Time, "papers", site.Papers!.Value));
         return "Documents scanned. New site located";
@@ -822,6 +833,7 @@ public sealed partial class Expedition
             if (here.Count == 0) { GoalMet = true; continue; }
             Spot(s);
             SpotNotes(s);
+            s.Mission.Mind(s.World);
             if (s.Papers is not null)
                 s.Mission.Side = new Objective($"Scan filing cabinet (R). {char.ToUpperInvariant(s.PapersIn[0])}{s.PapersIn[1..]}, {s.Mission.Way(s.Papers.Value)}", s.PapersRead, s.PapersRead ? 1 : 0, s.PapersRead ? "done" : "optional");
             bool before = GoalMet;

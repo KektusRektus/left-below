@@ -76,7 +76,7 @@ public static class WorkKinds
             },
             new()
             {
-                Role = PartRole.Loot, Name = loot.Name, Model = ("finds", loot.Name), Seat = seat, Travel = 0.10, Friction = 6, Grip = new Vec3(0, Math.Min(0.045, loot.Size.Y / 2), 0.55 * top), GripHalf = 0.3 * loot.Size.X,
+                Role = PartRole.Loot, Name = loot.Name, Model = ("finds", loot.Name), Seat = seat, Travel = 0.075, Friction = 6, Grip = new Vec3(0, Math.Min(0.045, loot.Size.Y / 2), 0.55 * top), GripHalf = 0.3 * loot.Size.X,
                 HeldBy = new[] { held, held + 1 }, Behind = cover, Loot = loot,
             },
         };

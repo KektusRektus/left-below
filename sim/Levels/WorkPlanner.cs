@@ -247,7 +247,7 @@ public static class WorkPlanner
             }
             if (best is not { } b) continue;
             doors[i] = d with { Lock = DoorLock.Powered };
-            Add(ter, made, new WorkSpec("", "circuit", new Vec3(b.At.X, b.At.Y, 0.08), b.Yaw, 0, 0, i, Array.Empty<int>()));
+            Add(ter, made, new WorkSpec("", "circuit", new Vec3(b.At.X, b.At.Y, 0.05), b.Yaw, 0, 0, i, Array.Empty<int>()));
             count--;
         }
 

@@ -244,6 +244,7 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     {
         var p = new Radio.LinkParams { MaxRelays = u.Relays, Marks = Marks, CatchUp = 1.5 };
         if (DearData) p = p with { DataCost = 7, OverloadFor = 6 };
+        if (Kind == Missions.JobKind.Lab) return p with { WallLossPerMetre = 12 }; // (every corner of it has a link)
         return Fort ? p with { WallLossPerMetre = 55 } : p;
     }
     /// <summary>What a floor takes of the signal that comes down the lift shaft [dB].</summary>

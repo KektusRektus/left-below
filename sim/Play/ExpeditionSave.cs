@@ -84,7 +84,9 @@ public sealed partial class Expedition
             if (f is not null) foreach (LaidNote n in f.Notes)
             {
                 (n.Seen, n.Read) = (Has(s.NotesSeen, n.Note.Id), Has(s.Noted, n.Note.Id));
-                if (n.Read && n.On is { } body) body.Keeps = false;
+                if (!n.Read || n.On is not { } body) continue;
+                body.Keeps = false;
+                f.World.Forget(body);
             }
         static bool Has(IReadOnlyList<string> l, string id) { foreach (string x in l) if (x == id) return true; return false; }
         foreach (string name in s.Hauled)

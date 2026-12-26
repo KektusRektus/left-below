@@ -34,6 +34,40 @@ public sealed partial class World
         return w;
     }
 
+    /// <summary>The nearest thing before a unit that its arm has a tool for (null: none).</summary>
+    /// <param name="near">No further from the front of the unit than this [m].</param>
+    internal WorkPiece? WorkBefore(WalkerRobot w, double near)
+    {
+        if (w.Params.Loadout.Arm is not { } arm) return null;
+        WorkPiece? best = null;
+        Vec3 nose = Shoulder(w);
+        double yaw = w.Attitude.Yaw;
+        foreach (WorkPiece p in _works)
+        {
+            if (p.Finished) continue;
+            Vec3 d = p.Middle - nose;
+            double far = MathUtil.Hypot(d.X, d.Y), off = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, Math.Tau);
+            if (far > near || far > 0.2 && Math.Abs(off) > 1.9) continue;
+            bool can = false;
+            foreach (var (_, tool) in p.Marks()) can |= arm.Has(tool);
+            if (can) (best, near) = (p, far);
+        }
+        return best;
+    }
+
+    /// <summary>Everything of it is back in its place, as if nobody had touched it (the test lab).</summary>
+    internal void Renew(WorkPiece w)
+    {
+        var none = new double[w.Joints.Count + w.Parts.Count];
+        foreach (Joint j in w.Joints) j.Done = false;
+        foreach (WorkPart p in w.Parts) (p.Torn, p.Tip, p.Speed) = (false, 0, Vec3.Zero);
+        w.Bits.Clear();
+        w.Recall(none);
+        (w.Finished, w.Moving) = (false, false);
+        WorkSolids.Settle((Terrain)Terrain, w);
+        Report(new WorldEvent(Time, "tick", w.Middle, 0.3));
+    }
+
     /// <summary>A letter in the pocket of one of the dead.</summary>
     /// <param name="read">It is out.</param>
     internal WorkPiece AddLetter(Remains on, Action read)
@@ -54,6 +88,19 @@ public sealed partial class World
             foreach (WorkPart p in w.Parts) if (p.State == PartState.Seated) p.State = PartState.Gone;
             (w.Finished, w.Version) = (true, w.Version + 1);
         }
+    }
+
+    /// <summary>Somebody went through the papers of a cabinet without taking anything out by hand: the drawer is open, and there is nothing
+    /// more to look for in it.</summary>
+    internal void Leaf(WorkPiece w)
+    {
+        if (w.Finished) return;
+        foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Drawer) p.Out = Math.Max(p.Out, 0.9 * p.Travel);
+        // (a folder that is being pulled out goes on doing that)
+        bool held = false;
+        foreach (WorkPart p in w.Parts) held |= p.Role == PartRole.Paper && p.State != PartState.Seated;
+        w.Version++;
+        if (!held) w.Finished = true;
     }
 
     /// <summary>The breast pocket, or the one at the back of somebody who lies on their face: it opens towards the head and a little
