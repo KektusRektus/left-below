@@ -69,7 +69,7 @@ public partial class HandPanel : HudPlate
         DashBar Bar(string name)
         {
             row.AddChild(named = TerminalStyle.Text(name, TerminalStyle.Type.Micro, TerminalStyle.Muted));
-            var b = new DashBar { SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(130, 12) };
+            var b = new DashBar { SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(96, 12) };
             row.AddChild(b);
             return b;
         }
@@ -82,6 +82,8 @@ public partial class HandPanel : HudPlate
         row.AddChild(_state);
         _keysLine = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Muted);
         _keysLine.HorizontalAlignment = HorizontalAlignment.Center;
+        _keysLine.AutowrapMode = TextServer.AutowrapMode.WordSmart; // (no wider than the picture: beside it are the instruments)
+        _keysLine.CustomMinimumSize = new Vector2(0, 34);
         Content.AddChild(_keysLine);
     }
 
@@ -255,7 +257,7 @@ public partial class HandPanel : HudPlate
                         DrawLine(p, p - new Vector2(x * l, 0), c, w);
                         DrawLine(p, p - new Vector2(0, y * l), c, w);
                     }
-                if (!m.Now) DrawString(f, at + new Vector2(r + 3, 4), NameOf((HandTool)m.Tool), HorizontalAlignment.Left, -1, 10, c);
+                if (!m.Now) DrawString(f, at + new Vector2(r + 3, 4), Tr(NameOf((HandTool)m.Tool)), HorizontalAlignment.Left, -1, 10, c);
             }
         }
     }

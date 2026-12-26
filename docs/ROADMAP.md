@@ -46,9 +46,9 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Czech, by choice (docs/UI.md)
 - [x] A crooked piece of map put right by two lines on the plan (v0.15.0)
 - [x] The arm led by hand, step 1: breakers, and a test lab (v0.15.0)
-- [ ] Step 2: a dismantling arm for the heavier units, machines taken apart by hand
-- [ ] Step 3: thin walls, a sensor for how thick they are, concrete saw and shears; a breaching charge does the same
-- [ ] Step 4: letters from pockets, the filing cabinet, circuits of locked doors by hand
+- [x] Step 2: a dismantling arm for the heavier units, machines taken apart by hand
+- [x] Step 3: thin walls, a sensor for how thick they are, concrete saw and shears; a breaching charge does the same
+- [x] Step 4: letters from pockets, the filing cabinet, circuits of locked doors by hand (steps 2 to 4: v0.16.0)
 - [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")

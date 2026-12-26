@@ -71,6 +71,15 @@ the floor may have its origin anywhere. For files drawn in centimetres the numbe
 
 The arm is posed by `ArmModel`: turns about the vertical at 0,0,0; axes of the four links and the gripper at height 8 and y 0, 75, 0, 75, 0 mm.
 
+### Drawn by a script
+The strong arms and everything the arms work on (machines, brickwork, circuits, cabinets, papers, parts) are drawn by `tools/models/make_work.py` with the small
+toolkit `forge.py` (boxes, rounded bodies, turned bodies, gears, screws, cables, stamped text):
+
+    python tools/models/make_work.py [part ...]
+
+It writes `assets-src/work/*.obj` (open them in Fusion or Blender to look) and `sim/Looks/*.look`, which the game draws straight away (`LookMesh`): no .glb.
+A body of one's own can take the place of any of them: same body names, same origin, then `obj_to_look.py`.
+
 ### Envelope sizes (length x width x height, mm; x points forward)
 Read from the simulation (`ChassisParams.Parts`, `PartCatalogue`); if a number changes there, that one is right.
 

@@ -399,6 +399,56 @@ public partial class ModuleDemo : Control
             d.Reach(eye, _t => P(209, 74), .4f, 2.6f, 3.4f);
             if (d.In(1, 2.6f)) for (int i = 0; i < 3; i++) d.Line(P(207, 74) - Vector2.FromAngle(d._t * 4 + i * 2.1f) * 9, P(207, 74) + Vector2.FromAngle(d._t * 4 + i * 2.1f) * 9, Unit);
         }, 5.4f),
+        ["wallradar"] = (d =>
+        {
+            d.Ground();
+            Vector2 eye = d.Robot(60);
+            // a brick wall with a bar in it, a hollow behind and a locker in the hollow
+            d.Box(190, 20, 16, Floor - 20, Wall);
+            for (int i = 1; i < 6; i++) d.Line(P(190, 20 + i * 14.4f), P(206, 20 + i * 14.4f), TerminalStyle.Bg, 1);
+            float k = d.K(.4f, 2);
+            d.Cone(eye, 190 * k, .13f, Fade(Data, .18f));
+            if (k > .6f) d.Dot(P(198, eye.Y), Hot, 6);
+            if (k >= 1) d.Frame(236, Floor - 46, 24, 45, Data);
+            if (d._t > 2.2f) { d.Line(P(190, 14), P(206, 14), Data, 2); d.Text(P(212, 24), "12 cm", Data, 16); }
+        }, 4.6f),
+        ["rig"] = (d =>
+        {
+            d.Ground();
+            Vector2 eye = d.Robot(110);
+            d.Box(200, 50, 60, Floor - 50, Wall);
+            // two screws out, the cover away, a part out
+            float off = d.K(2.6f, 3.2f), part = d.K(3.8f, 4.8f);
+            if (off >= 1) { d.Box(203, 56, 30, 40, new Color("#15130c")); if (part <= 0) d.Box(208, 66, 16, 14, Data); }
+            if (off < 1) d.Box(197 - 12 * off, 56 + 46 * off * off, 5, 40, Dim);
+            for (int i = 0; i < 2; i++)
+            {
+                float turn = d.K(.5f + i, 1.4f + i);
+                if (turn < 1) d.Line(P(195 - 5 * turn, 62 + i * 28), P(199 - 5 * turn, 62 + i * 28), Hot, 4);
+            }
+            Vector2 item = P(214, 73).Lerp(P(122, Floor - 26), part);
+            if (part > 0) d.Box(item.X - 8, item.Y - 7, 16, 14, Data);
+            d.Reach(eye, t => t < 1.5f ? P(193, 62) : t < 2.6f ? P(193, 90) : t < 3.7f ? P(196, 76) : item, .2f, 4.8f, 5.4f);
+        }, 5.8f),
+        ["saw"] = (d =>
+        {
+            d.Ground();
+            float fell = d.K(3.6f, 4.1f), cut = d.K(.8f, 3.2f);
+            d.Box(210, 14, 14, 26, Wall);
+            // the piece that is cut free topples away from the unit
+            Vector2 foot = P(224, Floor);
+            float lean = 1.5f * fell * fell;
+            d.Line(foot - P(7, 0), foot - P(7, 0) + Vector2.FromAngle(-Mathf.Pi / 2 + lean) * 64, Wall, 14);
+            Vector2 blade = P(206, 42 + 56 * cut);
+            Vector2 eye = d.Robot(100 + 200 * d.K(4.6f, 6));
+            if (cut < 1)
+            {
+                d.Reach(eye, _ => blade, .2f, 3.2f, 3.6f);
+                d.Ring(blade, 10, Hot, 0, Mathf.Tau, 2);
+                for (int i = 0; i < 6; i++) d.Dot(blade + P(-8 - (i * 13 + d._all * 160) % 34, 4 + (i * 7 + d._all * 90) % 22), Fade(Hot, .6f), 2);
+                d.Waves(blade, 150, .5f, Fade(Enemy, .5f));
+            }
+        }, 6.4f),
         ["basket"] = (d =>
         {
             d.Ground();

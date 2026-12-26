@@ -145,7 +145,7 @@ public sealed partial class Mission
         for (int i = 0; i < Switches.Count; i++)
             l.Add(new Objective($"Breaker {i + 1}: {Stations[i].Name}", Switches[i].On, Switches[i].On ? 1 : 0,
                 _lab[i] is { } b ? $"{b.Fastest:F1} s · noise {b.Quietest * 100:F0} %" : "open"));
-        for (int i = 0; i < _bench.Count; i++) l.Add(new Objective(char.ToUpperInvariant(_benchNames[i][0]) + _benchNames[i][1..], _bench[i].Finished, _bench[i].Count is { Of: > 0 } c ? (double)c.Done / c.Of : 0, BestOf(i) is { } b ? $"{b:F1} s" : "open"));
+        for (int i = 0; i < _bench.Count; i++) l.Add(new Objective(char.ToUpperInvariant(_benchNames[i][0]) + _benchNames[i][1..], _bench[i].Finished, _bench[i].Count is { Of: > 0 } c ? (double)c.Done / c.Of : 0, BestOf(i) is { } b ? $"{b:F1} s" : $"{_bench[i].Count.Done}/{_bench[i].Count.Of}"));
         return l;
     }
 }

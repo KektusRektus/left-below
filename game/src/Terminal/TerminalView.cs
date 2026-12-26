@@ -429,6 +429,7 @@ public partial class TerminalView : Control
         if (Setup.Return || Setup.Floors > 1) keys.Add(("U", "lift"));
         keys.Insert(3, ("R", "actions"));
         if (unit.Robot is WalkerRobot { Params.Loadout.Arm: not null }) keys.Insert(4, ("B", "basket"));
+        if (unit.Robot is WalkerRobot { Params.Loadout.Arm: { Hand.Tools.Count: > 1 } many }) keys.Insert(5, ($"1 TO {many.Hand.Tools.Count}", "tool, with the arm out"));
         if (_level.Run.Team.Count > 1) keys.AddRange(new[] { ("TAB", "unit"), ("F", "follow me") });
         if (unit.Kind.Berths > 0 || unit.Kind.Rides) if (_level.Run.Team.Any(o => o.Kind.Berths > 0) && _level.Run.Team.Any(o => o.Kind.Rides)) keys.Add(("O", "carry"));
         keys.AddRange(new[] { ("PGUP/DN", "tilt"), ("BKSP", "erase 5 s"), ("HOME", "master map"), ("Y", "mute"), ("SHIFT+F", "map mode"), ("F1", "truth"), ("F2", "map"), ("F11", "top view: zones, align map"), ("F3", "scanlines"), ("F4", "raster"), ("F5", "dots"), ("F10", "enlarge camera"), ("F12", "debug") });

@@ -118,13 +118,34 @@ To try it: F12, "mislead 60°", drive on for a few seconds. See docs/LOCALIZATIO
 ## The arm led by hand (`HandPanel`, `sim/WorldHand.cs`)
 R, "manual arm". The unit stays exactly where it stands, the world goes on. In the middle of the screen is what the camera on the arm sends: up to 14
 pictures a second over the unit's own link, so a weak signal makes them fewer and none leaves the last one standing.
-Mouse: sideways, up and down. Wheel: in and out. Left button held: grip. Shift: finely. W S A D: the unit creeps. Right button, R or Esc: fold.
-What it touches is a body of its own: the breaker's lever has a spring that goes over the middle, weight and friction, and falls back
-when it is let go too early. Let go past the middle it slams home (loud, enemies hear it); held back all the way it is quiet.
-The automatic job in the same menu does the same, slower (6 s) and loud.
+Mouse: sideways, up and down. Wheel: in and out. Left button held: grip, or the tool runs. Keys 1 to 4 or TAB: another tool. Shift: finely.
+W S A D: the unit creeps. Right button, R or Esc: fold.
 
-**Test lab** (main menu, T; `--lab`): one room, four breakers of different height, spring and friction, no hostiles. Each shows the best time and the
-least noise. T starts it again.
+Under the picture stands the next step ("PUMP SET 3/9, unscrew, 4 cm ahead"), the tools with the one in use, how far the arm is stretched, how hard it
+pushes and how hot its motor is. Brackets in the picture show where the step is; they are as far off as the last picture is old. A wrong tool, a place out
+of reach and a blade that is stuck are said in one line, in red.
+
+**What it works on** (`WorkPiece`, `WorkKinds`, `GuidedHandWork`). Every part is a body with friction and a way it comes out:
+- *Breaker*: a lever with a spring that goes over the middle, weight and friction. Let go past the middle it slams home (loud, enemies hear it);
+  held back all the way it is quiet. Closed, it is behind a catch: only a hand that holds the grip and pulls it on purpose opens it again.
+- *Machine* (pump set, equipment rack, and the four kinds of enemy once they are down): screws, welds, a cover, an isolator, cables, then a part of value.
+  A cable cut before the isolator is out gives the unit a shock.
+- *Bricked-up doorway*: three cuts along a chalk line, then four bars, then the piece falls. Too much pressure stalls the blade and heats the motor. The
+  disc only goes in when the wrist is square to the wall, 75 mm at most.
+- *Door circuit*: cover off, burnt fuse out, the spare one in, the plug in. The door opens.
+- *Letter* and *filing cabinet*: pull it out, let go.
+
+| Arm (`PartCatalogue`) | Tools | On | Does not |
+|---|---|---|---|
+| `arm` | gripper | everything with a mount | screws, cables, walls |
+| `rig` | gripper, driver, grinder, cutters | tracks, hexapod, heavy | doors |
+| `saw` | saw, shears | heavy | carry, doors |
+
+The automatic job in the same menu does all of it as well, slower (a wall 115 s instead of 71 s) and as loud.
+The wall scanner (`wallradar`) writes WALL, thickness, bars, WEAK, ROOM BEHIND and OBJECT BEHIND among the instruments, from closer than 0.9 m.
+
+**Test lab** (main menu, T; `--lab`): one room with four breakers and one of everything else, no hostiles, four units with an arm each (TAB). A thing that
+was done is put back after six seconds when nobody stands before it. Each shows the best time. T starts it all again.
 
 ## Radio path on the map
 A thin line from the driven unit over the relays to the antenna (`RadioPathView`), with the signal of each hop in dBm;

@@ -126,7 +126,7 @@ public partial class MainMenu : Control
         actions.AddChild(depot);
         editor.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(editor);
-        var lab = new RibbonKey("test lab") { TooltipText = "One room, four breakers, no hostiles. Try the arm by hand", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var lab = new RibbonKey("test lab") { TooltipText = "One of everything the arms work on, no hostiles. Try them by hand", SizeFlagsVertical = SizeFlags.ShrinkCenter };
         lab.Pressed += () => OpenLab?.Invoke();
         actions.AddChild(lab);
         var saves = new RibbonKey("load · new career") { TooltipText = "Saved careers and runs. Start over", SizeFlagsVertical = SizeFlags.ShrinkCenter };
