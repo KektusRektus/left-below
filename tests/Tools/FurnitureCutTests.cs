@@ -6,6 +6,8 @@ using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Missions;
 using LeftBelow.Sim.Numerics;
 using LeftBelow.Sim.Play;
+using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Robots.Payloads;
 using LeftBelow.Sim.Robots.Walkers;
 using LeftBelow.Sim.Work;
 using Xunit;
@@ -50,21 +52,154 @@ public class FurnitureCutTests(ITestOutputHelper o)
         return (run, w, t.Furnishings.Count - 1);
     }
 
-    /// <summary>By hand, until nothing is left of what was laid out.</summary>
-    private static (double Time, string Said) ByHand(Expedition run, WalkerRobot w, double most, Func<WorkPiece, bool>? enough = null)
+    /// <summary>Somebody holds the saw before a place, turned so far from upright, waits for the line and leads the blade along it to its end.</summary>
+    private static (double Time, WorkPiece? Line, string Said) Saw(World world, WalkerRobot w, Vec3 at, double turn, double most = 14)
     {
+        GuidedHand h = w.Hand!;
+        Vec3 way = Mat3.FromQuat(w.Attitude) * Vec3.UnitX;
+        void To(Vec3 p, bool on) => h.Order(Mat3.FromQuat(w.Attitude).TransposeMultiply(p - w.Position) - ArmModel.Mount(w.Params), on, HandTool.Saw, turn);
+        void Until(double long_, Func<bool> there, Action lead) { double end = world.Time + long_; while (world.Time < end && !there() && w.Hand is not null) { lead(); world.Run(0.02); } }
+        Vec3 before = at - way * 0.06;
+        Until(6, () => (h.Tip - before).Length < 0.02 && h.Changed >= 1 && h.Tool == HandTool.Saw && Math.Abs(h.Wants - turn) < 1e-6, () => To(before, false));
+        world.Run(0.5);
+        WorkPiece? p = world.Works.LastOrDefault(x => x.Kind == "furniture"), first = p;
+        if (p is null) return (0, null, "no line");
+        Joint j = p.Joints[0];
+        Vec3 a = p.World(j.At), d = p.World(j.To) - a;
+        double from = Vec3.Dot(h.Tip - a, d) / d.Length;
+        Until(3, () => (h.Tip - (a + d.Normalized() * 0.01 - way * 0.05)).Length < 0.03, () => To(a + d.Normalized() * 0.01 - way * 0.05, false));
+        double start = world.Time, length = d.Length;
+        string said = w.ArmReport ?? "";
+        w.ArmReport = "";
+        Until(most, () => w.ArmReport is { Length: > 0 }, () =>
+        {
+            if (world.Works.LastOrDefault(x => x.Kind == "furniture") is { } now) (p, j) = (now, now.Joints[0]);
+            double u = ((world.Time - start) * 0.12) % (2 * length);
+            Vec3 on = a + d.Normalized() * (length - Math.Abs(length - u)), n = p.Turn * -Vec3.UnitY;
+            on += n * Vec3.Dot(p.World(j.At) - on, n);
+            double[] far = j.On!;
+            int c = Math.Clamp((int)(Vec3.Dot(on - p.World(j.At), d.Normalized()) / j.Length * far.Length), 0, far.Length - 1);
+            To(on + n * (j.Deep + (double.IsNaN(far[c]) ? 0 : Math.Min(0.1, far[c]))), true);
+        });
+        double took = world.Time - start;
+        Until(0.8, () => false, () => To(before, false));
+        said = w.ArmReport ?? "";
+        world.Run(2.5);
+        return (took, first, said);
+    }
+
+    private void Tell(World world) => o.WriteLine($"> {string.Join("; ", world.Pieces().Select(p => $"{p.Name} ({p.At.X:F2} {p.At.Y:F2} {p.At.Z:F2}) {p.Mass:F1} kg x{p.Shapes}{(p.Fixed ? " fixed" : p.Still ? "" : " moves")}"))}");
+
+    [Fact]
+    public void A_table_sawn_in_two_falls_and_goes_to_pieces()
+    {
+        // (one that stands on its legs)
+        int seed = 1;
+        var (run, w, index) = Before("table", seed, gap: 0.36);
+        while (((Terrain)run.Team[0].Site.World.Terrain).Prims[((Terrain)run.Team[0].Site.World.Terrain).Furnishings[index].First].Bounds is not { Z0: > 0.6, Z1: < 0.9 }) (run, w, index) = Before("table", ++seed, gap: 0.36);
+        World world = run.Team[0].Site.World;
+        Terrain t = (Terrain)world.Terrain;
+        Furnishing f = t.Furnishings[index];
+        double top = Enumerable.Range(f.First, f.Count).Where(i => t.Prims[i].HalfExtents.X > 0.4).Max(i => t.Prims[i].Bounds.Z1), edge = Enumerable.Range(f.First, f.Count).Max(i => t.Prims[i].Bounds.Y1);
+        Assert.Equal("ARM: manual control", run.Lead(run.Team[0]));
+        world.Run(2.2);
+        var (time, line, said) = Saw(world, w, new Vec3(w.Position.X, edge, top - 0.08), 0);
+        world.Run(3);
+        o.WriteLine($"> {time:F1} s, {said}, line {line?.Joints[0].Length:F2} m");
+        Tell(world);
+        Assert.StartsWith("Cut loose", said);
+        Assert.True(time < 5);
+        var its = world.Pieces().ToList();
+        Assert.True(its.Count >= 5);
+        Assert.All(its, p => Assert.True(p.At.Z < 0.3 && p.Shapes == 1 && p.Still, $"{p}"));
+        Assert.Contains(world.Events, e => e.Kind is "clatter" or "locker_falls");
+    }
+
+    /// <summary>The same blade, turned level: what is over it comes off, what is under it stays.</summary>
+    [Fact]
+    public void The_blade_goes_where_the_operator_holds_it()
+    {
+        var (run, w, _) = Before("crates", 2, aside: 0.15);
         World world = run.Team[0].Site.World;
         Assert.Equal("ARM: manual control", run.Lead(run.Team[0]));
-        WorkPiece? p = world.Works.LastOrDefault(x => x.Kind == "furniture");
-        Assert.NotNull(p);
-        world.Run(0.6);
-        double start = world.Time;
-        var hand = new PractisedHand(w, p!);
-        while (!p!.Finished && world.Time < start + most && enough?.Invoke(p) != true) { hand.Step(world.Time); world.Run(0.02); }
-        double time = world.Time - start;
-        string doing = hand.Doing;
-        world.Run(1.2);
-        return (p.Finished || enough?.Invoke(p) == true ? time : double.PositiveInfinity, $"{w.ArmReport}; {doing}; {p.Count}");
+        world.Run(2.2);
+        GuidedHand h = w.Hand!;
+        Vec3 way = Mat3.FromQuat(w.Attitude) * Vec3.UnitX, from = h.Tip;
+        // the line goes with the hand, and lies in the plane of the blade
+        foreach (double turn in new[] { 0, Math.PI / 4, Math.PI / 2, -Math.PI / 6 })
+            foreach (double up in new[] { 0.02, 0.10 })
+            {
+                Vec3 to = from + new Vec3(0, 0, up);
+                for (int i = 0; i < 60; i++) { h.Order(Mat3.FromQuat(w.Attitude).TransposeMultiply(to - w.Position) - ArmModel.Mount(w.Params), false, HandTool.Saw, turn); world.Run(0.02); }
+                WorkPiece p = Assert.Single(world.Works, x => x.Kind == "furniture");
+                Vec3 d = (p.World(p.Joints[0].To) - p.World(p.Joints[0].At)).Normalized(), n = Vec3.Cross(d, p.Turn * Vec3.UnitY).Normalized();
+                o.WriteLine($"> turned {turn:F2} up {up:F2}: {p.Joints[0].Length:F2} m along {d}, {Math.Abs(Vec3.Dot(n, h.Tip - p.World(p.Joints[0].At))) * 1000:F0} mm off the blade");
+                Assert.Equal(Math.Abs(Math.Cos(turn)), Math.Abs(d.Z), 2);
+                Assert.True(Math.Abs(Vec3.Dot(n, h.Tip - p.World(p.Joints[0].At))) < 0.006);
+            }
+        Assert.Empty(world.Pieces());
+    }
+
+    /// <summary>What is of steel comes down as it is, what is of wood and what is on it goes to pieces.</summary>
+    [Theory]
+    [InlineData("tank", true)]
+    [InlineData("lathe", true)]
+    [InlineData("rack", true)]
+    [InlineData("bookcase", false)]
+    [InlineData("desk", false)]
+    [InlineData("wardrobe", false)]
+    public void Steel_stays_whole_when_it_falls(string kind, bool whole)
+    {
+        var (run, _, index) = Before(kind, 1, gap: 0.8);
+        World world = run.Team[0].Site.World;
+        Terrain t = (Terrain)world.Terrain;
+        Furnishing f = t.Furnishings[index];
+        var all = Enumerable.Range(f.First, f.Count).Select(i => t.Prims[i].Bounds).ToList();
+        double x = (all.Min(b => b.X0) + all.Max(b => b.X1)) / 2, high = all.Max(b => b.Z1);
+        // a slanted cut from side to side: the upper part slides off
+        bool loose = world.CutThrough(new Vec3(x, all.Max(b => b.Y1) + 0.05, 0.55 * high), new Vec3(1, 0, 0.6), new Vec3(0, -1, 0), 2, 2);
+        double upper = world.Pieces().Select(p => p.At.Z).Max();
+        world.Run(6);
+        Tell(world);
+        Assert.True(loose);
+        var its = world.Pieces().ToList();
+        Assert.All(its, p => Assert.True(p.Still));
+        Assert.True(its.Max(p => p.At.Z) < upper - 0.05, $"{its.Max(p => p.At.Z):F2} m, before {upper:F2}");
+        if (whole) Assert.Contains(its, p => p.Shapes > 2); else Assert.True(its.Count(p => p.Shapes == 1) > 4);
+    }
+
+    /// <summary>Nothing gets lost but what the blade took, whichever way it went, and all of it comes to rest on the floor.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Cuts_keep_what_there_is(int seed)
+    {
+        var rng = new Rng(seed);
+        foreach (string kind in new[] { "generator", "sofa", "barrels", "workbench" })
+        {
+            var (run, _, index) = Before(kind, seed, gap: 0.8);
+            World world = run.Team[0].Site.World;
+            Terrain t = (Terrain)world.Terrain;
+            Furnishing f = t.Furnishings[index];
+            void Cut()
+            {
+                Aabb b = t.Prims[f.First + (int)(rng.NextDouble() * f.Count)].Bounds;
+                double a = rng.NextDouble() * Math.Tau, s = rng.NextDouble() * Math.PI;
+                Vec3 into = new(Math.Cos(a), Math.Sin(a), 0);
+                if (b.Z0 < -1) b = world.Pieces().Select(p => new Aabb(p.At.X, p.At.Y, p.At.Z, p.At.X, p.At.Y, p.At.Z)).First();
+                world.CutThrough(new Vec3((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2, (b.Z0 + b.Z1) / 2) - into, Vec3.UnitZ * Math.Cos(s) + new Vec3(-into.Y, into.X, 0) * Math.Sin(s), into, 2, 2);
+            }
+            Cut();
+            double all = world.Pieces().Sum(p => p.Mass);
+            world.Run(2);
+            for (int i = 0; i < 4; i++) { Cut(); world.Run(1); }
+            world.Run(5);
+            var its = world.Pieces().ToList();
+            o.WriteLine($"> {kind}: {all:F1} kg, after five cuts {its.Sum(p => p.Mass):F1} kg in {its.Count}, {its.Count(p => !p.Still)} move");
+            Assert.InRange(its.Sum(p => p.Mass), 0.88 * all, all + 0.01);
+            Assert.All(its, p => Assert.True(p.Still && double.IsFinite(p.At.X) && p.At.Z > -0.01 && p.At.Z < 2.5, $"{p}"));
+        }
     }
 
     /// <summary>What stands in the way of a unit that goes on straight ahead for so far.</summary>
@@ -72,7 +207,7 @@ public class FurnitureCutTests(ITestOutputHelper o)
     {
         var t = (Terrain)world.Terrain;
         Furnishing f = t.Furnishings[index];
-        var its = new HashSet<Prim>(t.Prims.Where((q, i) => q.Kind is "furniture" or "scrap" || i >= f.First && i < f.First + f.Count));
+        var its = new HashSet<Prim>(t.Prims.Where((q, i) => q.Kind == Prim.Cut || i >= f.First && i < f.First + f.Count));
         var l = new SortedSet<string>();
         Vec3 way = along ?? Mat3.FromQuat(w.Attitude) * Vec3.UnitX, side = new(-way.Y, way.X, 0);
         double nose = w.Params.Chassis.BodySize.X / 2 + 0.05;
@@ -87,53 +222,46 @@ public class FurnitureCutTests(ITestOutputHelper o)
         return l.ToList();
     }
 
+    /// <summary>The arm cuts a way through it by itself, and the unit walks on over what lies about.</summary>
     [Theory]
-    [InlineData("wardrobe", 1, 0)]
+    [InlineData("wardrobe", 1, 2)]
     [InlineData("wardrobe", 2, 2)]
-    [InlineData("lockers", 3, 0)]
-    [InlineData("files", 3, 0)]
-    [InlineData("bookcase", 2, 0)]
-    [InlineData("shelf", 5, 0)]
+    [InlineData("lockers", 3, 2)]
+    [InlineData("files", 3, 2)]
+    [InlineData("bookcase", 2, 2)]
+    [InlineData("shelf", 5, 2)]
     [InlineData("desk", 1, 0)]
-    [InlineData("sofa", 1, 0)]
-    [InlineData("crates", 2, 0)]
-    [InlineData("bunk", 1, 0)]
-    [InlineData("wardrobe", 1, 0, 0.18)]
+    [InlineData("sofa", 1, 2)]
+    [InlineData("crates", 2, 2)]
+    [InlineData("bunk", 1, 2)]
     [InlineData("wardrobe", 1, 0, 0.32, 0.1)]
     [InlineData("lockers", 4, 0, 0.45, -0.1)]
-    public void A_saw_makes_a_way_through_it(string kind, int seed, int side, double gap = 0.24, double aside = 0)
+    public void An_arm_makes_a_way_through_it(string kind, int seed, int side, double gap = 0.24, double aside = 0)
     {
         var (run, w, index) = Before(kind, seed, side, aside, gap);
         World world = run.Team[0].Site.World;
-        FurnitureSpot spot = world.FurnitureBefore(w)!;
-        Assert.True(spot is not null, Around(world, w, index));
-        Assert.False(spot!.TooDeep);
+        PropSpot? spot = world.PropBefore(w);
+        Assert.True(spot is { Way: true }, Around(world, w, index));
         string label = run.WorkBy(run.Team[0])!;
         Assert.True(label == kind || label.StartsWith(kind + ","), label);
-        var (time, said) = ByHand(run, w, 45);
-        var way = InTheWay(world, w, index, 1.2);
-        o.WriteLine($"> {kind} {seed}/{side}: {time:F1} s, {said}, in the way {way.Count}: {string.Join(" | ", way.Take(6))}");
-        Assert.True(time < 30, $"{time:F1} s, {said}");
-        Assert.True(way.Count == 0, $"{way.Count}: {string.Join(" | ", way.Take(6))}");
-    }
-
-    /// <summary>The arm does it by itself, and the unit walks on over what lies about.</summary>
-    [Theory]
-    [InlineData("wardrobe", 2)]
-    [InlineData("lockers", 3)]
-    [InlineData("bunk", 1)]
-    [InlineData("shelf", 5)]
-    public void And_the_unit_walks_through(string kind, int seed)
-    {
-        var (run, w, _) = Before(kind, seed, 2);
-        World world = run.Team[0].Site.World;
         world.UseArm(w, world.ArmOptions(w).Single(x => x.What == kind));
-        world.Run(w.ArmJob!.Done - w.ArmJob.Started + 2.5);
+        double time = w.ArmJob!.Done - w.ArmJob.Started;
+        WorkPiece laid = world.Works[^1];
+        o.WriteLine($"> {string.Join("; ", laid.Joints.Select(j => $"{j.At} to {j.To}"))}, {laid.Thick:F2} m thick");
+        world.Run(time + 3);
+        o.WriteLine($"> stands: {string.Join("; ", world.Pieces().Where(p => p.Mass > 8).Select(p => $"({p.At.X:F2} {p.At.Y:F2} {p.At.Z:F2}) {p.Mass:F1} kg x{p.Shapes}{(p.Fixed ? " fixed" : "")}"))}");
+        string said = w.ArmReport!;
         Vec3 from = w.Position;
         w.Input.Velocity = new Vec2(0.15, 0);
-        world.Run(14);
-        o.WriteLine($"> {kind}: {w.ArmReport}; walked {(w.Position - from).Length:F2} m in 14 s, fallen {w.Fallen}, integrity {w.Integrity:F2}");
-        Assert.True((w.Position - from).Length > 0.9 && !w.Fallen && w.Integrity > 0.8);
+        var how = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < 56; i++) { world.Run(0.25); string s = w.Drive.Status.Split("  ")[0]; how[s] = how.GetValueOrDefault(s) + 1; }
+        o.WriteLine($"> {string.Join("; ", how.Select(x => $"{x.Key} {x.Value}"))}");
+        double far = (w.Position - from).Length, room = side == 0 ? 0.7 : 1.1;
+        o.WriteLine($"> {kind} {seed}/{side}: {time:F1} s, {said}; walked {far:F2} m, fallen {w.Fallen}, integrity {w.Integrity:F2}");
+        if (far < room) { Tell(world); o.WriteLine($"> in the way {string.Join(" | ", InTheWay(world, w, index, 0.3).Take(8))}"); }
+        Assert.InRange(time, 4, 30);
+        Assert.Equal("Cut through. Way open", said);
+        Assert.True(far > room && !w.Fallen && w.Integrity > 0.75);
     }
 
     /// <summary>What the unit has before it, for a report.</summary>
@@ -142,7 +270,7 @@ public class FurnitureCutTests(ITestOutputHelper o)
         Terrain t = (Terrain)world.Terrain;
         Furnishing f = t.Furnishings[index];
         var l = Enumerable.Range(f.First, f.Count).Select(i => t.Prims[i].Bounds).ToList();
-        return $"unit {w.Position} looks {w.Attitude.Yaw:F2}, it is {l.Min(b => b.X0):F2}..{l.Max(b => b.X1):F2}, {l.Min(b => b.Y0):F2}..{l.Max(b => b.Y1):F2}, {l.Min(b => b.Z0):F2}..{l.Max(b => b.Z1):F2}; before {world.FurnitureBefore(w)}, wall {world.AtWall(w)}, fallen {w.Fallen}";
+        return $"unit {w.Position} looks {w.Attitude.Yaw:F2}, it is {l.Min(b => b.X0):F2}..{l.Max(b => b.X1):F2}, {l.Min(b => b.Y0):F2}..{l.Max(b => b.Y1):F2}, {l.Min(b => b.Z0):F2}..{l.Max(b => b.Z1):F2}; before {world.PropBefore(w)}, wall {world.AtWall(w)}, fallen {w.Fallen}";
     }
 
     /// <summary>What is behind a wall of the building is often a wardrobe: first the wall, then that, and the way is free.</summary>
@@ -178,7 +306,7 @@ public class FurnitureCutTests(ITestOutputHelper o)
                 string said = world.UseArm(w, world.ArmOptions(w).Single(o => o.What == "concrete wall"));
                 world.Run(w.ArmJob!.Done - w.ArmJob.Started + 3);
                 // into the opening, and what is left of the wall there
-                void Go(double most) { double end = world.Time + most; while (world.Time < end && world.FurnitureBefore(w) is null) { w.Input.Velocity = new Vec2(0.12, 0); w.Input.TurnRate = Math.Clamp(2 * Math.IEEERemainder(facing - w.Attitude.Yaw, Math.Tau), -0.4, 0.4); world.Run(0.05); } w.Input.Velocity = default; w.Input.TurnRate = 0; world.Run(0.5); }
+                void Go(double most) { double end = world.Time + most; while (world.Time < end && world.PropBefore(w) is not { Way: true }) { w.Input.Velocity = new Vec2(0.12, 0); w.Input.TurnRate = Math.Clamp(2 * Math.IEEERemainder(facing - w.Attitude.Yaw, Math.Tau), -0.4, 0.4); world.Run(0.05); } w.Input.Velocity = default; w.Input.TurnRate = 0; world.Run(0.5); }
                 for (int i = 0; i < 6 && world.Works.Any(x => x.Plain && !x.Finished && x.Fell); i++)
                 {
                     if (world.ArmOptions(w).Find(o => o.What == "concrete wall") is { } mesh) { world.UseArm(w, mesh); world.Run(w.ArmJob!.Done - w.ArmJob.Started + 2); }
@@ -188,23 +316,28 @@ public class FurnitureCutTests(ITestOutputHelper o)
                 Vec3 from = w.Position;
                 for (int cuts = 1; ; cuts++)
                 {
-                    FurnitureSpot? there = world.FurnitureBefore(w);
+                    PropSpot? there = world.PropBefore(w);
                     o.WriteLine($"> {seed}: {f.Name} behind {spot.Thick * 100:F0} cm, {said} then {there}, {w.ArmReport}, {(w.Position - spot.At).Length:F2} m from the middle of the wall");
                     Assert.NotNull(there);
-                    Assert.False(there!.TooDeep);
+                    Assert.True(there!.Way);
                     world.UseArm(w, world.ArmOptions(w).Single(o => o.What == there.Name));
                     WorkPiece cut = world.Works[^1]; // (it goes as the thing stands, which need not be quite straight)
                     double takes = w.ArmJob!.Done - w.ArmJob.Started;
                     world.Run(takes + 2.5);
-                    List<string> left = InTheWay(world, w, there.Index, 0.9, 0.2, cut.Turn * Vec3.UnitY * -1);
-                    o.WriteLine($"> {takes:F0} s more, {w.ArmReport}, in the way {string.Join(" | ", left.Take(8))}");
-                    Assert.Equal(left.Count == 0 ? "Cut through. Way open" : "Cut through. More of it behind", w.ArmReport);
-                    if (left.Count == 0) break;
-                    Assert.True(cuts < 3);
-                    Go(6);
+                    o.WriteLine($"> {takes:F0} s more, {w.ArmReport}");
+                    Assert.StartsWith("Cut through", w.ArmReport);
+                    // (as straight as it goes)
+                    Vec3 stood = w.Position;
+                    w.Input.Velocity = new Vec2(0.15, 0);
+                    world.Run(7);
+                    w.Input.Velocity = new Vec2(0, 0);
+                    world.Run(1);
+                    o.WriteLine($"> then {(w.Position - stood).Length:F2} m on, {w.Drive.Status}");
+                    if ((w.Position - stood).Length > 0.6) break;
+                    Assert.True(cuts < 5, $"{w.Drive.Status}, {world.PropBefore(w)}");
                 }
                 w.Input.Velocity = new Vec2(0.15, 0);
-                world.Run(12);
+                world.Run(5);
                 o.WriteLine($"> walked {(w.Position - from).Length:F2} m, fallen {w.Fallen}, integrity {w.Integrity:F2}");
                 Assert.True((w.Position - from).Length > 0.7 && !w.Fallen);
                 return;
@@ -223,50 +356,55 @@ public class FurnitureCutTests(ITestOutputHelper o)
             .Select(p => $"{p.Kind} {p.Center.X:F3} {p.Center.Y:F3} {p.Center.Z:F3} {p.HalfExtents.Length + p.Radius:F3}").OrderBy(s => s, StringComparer.Ordinal).ToList();
     }
 
-    [Theory]
-    [InlineData("chair", 1, 0)]
-    [InlineData("chair", 2, 0)]
-    [InlineData("chair", 5, 0)]
-    [InlineData("chair", 9, 0.1)]
-    [InlineData("table", 1, 0.3)]
-    [InlineData("table", 5, -0.4)]
-    [InlineData("bunk", 1, 0.75)]
-    [InlineData("bunk", 4, -0.8)]
-    [InlineData("trolley", 1, 0)]
-    public void Shears_take_a_leg_off_it(string kind, int seed, double aside)
+    /// <summary>The shears go to a thin part of it and close on it.</summary>
+    private static string Snip(World world, WalkerRobot w, Vec3 leg)
     {
-        var (run, w, index) = Before(kind, seed, aside: aside);
+        GuidedHand h = w.Hand!;
+        Vec3 way = Mat3.FromQuat(w.Attitude) * Vec3.UnitX, before = leg - way * 0.11;
+        void To(Vec3 p, bool on) => h.Order(Mat3.FromQuat(w.Attitude).TransposeMultiply(p - w.Position) - ArmModel.Mount(w.Params), on, HandTool.Shears);
+        double end = world.Time + 7;
+        while (world.Time < end && ((h.Tip - before).Length > 0.02 || h.Tool != HandTool.Shears || h.Changed < 1)) { To(before, false); world.Run(0.02); }
+        w.ArmReport = "";
+        end = world.Time + 7;
+        while (world.Time < end && w.ArmReport is not { Length: > 0 }) { To(leg, (h.Tip - leg).Length < 0.04); world.Run(0.02); }
+        string said = w.ArmReport ?? "";
+        end = world.Time + 0.7;
+        while (world.Time < end) { To(before, false); world.Run(0.02); }
+        return said;
+    }
+
+    /// <summary>One leg off, and it stands on three; the other one too, and it falls and goes to pieces.</summary>
+    [Theory]
+    [InlineData("chair", 1)]
+    [InlineData("chair", 5)]
+    public void Shears_take_the_legs_off_it(string kind, int seed)
+    {
+        var (run, w, index) = Before(kind, seed, gap: 0.34);
         World world = run.Team[0].Site.World;
-        // (what there is for a saw is left alone)
-        Assert.Equal("ARM: manual control", run.Lead(run.Team[0]));
-        WorkPiece p = world.Works.Last(x => x.Kind == "furniture");
-        var bars = p.Joints.Where(j => j.Kind == JointKind.Bar).ToList();
-        o.WriteLine($"> {kind} {seed}: {p.Joints.Count(j => j.Line)} lines, legs {string.Join(" ", bars.Select(j => $"({j.At.X:F2} {j.At.Y:F2} {j.At.Z:F2})"))}, at {p.Local(w.Position).Y:F2}");
-        Assert.NotEmpty(bars);
-        world.Run(2.2);
-        double floor = 0, start = world.Time, before = Shape(world, index).Count;
-        Joint leg = bars[0];
-        // straight to it, the shears before the hand
-        Vec3 Aim(Vec3 local) => Mat3.FromQuat(w.Attitude).TransposeMultiply(p.World(local) - w.Position) - LeftBelow.Sim.Looks.ArmModel.Mount(w.Params);
-        int phase = 0;
-        while (!leg.Done && world.Time < start + 14 && w.Hand is { } h)
-        {
-            Vec3 clear = leg.At + new Vec3(0, 0.12, 0);
-            if (phase == 0 && (p.Local(h.Tip) - clear).Length < 0.03 && h.Tool == HandTool.Shears && h.Changed >= 1) phase = 1;
-            h.Order(Aim(phase == 0 ? clear : leg.At), phase == 1 && (p.Local(h.Tip) - leg.At).Length < 0.05, HandTool.Shears);
-            world.Run(0.02);
-        }
-        double took = world.Time - start;
-        string hand = w.Hand is { } n ? $"tip {p.Local(n.Tip)}" : "no hand";
-        world.Run(2.5);
         Terrain t = (Terrain)world.Terrain;
-        var made = t.Prims.Where(q => q.Kind is "furniture" or "scrap" && q.Center.Z > -1).ToList();
-        o.WriteLine($"> {took:F1} s, {hand}, {w.ArmReport}; standing {made.Count(q => q.Kind == "furniture")}, scrap {made.Count(q => q.Kind == "scrap")}, highest {made.Select(q => q.Bounds.Z1).DefaultIfEmpty().Max():F2}, turned {t.Prims.Count(q => q.Turns && q.Center.Z > -1)}, integrity {w.Integrity:F2}, {string.Join(" ", world.Events.Where(e => e.Kind is "bar_cut" or "clatter" or "locker_falls").Select(e => e.Kind).Distinct())}");
-        Assert.True(leg.Done, $"not cut: {hand}");
-        Assert.NotEmpty(made);
-        Assert.Contains(world.Events, e => e.Kind == "clatter" || e.Kind == "locker_falls");
-        Assert.All(made, q => Assert.True(q.Bounds.Z0 > floor - 0.03, $"{q.Kind} {q.Bounds}"));
-        Assert.True(w.Integrity > 0.8);
+        Furnishing f = t.Furnishings[index];
+        // the legs on this side, that are thin
+        var legs = Enumerable.Range(f.First, f.Count).Select(i => t.Prims[i]).Where(p => p.Bounds.Z0 < 0.05 && Math.Max(p.Bounds.X1 - p.Bounds.X0, p.Bounds.Y1 - p.Bounds.Y0) < 0.12 && p.Bounds.Z1 > 0.3).Select(p => p.Center).OrderByDescending(p => p.Y).Take(2).ToList();
+        Assert.Equal(2, legs.Count);
+        w.Reset(new Vec2((legs[0].X + legs[1].X) / 2, w.Position.Y), w.Attitude.Yaw);
+        world.Run(0.3);
+        Assert.Equal("ARM: manual control", run.Lead(run.Team[0]));
+        world.Run(2.2);
+        int after = 0;
+        foreach (Vec3 leg in legs)
+        {
+            string said = Snip(world, w, leg with { Z = 0.27 });
+            world.Run(3);
+            o.WriteLine($"> {said}");
+            Tell(world);
+            Assert.StartsWith("Cut off", said);
+            Assert.True(world.Pieces().Count() > after);
+            after = world.Pieces().Count();
+            if (after > 3 && !world.Pieces().Any(p => p.Shapes > 1)) break; // (it was too much for it already)
+        }
+        Assert.True(after > 3);
+        Assert.All(world.Pieces(), p => Assert.True(p.At.Z < 0.4 && p.Still, $"{p}"));
+        Assert.True(w.Integrity > 0.7);
     }
 
     [Theory]
@@ -287,14 +425,14 @@ public class FurnitureCutTests(ITestOutputHelper o)
         Assert.InRange(takes, 4, 32);
         Assert.Null(w.ArmJob);
         List<string> then = Shape(world, index);
-        Assert.Contains(then, s => s.StartsWith("scrap"));
+        Assert.Contains(then, s => s.StartsWith(Prim.Cut));
         FloorState kept = world.Keep(0);
         var (later, _, same) = Before(kind, seed);
         World again = later.Team[0].Site.World;
         Assert.NotEqual(then, Shape(again, same));
         again.Recall(kept, new LeftBelow.Sim.Radio.LinkParams(), new Rng(1), later.Team[0].Site.Level);
         Assert.Equal(then, Shape(again, same));
-        Assert.Equal(kept.Works.Single(x => x.Key.StartsWith("furniture")).Did, again.Keep(0).Works.Single(x => x.Key.StartsWith("furniture")).Did);
+        Assert.Equal(kept.Works.Single(x => x.Key.StartsWith("prop-")).Did, again.Keep(0).Works.Single(x => x.Key.StartsWith("prop-")).Did);
     }
 
     [Theory]
@@ -329,9 +467,9 @@ public class FurnitureCutTests(ITestOutputHelper o)
                     for (double u = -0.35; u <= 0.36 && free; u += 0.07) for (double v = -0.24; v <= 0.25 && free; v += 0.08) free &= !t.SolidAt(new Vec3(p.X + u * way.X - v * way.Y, p.Y + u * way.Y + v * way.X, 0.3));
                     if (!free) continue;
                     w.Reset(p, Math.Atan2(-way.Y, -way.X));
-                    if (world.FurnitureBefore(w) is not { } s || s.Index != i || w.Position.Z > 0.6) continue; // (not from on top of something)
+                    if (world.PropBefore(w) is not { } s || s.Index != i || w.Position.Z > 0.6) continue; // (not from on top of something)
                     at = true;
-                    if (s.TooDeep) { deep++; continue; }
+                    if (!s.Way) { deep++; continue; }
                     any = true;
                     break;
                 }
@@ -346,7 +484,7 @@ public class FurnitureCutTests(ITestOutputHelper o)
             world.UseArm(w, option);
             WorkPiece piece = world.Works[^1];
             Assert.Equal("furniture", piece.Kind);
-            foreach (Joint j in piece.Joints) Assert.True(j.At.X is > -0.6 and < 0.6 && j.At.Z is > 0 and < 0.7, $"{f.Name}: {j.At}");
+            foreach (Joint j in piece.Joints) Assert.True(j.At.X is > -0.6 and < 0.6 && j.At.Z is > 0 and < 0.9, $"{f.Name}: {j.At}");
             world.UseArm(w);
             Assert.Null(w.ArmJob);
         }
@@ -357,14 +495,74 @@ public class FurnitureCutTests(ITestOutputHelper o)
     [Fact]
     public void It_says_why_it_cannot()
     {
-        var (run, w, _) = Before("wardrobe", 1, gap: 0.10);
-        Assert.Equal("wardrobe: too close for the saw, back off", run.WorkBy(run.Team[0]));
-        // (a sofa from its end is longer than any saw)
+        var (run, w, _) = Before("crates", 2, gap: 0.10);
+        Assert.Equal("crates: too close for the saw, back off", run.WorkBy(run.Team[0]));
+        // (a sofa from its end is longer than any saw goes in: by hand it can be cut all the same, a piece at a time)
         (run, w, _) = Before("sofa", 1, side: 1);
-        Assert.Equal("sofa: too deep from this side", run.WorkBy(run.Team[0]));
+        Assert.Equal("sofa", run.WorkBy(run.Team[0]));
+        Assert.DoesNotContain(run.Team[0].Site.World.ArmOptions(w), x => x.What == "sofa");
         (run, w, _) = Before("gas bottles", 1);
-        Assert.Equal("gas bottles: do not cut", run.WorkBy(run.Team[0]));
+        Assert.Equal("gas bottles: will explode if cut", run.WorkBy(run.Team[0]));
         Assert.DoesNotContain(run.Team[0].Site.World.ArmOptions(w), x => x.What == "gas bottles");
+    }
+
+    /// <summary>Whoever saws into a gas bottle all the same has it in the face.</summary>
+    [Fact]
+    public void Gas_bottles_go_off()
+    {
+        var (run, w, index) = Before("gas bottles", 1);
+        World world = run.Team[0].Site.World;
+        Furnishing f = ((Terrain)world.Terrain).Furnishings[index];
+        world.CutThrough(f.At + new Vec3(0, 1, 0.4), new Vec3(1, 0, 0), new Vec3(0, -1, 0), 1, 2);
+        Assert.Contains(world.Events, e => e.Kind == "blast");
+        Assert.True(w.Integrity < 0.95, $"{w.Integrity}");
+    }
+
+    /// <summary>A pipe holds on to its wall: one cut leaves it there, a piece between two cuts falls out of it.</summary>
+    [Fact]
+    public void Pipes_and_ducts_can_be_cut_too()
+    {
+        foreach (string kind in new[] { "pipe", "duct" })
+        {
+            Expedition run = Run(11, 1);
+            World world = run.Team[0].Site.World;
+            Terrain t = run.Team[0].Site.Level.Terrain;
+            Prim p = t.Prims.Where(q => q.Kind == kind && q.Center.Z > 0).MaxBy(q => Math.Max(q.Bounds.X1 - q.Bounds.X0, q.Bounds.Y1 - q.Bounds.Y0))!;
+            Vec3 middle = p.Center, along = p.Bounds.X1 - p.Bounds.X0 > p.Bounds.Y1 - p.Bounds.Y0 ? Vec3.UnitX : Vec3.UnitY, into = new(along.Y, along.X, 0);
+            double held = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                world.CutThrough(middle + along * (0.3 * i) - into * 0.5, Vec3.UnitZ, into, 0.6, 1);
+                world.Run(2.5);
+                if (i == 0) held = world.Pieces().Sum(x => x.Mass);
+            }
+            o.WriteLine($"> {kind} at {middle}, {held:F1} kg");
+            Tell(world);
+            Assert.Contains(world.Pieces(), x => x.Fixed);
+            Assert.Contains(world.Pieces(), x => !x.Fixed && x.At.Z < 0.4 || kind == "duct");
+        }
+    }
+
+    /// <summary>What lies there gives way to a unit that walks into it, if it is light; and the same is the same each time.</summary>
+    [Fact]
+    public void Loose_things_are_pushed_along()
+    {
+        List<(string, Vec3, double, bool, bool, int)> Once()
+        {
+            var (run, w, index) = Before("bookcase", 3, 2, gap: 0.5);
+            World world = run.Team[0].Site.World;
+            Furnishing f = ((Terrain)world.Terrain).Furnishings[index];
+            world.CutThrough(f.At + new Vec3(0, -1, 0.9), new Vec3(1, 0, 0.6), new Vec3(0, 1, 0), 2, 2.4);
+            world.Run(4);
+            var was = world.Pieces().ToList();
+            w.Input.Velocity = new Vec2(0.25, 0);
+            world.Run(4);
+            var now = world.Pieces().ToList();
+            Assert.True(!w.Fallen);
+            Assert.Contains(now, p => !was.Exists(q => (q.At - p.At).Length < 0.03));
+            return now;
+        }
+        Assert.Equal(Once(), Once());
     }
 
     /// <summary>In the test lab it stands there again once the unit has gone.</summary>
@@ -391,22 +589,28 @@ public class FurnitureCutTests(ITestOutputHelper o)
             var its = Enumerable.Range(f.First, f.Count).Select(k => t.Prims[k]).ToList();
             var was = its.Select(p => (p.Center, p.HalfExtents)).ToList();
             Vec3 way = Mat3.FromYawPitchRoll(f.Yaw, 0, 0) * Vec3.UnitY;
-            FurnitureSpot? spot = null;
-            for (double d = 2.0; d > 0.4 && spot is null; d -= 0.05)
+            PropSpot? spot = null;
+            for (double d = 2.0; d > 0.4 && spot is not { Way: true }; d -= 0.05)
             {
                 w.Reset(new Vec2(f.At.X + d * way.X, f.At.Y + d * way.Y), Math.Atan2(-way.Y, -way.X));
-                spot = w.Position.Z < 0.6 ? site.World.FurnitureBefore(w) : null;
+                spot = w.Position.Z < 0.6 ? site.World.PropBefore(w) : null;
             }
-            Assert.True(spot is { TooDeep: false } && spot.Index == i, $"{f.Name}: {spot}");
+            // (under the table it goes without a saw: that one is cut by hand)
+            bool under = f.Name == "table";
+            Assert.True(under || spot is { Way: true } && spot.Index == i, $"{f.Name}: {spot}");
             // (a hand's width before it)
             double before = its.Where(p => p.Bounds.Z0 < 0.6).Max(p => new[] { p.Bounds.X0 * way.X, p.Bounds.X1 * way.X }.Max() + new[] { p.Bounds.Y0 * way.Y, p.Bounds.Y1 * way.Y }.Max()) - Vec3.Dot(f.At, way) + 0.24 + w.Params.Chassis.BodySize.X / 2;
             w.Reset(new Vec2(f.At.X + before * way.X, f.At.Y + before * way.Y), Math.Atan2(-way.Y, -way.X));
             site.World.Run(0.5);
             // (what stands there is solid, and seen)
             Assert.Contains(its, p => site.World.Terrain.SolidAt(p.Center));
-            site.World.UseArm(w, site.World.ArmOptions(w).Single(x => x.What == f.Name));
-            Assert.NotNull(w.ArmJob);
-            site.World.Run(w.ArmJob!.Done - w.ArmJob.Started + 2);
+            if (under) Assert.True(site.World.CutThrough(f.At + way * 1.5 + new Vec3(0, 0, 0.7), Vec3.UnitZ, way * -1, 1, 2));
+            else
+            {
+                site.World.UseArm(w, site.World.ArmOptions(w).Single(x => x.What == f.Name));
+                Assert.NotNull(w.ArmJob);
+            }
+            site.World.Run((w.ArmJob is { } job ? job.Done - job.Started : 0) + 2);
             Pass(0.1);
             o.WriteLine($"> {f.Name}: {w.ArmReport}, {string.Join(", ", site.Mission.Objectives.TakeLast(4).Select(x => $"{x.Text} {x.Note}"))}");
             Assert.Contains(site.Mission.Objectives, x => x.Text.Equals(f.Name, StringComparison.OrdinalIgnoreCase) && x.Done);

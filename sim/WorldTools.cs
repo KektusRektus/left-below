@@ -150,7 +150,7 @@ public sealed partial class World
         }
         for (int i = 0; i < _works.Count; i++) if (_works[i].Carving is null && JobOf(arm, _works[i]) is { } job && Knows(_works[i].Kind)) Try(Before(_works[i], s), 0.1, job, _works[i].Name, i);
         if (Knows("wall") && WallBefore(w) is { } wall) Try(wall.Face, 0.3, ArmTask.Demolish, "concrete wall", AnyWall);
-        if (Knows("furniture") && FurnitureBefore(w) is { TooDeep: false } piece) Try(piece.Face, 0.3, ArmTask.Demolish, piece.Name, AnyFurniture);
+        if (Knows("furniture") && PropBefore(w) is { Way: true } piece) Try(piece.Face, 0.3, ArmTask.Demolish, piece.Name, AnyProp);
         foreach (Robots.IRobot o in _units)
         {
             if (ReferenceEquals(o, w) || !arm.Helps) continue;
@@ -208,9 +208,9 @@ public sealed partial class World
         if (now is null) return choice is null ? "ARM: nothing in reach" : $"ARM: {choice.What} out of reach";
         if (Unlearnt(now.Task) is not null) return Serve(w, now);
         (ArmTask task, string what, int index) = (now.Task, now.What, now.Index);
-        if (index == AnyFurniture)
+        if (index == AnyProp)
         {
-            if (StartOnFurniture(w, false) is not { } piece) return $"ARM: {what} out of reach";
+            if (StartOnProp(w) is not { } piece) return $"ARM: {what} out of reach";
             index = _works.IndexOf(piece);
         }
         if (index == AnyWall)
@@ -250,7 +250,6 @@ public sealed partial class World
             ArmTask.CutWire => $"ARM: cutting {what}, {time:F0} s. Hold position",
             ArmTask.Dismantle => $"ARM: dismantling {what}, {time:F0} s. Hold position",
             ArmTask.Demolish when _works[index].Fell => $"ARM: cutting the rear mesh, {time:F0} s. Hold position",
-            ArmTask.Demolish when _works[index] is { Carving: not null, Lined: false } => $"ARM: cutting {what}, {time:F0} s. Hold position",
             ArmTask.Demolish => $"ARM: sawing {what}, {time:F0} s. Hold position",
             ArmTask.Rewire => $"ARM: rewiring {what}, {time:F0} s. Hold position",
             ArmTask.Clear => $"ARM: cutting {what}, {time:F0} s. Hold position",

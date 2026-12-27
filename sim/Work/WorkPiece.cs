@@ -71,6 +71,8 @@ public sealed class Joint
 
     /// <summary>A line: how deep each piece of it is cut, 0..1 of <see cref="Deep"/>.</summary>
     public double[] Cut { get; init; } = Array.Empty<double>();
+    /// <summary>A line on furniture: it ends where that ends, not where the arm does.</summary>
+    internal (bool Start, bool End) Open { get; init; }
     /// <summary>A line on furniture: how far behind the line there is anything there [m] (NaN: nothing). Null: it is on a flat face.</summary>
     public double[]? On { get; init; }
     /// <summary>A thin part of furniture: which one, and where blades have closed on it.</summary>
@@ -261,17 +263,23 @@ public sealed class WorkPiece
     /// <summary>There is nothing but rock behind it: the first slit that is through shows that.</summary>
     public bool Blind { get; init; }
 
-    /// <summary>Furniture: what it is made of, whether there are lines for a saw on it, and what comes out inside them (in its frame).</summary>
+    /// <summary>Something that is cut up: what it is made of, whether there are lines of a way through it, and what comes out inside them (in its frame).</summary>
     internal Carving? Carving { get; init; }
     public bool Lined { get; init; }
-    internal (Vec3 Middle, Vec3 Half)? Window { get; init; }
+    internal (Vec3 Lo, Vec3 Hi) Way { get; init; }
+    /// <summary>It is the plane of a blade in the operator's hands: it goes with that until it bites. How much of it was open before, and where the hand was then.</summary>
+    internal bool Blade { get; init; }
+    internal double Begun { get; set; }
+    internal Vec3 LaidTip { get; set; }
+    internal Vec3 LaidFrom { get; set; }
+    internal double LaidTurn { get; set; }
     internal double LaidAt { get; set; }
     /// <summary>What was inside the lines is out.</summary>
     public bool Through { get; internal set; }
     /// <summary>There is more of it than one cut goes through.</summary>
     internal bool Behind { get; init; }
     /// <summary>What to tell whoever cut furniture.</summary>
-    internal string CameOf => !Through && !(Lined && Automatic) ? "Cut up" : Behind ? "Cut through. More of it behind" : "Cut through. Way open";
+    internal string CameOf => Behind ? "Cut through. More of it behind" : "Cut through. Way open";
 
     public Vec3 Middle => At + Turn * Centre;
     /// <summary>Counts up whenever something of it changes its look.</summary>
@@ -301,8 +309,9 @@ public sealed class WorkPiece
     /// <summary>What somebody who comes for it goes to.</summary>
     public Vec3 Nearest(Vec3 from)
     {
-        if (!Spread) return Middle;
         Vec3 l = Local(from), best = Centre;
+        if (Blade) return World(Joints[0] is var b ? b.At + (b.To - b.At) * Math.Clamp(Vec3.Dot(l - b.At, b.To - b.At) / (b.Length * b.Length), 0, 1) : best);
+        if (!Spread) return Middle;
         double least = double.PositiveInfinity;
         foreach (Joint j in Joints)
         {
@@ -514,7 +523,7 @@ public sealed class WorkPiece
     {
         foreach (WorkPart p in Parts) if (!Settled(p)) return false;
         if (Spread) foreach (Joint j in Joints) if (!j.Done) return false;
-        if (Carving is not null) foreach (Joint j in Joints) if (!j.Done && (j.Line || !Lined)) return false;
+        if (Carving is not null) return Lined && Through;
         return true;
     }
 

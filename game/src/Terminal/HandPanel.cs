@@ -13,6 +13,8 @@ public partial class HandPanel : HudPlate
 {
     /// <summary>How far the hand goes for a pixel of the mouse and a notch of the wheel [m].</summary>
     private const float PerPixel = 0.00045f, PerNotch = 0.012f, Fine = 0.3f;
+    /// <summary>The blade turns by so much for a notch [rad].</summary>
+    private const double PerTilt = System.Math.PI / 12;
     private const double Stale = 0.6;
 
     private readonly TextureRect _view;
@@ -28,6 +30,9 @@ public partial class HandPanel : HudPlate
     private double _rate, _last;
     private Vector2 _moved;
     private float _pushed;
+    /// <summary>Notches the blade is to be turned by, and whether it is to go from upright to level or back.</summary>
+    private float _tilted;
+    private bool _over;
     private bool _grip, _fold, _on;
     private bool _stopped;
 
@@ -145,9 +150,14 @@ public partial class HandPanel : HudPlate
         if (!Scripted)
         {
             float fine = Input.IsKeyPressed(Key.Shift) ? Fine : 1;
+            if (h.HandTool == HandTool.Saw)
+            {
+                if (_over) h.TurnBlade(null);
+                if (_tilted != 0) h.TurnBlade(System.Math.Round(_tilted) * PerTilt);
+            }
             h.LeadHand(-_moved.X * PerPixel * fine, -_moved.Y * PerPixel * fine, _pushed * PerNotch * fine, _grip);
         }
-        (_moved, _pushed) = (Vector2.Zero, 0);
+        (_moved, _pushed, _tilted, _over) = (Vector2.Zero, 0, 0, false);
         if (_pick != 0 && _toolKeys.Count > 1)
         {
             int at = _toolKeys.FindIndex(k => k.Tool == h.HandTool);
@@ -158,7 +168,7 @@ public partial class HandPanel : HudPlate
         {
             _told = h.HandTool;
             _keysLine.Text = _toolKeys.Count > 1
-                ? $"Mouse: move · Wheel: in and out · Hold left button: {Does(h.HandTool)} · 1 to {_toolKeys.Count}: tool · SHIFT: fine · W S A D: creep · Right button: fold"
+                ? $"Mouse: move · Wheel: in and out · Hold left button: {Does(h.HandTool)} · {(h.HandTool == HandTool.Saw ? "Middle button: saw upright or level · CTRL + wheel: tilt saw · " : "")}1 to {_toolKeys.Count}: tool · SHIFT: fine · W S A D: creep · Right button: fold"
                 : "Mouse: move · Wheel: in and out · Hold left button: grip · SHIFT: fine · W S A D: creep · Right button: fold";
         }
 
@@ -285,6 +295,9 @@ public partial class HandPanel : HudPlate
             case InputEventMouseMotion m: _moved += m.Relative; break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } b: _grip = b.Pressed; break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Right } b: if (b.Pressed) _fold = true; break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Middle } b: _over |= b.Pressed; break;
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.F }: _over = true; break;
+            case InputEventMouseButton { CtrlPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } b: if (b.Pressed) _tilted += b.ButtonIndex == MouseButton.WheelUp ? 1 : -1; break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp } b: if (b.Pressed) _pushed += b.Factor > 0 ? b.Factor : 1; break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown } b: if (b.Pressed) _pushed -= b.Factor > 0 ? b.Factor : 1; break;
             case InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.R }: _fold = true; break;

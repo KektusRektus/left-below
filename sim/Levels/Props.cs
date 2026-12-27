@@ -357,6 +357,8 @@ public sealed class PropWorld : ITerrain, IPropSupport
         return Loose(_ground.RayAll(o, d, tMax, rng), o, d, tMax);
     }
 
+    public RayHit? RayFirm(Vec3 o, Vec3 d, double tMax) => Loose(_ground.RayFirm(o, d, tMax), o, d, tMax);
+
     public IRayBatch? Batch() => _ground.Batch() is { } ground ? new Rays(this, ground) : null;
 
     private sealed record Rays(PropWorld Props, IRayBatch Ground) : IRayBatch

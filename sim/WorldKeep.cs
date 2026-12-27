@@ -72,6 +72,7 @@ public sealed partial class World
         foreach (int i in s.Vents) if (i >= 0 && i < level.Vents.Count) level.Vents[i].Sealed = true;
         RecallWorks(s.Works);
         Recall(s.Falls);
+        RecallProps(s.Works); // (a duct that came down was cut where it lay)
         Recall(s.Dead);
         foreach (int i in s.Gone) if (i >= 0 && i < _remains.Length) _remains[i].Gone = true;
         Recall(s.Dropped);

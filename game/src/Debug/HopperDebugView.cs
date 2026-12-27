@@ -700,6 +700,14 @@ public partial class HopperDebugView : Node3D
     /// <summary>The tool the operator asked for.</summary>
     public LeftBelow.Sim.Work.HandTool HandTool { get; private set; }
     public System.Collections.Generic.IReadOnlyList<LeftBelow.Sim.Work.HandTool> HandTools => _walker?.Params.Loadout.Arm?.Hand.Tools ?? System.Array.Empty<LeftBelow.Sim.Work.HandTool>();
+    /// <summary>How far the operator wants the blade of a saw turned from upright [rad].</summary>
+    public double BladeTurn { get; private set; }
+    /// <summary>The blade is turned by so much, or (null) from upright to level and back.</summary>
+    public void TurnBlade(double? by)
+    {
+        double to = by is { } d ? BladeTurn + d : System.Math.Abs(BladeTurn) < 0.01 ? System.Math.PI / 2 : 0;
+        BladeTurn = to > System.Math.PI / 2 + 0.01 ? to - System.Math.PI : to < -System.Math.PI / 2 + 0.01 ? to + System.Math.PI : to;
+    }
     public void PickTool(LeftBelow.Sim.Work.HandTool t) { foreach (var has in HandTools) if (has == t) HandTool = t; }
 
     /// <summary>Takes the arm in hand or folds it. Folding needs no link: it gives up by itself.</summary>
@@ -715,7 +723,7 @@ public partial class HopperDebugView : Node3D
         CloseMenu();
         StopNavigation();
         string said = _host.Run.Lead(Member);
-        if (w.Hand is { } h) (_handAim, HandTool) = (h.Wanted, h.Tool);
+        if (w.Hand is { } h) (_handAim, HandTool, BladeTurn) = (h.Wanted, h.Tool, 0);
         return said;
     }
 
@@ -736,7 +744,7 @@ public partial class HopperDebugView : Node3D
             if (ahead.Length > most) aim = seen.Packet.Tip + ahead * (most / ahead.Length);
         }
         _handAim = aim;
-        h.Order(aim, grip, HandTool);
+        h.Order(aim, grip, HandTool, BladeTurn);
     }
 
     /// <summary>For smoke runs: the hand goes to a point of the world.</summary>
@@ -871,7 +879,7 @@ public partial class HopperDebugView : Node3D
         CloseMenu();
         StopNavigation();
         string said = _world.Serve(w, a);
-        if (w.Hand is { } h) (_handAim, HandTool) = (h.Wanted, h.Tool);
+        if (w.Hand is { } h) (_handAim, HandTool, BladeTurn) = (h.Wanted, h.Tool, 0);
         return said;
     }
 

@@ -177,10 +177,13 @@ sides of the opening and along its jambs, the middle is free.
 **Rebar traps and vines** (`sim/Work/Rods.cs`). They are in the list as "cut rebar trap", "cut vines". Shears cut both, the cutters of the dismantling arm cut vines only. What
 is out of reach stays: "cuts left 3. Drive up to them". A trap with every bar off is harmless for good, also after loading.
 
-**Furniture** (`sim/WorldFurniture.cs`, `sim/Work/Carving.cs`). A saw cuts a passage of about 60 to 70 cm through whatever stands before the unit, along red lines like on a wall; what is
-hardly higher than the unit is cut in two. Shears (and the cutters of the dismantling arm) snip thin parts within reach: a chair leg, the post of a bunk. What nothing holds any more comes down:
-a leg falls, a table tips over, a tall piece goes to pieces. What stands on the floor can be driven over. The label before the unit says "too deep from this side", "too close for the saw, back
-off", or "do not cut" (gas bottles, ammunition). "Cut through. More of it behind": drive in and cut on. It can be learned as firmware ("furniture cutting", 3 times by hand).
+**Cutting things up** (`sim/WorldProps.cs`, `sim/Work/`: `Hull`, `Shard`, `Body`, `Carving`, `Tumble`). A saw led by hand cuts whatever stands or hangs there, wherever the operator holds it: furniture,
+machines, pipes, ducts, lamps, pit props. The red line is where the plane of the saw meets the thing; it goes with the hand until the chain bites, and then stays. Middle button or F: upright or level.
+CTRL + wheel: tilt, 15° a step. The cut is a plane as long as the line and as deep as the thing; what it parts are bodies of their own that fall, tip and slide. "Cut loose", "Cut in two", "Cut. Still
+holds". What is mostly of wood or thin sheet goes to pieces when it lands, steel equipment stays whole. Shears (and the cutters of the dismantling arm) snip thin parts within reach: a chair leg, the post
+of a bunk. Pieces lower than 17 cm or lighter than 9 kg are not in a unit's way, it shoves them along. Gas bottles and ammunition can be cut too, and explode: the panel says "will explode if cut", and
+the arm by itself leaves them alone. By itself (firmware "furniture cutting", 3 times by hand) it cuts a passage of about 60 to 70 cm; "Cut through. More of it behind": drive in and cut on. Not cut like
+this: doors and gates, walls (see above), traps, machines with a job on them.
 
 **Test lab** (main menu, T; `--lab`): one hall with four breakers, one of everything else (a concrete wall of 50 cm, a rebar trap and vines, a wardrobe, a bunk, a chair and a table too) and a tray of each kind, no hostiles, four units with an arm each (TAB). A thing that
 was done is put back after six seconds when nobody stands before it. Each shows the best time. T starts it all again.

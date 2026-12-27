@@ -188,7 +188,7 @@ public abstract class ChassisBody : ILocomotion
     {
         var p = new Vec3(x, y, z);
         if (Terrain.SolidAt(p)) return null;
-        return Terrain.RayAll(p, -Vec3.UnitZ, 6, null) is { } hit ? z - hit.T : Terrain.Height(x, y);
+        return Terrain.RayFirm(p, -Vec3.UnitZ, 6) is { } hit ? z - hit.T : Terrain.Height(x, y);
     }
 
     /// <summary>Turns <paramref name="v"/> toward <paramref name="want"/> by at most <paramref name="step"/>.</summary>

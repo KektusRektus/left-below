@@ -397,7 +397,7 @@ public static partial class Furniture
         foreach (int side in new[] { -1, 1 }) s.Box(side * 0.74, 0.27, 0.45, 0.05, 0.42, 0.9, Wood, "accumulator");
     });
 
-    public static readonly FurnitureKind Pump = new("pump", 1.25, 0.75, true, true, s =>
+    public static readonly FurnitureKind Pump = new("water pump", 1.25, 0.75, true, true, s =>
     {
         s.Box(0, 0.36, 0.05, 1.1, 0.5, 0.08, Conc, "pump");
         s.Rod(new Vec3(-0.45, 0.36, 0.32), new Vec3(0.05, 0.36, 0.32), 0.17, Rust, "pump");

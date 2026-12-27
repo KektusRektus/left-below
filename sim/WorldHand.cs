@@ -85,8 +85,10 @@ public sealed partial class World
             if (w.Pilot is { Steering: true } && !h.Leaving) { h.Leave(); w.ArmReport = "ARM: folding, link lost"; }
             any = true;
             h.Step(Time, FirmwareDt, (Terrain)Terrain, _levers, _moments, _works, Sounds);
+            Lean(h.LeansOn.Prim, h.Tip, h.LeansOn.Force, FirmwareDt);
             Film(w, h);
         }
+        if (any || _ofHands.Count > 0) StepBlades();
         for (int i = 0; i < _levers.Count; i++)
         {
             SwitchLever l = _levers[i];
@@ -132,6 +134,7 @@ public sealed partial class World
         var (done, of) = w.Count;
         string next = "";
         if (w.Next(Has, h.Tip) is { } n) next = Has(n.Tool) ? n.What : $"{n.What}: other arm required";
+        if (w.Blade && Bursts(w.Name)) next = "will explode if cut";
         return (w.Name, done, of, next, marks);
     }
 

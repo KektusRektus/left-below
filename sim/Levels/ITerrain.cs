@@ -36,6 +36,9 @@ public interface ITerrain
     /// <paramref name="rng"/> drives porous vegetation; with null, vegetation behaves as its mean.
     /// </summary>
     RayHit? RayAll(Vec3 origin, Vec3 dir, double tMax, Rng? rng);
+
+    /// <summary>The same for a body on its way: what is loose and gives way to it does not count.</summary>
+    RayHit? RayFirm(Vec3 origin, Vec3 dir, double tMax) => RayAll(origin, dir, tMax, null);
     /// <summary>Top surface (ground or solid/leafy primitive, ignoring the ceiling) at (x, y) [m].</summary>
     double TopAt(double x, double y);
     /// <summary>The same, but only what is under <paramref name="below"/> [m]: under a duct or a table that is the floor.</summary>

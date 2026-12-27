@@ -191,14 +191,14 @@ public partial class LevelDebugView : Node3D
         // what an arm has put down since, what came down from the ceiling
         foreach (Storey f in _storeys)
         {
-            // (furniture a saw got at falls apart)
+            // (what a saw got at falls apart)
             for (; f.Uprooted < f.Site.World.Uprooted.Count; f.Uprooted++)
                 if (f.Site.World.Uprooted[f.Uprooted] is var up && up < f.Nodes.Length && f.Nodes[up] is { } node) f.Loose.Add((node, f.Site.Level.Terrain.Prims[up]));
             if (f.Prims < f.Site.Level.Terrain.Prims.Count) Recut(f);
             for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
-                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall" or "furniture" or "scrap") || BuildPrim(p) is not { } put) continue;
+                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall" or LeftBelow.Sim.Levels.Prim.Cut) || BuildPrim(p) is not { } put) continue;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
@@ -212,8 +212,8 @@ public partial class LevelDebugView : Node3D
             {
                 node.Position = SimConvert.ToGodot(prim.Center);
                 // (the levers of the breakers turn, and what is cut off falls on its side)
-                if (prim.Turns || prim.Type is PrimType.Cylinder or PrimType.Ring)
-                    node.Basis = prim.Type == PrimType.Box ? SimConvert.ToGodot(prim.Rotation) : new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
+                if (prim.Turns || prim.Type is not PrimType.Leaf)
+                    node.Basis = prim.Type is PrimType.Box or PrimType.Chunk ? SimConvert.ToGodot(prim.Rotation) : new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
             }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
@@ -775,7 +775,7 @@ public partial class LevelDebugView : Node3D
                 break;
             case PrimType.Chunk:
                 mesh = ChunkMesh(p);
-                basis = Basis.Identity;
+                basis = SimConvert.ToGodot(p.Rotation);
                 break;
             default:
                 return null;
@@ -794,10 +794,10 @@ public partial class LevelDebugView : Node3D
     {
         var verts = new List<Vector3>();
         var normals = new List<Vector3>();
-        foreach (var (n, d) in p.Faces)
+        foreach (var (n, d) in p.MadeFaces)
         {
             var on = new List<LeftBelow.Sim.Numerics.Vec3>();
-            foreach (var c in p.Corners) if (System.Math.Abs(LeftBelow.Sim.Numerics.Vec3.Dot(n, c) - d) < 1e-6) on.Add(c);
+            foreach (var c in p.MadeCorners) if (System.Math.Abs(LeftBelow.Sim.Numerics.Vec3.Dot(n, c) - d) < 1e-5) on.Add(c);
             if (on.Count < 3) continue;
             var mid = LeftBelow.Sim.Numerics.Vec3.Zero;
             foreach (var c in on) mid += c * (1.0 / on.Count);

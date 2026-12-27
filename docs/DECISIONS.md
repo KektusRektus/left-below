@@ -305,3 +305,9 @@
 | 2026-12-27 | What must not be cut | Everything can / **gas bottles and ammunition cannot** | No surprise explosion from a tool that is there to clear the way |
 | 2026-12-27 | Something else to work on right before furniture (a trap) | The nearer one counts / **other work comes first when it is as near, and shears take what is between them** | Leading the shears to a bar must never cut a chair behind it |
 | 2026-12-27 | The hall of the test lab | Seed 23 / **seed 118, a hall of 8 x 6.5 m** | Past the edge of the map a place was looked for in the wrong row: a third of the stands were in the rock |
+| 2026-12-27 | How furniture is cut, once more | Marked passages / **anywhere, along the plane of the saw, any thing** | Patrik meant it like the laser cutter of Hardspace: Shipbreaker; replaces "how furniture comes apart" and "what must not be cut" above |
+| 2026-12-27 | What the pieces are | Boxes only / a physics library / **convex pieces with a small solver of our own** | A slanted cut needs any convex shape; no new dependency, the same on every run, saved as the list of cuts and where each piece lies |
+| 2026-12-27 | What breaks when it falls | Everything / nothing / **what is mostly of wood or thin sheet; steel equipment stays whole** | Patrik's wish |
+| 2026-12-27 | Gas bottles and ammunition | Cannot be cut / **can be, by hand, and explode** | "Any prop"; the panel warns first, the arm by itself never does it |
+| 2026-12-27 | Pieces in the way of a unit | Solid / **below 17 cm or 9 kg it shoves them along** | A passage must not end as a heap that nobody gets over |
+| 2026-12-27 | A blade along the seam of two parts | Does nothing / **parts them, also in several goes** | A mattress can be cut off its frame |

@@ -165,6 +165,6 @@ public sealed class PassageFinder
     {
         var o = new Vec3(at.X - dir.Y * y, at.Y + dir.X * y, ground + z);
         if (_terrain.SolidAt(o)) return 0;
-        return _terrain.RayAll(o, new Vec3(dir.X, dir.Y, 0), look, null) is { Leaf: false } h ? h.T : null;
+        return _terrain.RayFirm(o, new Vec3(dir.X, dir.Y, 0), look) is { Leaf: false } h ? h.T : null;
     }
 }

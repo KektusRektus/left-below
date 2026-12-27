@@ -37,7 +37,7 @@ public sealed class Prim
 
     /// <summary>Box: half extents along its local axes [m].</summary>
     public Vec3 HalfExtents { get; init; }
-    /// <summary>Box: rotation local -> world.</summary>
+    /// <summary>Box, chunk: rotation local -> world.</summary>
     public Mat3 Rotation { get; internal set; } = Mat3.Identity;
     /// <summary>It was turned since it was put there (<see cref="Terrain.PosePrim"/>), and how it stood then.</summary>
     public bool Turns => Stood is not null;
@@ -54,11 +54,20 @@ public sealed class Prim
     /// <summary>Leaf: density [1/m] (probability of a ray hit per metre of path).</summary>
     public double Density { get; init; }
     /// <summary>Chunk: its faces as outward unit normals and distances from the centre [m] (world axes).</summary>
-    public (Vec3 Normal, double Distance)[] Faces { get; init; } = System.Array.Empty<(Vec3, double)>();
+    public (Vec3 Normal, double Distance)[] Faces { get; internal set; } = System.Array.Empty<(Vec3, double)>();
     /// <summary>Chunk: its corners, relative to the centre [m].</summary>
-    public Vec3[] Corners { get; init; } = System.Array.Empty<Vec3>();
+    public Vec3[] Corners { get; internal set; } = System.Array.Empty<Vec3>();
+    /// <summary>Chunk: the same as it was made, before <see cref="Rotation"/> (it can be turned after that).</summary>
+    public (Vec3 Normal, double Distance)[] MadeFaces { get; init; } = System.Array.Empty<(Vec3, double)>();
+    public Vec3[] MadeCorners { get; init; } = System.Array.Empty<Vec3>();
     /// <summary>Porous prims (foliage) do not collide; rays may pass through.</summary>
-    public bool Porous { get; init; }
+    public bool Porous { get; internal set; }
+    /// <summary>The kind of whatever a saw made of something.</summary>
+    public const string Cut = "piece";
+    /// <summary>What it is a piece of, once a saw got at that.</summary>
+    internal Work.Body? Body { get; set; }
+    /// <summary>What falls knocks against this, and where it was then.</summary>
+    internal (Work.Placed Solid, Vec3 Center, Mat3 Rotation, Vec3 Axis)? Knocked { get; set; }
     /// <summary>The other way round: bodies stop at it, light goes through (what closes the gaps of a grate).</summary>
     public bool Clear { get; init; }
 

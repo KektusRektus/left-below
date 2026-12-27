@@ -83,7 +83,15 @@ public sealed class Terrain : ITerrain
     /// <summary>An irregular lump: what is inside all <paramref name="faces"/> (outward unit normals and distances from
     /// <paramref name="center"/>). They must close it.</summary>
     public int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, int material, string kind) =>
-        Add(new Prim { Type = PrimType.Chunk, Center = center, Faces = faces, Corners = ChunkCorners(faces), Material = material, Kind = kind });
+        AddChunk(center, faces, ChunkCorners(faces), Mat3.Identity, material, kind);
+
+    /// <summary>The same with its corners known, and turned.</summary>
+    internal int AddChunk(Vec3 center, (Vec3 Normal, double Distance)[] faces, Vec3[] corners, Mat3 turn, int material, string kind) =>
+        Add(new Prim
+        {
+            Type = PrimType.Chunk, Center = center, MadeFaces = faces, MadeCorners = corners, Material = material, Kind = kind, Rotation = turn,
+            Faces = turn == Mat3.Identity ? faces : Array.ConvertAll(faces, f => (turn * f.Normal, f.Distance)), Corners = turn == Mat3.Identity ? corners : Array.ConvertAll(corners, c => turn * c),
+        });
 
     /// <summary>The corners of a convex lump: every meeting point of three faces that no other face cuts off.</summary>
     public static Vec3[] ChunkCorners((Vec3 Normal, double Distance)[] f)
@@ -249,6 +257,13 @@ public sealed class Terrain : ITerrain
     /// <summary>Everything whose bounds reach into <paramref name="b"/>, each once, in the order it was made.</summary>
     internal void Near(Aabb b, List<Prim> found)
     {
+        var l = new List<int>();
+        Near(b, l);
+        foreach (int k in l) found.Add(_prims[k]);
+    }
+
+    internal void Near(Aabb b, List<int> found)
+    {
         var those = new SortedSet<int>();
         var (i0, i1, j0, j1) = GridRange(b);
         for (int j = j0; j <= j1; j++)
@@ -258,7 +273,7 @@ public sealed class Terrain : ITerrain
                     Aabb o = _prims[k].Bounds;
                     if (o.X0 <= b.X1 && o.X1 >= b.X0 && o.Y0 <= b.Y1 && o.Y1 >= b.Y0 && o.Z0 <= b.Z1 && o.Z1 >= b.Z0) those.Add(k);
                 }
-        foreach (int k in those) found.Add(_prims[k]);
+        found.AddRange(those);
     }
 
     /// <summary>Whether <paramref name="p"/> is inside prim <paramref name="q"/>.</summary>
@@ -315,7 +330,7 @@ public sealed class Terrain : ITerrain
         Insert(index);
     }
 
-    /// <summary>Moves a box and turns it.</summary>
+    /// <summary>Moves a box or a lump and turns it.</summary>
     public void PosePrim(int index, Vec3 center, Mat3 rotation)
     {
         Prim p = _prims[index];
@@ -325,6 +340,7 @@ public sealed class Terrain : ITerrain
             for (int i = i0; i <= i1; i++)
                 _cells[j * _gridN + i].Remove(index);
         (p.Center, p.Rotation) = (center, rotation);
+        if (p.Type == PrimType.Chunk) (p.Faces, p.Corners) = (Array.ConvertAll(p.MadeFaces, f => (rotation * f.Normal, f.Distance)), Array.ConvertAll(p.MadeCorners, c => rotation * c));
         Insert(index);
     }
 
@@ -442,8 +458,12 @@ public sealed class Terrain : ITerrain
     }
 
     /// <summary>What a ball of radius <paramref name="r"/> presses into (the deepest of all), without the solids <paramref name="but"/> names.</summary>
-    public Contact? Touch(Vec3 p, double r, Func<int, bool>? but = null)
+    public Contact? Touch(Vec3 p, double r, Func<int, bool>? but = null) => Touch(p, r, but, out _);
+
+    /// <param name="on">Which solid that is (-1: the floor, or nothing).</param>
+    internal Contact? Touch(Vec3 p, double r, Func<int, bool>? but, out int on)
     {
+        on = -1;
         Contact? best = null;
         double hz = Height(p.X, p.Y);
         if (p.Z - r < hz)
@@ -457,8 +477,8 @@ public sealed class Terrain : ITerrain
             {
                 Prim q = _prims[i];
                 Aabb b = q.Bounds;
-                if (q.Porous || p.X < b.X0 - r || p.X > b.X1 + r || p.Y < b.Y0 - r || p.Y > b.Y1 + r || p.Z < b.Z0 - r || p.Z > b.Z1 + r || but?.Invoke(i) == true) continue;
-                if (Penetration(p, q, r) is { } c && (best is null || c.Depth > best.Value.Depth)) best = c;
+                if (q.Porous && q.Body is null || p.X < b.X0 - r || p.X > b.X1 + r || p.Y < b.Y0 - r || p.Y > b.Y1 + r || p.Z < b.Z0 - r || p.Z > b.Z1 + r || but?.Invoke(i) == true) continue;
+                if (Penetration(p, q, r) is { } c && (best is null || c.Depth > best.Value.Depth)) (best, on) = (c, i);
             }
         return best;
     }
@@ -631,7 +651,11 @@ public sealed class Terrain : ITerrain
         }
     }
 
-    public RayHit? RayAll(Vec3 o, Vec3 d, double tMax, Rng? rng)
+    public RayHit? RayAll(Vec3 o, Vec3 d, double tMax, Rng? rng) => Ray(o, d, tMax, rng, false);
+
+    public RayHit? RayFirm(Vec3 o, Vec3 d, double tMax) => Ray(o, d, tMax, null, true);
+
+    private RayHit? Ray(Vec3 o, Vec3 d, double tMax, Rng? rng, bool firm)
     {
         RayHit? best = null;
         // Primitives along the ray: broadphase cells sampled every 10 cm, each prim tested once (stamp).
@@ -644,6 +668,7 @@ public sealed class Terrain : ITerrain
             {
                 if (_stamp[pi] == _stampId) continue;
                 _stamp[pi] = _stampId;
+                if (firm && _prims[pi] is { Porous: true, Body: not null }) continue;
                 RayHit? h = RayPrim(o, d, _prims[pi], best?.T ?? tMax, rng);
                 if (h is not null) best = h;
             }

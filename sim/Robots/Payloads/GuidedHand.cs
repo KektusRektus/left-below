@@ -70,7 +70,7 @@ public sealed partial class GuidedHand
     private readonly Rng _radio;
     private Vec3 _wanted, _goal, _held;
     private bool _wantsGrip, _leaving;
-    private (Vec3 Aim, bool Grip, HandTool Tool)? _order;
+    private (Vec3 Aim, bool Grip, HandTool Tool, double Turn)? _order;
     private double _ordersAt, _tapped = -9, _slipped;
     private bool _touched;
 
@@ -160,7 +160,22 @@ public sealed partial class GuidedHand
 
     /// <summary>The operator says where the tip should be and whether it grips. It goes out with the next order, if the link carries it.</summary>
     /// <param name="tool">Which tool it should have in front (null: the one it has).</param>
-    public void Order(Vec3 aim, bool grip, HandTool? tool = null) => _order = (aim, grip, tool ?? _wantsTool);
+    /// <param name="turn">How far the blade is to be turned from upright where nothing else says how it has to be (null: as it is) [rad].</param>
+    public void Order(Vec3 aim, bool grip, HandTool? tool = null, double? turn = null) => _order = (aim, grip, tool ?? _wantsTool, turn ?? _order?.Turn ?? Wants);
+
+    /// <summary>The blade is to be turned so far from upright where it is free to [rad].</summary>
+    public double Wants { get; private set; }
+    /// <summary>The trigger is held.</summary>
+    public bool Triggered => _wantsGrip;
+    /// <summary>It has parted something, and the trigger has not been let go since: it does not start on the next thing.</summary>
+    internal bool Spent { get; set; }
+    /// <summary>Shapes it goes through until it is out of them: it has just parted them.</summary>
+    internal Func<int, bool>? Clears { get; set; }
+    /// <summary>It is out of them on this side of a plane.</summary>
+    internal Vec3 ClearsAt { get; set; }
+    internal Vec3 ClearsWay { get; set; }
+    /// <summary>What it leans on (-1: nothing), and how hard [N].</summary>
+    internal (int Prim, Vec3 Force) LeansOn { get; private set; } = (-1, Vec3.Zero);
 
     /// <summary>It lets go, folds and is put away.</summary>
     public void Leave()
@@ -204,7 +219,7 @@ public sealed partial class GuidedHand
         {
             _ordersAt = time + OrderPeriod;
             bool through = _w.Radio is not { } r || !r.Down && r.Rssi > -92 && _radio.NextDouble() >= r.PacketErrorRate;
-            if (through && !_leaving && _order is { } o) (_wanted, _wantsGrip, _wantsTool) = (Within(o.Aim), o.Grip, o.Tool);
+            if (through && !_leaving && _order is { } o) (_wanted, _wantsGrip, _wantsTool, Wants) = (Within(o.Aim), o.Grip, o.Tool, o.Turn);
         }
         Mat3 turn = Mat3.FromQuat(_w.Attitude);
         if (Out < 1)
@@ -285,15 +300,18 @@ public sealed partial class GuidedHand
         bool Own(int prim)
         {
             if (inside is not null && Array.IndexOf(inside.Prims, prim) >= 0 || Part is { } mine && Array.IndexOf(mine.Prims, prim) >= 0) return true;
-            if (inside?.Owns(prim) == true) return true;
+            if (inside?.Owns(prim) == true || Clears?.Invoke(prim) == true) return true;
             if (inside is not null) foreach (WorkPart p in inside.Parts) if (Array.IndexOf(p.Prims, prim) >= 0) return true;
             foreach (SwitchLever l in levers) if (l.Owns(prim) && !(l.Held && !ReferenceEquals(l, Holding))) return true;
             return false;
         }
-        if (t.Touch(Tip, Params.Radius, Own) is { } c)
+        LeansOn = (-1, Vec3.Zero);
+        if (t.Touch(Tip, Params.Radius, Own, out int on_) is { } c)
         {
             double closing = -Vec3.Dot(Velocity, c.Normal);
-            force += c.Normal * Math.Max(0, Hard * Math.Min(c.Depth, 0.03) + Soft * closing);
+            Vec3 back = c.Normal * Math.Max(0, Hard * Math.Min(c.Depth, 0.03) + Soft * closing);
+            force += back;
+            LeansOn = (on_, back * -1);
             touching = true;
             into = Math.Max(into, closing);
         }

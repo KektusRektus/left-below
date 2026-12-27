@@ -831,7 +831,7 @@ public sealed partial class Quadruped
         foreach (double z in new[] { Position.Z, g + 0.05 })
         {
             o = new Vec3(nose.X, nose.Y, z);
-            hit = _terrain.RayAll(o, dir, 0.35, null);
+            hit = _terrain.RayFirm(o, dir, 0.35);
             if (hit is { } h && Math.Abs(h.Normal.Z) < 0.5) break;
             hit = null;
         }

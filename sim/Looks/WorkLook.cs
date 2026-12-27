@@ -165,7 +165,9 @@ public static class WorkLook
         int n = j.Cut.Length;
         Vec3 way = (j.To - j.At) * (1.0 / n);
         double piece = way.Length;
-        bool flat = Math.Abs(way.X) > Math.Abs(way.Z);
+        // (a strip lies along the line, whichever way that runs)
+        Vec3 e = way.Normalized(), o = Vec3.Cross(e, j.Out).Normalized(), y = Vec3.Cross(o, e);
+        Mat3 turn = w.Turn * new Mat3(o.X, y.X, e.X, o.Y, y.Y, e.Y, o.Z, y.Z, e.Z);
         for (int i = 0; i < n; i++)
         {
             Vec3 at = j.At + way * (i + 0.5);
@@ -179,14 +181,14 @@ public static class WorkLook
             if (c > 0.02)
             {
                 // the dust it threw out lies along it
-                Vec3 half = flat ? new Vec3(piece, 0.002, wide * Math.Min(1, 0.3 + c)) : new Vec3(wide * Math.Min(1, 0.3 + c), 0.002, piece);
-                s.AddStrip(w.World(at + j.Out * (weld ? 0.0035 : 0.001)), half, w.Turn, Dark);
-                if (!weld) s.AddStrip(w.World(at), half + (flat ? new Vec3(0, 0, 0.012) : new Vec3(0.012, 0, 0)), w.Turn, Fresh);
-                if (c > 0.9 && w.TwoSided) s.AddStrip(w.World(at with { Y = -at.Y } - j.Out * 0.001), half, w.Turn, Dark);
+                Vec3 half = new(wide * Math.Min(1, 0.3 + c), 0.002, piece);
+                s.AddStrip(w.World(at + j.Out * (weld ? 0.0035 : 0.001)), half, turn, Dark);
+                if (!weld) s.AddStrip(w.World(at), half + new Vec3(0.012, 0, 0), turn, Fresh);
+                if (c > 0.9 && w.TwoSided) s.AddStrip(w.World(at with { Y = -at.Y } - j.Out * 0.001), half, turn, Dark);
             }
             else if (lit && !weld && !w.Barred(j, i)) // (it goes out where there is steel)
                 foreach (int side in w.TwoSided ? new[] { 1, -1 } : new[] { 1 })
-                    s.AddStrip(w.World(new Vec3(at.X, side * (at.Y + 0.001), at.Z)), flat ? new Vec3(piece * 0.7, 0.002, 0.004) : new Vec3(0.004, 0.002, piece * 0.7), w.Turn, Line);
+                    s.AddStrip(w.World(new Vec3(at.X, side * (at.Y + 0.001), at.Z)), new Vec3(w.Blade ? 0.0045 : 0.004, 0.002, piece * 0.7), turn, Line);
         }
     }
 

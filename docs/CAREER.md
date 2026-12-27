@@ -55,7 +55,7 @@ an arm, no clearing without a weapon, no hazard logging without the instrument f
 Careers from before the tree keep everything they had (`Career.BeforeTheTree`), a full team too.
 
 **Three arms.** The small one opens doors, carries and repairs. After it come the dismantling arm (tracks, hexapod, heavy: takes machines apart, carries 4 kg)
-and the concrete saw (heavy only: a way through any wall, quickest where a doorway was bricked up). The saw also goes through furniture, and its shears take the legs off it. They also cut rebar traps and vines, the cutters of
+and the concrete saw (heavy only: a way through any wall, quickest where a doorway was bricked up). The saw also cuts up everything that stands about, and its shears take the legs off it. They also cut rebar traps and vines, the cutters of
 the dismantling arm only vines. A unit has one of them; contracts that ask for an arm mean one that can carry.
 After the rangefinder comes the wall scanner.
 

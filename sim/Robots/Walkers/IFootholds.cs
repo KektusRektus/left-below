@@ -76,8 +76,8 @@ public sealed class TerrainFootholds : IFootholds
         if (g > fromZ + 0.1) return t;
         var o = new Vec3(x, y, Math.Max(g, fromZ) + 0.1);
         if (_terrain.SolidAt(o)) return t;
-        double floor = _terrain.RayAll(o, new Vec3(0, 0, -1), 2, null) is { } d ? o.Z - d.T : g;
-        double up = _terrain.RayAll(o, Vec3.UnitZ, Headroom, null) is { } u ? o.Z + u.T : double.MaxValue;
+        double floor = _terrain.RayFirm(o, new Vec3(0, 0, -1), 2) is { } d ? o.Z - d.T : g;
+        double up = _terrain.RayFirm(o, Vec3.UnitZ, Headroom) is { } u ? o.Z + u.T : double.MaxValue;
         return up - floor >= Headroom - 0.015 ? floor : t;
     }
 }

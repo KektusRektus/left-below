@@ -81,7 +81,13 @@ public sealed partial class GuidedHand
     /// <summary>The unit works on it from the back (the blade itself goes through).</summary>
     private bool Behind(WorkPiece w) => w.Mirrored(_w.Position);
 
-    private static double Beyond(WorkPiece w, Vec3 p) => (w.Nearest(p) - p).Length - (w.Spread ? 0.05 : w.Reach);
+    private static double Beyond(WorkPiece w, Vec3 p)
+    {
+        if (!w.Blade) return (w.Nearest(p) - p).Length - (w.Spread ? 0.05 : w.Reach);
+        // (however far in it is, it is still on that line)
+        Vec3 d = w.Local(p) - w.Local(w.Nearest(p));
+        return (d with { Y = d.Y < 0 ? Math.Min(0, d.Y + w.Thick) : d.Y }).Length - 0.05;
+    }
 
     /// <summary>The fingers close: on a part if there is one between them.</summary>
     private bool Take(IReadOnlyList<WorkPiece> works, Action<Sound> heard)
@@ -123,7 +129,7 @@ public sealed partial class GuidedHand
 
         At = null;
         double least = 0.30;
-        // (furniture only where there is nothing else: a trap often stands right before some)
+        // (what can be cut anywhere only where there is nothing else: a trap often stands right before some)
         foreach (WorkPiece w in works) if (!w.Finished && Beyond(w, Tip) + (w.Carving is null ? 0 : 0.10) is var far && far < least) (least, At) = (far, w);
         // (blades close on what is between them, whatever else is about)
         if (Tool is HandTool.Shears or HandTool.Cutters)
@@ -181,7 +187,8 @@ public sealed partial class GuidedHand
     /// <summary>The wrist turns to face what is before it, as far as the arm reaches then, and the head to the line it cuts.</summary>
     private void Face(double dt, Mat3 body)
     {
-        double want = 0, roll = 0, square = 0;
+        // (held free it is as the operator wants it)
+        double want = 0, roll = Tool == HandTool.Saw ? Upright(-Wants) : 0, square = 0;
         if (Params.Swivel > 0 && At is { } w)
         {
             Vec3 out_ = w.Turn * (Vec3.UnitY * w.SideOf(_w.Position));
@@ -214,7 +221,11 @@ public sealed partial class GuidedHand
                 {
                     if (!j.Line || j.Done) continue;
                     double u = Math.Clamp(Vec3.Dot(l - j.At, j.To - j.At) / (j.Length * j.Length), 0, 1), far = MathUtil.Hypot(l.X - (j.At + (j.To - j.At) * u).X, l.Z - (j.At + (j.To - j.At) * u).Z);
-                    if (far < near - 1e-6) (near, roll) = (far, Math.Abs(j.To.X - j.At.X) > Math.Abs(j.To.Z - j.At.Z) ? Math.PI / 2 : 0);
+                    if (far >= near - 1e-6) continue;
+                    // (the plane of the blade lies along it, whichever way that is)
+                    Vec3 d = body.TransposeMultiply(w.Turn * (j.To - j.At));
+                    double to = Math.Atan2(Rest.Y, Rest.X) + want;
+                    (near, roll) = (far, Upright(Math.Atan2(d.X * Math.Sin(to) - d.Y * Math.Cos(to), d.Z)));
                 }
             }
         }
@@ -222,6 +233,13 @@ public sealed partial class GuidedHand
         Turned += Math.Clamp(want - Turned, -most, most);
         Askew = At is null or { Spread: true } ? 0 : Math.Abs(square - Turned);
         Roll += Math.Clamp(roll - Roll, -most, most);
+    }
+
+    /// <summary>A blade turned half round is the same blade.</summary>
+    private static double Upright(double a)
+    {
+        a = Math.IEEERemainder(a, Math.PI);
+        return a < -Math.PI / 2 + 0.02 ? a + Math.PI : a;
     }
 
     /// <summary>Which way the nearest thing runs that these blades are for (null: there is none near), in the frame of what it is on.</summary>
@@ -328,6 +346,8 @@ public sealed partial class GuidedHand
             if (Math.Abs(q) >= r || on.Cut[i] >= 1) continue;
             double most_ = Tool == HandTool.Saw ? w.Deepest(on, (i + 0.5) * piece) / on.Deep : 1;
             double drop = Math.Sqrt(r * r - q * q), over = deep - (r - drop) - on.Cut[i] * on.Deep;
+            // (what stands back a little is reached for, and nothing stops a blade before it runs)
+            if (w.Blade) over = Spin > 0.55 ? over - Further(on, i) : 0;
             if (over <= 0) continue;
             double push = stiff * over;
             f += (on.Out * drop - e * q) * (push / r);
@@ -338,7 +358,7 @@ public sealed partial class GuidedHand
             if (on.Cut[i] > 0.97) on.Cut[i] = most_ < 1 ? on.Cut[i] : 1;
         }
         // the hub, or what is under the weld
-        double most = on.Deep * room + 0.003;
+        double most = on.Deep * room + 0.003 + (w.Blade ? Further(on, Math.Clamp((int)(s / piece), 0, n - 1)) : 0);
         if (deep > most) f += on.Out * (Hard * (deep - most));
         f -= v * 10;
         if (pressed <= 0) return f;
@@ -361,7 +381,7 @@ public sealed partial class GuidedHand
             if (Heat >= 1) { (Heat, _tripped) = (1, 5); heard(new Sound("trip", Tip, 0.4)); }
         }
         else if (Spin > 0) { Stalled = true; Spin = Math.Max(0, Spin - 6 * dt); }
-        if (on.Share > 0.965)
+        if (w.Blade ? Parted(on) : on.Share > 0.965)
         {
             Array.Fill(on.Cut, 1);
             on.Done = true;
@@ -370,6 +390,18 @@ public sealed partial class GuidedHand
         }
         return f;
     }
+
+    /// <summary>What there is of something along a line is cut, but for a last bit that breaks by itself.</summary>
+    private static bool Parted(Joint line)
+    {
+        int all = 0;
+        double left = 0;
+        for (int i = 0; i < line.Cut.Length; i++) if (!double.IsNaN(line.On![i])) { all++; left += 1 - line.Cut[i]; }
+        return left < Math.Max(0.5, 0.035 * all);
+    }
+
+    /// <summary>So much further in than where a line begins there is something to cut [m]; what is far behind goes with what is before it.</summary>
+    private static double Further(Joint line, int cell) => line.On is { } on && !double.IsNaN(on[cell]) ? Math.Min(on[cell], 0.10) : 0;
 
     /// <summary>A spot goes to pieces under a hammer that is pressed on well in so long [s].</summary>
     private const double HitTime = 1.6, Leans = 14;

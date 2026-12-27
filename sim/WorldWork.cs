@@ -140,7 +140,7 @@ public sealed partial class World
             w.Version++;
         }
         StepServices();
-        StepFurniture(dt);
+        StepProps(dt);
         foreach (WorkPiece w in _works)
         {
             if (!w.Finished) foreach (WorkPart p in w.Parts) if (p.State == PartState.Seated && p.Role is PartRole.Block or PartRole.Mesh && w.Clear(p.Behind) && w.Loose(p)) Release(w, p);
@@ -152,7 +152,6 @@ public sealed partial class World
         if (Time - _coreClock < 0.5) return;
         _coreClock = Time;
         Unmark();
-        ForgetFurniture();
         for (int i = 0; i < _things.Count; i++) if (_things[i].Dead && _cored.Add(_things[i])) DropCore(_things[i], i);
     }
 
@@ -454,6 +453,7 @@ public sealed partial class World
     private static double Remaining(WorkPiece w)
     {
         double did = 0;
+        if (w.Lined) return Math.Max(4, w.AutoTime);
         if (w.Plain)
         {
             // the front of it from outside, its back from within the opening
@@ -561,7 +561,7 @@ public sealed partial class World
     {
         var l = new List<WorkState>();
         KeepCuts(l);
-        KeepFurniture(l);
+        KeepProps(l);
         foreach (var (_, s) in _cores) l.Add(new WorkState(s.Key + ":" + s.Kind, new[] { s.At.X, s.At.Y, s.At.Z, s.Yaw, s.Seed })); // (first where it is, then how far)
         foreach (WorkPiece w in _works) if (w.Key.Length > 0 && w.Touched) l.Add(new WorkState(w.Key, w.Keep()));
         return l;
@@ -571,7 +571,7 @@ public sealed partial class World
     {
         foreach (WorkState s in l)
         {
-            if (RecallFurniture(s) || RecallCut(s)) continue;
+            if (s.Key.StartsWith("prop-", StringComparison.Ordinal) || s.Key.StartsWith("furniture-", StringComparison.Ordinal) || RecallCut(s)) continue; // (props come later)
             if (s.Key.Split(':') is [var key, var kind] && s.Did.Count == 5)
             {
                 var spec = new WorkSpec($"old{key}", kind, new Vec3(s.Did[0], s.Did[1], s.Did[2]), s.Did[3], (int)s.Did[4], 1, 0, Array.Empty<int>());

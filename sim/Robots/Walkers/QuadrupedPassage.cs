@@ -225,7 +225,7 @@ public sealed partial class Quadruped
                 var o = new Vec3(p.X, p.Y, ground + z);
                 if (_terrain.SolidAt(o)) return false;
                 foreach (int k in new[] { -1, 1 })
-                    if (_terrain.RayAll(o, new Vec3(left.X * k, left.Y * k, 0), half, null) is { Leaf: false }) return false;
+                    if (_terrain.RayFirm(o, new Vec3(left.X * k, left.Y * k, 0), half) is { Leaf: false }) return false;
             }
         }
         return true;
