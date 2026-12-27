@@ -40,7 +40,7 @@ public static class WorkKinds
         ("", "", HandTool.Gripper), ("wall", "bricked-up doorway", HandTool.Saw), ("circuit", "door circuit", HandTool.Gripper), ("cabinet", "filing cabinet", HandTool.Gripper), ("letter", "letter", HandTool.Gripper),
         ("loader", "power unit", HandTool.Driver), ("stalker", "sensor head", HandTool.Driver), ("rigger", "cable drum", HandTool.Driver), ("sentry", "gun post", HandTool.Driver), ("pump", "pump set", HandTool.Driver), ("rack", "equipment rack", HandTool.Driver),
         (ServiceKinds.Battery, "battery change", HandTool.Gripper), (ServiceKinds.Reload, "weapon loading", HandTool.Gripper), (ServiceKinds.Repair, "hull repair", HandTool.Gripper),
-        ("cut", "concrete wall", HandTool.Saw),
+        ("cut", "concrete wall", HandTool.Saw), (TrapKinds.Bars, "rebar trap", HandTool.Shears), (TrapKinds.Vines, "vines", HandTool.Cutters),
     };
     public static byte SortOf(WorkPiece w) => SortOf(w.Plain ? "cut" : w.Kind);
     public static byte SortOf(string kind) => (byte)Math.Max(0, Array.FindIndex(Sorts, s => s.Kind == kind));
@@ -48,6 +48,13 @@ public static class WorkKinds
     /// <summary>The box round all of it, in its own frame: middle and half its size [m].</summary>
     public static (Vec3 Middle, Vec3 Half) Bounds(WorkPiece w)
     {
+        if (w.Spread)
+        {
+            Vec3 lo = new(1e9, 1e9, 1e9), hi = lo * -1;
+            foreach (Joint j in w.Joints)
+                if (!j.Done) foreach (Vec3 p in j.Path) (lo, hi) = (new(Math.Min(lo.X, p.X), Math.Min(lo.Y, p.Y), Math.Min(lo.Z, p.Z)), new(Math.Max(hi.X, p.X), Math.Max(hi.Y, p.Y), Math.Max(hi.Z, p.Z)));
+            return lo.X > hi.X ? (w.Centre, new Vec3(0.1, 0.1, 0.1)) : ((lo + hi) * 0.5, (hi - lo) * 0.5 + new Vec3(0.03, 0.03, 0.03));
+        }
         if (w.Plain) return (new Vec3(0, 0, BlockHigh / 2), new Vec3(BlockWide / 2, w.Thick / 2 + 0.01, BlockHigh / 2));
         if (w.Kind == "wall") return (new Vec3(0, 0, WallHigh / 2), new Vec3(WallWide / 2, WallThick / 2 + 0.02, WallHigh / 2));
         if (w.Kind == "circuit") return (new Vec3(0, 0, CircuitSize.Z / 2), CircuitSize * 0.5 + new Vec3(0, 0.03, 0));
@@ -259,25 +266,32 @@ public static class WorkKinds
     /// <summary>A bricked-up doorway: its size, and the block that can be sawn out of it [m].</summary>
     public const double WallWide = 1.0, WallHigh = 2.0, WallThick = 0.12, BlockWide = 0.8, BlockHigh = 0.648;
     /// <summary>An arm takes this long over a bricked-up doorway, and over the usual wall between two rooms [s].</summary>
-    private const double WeakTime = 48, PlainTime = 80;
+    private const double WeakTime = 48, PlainTime = 80, MeshTime = 14;
     /// <summary>The usual wall between two rooms, and the thickest a saw gets through [m].</summary>
     public const double PlainThick = 0.75, MostThick = 1.25;
 
     /// <summary>Three lines round a block, and the bars that cross them.</summary>
     /// <param name="skin">The surface is this far from the middle of the wall [m].</param>
     /// <param name="low">How high the bars are that cross the lines at the sides [m].</param>
-    private static Joint[] Outline(double skin, double[] low)
+    /// <param name="upright">Two more cross the one on top.</param>
+    private static List<Joint> Outline(double skin, double[] low, bool upright)
     {
         const double w = BlockWide / 2, h = BlockHigh;
         var o = new Vec3(0, skin, 0);
         Joint Line(Vec3 a, Vec3 b) => new() { Kind = JointKind.Seam, At = a + o, To = b + o, Deep = 0.075, Cut = new double[(int)Math.Round((b - a).Length / 0.025)] };
-        Joint Bar(int line, Vec3 at, Vec3 along) => new() { Kind = JointKind.Bar, At = at + o - new Vec3(0, 0.012, 0), Across = line, Path = new[] { at + new Vec3(0, 0.05, 0) - along * 0.05, at + new Vec3(0, 0.05, 0) + along * 0.05 }, Radius = 0.006, Paint = Paint(0x6B3E26) };
+        Joint Bar(int line, Vec3 at, Vec3 along) => new() { Kind = JointKind.Bar, At = at + o - new Vec3(0, 0.012, 0), Across = line, Path = new[] { at + o - new Vec3(0, WorkPiece.BarDeep, 0) - along * 0.05, at + o - new Vec3(0, WorkPiece.BarDeep, 0) + along * 0.05 }, Radius = 0.006, Paint = Paint(0x6B3E26) };
         var l = new List<Joint> { Line(new Vec3(-w, 0, 0.02), new Vec3(-w, 0, h)), Line(new Vec3(-w, 0, h), new Vec3(w, 0, h)), Line(new Vec3(w, 0, h), new Vec3(w, 0, 0.02)) };
         foreach (double z in low) l.Add(Bar(0, new Vec3(-w, 0, z), Vec3.UnitX));
-        foreach (double x in new[] { -0.17, 0.17 }) l.Add(Bar(1, new Vec3(x, 0, h), Vec3.UnitZ));
+        if (upright) foreach (double x in new[] { -MeshX, MeshX }) l.Add(Bar(1, new Vec3(x, 0, h), Vec3.UnitZ));
         foreach (double z in low) l.Add(Bar(2, new Vec3(w, 0, z), Vec3.UnitX));
-        return l.ToArray();
+        return l;
     }
+
+    /// <summary>The upright bars of a mesh are this far from its middle, the level ones at these heights, and those are cut this far from the middle [m].</summary>
+    internal const double MeshX = 0.17, MeshCut = 0.345;
+    internal static readonly double[] MeshZ = { 0.28, 0.48 };
+    /// <summary>A wall this thick has a mesh on both sides, a thinner one has one [m].</summary>
+    private const double TwoMeshes = 0.30;
 
     /// <summary>A piece of any wall of the building, as wide as a bricked-up doorway and just higher than the block that is sawn out of it. It
     /// takes longer, the thicker it is.</summary>
@@ -287,12 +301,35 @@ public static class WorkKinds
     {
         const double w = BlockWide / 2, h = BlockHigh, side = (WallWide - BlockWide) / 2;
         double ease = 1.3 / (0.7 + 0.8 * (blind ? PlainThick : thick));
-        Joint[] joints = Outline(thick / 2 + 0.0005, new[] { 0.28, 0.48 });
+        List<Joint> l = Outline(thick / 2 + 0.0005, MeshZ, false);
+        // where it breaks is another place in every wall, and always the same in this one
+        var rng = new Rng(unchecked((int)Math.Round(at.X * 40) * 7919 + (int)Math.Round(at.Y * 40) * 104729 + 17));
+        var spots = new List<Vec3>();
+        for (int n = 3 + (int)(2 * rng.NextDouble()), tries = 0; spots.Count < n && tries < 200; tries++)
+        {
+            var s = new Vec3(0.27 * (2 * rng.NextDouble() - 1), thick / 2 + 0.0005, 0.25 + 0.28 * rng.NextDouble());
+            if (spots.TrueForAll(o => (o - s).Length > 0.17)) spots.Add(s);
+        }
+        foreach (Vec3 s in spots) l.Add(new Joint { Kind = JointKind.Spot, At = s });
+        int front = l.Count;
+        var parts = new List<WorkPart> { new() { Role = PartRole.Block, Name = "block", HeldBy = Range(0, front), Solids = new[] { (new Vec3(0, 0, h / 2), new Vec3(BlockWide, thick, h)) } } };
+        // the bars at the back lie behind those at the front: where the saw left those out it left these out too
+        if (thick > TwoMeshes && !blind)
+        {
+            foreach (int s in new[] { -1, 1 })
+                foreach (double z in MeshZ)
+                {
+                    var p = new Vec3(s * MeshCut, -(thick / 2 - WorkPiece.BarDeep), z);
+                    l.Add(new Joint { Kind = JointKind.Bar, At = p, Behind = 0, Free = true, Path = new[] { p - new Vec3(0.035, 0, 0), p + new Vec3(0.035, 0, 0) }, Radius = 0.006, Paint = Paint(0x6B3E26) });
+                }
+            parts.Add(new() { Role = PartRole.Mesh, Name = "mesh", HeldBy = Range(front, 4), Behind = 0 });
+        }
+        Joint[] joints = l.ToArray();
         return new WorkPiece
         {
             Kind = "wall", Name = "concrete wall", At = at, Turn = Mat3.FromYawPitchRoll(yaw, 0, 0), Joints = joints, TwoSided = true, Plain = true, Blind = blind, Thick = thick, Ease = ease, AutoTime = PlainTime / ease * (blind ? 0.25 : 1),
             Reach = 0.75 + thick / 2, Centre = new Vec3(0, 0, 0.35), Stuff = Materials.Concrete,
-            Parts = new WorkPart[] { new() { Role = PartRole.Block, Name = "block", HeldBy = Range(0, joints.Length), Solids = new[] { (new Vec3(0, 0, h / 2), new Vec3(BlockWide, thick, h)) } } },
+            Parts = parts, BackTime = parts.Count > 1 ? MeshTime : 0,
             Solids = new (Vec3, Vec3)[]
             {
                 (new Vec3(-w - side / 2, 0, h / 2), new Vec3(side, thick, h)), (new Vec3(w + side / 2, 0, h / 2), new Vec3(side, thick, h)), (new Vec3(0, 0, h + CutOver / 2), new Vec3(WallWide, thick, CutOver)),
@@ -306,7 +343,7 @@ public static class WorkKinds
     public static WorkPiece Wall(Vec3 at, double yaw, int locker)
     {
         double w = BlockWide / 2, h = BlockHigh, side = (WallWide - BlockWide) / 2;
-        Joint[] joints = Outline(WallThick / 2 + 0.0045, new[] { 0.30 }); // (bricks stand out a little)
+        Joint[] joints = Outline(WallThick / 2 + 0.0045, new[] { 0.30 }, true).ToArray(); // (bricks stand out a little)
         var parts = new List<WorkPart>
         {
             new() { Role = PartRole.Block, Name = "block", Model = ("brickwork", "block"), HeldBy = Range(0, joints.Length), Solids = new[] { (new Vec3(0, 0, h / 2), new Vec3(BlockWide, WallThick, h)) } },

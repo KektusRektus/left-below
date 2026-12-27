@@ -53,11 +53,29 @@ public static class WorkSolids
         for (int i = 0; i < w.Parts.Count; i++) w.Parts[i].Prims = prims.Parts[i];
     }
 
+    /// <summary>A mesh stands in the opening from when the concrete is out until it is cut: bars, and between them nobody gets through.</summary>
+    private static void Mesh(Terrain t, WorkPiece w, WorkPart p)
+    {
+        bool stands = w.Fell && p.State == PartState.Seated;
+        if (stands && p.Prims.Length == 0)
+        {
+            const double high = 0.58;
+            var l = new List<int> { t.AddPane(w.World(p.Seat + new Vec3(0, 0, high / 2)), new Vec3(WorkKinds.BlockWide, 0.02, high), w.Turn, "mesh") };
+            foreach (double z in WorkKinds.MeshZ) l.Add(t.AddDrawn(w.World(p.Seat with { Z = z }), new Vec3(WorkKinds.BlockWide, 0.012, 0.012), w.Turn, Materials.RustySteel, "rebar"));
+            foreach (int s in new[] { -1, 1 }) l.Add(t.AddDrawn(w.World(p.Seat + new Vec3(s * WorkKinds.MeshX, 0, high / 2)), new Vec3(0.012, 0.012, high), w.Turn, Materials.RustySteel, "rebar"));
+            p.Prims = l.ToArray();
+        }
+        if (stands || p.Prims.Length == 0) return;
+        foreach (int i in p.Prims) t.MovePrim(i, t.Prims[i].Center with { Z = DoorPlanner.Parked });
+        p.Prims = Array.Empty<int>();
+    }
+
     /// <summary>What is not in its place any more is in nobody's way.</summary>
     internal static void Settle(Terrain t, WorkPiece w)
     {
         foreach (WorkPart p in w.Parts)
-            for (int k = 0; k < p.Prims.Length; k++)
+            if (p.Role == PartRole.Mesh) Mesh(t, w, p);
+            else for (int k = 0; k < p.Prims.Length; k++)
             {
                 Vec3 home = Home(w, p, k), want = (p.Role == PartRole.Bystander && k == 1 ? p.State == PartState.Lying : p.State == PartState.Seated || w.Plain && p.State == PartState.Falling) ? home : home with { Z = DoorPlanner.Parked };
                 if ((t.Prims[p.Prims[k]].Center - want).Length > 1e-9) t.MovePrim(p.Prims[k], want);

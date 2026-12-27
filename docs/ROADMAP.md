@@ -51,6 +51,8 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Step 4: letters from pockets, the filing cabinet, circuits of locked doors by hand (steps 2 to 4: v0.16.0)
 - [x] Arms learn their jobs from the operator (firmware), six different insides, batteries, repairs and loading by hand, the lidar as a part (v0.17.0)
 - [x] The saw goes through every wall, the wall scanner tells a room behind from rock, bricks are quicker (v0.18.0)
+- [x] Chain saw on a slide, hammer, a rear mesh, rubble and dust; shears cut rebar traps and vines (v0.19.0)
+- [ ] Cutting furniture and machines anywhere, not only along marked lines (idea)
 - [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)
 - [ ] Left out on purpose: a bigger hopper, the hopper charge ("pogo claymore")

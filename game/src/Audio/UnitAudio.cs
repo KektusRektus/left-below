@@ -309,7 +309,7 @@ public partial class UnitAudio : Node
     /// <summary>Driver, grinder and saw: in the operator's hand as fast and as hard as they work, elsewhere as loud as they are from there.</summary>
     private void Tools(HopperDebugView h, double on)
     {
-        double driver = 0, grinder = 0, saw = 0, cutG = 0, cutS = 0, speed = 1;
+        double driver = 0, grinder = 0, saw = 0, cutG = 0, cutS = 0, hammer = 0, speed = 1;
         if (h.Walker is { Armed: true, Hand: { } led })
         {
             speed = Math.Max(0.3, 0.35 + 0.65 * led.Spin - (led.Cutting > 0 ? 0.10 * led.Load : 0));
@@ -319,6 +319,7 @@ public partial class UnitAudio : Node
                 case LeftBelow.Sim.Work.HandTool.Driver: driver = 0.5 * run; break;
                 case LeftBelow.Sim.Work.HandTool.Grinder: (grinder, cutG) = (0.45 * run, 0.7 * led.Cutting); break;
                 case LeftBelow.Sim.Work.HandTool.Saw: (saw, cutS) = (0.7 * run, 0.95 * led.Cutting); break;
+                case LeftBelow.Sim.Work.HandTool.Hammer: hammer = run * (led.Cutting > 0 ? 0.95 : 0.3); break;
             }
         }
         double Far(string kind) => _running.TryGetValue(kind, out var r) && _clock < r.Until ? r.Level : 0;
@@ -326,6 +327,7 @@ public partial class UnitAudio : Node
         Set("driver_loop", Math.Max(driver, 0.5 * Far("screw")) * on, speed);
         Set("grinder_loop", Math.Max(grinder, 0.4 * g) * on, speed);
         Set("grinder_cut_loop", Math.Max(cutG, 0.6 * g) * on, 0.5 + 0.5 * speed);
+        Set("hammer_loop", Math.Max(hammer, 0.9 * Far("hammer")) * on, hammer > 0 ? 0.7 + 0.3 * speed : 1);
         Set("saw_loop", Math.Max(saw, 0.6 * s) * on, speed);
         Set("saw_cut_loop", Math.Max(cutS, 0.9 * s) * on, 0.5 + 0.5 * speed);
     }
@@ -486,7 +488,7 @@ public partial class UnitAudio : Node
             case "tap": At(h, "clank", e.At, -16 + 10 * (float)e.Loud); break;
             case "lever": At(h, "clank", e.At, -12 + 16 * (float)e.Loud); break;
             case "grasp": Own("dock_lock", -16); break;
-            case "screw" or "grind" or "saw":
+            case "screw" or "grind" or "saw" or "hammer":
                 if (h.Walker?.Hand is { } mine && (mine.Tip - e.At).Length < 0.5) break; // (that one is heard as it runs)
                 _running[e.Kind] = (_clock + 0.4, Math.Pow(Math.Max(1, away), -0.75));
                 break;
@@ -496,6 +498,9 @@ public partial class UnitAudio : Node
             case "trip": Own("motor_trip", -5); break;
             case "shears": At(h, "shears_close", e.At, -3); break;
             case "bar_cut": At(h, "bar_cut", e.At, 5); break;
+            case "jam": At(h, "saw_jam", e.At, 3); break;
+            case "concrete_cracks": At(h, "concrete_cracks", e.At, 6); break;
+            case "mesh_falls": At(h, "mesh_falls", e.At, 6); break;
             case "tear": At(h, "cable_tear", e.At, 0); break;
             case "drawer": At(h, "drawer", e.At, 1); break;
             case "isolator": At(h, "isolator", e.At, 0); break;

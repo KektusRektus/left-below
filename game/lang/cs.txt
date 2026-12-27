@@ -2508,23 +2508,23 @@ looks into the wall ahead, from less than a metre: how thick it is, bars, hollow
 Runs by itself. Drive up to a wall, closer than 0.9 m, and look at it straight. ROOM BEHIND: a saw gets through there. ROCK BEHIND: look for another place. WEAK: bricks, cut much faster. It also says when something stands on the other side. => Běží sám. Dojeď ke zdi blíž než na 0,9 m a dívej se na ni rovně. ZA NÍ PROSTOR: tam se pila dostane. ZA NÍ SKÁLA: zkus to jinde. SLABÁ: cihly, ty jdou mnohem rychleji. Řekne i to, že na druhé straně něco stojí.
 Blows doors, barricades and bricked-up doorways open. => Vyrazí dveře, zátarasy i zazděné průchody.
 gripper, driver, grinder and cutters on one head: takes machines apart for what is in them; too coarse for a door wheel; mount it at the front => chapadlo, šroubovák, rozbrušovačka a štípačky na jedné hlavě: rozebere stroje na to, co je v nich; na kolo dveří je moc hrubé; patří dopředu
-Takes machines apart for the parts inside. It has a gripper, a driver, a grinder and cutters. => Rozebírá stroje kvůli dílům uvnitř. Má chapadlo, šroubovák, rozbrušovačku a štípačky.
+Takes machines apart for the parts inside. It has a gripper, a driver, a grinder and cutters, which also cut vines. => Rozebírá stroje kvůli dílům uvnitř. Má chapadlo, šroubovák, rozbrušovačku a štípačky, které přestřihnou i liány.
 Park at a machine, R, manual control. Keys 1 to 4 or TAB change the tool, the mouse leads it, the wheel pushes it in, the left button starts it. The brackets in the picture show where. Make it safe first: pull the isolator, valve, brake or safety pin, then cut. Done by hand three times, it can learn to do it by itself: see firmware in the tech tree. It does not open doors. => Zastav u stroje, R, ruční řízení ramene. Klávesy 1 až 4 nebo TAB mění nástroj, myš ho vede, kolečko tlačí dopředu, levé tlačítko ho spustí. Kde pracovat, ukazují rohy v obraze. Nejdřív to zajisti: vytáhni odpojovač, ventil, brzdu nebo závlačku, teprve pak stříhej. Po třetím ručním rozebrání se to může naučit samo: firmware ve stromu technologií. Dveře neotevírá.
-cuts a way through walls, with shears for the bars in them; very loud, carries nothing; mount it at the front => prořízne zeď, na armování má nůžky; velmi hlučná, nic neuveze; patří dopředu
+cuts a way through walls: a chain saw, shears for the bars and a hammer on one head; very loud, carries nothing; mount it at the front => prořízne zeď: řetězová pila, nůžky na armování a sbíječka na jedné hlavě; velmi hlučná, nic neuveze; patří dopředu
 Cuts a way through any wall that has a room behind it. Everything on the level hears it. => Prořízne každou zeď, za kterou je místnost. Slyší to celé patro.
-Park half a metre before the wall, R, manual control. Whether there is a room behind, the wall scanner tells; without it the first cut does. Follow the red line with the saw, then take the shears (2 or TAB) for the bars. Press less when it slows down, or it sticks and gets hot. Bricks are much quicker than concrete. Done by hand five times, it can learn to do it by itself: see firmware in the tech tree. => Zastav půl metru před zdí, R, ruční řízení ramene. Jestli je za ní místnost, řekne skener zdí, bez něj až první řez. Veď pilu po červené čáře, pak vezmi nůžky (2 nebo TAB) na tyče. Když zpomaluje, uber tlak, jinak se zasekne a přehřeje. Cihly jdou mnohem rychleji než beton. Po pátém ručním proříznutí se to může naučit samo: firmware ve stromu technologií.
+Park half a metre before the wall, square to it, R, manual control. The wall scanner tells whether there is a room behind. Hold the left button and lead the saw along the red line: it runs out and presses by itself. When the chain catches on a bar, let go. Then 2, the shears, for the bars, and 3, the hammer, for the red crosses. The concrete falls apart. In a thick wall a second mesh is left at the back: drive into the opening and cut it. The shears also cut rebar traps, each bar twice, and vines. Done by hand five times, it can learn to cut walls by itself: see firmware in the tech tree. => Zastav půl metru před zdí, rovně proti ní, R, ruční řízení ramene. Jestli je za ní místnost, řekne skener zdí. Drž levé tlačítko a veď pilu po červené čáře: vysouvá se a tlačí sama. Když se řetěz zasekne o tyč, pusť. Pak 2, nůžky, na tyče, a 3, sbíječka, na červené křížky. Beton se rozpadne. V silné zdi zbude vzadu druhá síť: vjeď do otvoru a přestřihni ji. Nůžky stříhají i pasti z armatury, každý prut dvakrát, a liány. Po pátém ručním proříznutí se to může naučit samo: firmware ve stromu technologií.
 Like an ultrasound at the doctor's, but for walls. => Jako ultrazvuk u doktora, ale na zdi.
 Knows where a wall can be cut open and where it cannot => Pozná, kde jde zeď proříznout a kde ne
 Only from close by, one spot at a time => Jen zblízka a jen jedno místo najednou
 A strong arm with a whole toolbox at its end. => Silné rameno, které má na konci celou bednu nářadí.
 Valuable parts out of machines, also of those you stopped => Cenné díly ze strojů, i z těch, které zastavíš
 Heavy, noisy, and no good for doors => Těžké, hlučné a na dveře se nehodí
-A builder's saw for concrete on an arm, with bolt cutters beside it. => Stavební pila na beton na rameni, vedle ní pákové nůžky.
+A builder's chain saw for concrete on an arm, with bolt cutters and a jackhammer on the same head. => Stavební řetězová pila na beton na rameni, na stejné hlavě jsou pákové nůžky a sbíječka.
 Makes its own way from room to room, through the wall => Udělá si vlastní cestu z místnosti do místnosti, skrz zeď
 Only the biggest unit carries it, and everything hears it => Uveze ji jen největší jednotka a všechno ji slyší
 Works to 0.9 m => Funguje do 0,9 m
 Sees 125 cm into a wall => Vidí 125 cm do zdi
-Blade 220 mm => Kotouč 220 mm
+Cuts {#} cm of concrete => Prořízne {} cm betonu
 Heavy unit only => Jen pro těžkého walkera
 Tracks, hexapod, heavy => Pásák, hexapod, těžký walker
 
@@ -2579,11 +2579,14 @@ TAKE {#} {} => VZÍT {} {}
 {} {#}/{#} => {} {}/{}
 
 MOTOR HOT. WAIT => MOTOR PŘEHŘÁTÝ. POČKAT
-BLADE STUCK. PULL BACK => KOTOUČ VÁZNE. POVOLIT
+BLADE STUCK. PULL BACK => OSTŘÍ VÁZNE. POVOLIT
+CHAIN CAUGHT ON REBAR. RELEASE => ŘETĚZ ZASEKNUTÝ O TYČ. PUSTIT
 NOT SQUARE. TURN TO THE WALL => ŠIKMO. NATOČIT STROJ KE ZDI
 TOO MUCH PRESSURE => MOC VELKÝ TLAK
 Hold left button: unscrew => Držet levé tlačítko: šroubovat
 Hold left button: blade on => Držet levé tlačítko: kotouč
+Hold left button: chain on => Držet levé tlačítko: pila, tlačí sama
+Hold left button: hammer => Držet levé tlačítko: sbíječka
 Hold left button: cut => Držet levé tlačítko: střih
 1 to {#}: tool => 1 až {}: nástroj
 
@@ -2767,3 +2770,22 @@ wall cutting => řezání zdí
 ARM: solid rock behind. No way through here => RAMENO: za zdí je skála. Tudy cesta nevede
 ARM: wall out of reach => RAMENO: na zeď nedosáhnu
 wall: 1 m of it must be clear => zeď: metr široko musí být volno
+
+# ---- the hammer, the mesh at the back, traps and vines
+hammer => sbíječka
+break it at the mark => rozbít na křížku
+cut it anywhere => přestřihnout kdekoli
+rebar trap => past z armatury
+vines => liány
+cut {} => přestříhat, {}
+Rebar trap cut away => Past z armatury odstřižena
+Vines down. Way clear => Liány dole. Cesta volná
+ARM: concrete out. Rear mesh left: drive up and cut it => RAMENO: beton je venku. Zbývá zadní síť: popojet a přestřihnout
+ARM: cutting the rear mesh, {#} s. Hold position => RAMENO: stříhám zadní síť, {} s. Nehýbat se
+ARM: cutting {}, {#} s. Hold position => RAMENO: stříhám, {}, {} s. Nehýbat se
+ARM: cuts left {#}. Drive up to them => RAMENO: zbývá střihů {}. Popojet k nim
+ARM: rebar trap cut away => RAMENO: past z armatury odstřižena
+ARM: vines down. Way clear => RAMENO: liány dole. Cesta volná
+shears required => chce to hydraulické nůžky
+shears or cutters required => chce to nůžky nebo štípačky
+mesh => síť

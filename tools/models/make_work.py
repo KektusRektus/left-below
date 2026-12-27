@@ -218,6 +218,7 @@ def saw():
     for s in (1, -1):
         ring_of_bolts(w, (0, s * 23, 0), (0, s, 0), 14, 6, 3)
         w.slab("orange", [(-6, -14), (12, -14), (30, 24), (30, 46), (10, 46), (-6, 18)], (0, s * 17, 0), (1, 0, 0), (0, 0, 1), (0, s, 0), 6)
+        w.box("greydark", (4, s * 29, 35), (30, 15, 16), 2)     # the bearings the head's slide runs in
         ring_of_bolts(w, (20, s * 23, 35), (0, s, 0), 6, 4, 2.4)
     w.box("dark", (-6, 0, 46), (20, 18, 12), 2)
     w.rod("black", (4, 0, 47), (9, 0, 47), 5, 14, 1)
@@ -225,40 +226,80 @@ def saw():
     # the head turns over about y at (20, 0, 35): the saw hangs under it, the shears lie over it upside down
     h = out["head"] = Body()
     h.rod("greydark", (0, -17, 0), (0, 17, 0), 15, 18, 1.5)
-    h.box("orange", (12, 13, -24), (54, 20, 40), 4)       # motor of the saw
-    h.rod("greydark", (6, 13, -26), (6, 38, -26), 19, 18, 3)
-    h.fins("dark", (6, 27, -26), (30, 16, 42), 1)
-    h.rod("alu", (50, 8, -35), (50, 24, -35), 17, 18, 2)
-    h.box("alu", (32, 15, -34), (44, 14, 26), 3)
-    ring_of_bolts(h, (50, 24, -35), (0, 1, 0), 11, 6, 2.6)
-    # no guard: it would go into the wall with the disc
-    h.pipe("blue", [(8, -6, 14), (16, -14, 26), (34, -15, 22), (50, -13, 8)], 3, 8)      # water to the disc
-    h.rod("brass", (50, -13, 8), (56, -8, 0), 3.4, 8)
-    h.box("dark", (24, -13, 16), (10, 8, 14), 1)
+    h.box("orange", (12, 14, -24), (54, 20, 40), 4)       # motor of the chain
+    h.rod("greydark", (6, 14, -26), (6, 40, -26), 19, 18, 3)
+    h.fins("dark", (6, 29, -26), (30, 16, 42), 1)
+    h.box("alu", (50, 0, -35), (52, 17, 80), 3)            # what the bar comes out of, with the sprocket in it
+    h.rod("alu", (50, 8, -35), (50, 15, -35), 24, 22, 2)
+    ring_of_bolts(h, (50, 15, -35), (0, 1, 0), 17, 6, 2.8)
+    for z in (-70, 0): h.box("dark", (74, 0, z), (8, 19, 7), 1)
+    # the drum the links of the bar are rolled up in
+    h.rod("greydark", (34, -8, -8), (34, -34, -8), 40, 30, 3)
+    h.rod("orange", (34, -34, -8), (34, -37, -8), 33, 30, 1)
+    ring_of_bolts(h, (34, -37, -8), (0, -1, 0), 27, 8, 2.8)
+    h.rod("dark", (34, -37, -8), (34, -40, -8), 9, 16, 1)
+    for k in range(3):
+        a = 2 * math.pi * k / 3 + .4
+        h.rod("black", (34 + 17 * math.cos(a), -36.8, -8 + 17 * math.sin(a)), (34 + 17 * math.cos(a), -37.3, -8 + 17 * math.sin(a)), 6, 12)
+    h.box("hazard", (62, 0, 7), (20, 17.6, 4), .8)
     # the shears: they look back while the saw looks ahead
-    h.rod("greydark", (-18, 0, 35), (-86, 0, 35), 20, 20, 3)
+    h.rod("greydark", (-18, 0, 35), (-143, 0, 35), 20, 20, 3)
     h.rod("alu", (-40, 0, 35), (-46, 0, 35), 21, 20, 1)
-    h.rod("alu", (-72, 0, 35), (-78, 0, 35), 21, 20, 1)
-    h.box("red", (-59, 0, 56), (22, 14, 5), 1.5)
+    h.rod("alu", (-84, 0, 35), (-90, 0, 35), 21, 20, 1)
+    h.rod("alu", (-129, 0, 35), (-135, 0, 35), 21, 20, 1)
+    h.box("red", (-65, 0, 56), (26, 14, 5), 1.5)
     for s in (1, -1):
-        h.box("steel", (-98, 9 * s, 35), (34, 6, 40), 2)
-        h.bolt((-106, 12 * s, 35), (0, s, 0), 7)
-        h.pipe("rubber", [(-20, 16 * s, 44), (-34, 24 * s, 52), (-54, 24 * s, 44), (-66, 19 * s, 36)], 3, 7)
+        h.box("steel", (-155, 9 * s, 35), (34, 6, 40), 2)
+        h.bolt((-163, 12 * s, 35), (0, s, 0), 7)
+        h.pipe("rubber", [(-20, 16 * s, 44), (-40, 24 * s, 52), (-88, 25 * s, 46), (-118, 19 * s, 36)], 3, 7)
     h.box("greydark", (-8, 0, 20), (26, 30, 26), 3)
-    d = out["blade"] = Body()                              # about y, from its middle
-    n = 28
-    d.turned("steel", (0, -1.4, 0), (0, 1, 0), [(0, 0), (0, 100), (2.8, 100), (2.8, 0)], 2 * n)
-    d.turned("dark", (0, -4, 0), (0, 1, 0), [(0, 0), (0, 14), (3, 20), (5, 20), (9, 0)], 18)
-    d.bolt((0, -4, 0), (0, -1, 0), 7)
-    for k in range(n):                                     # diamond segments with slots between
-        a = [2 * math.pi * (k + q) / n for q in (.08, .5, .92)]
-        for q0, q1 in zip(a, a[1:]):
-            o = [(r * math.cos(q), r * math.sin(q)) for q, r in ((q0, 98), (q0, 110), (q1, 110), (q1, 98))]
-            for y in (-2.2, 2.2): d.face("gold" if k % 7 == 0 else "greydark", *[(x, y, z) for x, z in o])
-            d.face("dark", *[(x, y, z) for x, z in (o[1], o[2]) for y in ((-2.2, 2.2) if (x, z) == o[1] else (2.2, -2.2))])
-        if k % 4 == 0:
-            q = 2 * math.pi * k / n
-            for y in (-1.6, 1.6): d.rod("black", (62 * math.cos(q), y * .9, 62 * math.sin(q)), (62 * math.cos(q), y, 62 * math.sin(q)), 7, 10)
+    # the hammer: it looks up while the saw looks ahead
+    h.box("greydark", (22, 0, 34), (34, 26, 12), 2)
+    h.rod("orange", (35, 0, 36), (35, 0, 92), 21, 20, 3)
+    h.fins("dark", (35, 0, 62), (45, 45, 22), 1)
+    h.rod("greydark", (35, 0, 92), (35, 0, 122), 16, 18, 3)
+    h.rod("alu", (35, 0, 118), (35, 0, 126), 13, 16, 1)
+    h.box("hazard", (35, 0, 84), (30, 43.5, 5), .8)
+    for s in (1, -1): h.pipe("rubber", [(8, 12 * s, 24), (14, 24 * s, 36), (24, 24 * s, 48), (33, 20 * s, 52)], 3, 7)
+    # the bar: about the middle of its nose, back along -x. It is made of links that lock into one straight bar as they leave the drum
+    d = out["bar"] = Body()
+    rim = [(30 * math.sin(math.pi * k / 14), 30 * math.cos(math.pi * k / 14)) for k in range(15)]
+    d.slab("alu", [(-110, 30)] + rim + [(-110, -30)], (0, -3.6, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 7.2)
+    for s in (1, -1):
+        d.rod("dark", (0, 3.6 * s, 0), (0, 4.4 * s, 0), 12, 20)
+        for k in range(5): d.rod("steel", (7.5 * math.cos(k * 1.2566), 4.4 * s, 7.5 * math.sin(k * 1.2566)), (7.5 * math.cos(k * 1.2566), 4.9 * s, 7.5 * math.sin(k * 1.2566)), 1.6, 8)
+        for x in (-36, -72): d.rod("black", (x, 3.5 * s, 0), (x, 3.8 * s, 0), 11, 16)
+        d.box("greydark", (-55, 3.8 * s, 24), (96, .6, 2.4))
+        d.box("greydark", (-55, 3.8 * s, -24), (96, .6, 2.4))
+    r = out["rail"] = Body()
+    r.box("alu", (-55, 0, 0), (109, 6.6, 59), .8)
+    for s in (1, -1):
+        r.rod("black", (-55, 3.2 * s, 0), (-55, 3.5 * s, 0), 13, 16)
+        r.box("dark", (-1.5, 3.3 * s, 0), (2, .4, 52))
+        for z in (18, -18): r.bolt((-10, 3.3 * s, z), (0, s, 0), 3, washer=False)
+    # the chain: a wheel of teeth round the nose, and a straight run that slides on by one tooth and starts again
+    def tooth(o, at, along, up, k):
+        def q(a, y, u): return (at[0] + a * along[0] + u * up[0], y, at[2] + a * along[2] + u * up[2])
+        for y0, y1 in ((-4.6, 4.6),):
+            top, foot = [(-3.5, 5.2), (4.5, 6.6)], [(-6, 0), (6, 0)]
+            o.face("gold" if k % 3 == 0 else "steel", q(top[0][0], y0, top[0][1]), q(top[1][0], y0, top[1][1]), q(top[1][0], y1, top[1][1]), q(top[0][0], y1, top[0][1]))
+            for (a, u), (c, v) in ((foot[0], top[0]), (foot[1], top[1])): o.face("greydark", q(a, y0, u), q(c, y0, v), q(c, y1, v), q(a, y1, u))
+            for y in (y0, y1): o.face("dark", q(foot[0][0], y, 0), q(top[0][0], y, top[0][1]), q(top[1][0], y, top[1][1]), q(foot[1][0], y, 0))
+    c = out["nose"] = Body()
+    c.turned("dark", (0, -3.4, 0), (0, 1, 0), [(0, 0), (0, 31), (6.8, 31), (6.8, 0)], 30)
+    for k in range(11):
+        a = 2 * math.pi * k / 11
+        tooth(c, (30 * math.cos(a), 0, 30 * math.sin(a)), (math.sin(a), 0, -math.cos(a)), (math.cos(a), 0, math.sin(a)), k)
+    c = out["run"] = Body()
+    c.box("dark", (-62, 0, 30.6), (124, 7.6, 2))
+    for k in range(7): tooth(c, (-9 - 18 * k, 0, 30), (1, 0, 0), (0, 0, 1), k)
+    c = out["chisel"] = Body()                             # about its point, back along -x
+    c.turned("steel", (0, 0, 0), (-1, 0, 0), [(0, 0), (0, 1.5), (16, 7), (92, 7), (92, 9), (100, 9), (100, 0)], 12)
+    c = out["slide"] = Body()                              # what the head runs out on, about its pin
+    for s in (1, -1):
+        c.rod("alu", (-140, 29 * s, 0), (4, 29 * s, 0), 4.5, 12)
+        c.rod("dark", (-144, 29 * s, 0), (-138, 29 * s, 0), 6.5, 12, 1)
+        c.box("greydark", (0, 24 * s, 0), (22, 14, 22), 2)
     j = out["jaw"] = Body()                                # about y at its pin, ahead along x; the lower one is it mirrored
     j.slab("steel", [(6, 5), (-16, 6), (-18, 14), (-6, 22), (20, 25), (46, 21), (66, 9), (70, -3), (62, -5), (56, 3), (40, 10), (22, 10)], (0, -6.5, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 13)
     j.slab("alu", [(24, 9), (24, 12.5), (42, 12.5), (57, 5.5), (62, -3.5), (56, 2.6), (40, 9.4)], (0, -7.2, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 14.4)
@@ -1205,16 +1246,23 @@ def brickwork():
 
 @part
 def wallcut():
-    """What is left of a block of concrete that went to pieces: flat, 740 x 420, from the middle of the floor under it."""
+    """What is left of 400 mm of a block of concrete that went to pieces, 780 wide, from the middle of the floor under it: high at the
+    sides, low in the middle where one goes through. The big lumps are solids of the level (WorldCuts.Litter)."""
     b = Body()
     rnd = random.Random(5)
-    for k in range(34):
-        l = rnd.choice((45, 60, 90, 130))
-        p = Body().box(rnd.choice(("concrete", "concrete", "mortar", "grey")), (0, 0, 0), (l, rnd.uniform(0.5, 0.9) * l, rnd.uniform(18, 40)), 5)
-        b.put(p, at=(rnd.uniform(-330, 330), rnd.uniform(-180, 180), rnd.uniform(6, 16)), turns=(("x", rnd.uniform(-20, 20)), ("y", rnd.uniform(-16, 16)), ("z", rnd.uniform(0, 180))))
-    for k in range(3):
-        x, y = rnd.uniform(-220, 100), rnd.uniform(-130, 130)
-        b.pipe("rust", [(x, y, 14), (x + 70, y + 12, 32), (x + 150, y - 25, 12)], 6, 6)
+    def piece(x, y, l, high, lean):
+        p = Body().box(rnd.choice(("concrete", "concrete", "mortar", "grey")), (0, 0, 0), (l, rnd.uniform(0.55, 0.95) * l, rnd.uniform(0.35, 0.7) * l), l * .12)
+        b.put(p, at=(x, y, high), turns=(("x", rnd.uniform(-lean, lean)), ("y", rnd.uniform(-lean, lean)), ("z", rnd.uniform(0, 180))))
+    for k in range(64):                                    # against the sides
+        s, u = rnd.choice((1, -1)), rnd.random()
+        l = rnd.choice((34, 46, 60, 80, 105)) * (1 - .4 * u)
+        piece(s * (365 - 165 * u), rnd.uniform(-200, 200), l, (1 - u) * rnd.uniform(5, 70) + l * .16, 38)
+    for k in range(46):                                    # crumbs in the way
+        l = rnd.choice((14, 20, 26, 36, 48))
+        piece(rnd.uniform(-230, 230), rnd.uniform(-200, 200), l, l * .17, 20)
+    for k in range(5):
+        x, y = rnd.uniform(-330, 180), rnd.uniform(-150, 150)
+        b.pipe("rust", [(x, y, 14), (x + 70, y + 12, rnd.uniform(24, 60)), (x + 150, y - 25, 12)], 5, 6)
     save("wallcut", {"rubble": b})
 
 

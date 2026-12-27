@@ -17,7 +17,7 @@ public sealed record HandParams
     public double Swap { get; init; } = 0.4;
     /// <summary>The wrist turns this far to either side to face what it works on [rad].</summary>
     public double Swivel { get; init; }
-    /// <summary>The blade it has: how big [m], and how much it cuts for each newton it is pressed with [m2/s/N].</summary>
+    /// <summary>The blade it has: its radius (a bar: of its nose) [m], and how much it cuts for each newton it is pressed with [m2/s/N].</summary>
     public double Blade { get; init; } = 0.025;
     public double Bite { get; init; } = 1.1e-5;
     /// <summary>The tip from the wrist [m]; the wrist reaches this far from the arm's base.</summary>
@@ -46,6 +46,9 @@ public sealed record HandParams
     /// <summary>The unit creeps while the hand is out [m/s, rad/s].</summary>
     public double Creep { get; init; } = 0.10;
     public double CreepTurn { get; init; } = 0.35;
+    /// <summary>Its head runs out by itself while the trigger is held, so far [m], and leans on what it meets with this share of what the arm holds against (0: it has no slide).</summary>
+    public double Slide { get; init; }
+    public double Lean { get; init; } = 0.58;
     /// <summary>Its camera from the wrist [m], and how far down it looks [rad].</summary>
     public Vec3 Lens { get; init; } = new(-0.07, 0, 0.065);
     public double LooksDown { get; init; } = 20 * MathUtil.Deg;
@@ -132,8 +135,26 @@ public sealed partial class GuidedHand
         return new Vec3(far * Math.Cos(yaw), far * Math.Sin(yaw), up);
     }
 
+    /// <summary>How far its head has run out on its slide [m].</summary>
+    public double Slide { get; private set; }
+    private Vec3 _ahead = Vec3.UnitX;
+    /// <summary>Where the tip would be with the slide in: this is what the arm holds.</summary>
+    public Vec3 Rest => Local - _ahead * Slide;
+    /// <summary>How fast the slide runs out and in at most [m/s], and by how much for each newton that it leans too little [m/s/N].</summary>
+    private const double SlideOut = 0.14, SlideIn = 0.30, SlideGain = 0.010;
+    private double _pressed;
+
+    /// <summary>The slide pushes the blade in as hard as is good for it. Let go, it draws it back out.</summary>
+    private void Run(double dt, double strength)
+    {
+        if (Params.Slide <= 0) return;
+        bool on = Tool is HandTool.Saw or HandTool.Hammer && _wantsGrip && Changed >= 1;
+        double v = !on ? -SlideIn : Jammed || Spin < 0.8 ? 0 : Math.Clamp((Params.Lean * strength - _pressed) * SlideGain, -SlideOut, SlideOut);
+        Slide = Math.Clamp(Slide + v * dt, 0, Params.Slide);
+    }
+
     /// <summary>How far out of its reach the tip is (0: at the base, 1: as far as it goes).</summary>
-    public double Stretch => Math.Min(1, MathUtil.Hypot(Math.Max(0, MathUtil.Hypot(Local.X, Local.Y) - Params.Fingers), Local.Z - Params.Rise) / Params.Wrist);
+    public double Stretch => Math.Min(1, MathUtil.Hypot(Math.Max(0, MathUtil.Hypot(Rest.X, Rest.Y) - Params.Fingers), Rest.Z - Params.Rise) / Params.Wrist);
 
     /// <summary>The operator says where the tip should be and whether it grips. It goes out with the next order, if the link carries it.</summary>
     /// <param name="tool">Which tool it should have in front (null: the one it has).</param>
@@ -151,14 +172,15 @@ public sealed partial class GuidedHand
     {
         get
         {
-            if (Turned != 0) return Local - new Vec3(Math.Cos(Yaw), Math.Sin(Yaw), 0) * Params.Fingers;
-            double far = MathUtil.Hypot(Local.X, Local.Y), k = Math.Max(0.02, far - Params.Fingers) / Math.Max(1e-6, far);
-            return new Vec3(Local.X * k, Local.Y * k, Local.Z);
+            Vec3 at = Rest;
+            if (Turned != 0) return at - new Vec3(Math.Cos(Yaw), Math.Sin(Yaw), 0) * Params.Fingers;
+            double far = MathUtil.Hypot(at.X, at.Y), k = Math.Max(0.02, far - Params.Fingers) / Math.Max(1e-6, far);
+            return new Vec3(at.X * k, at.Y * k, at.Z);
         }
     }
 
     /// <summary>The way the fingers point in the unit's frame: level, straight away from the base, but for what the wrist turns.</summary>
-    internal double Yaw => Math.Atan2(Local.Y, Local.X) + Turned;
+    internal double Yaw => Math.Atan2(Rest.Y, Rest.X) + Turned;
 
     /// <summary>Where its camera is and how it looks: behind and over the wrist, down on the fingers.</summary>
     internal (Vec3 At, Quat Attitude) Lens()
@@ -194,20 +216,21 @@ public sealed partial class GuidedHand
         double most = Params.Speed * dt;
         _goal = way.Length <= most ? _wanted : _goal + way * (most / way.Length);
         // (it does not run away from a tip that is held up: let go, it would shoot off)
-        Vec3 lead = _goal - Local;
-        if (lead.Length > 0.05) _goal = Local + lead * (0.05 / lead.Length);
+        Vec3 lead = _goal - Rest;
+        if (lead.Length > 0.05) _goal = Rest + lead * (0.05 / lead.Length);
 
         double strength = Math.Min(Params.Force, Params.Torque / Math.Max(0.12, Local.Length));
-        Vec3 pull = (World(_goal) - Tip) * Params.Stiffness, drag = Velocity * -Params.Damping;
+        Run(dt, strength);
+        Vec3 pull = (World(_goal + _ahead * Slide) - Tip) * Params.Stiffness, drag = Velocity * -Params.Damping;
         if (pull.Length > strength) pull *= strength / pull.Length;
         Load = pull.Length / strength;
         Vec3 force = pull + drag;
         // at the end of its reach the arm itself holds the tip back, however hard something pulls
-        Vec3 out_ = Within(Local) - Local;
-        if (out_.Length > 0.004 && Local.Length > Params.Wrist) force += turn * out_ * Hard;
+        Vec3 out_ = Within(Rest) - Rest;
+        if (out_.Length > 0.004 && Rest.Length > Params.Wrist) force += turn * out_ * Hard;
 
         Change(dt);
-        Grip = Math.Clamp(Grip + (_wantsGrip && Changed >= 1 ? dt : -dt) / (Tool == HandTool.Shears ? 1.6 : Params.Close), 0, 1);
+        Grip = Math.Clamp(Grip + (_wantsGrip && Changed >= 1 ? dt : -dt) / (Tool == HandTool.Shears ? _wantsGrip ? 1.6 : 0.5 : Params.Close), 0, 1);
         if (Holding is not null && Grip < 0.7) Holding = null;
         if (Part is not null && Grip < 0.7) LetGo();
         if (Tool == HandTool.Gripper && Holding is null && Part is null && Grip is > 0.7 and < 1 && _wantsGrip && !Take(works, heard))
@@ -260,6 +283,7 @@ public sealed partial class GuidedHand
         bool Own(int prim)
         {
             if (inside is not null && Array.IndexOf(inside.Prims, prim) >= 0 || Part is { } mine && Array.IndexOf(mine.Prims, prim) >= 0) return true;
+            if (inside?.Owns(prim) == true) return true;
             if (inside is not null) foreach (WorkPart p in inside.Parts) if (Array.IndexOf(p.Prims, prim) >= 0) return true;
             foreach (SwitchLever l in levers) if (l.Owns(prim) && !(l.Held && !ReferenceEquals(l, Holding))) return true;
             return false;
@@ -280,6 +304,7 @@ public sealed partial class GuidedHand
         Velocity += force * (dt / Params.Mass);
         Tip += Velocity * dt;
         Local = turn.TransposeMultiply(Tip - _w.Position) - _mount;
+        _ahead = new Vec3(Math.Cos(Yaw), Math.Sin(Yaw), 0);
     }
 
     internal void Heard(double loud) => Loudest = Math.Max(Loudest, loud);

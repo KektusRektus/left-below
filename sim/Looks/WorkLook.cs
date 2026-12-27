@@ -87,6 +87,7 @@ public static class WorkLook
                     for (double y = w.Thick / 2; y > -w.Thick / 2 - 0.4; y -= 0.42) s.Add(WorkModels.Of("wallcut", "rubble"), w.World(new Vec3(0, w.Side * (y - 0.2), 0)), w.Turn * Mat3.FromYawPitchRoll(Math.Round(y / 0.42) % 2 == 0 ? 0 : Math.PI, 0, 0));
                 continue;
             }
+            if (p.Role == PartRole.Mesh) { if (w.Fell) Mesh(s, w, p); continue; }
             if (p.Model.File is null) continue; // (it looks like the wall it is in)
             if (p.Sinks && p.State == PartState.Plugged) continue;
             var (at, turn) = w.Where(p);
@@ -139,8 +140,12 @@ public static class WorkLook
                     s.AddRod(w.World(j.Path[i]) + off, w.World(j.Path[i + 1]) + off, j.Radius, j.Paint);
                 }
                 break;
+            case JointKind.Spot:
+                Cracks(s, w, j, index, lit);
+                break;
+            case JointKind.Vine: break; // (it is in the terrain)
             default:
-                Bar(s, w, j);
+                if (!j.Free) Bar(s, w, j);
                 break;
         }
     }
@@ -173,7 +178,7 @@ public static class WorkLook
                 if (!weld) s.AddStrip(w.World(at), half + (flat ? new Vec3(0, 0, 0.012) : new Vec3(0.012, 0, 0)), w.Turn, Fresh);
                 if (c > 0.9 && w.TwoSided) s.AddStrip(w.World(at with { Y = -at.Y } - j.Out * 0.001), half, w.Turn, Dark);
             }
-            else if (lit && !weld)
+            else if (lit && !weld && !w.Barred(j, i)) // (it goes out where there is steel)
                 foreach (int side in new[] { 1, -1 })
                     s.AddStrip(w.World(new Vec3(at.X, side * (at.Y + 0.001), at.Z)), flat ? new Vec3(piece * 0.7, 0.002, 0.004) : new Vec3(0.004, 0.002, piece * 0.7), w.Turn, Line);
         }
@@ -206,6 +211,59 @@ public static class WorkLook
                 if (j.Done) s.AddRod(w.World(at + along * (end * gap)), w.World(at + along * (end * (gap - 0.0006))), 0.9 * j.Radius, Bright);
             }
         }
+    }
+
+    /// <summary>The bars at the back of a wall: what holds them stays in it, the rest goes over once it is cut.</summary>
+    private static void Mesh(Sight s, WorkPiece w, WorkPart p)
+    {
+        var (at, turn) = p.State == PartState.Seated ? (w.World(p.Seat), w.Turn) : (p.At, p.Turn);
+        const double r = 0.006, low = 0.03;
+        foreach (double z in WorkKinds.MeshZ) s.AddRod(at + turn * new Vec3(-WorkKinds.MeshCut, 0, z - low), at + turn * new Vec3(WorkKinds.MeshCut, 0, z - low), r, Rust);
+        foreach (int side in new[] { -1, 1 })
+        {
+            double x = side * WorkKinds.MeshX;
+            Vec3 bent = new(x + 0.015 * side, 0.03 * w.Side, 0.51);
+            s.AddRod(at + turn * new Vec3(x, 0.012, 0), at + turn * new Vec3(x, 0.012, 0.47), r, Rust);
+            s.AddRod(at + turn * new Vec3(x, 0.012, 0.47), at + turn * (bent + new Vec3(0, 0, 0.04)), r, Rust);
+        }
+        foreach (Joint j in w.Joints)
+        {
+            if (!j.Free) continue;
+            Vec3 cut = new(j.At.X, p.Seat.Y, j.At.Z);
+            double side = Math.Sign(j.At.X), gap = j.Done ? 0.008 : 0;
+            s.AddRod(w.World(cut + new Vec3(side * gap, 0, 0)), w.World(cut with { X = side * WorkKinds.BlockWide / 2 }), r, Rust);
+            if (j.Done) s.AddRod(w.World(cut + new Vec3(side * gap, 0, 0)), w.World(cut + new Vec3(side * (gap - 0.0006), 0, 0)), 0.9 * r, Bright);
+        }
+    }
+
+    /// <summary>Where concrete breaks: hair cracks and the saw's laser on them, longer the more it was struck, and a pit in the end.</summary>
+    private static void Cracks(Sight s, WorkPiece w, Joint j, int index, bool lit)
+    {
+        if (w.Fell || !j.Done && !w.Ready(j)) return;
+        double side = lit || j.Progress > 0 ? w.Struck : 0;
+        if (side == 0) return;
+        Vec3 At(double x, double z, double up = 0.0012) => w.World(new Vec3(j.At.X + x, side * (j.At.Y + up), j.At.Z + z));
+        var rng = new Rng(97 + 31 * index + (int)Math.Round(1000 * Math.Abs(j.At.X)));
+        double first = rng.NextDouble() * Math.Tau;
+        for (int i = 0; i < 6; i++)
+        {
+            double a = first + (i + 0.5 * rng.NextDouble()) * Math.Tau / 6, l = (0.022 + 0.20 * j.Progress) * (0.6 + 0.7 * rng.NextDouble()), x = 0, z = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                double b = a + 0.9 * (rng.NextDouble() - 0.5), nx = x + l / 4 * Math.Cos(b), nz = z + l / 4 * Math.Sin(b);
+                if (Math.Abs(j.At.X + nx) > WorkKinds.BlockWide / 2 - 0.01 || j.At.Z + nz > WorkKinds.BlockHigh - 0.01 || j.At.Z + nz < 0.02) break;
+                s.AddRod(At(x, z), At(nx, nz), (0.0009 + 0.0016 * j.Progress) * (1 - 0.2 * k), Dark);
+                (x, z) = (nx, nz);
+            }
+        }
+        if (j.Progress > 0.15)
+        {
+            double pit = 0.010 + 0.024 * j.Progress;
+            s.AddStrip(At(0, 0, 0.0004), new Vec3(1.7 * pit, 0.002, 1.5 * pit), w.Turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitY, first)), Fresh);
+            s.AddStrip(At(0, 0, 0.0010), new Vec3(pit, 0.002, pit), w.Turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitY, 2 * first)), Dark);
+        }
+        if (j.Done || !lit) return;
+        foreach (double q in new[] { 0.0, Math.PI / 2 }) s.AddStrip(At(0, 0, 0.002), new Vec3(0.055, 0.002, 0.0035), w.Turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitY, q + Math.PI / 4)), Line);
     }
 
     /// <summary>What flies off a blade that cuts.</summary>

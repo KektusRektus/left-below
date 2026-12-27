@@ -136,14 +136,14 @@ public sealed record ArmParams
         },
     };
 
-    /// <summary>The concrete saw, with shears for the bars in it. It carries nothing and opens nothing with a wheel.</summary>
+    /// <summary>The concrete saw: a chain on a bar that comes out of its head as far as the wall is thick, shears for the bars in it, and a hammer that breaks what was cut out. It carries nothing and opens nothing with a wheel.</summary>
     public static ArmParams ConcreteSaw { get; } = new()
     {
-        Model = "saw", Mass = 1.3, Reach = 0.77, Basket = 0, Doors = false, Helps = false, LeastPayload = 1.4, Power = 25,
+        Model = "saw", Mass = 1.3, Reach = 0.82, Basket = 0, Doors = false, Helps = false, LeastPayload = 1.4, Power = 25,
         Hand = new HandParams
         {
-            Tools = new[] { Work.HandTool.Saw, Work.HandTool.Shears }, Fingers = 0.168, Wrist = 0.52, Rise = 0.072, Least = 0.20, Swivel = 60 * Numerics.MathUtil.Deg, Torque = 24, Force = 60, Mass = 1.1, Stiffness = 2200, Damping = 95,
-            Speed = 0.24, Unfold = 1.6, Swap = 0.9, Blade = 0.110, Bite = 1.4e-4, Lens = new Numerics.Vec3(-0.06, 0.075, 0.13), LooksDown = 27 * Numerics.MathUtil.Deg,
+            Tools = new[] { Work.HandTool.Saw, Work.HandTool.Shears, Work.HandTool.Hammer }, Fingers = 0.225, Wrist = 0.52, Rise = 0.072, Least = 0.245, Swivel = 60 * Numerics.MathUtil.Deg, Torque = 24, Force = 60, Mass = 1.1, Stiffness = 2200, Damping = 95,
+            Speed = 0.24, Unfold = 1.6, Swap = 0.9, Blade = 0.045, Bite = 1.4e-4, Slide = 0.13, Lens = new Numerics.Vec3(-0.06, 0.075, 0.13), LooksDown = 27 * Numerics.MathUtil.Deg,
         },
     };
 }

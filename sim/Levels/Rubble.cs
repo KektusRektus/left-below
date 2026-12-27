@@ -51,7 +51,7 @@ public static class Rubble
     /// <param name="lumps">How many lumps.</param>
     /// <param name="biggest">Longest lump [m].</param>
     /// <param name="clear">False where nothing may lie (a wall, the way through).</param>
-    public static void Heap(Terrain ter, Rng rng, Vec2 at, double radius, double height, int lumps, double biggest, Stuff stuff, Func<double, double, double, bool> clear)
+    public static void Heap(Terrain ter, Rng rng, Vec2 at, double radius, double height, int lumps, double biggest, Stuff stuff, Func<double, double, double, bool> clear, double piled = double.MaxValue)
     {
         if (height > 0.02) Bump(ter, rng, at, radius, height, clear);
         var lying = new List<(Vec2 At, double R, double Top)>();
@@ -67,6 +67,7 @@ public static class Rubble
             if (!clear(c.X, c.Y, r)) continue;
             double floor = ter.Height(c.X, c.Y);
             foreach (var (q, qr, top) in lying) if ((q - c).Length < 0.6 * qr) floor = Math.Max(floor, top);
+            if (floor > piled) continue; // (it would only roll off)
             Mat3 rot = Mat3.FromYawPitchRoll(rng.NextDouble() * Math.Tau, (rng.NextDouble() - 0.5) * 0.7, (rng.NextDouble() - 0.5) * 0.7);
             // sunk in a little: nothing balances on a corner
             var centre = new Vec3(c.X, c.Y, floor + 0.32 * size.Z);

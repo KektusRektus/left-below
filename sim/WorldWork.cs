@@ -50,11 +50,11 @@ public sealed partial class World
         foreach (WorkPiece p in _works)
         {
             if (p.Finished) continue;
-            Vec3 d = p.Middle - nose;
+            Vec3 d = p.Nearest(nose) - nose;
             double far = MathUtil.Hypot(d.X, d.Y), off = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, Math.Tau);
             if (far > near || far > 0.2 && Math.Abs(off) > 1.9) continue;
             bool can = false;
-            foreach (var (_, tool) in p.Marks()) can |= arm.Has(tool);
+            foreach (var (_, tool) in p.Marks(arm.Has)) can |= arm.Has(tool);
             if (can) (best, near) = (p, far);
         }
         return best;
@@ -67,7 +67,10 @@ public sealed partial class World
         foreach (Joint j in w.Joints) j.Done = false;
         foreach (WorkPart p in w.Parts) (p.Torn, p.Tip, p.Speed) = (false, 0, Vec3.Zero);
         w.Bits.Clear();
+        foreach (int i in w.Litter) ((Terrain)Terrain).MovePrim(i, Terrain_.Prims[i].Center with { Z = -12 });
+        w.Litter.Clear();
         w.Recall(none);
+        Rods.Settle((Terrain)Terrain, w, double.PositiveInfinity);
         (w.Finished, w.Moving, w.Automatic) = (false, false, false);
         WorkSolids.Settle((Terrain)Terrain, w);
         Report(new WorldEvent(Time, "tick", w.Middle, 0.3));
@@ -139,6 +142,8 @@ public sealed partial class World
         StepServices();
         foreach (WorkPiece w in _works)
         {
+            if (!w.Finished) foreach (WorkPart p in w.Parts) if (p.State == PartState.Seated && p.Role is PartRole.Block or PartRole.Mesh && w.Clear(p.Behind) && w.Loose(p)) Release(w, p);
+            if (w.Spread && !w.Finished && w.Count.Done is var cuts && cuts != w.Seen) (w.Seen, w.Moving) = (cuts, true);
             if (!w.Finished && w.Complete()) Finish(w);
             if (!w.Finished && w.Blind) Probe(w);
             if (w.Moving) Move(w, dt);
@@ -151,7 +156,11 @@ public sealed partial class World
 
     private void Move(WorkPiece w, double dt)
     {
-        bool any = false;
+        bool any = w.Spread && Rods.Settle((Terrain)Terrain, w, Time, p => _units.Exists(r => MathUtil.Hypot(r.Position.X - p.X, r.Position.Y - p.Y) < Girth(r) + 0.05), at =>
+        {
+            Report(new WorldEvent(Time, w.Kind == TrapKinds.Bars ? "clatter" : "paper", at, 0.4));
+            Noise(at, w.Kind == TrapKinds.Bars ? 6 : 2, 0.4);
+        });
         foreach (Bit b in w.Bits)
         {
             if (b.Lies) continue;
@@ -172,7 +181,7 @@ public sealed partial class World
         {
             if (p.State is not (PartState.Falling or PartState.Stowing or PartState.Returning)) continue;
             any = true;
-            if (p.State == PartState.Falling) { if (w.Plain) Crumble(w, p); else if (p.Role is PartRole.Block or PartRole.Bystander) Topple(w, p, dt); else Fall(w, p, dt); continue; }
+            if (p.State == PartState.Falling) { if (p.Role == PartRole.Mesh) Over(w, p, dt); else if (w.Plain) Crumble(w, p); else if (p.Role is PartRole.Block or PartRole.Bystander) Topple(w, p, dt); else Fall(w, p, dt); continue; }
             double k = Math.Min(1, (Time - p.Since) / (p.State == PartState.Stowing ? StowTime : ReturnTime));
             Vec3 to = p.To!();
             double ease = k * k * (3 - 2 * k);
@@ -237,6 +246,7 @@ public sealed partial class World
         Noise(there, block ? 20 : 14);
         Shake(there, 0.6 * ShakeOfBlast);
         if (!block) return;
+        Billow(there, 0.5, 14);
         // whoever stands there has it on their back
         foreach (Robots.IRobot r in _units)
         {
@@ -284,20 +294,27 @@ public sealed partial class World
         by.ArmReport = $"ARM: {find.Name} loaded. {by.Carried:F1} kg, value {by.CarriedValue:F0}";
     }
 
+    /// <summary>Nothing holds the block of a wall any more, or the mesh behind it.</summary>
+    private void Release(WorkPiece w, WorkPart p)
+    {
+        (p.State, p.Since, p.Tip, p.Speed, w.Moving) = (PartState.Falling, Time, 0, Vec3.Zero, true);
+        w.Version++;
+        if (p.Role == PartRole.Mesh) { (p.At, p.Turn) = w.Leaning(p, 0); return; }
+        // away from whoever cut it
+        WalkerRobot? near = null;
+        foreach (WalkerRobot r in _walkers) if (r.Params.Loadout.Arm is not null && (near is null || (r.Position - w.At).Length < (near.Position - w.At).Length)) near = r;
+        w.Side = near is not null && w.Local(near.Position).Y < 0 ? -1 : 1;
+        Report(new WorldEvent(Time, "wall_gives", w.At + new Vec3(0, 0, 0.5), 0.8));
+        foreach (WorkPart o in w.Parts)
+        {
+            if (o.Role == PartRole.Bystander && o.State == PartState.Seated && w.Side > 0) o.State = PartState.Falling;
+            if (o.Role == PartRole.Mesh) w.Hang(o);
+        }
+    }
+
     private void Finish(WorkPiece w)
     {
         (w.Finished, w.Version) = (true, w.Version + 1);
-        foreach (WorkPart p in w.Parts)
-        {
-            if (p.Role != PartRole.Block || p.State != PartState.Seated) continue;
-            (p.State, p.Since, w.Moving) = (PartState.Falling, Time, true);
-            // away from whoever cut it
-            WalkerRobot? near = null;
-            foreach (WalkerRobot r in _walkers) if (r.Params.Loadout.Arm is not null && (near is null || (r.Position - w.At).Length < (near.Position - w.At).Length)) near = r;
-            w.Side = near is not null && w.Local(near.Position).Y < 0 ? -1 : 1;
-            Report(new WorldEvent(Time, "wall_gives", w.At + new Vec3(0, 0, 0.5), 0.8));
-            foreach (WorkPart o in w.Parts) if (o.Role == PartRole.Bystander && o.State == PartState.Seated && w.Side > 0) o.State = PartState.Falling;
-        }
         if (w.Kind == "circuit" && w.Of >= 0 && w.Of < _doors.Count && _doors[w.Of] is { State: not Door.Blown } d)
         {
             (d.Target, d.MovedAt) = (Door.Open, Time + 0.6);
@@ -310,7 +327,7 @@ public sealed partial class World
         foreach (WalkerRobot r in _walkers)
             if (r.Hand is not null && (r.Position - w.At).Length < 1.6)
             {
-                r.ArmReport = w.Kind switch { "circuit" => "Circuit closed. Door opening", "wall" => "Wall open", _ => r.ArmReport };
+                r.ArmReport = w.Kind switch { "circuit" => "Circuit closed. Door opening", "wall" => "Wall open", TrapKinds.Bars => "Rebar trap cut away", TrapKinds.Vines => "Vines down. Way clear", _ => r.ArmReport };
                 if (!byHand) continue;
                 byHand = false;
                 if (ByHand?.Invoke(w.Kind) is { } said) r.ArmReport = said;
@@ -337,8 +354,14 @@ public sealed partial class World
     /// <summary>A blast opens what is thin enough.</summary>
     private void BlowOpen(WorkPiece w, Vec3 at, double reach)
     {
-        if (w.Kind != "wall" || w.Finished || w.Plain) return;
+        if (w.Kind != "wall" || w.Finished || w.Plain && !w.Fell) return;
         Vec3 l = w.Local(at);
+        if (w.Plain)
+        {
+            // (a mesh in the open does not stand up to that)
+            if (Math.Abs(l.X) < WorkKinds.BlockWide / 2 + 0.3 * reach && Math.Abs(l.Y - w.Parts[^1].Seat.Y) < reach) foreach (Joint j in w.Joints) (j.Done, j.Progress) = (true, 1);
+            return;
+        }
         double across = Math.Max(0, Math.Abs(l.X) - WorkKinds.BlockWide / 2);
         if (MathUtil.Hypot(across, l.Y) > reach) return;
         foreach (Joint j in w.Joints) (j.Done, j.Progress) = (true, 1);
@@ -351,6 +374,7 @@ public sealed partial class World
         (w.Finished, w.Version) = (true, w.Version + 1);
         WorkSolids.Settle((Terrain)Terrain, w);
         Report(new WorldEvent(Time, "collapse", w.At));
+        Billow(w.At, 0.5, 16);
         Opened(w);
     }
 
@@ -409,7 +433,8 @@ public sealed partial class World
     private static ArmTask? JobOf(ArmParams arm, WorkPiece w)
     {
         if (w.Finished || w.Service || w.Kind is "letter" or "cabinet") return null; // (those are read)
-        foreach (Joint j in w.Joints) if (!arm.Has(j.Tool)) return null;
+        foreach (Joint j in w.Joints) if (!arm.Has(j.With(arm.Has))) return null;
+        if (w.Spread) return ArmTask.Clear;
         if (w.Kind == "wall") return ArmTask.Demolish;
         if (!arm.Has(HandTool.Gripper)) return null;
         return w.Kind == "circuit" ? ArmTask.Rewire : ArmTask.Dismantle;
@@ -418,19 +443,66 @@ public sealed partial class World
     /// <summary>The point before it that is nearest to an arm.</summary>
     private static Vec3 Before(WorkPiece w, Vec3 from)
     {
-        if (w.Next() is { } n) return n.At;
-        Vec3 l = w.Local(from);
-        return w.World(new Vec3(0, w.TwoSided && l.Y < 0 ? -0.07 : 0.1, w.Centre.Z));
+        if (w.Spread) return w.Nearest(from);
+        if (w.Next() is { } n) return w.Mirrored(from) ? w.World(w.Local(n.At) with { Y = -w.Local(n.At).Y }) : n.At;
+        return w.World(new Vec3(0, w.Mirrored(from) ? -0.07 : 0.1, w.Centre.Z));
     }
 
     /// <summary>How long it still takes it [s].</summary>
     private static double Remaining(WorkPiece w)
     {
-        var (_, of) = w.Count;
         double did = 0;
+        if (w.Plain)
+        {
+            // the front of it from outside, its back from within the opening
+            double all = 0;
+            foreach (Joint j in w.Joints) if (j.Behind >= 0 == w.Fell) { all += Weight(j); did += Weight(j) * j.Share; }
+            return Math.Max(4, (w.Fell ? w.BackTime : w.AutoTime) * (1 - did / Math.Max(1, all)));
+        }
+        var (_, of) = w.Count;
         foreach (Joint j in w.Joints) did += j.Share;
         foreach (WorkPart p in w.Parts) if (p.Role is not (PartRole.Block or PartRole.Bystander) && (p.Off || p.State == PartState.Plugged)) did++;
         return w.AutoTime * Math.Max(0.15, 1 - did / Math.Max(1, of));
+    }
+
+    /// <summary>About how long each takes [s].</summary>
+    private static double Weight(Joint j) => j.Kind switch { JointKind.Seam => 20, JointKind.Spot => 3.5, _ => 3 };
+
+    /// <summary>What it takes for what is left to do from here, one tool after the other, and until which share of its time.</summary>
+    private static (HandTool Tool, double Until)[] Tools(WorkPiece w)
+    {
+        var l = new List<(HandTool, double)>();
+        double all = 0;
+        foreach (Joint j in w.Joints)
+        {
+            if (j.Done || w.Plain && j.Behind >= 0 != w.Fell) continue;
+            all += Weight(j);
+            if (l.Count > 0 && l[^1].Item1 == j.Tool) l[^1] = (j.Tool, all); else l.Add((j.Tool, all));
+        }
+        return l.ConvertAll(t => (t.Item1, t.Item2 / Math.Max(1e-9, all))).ToArray();
+    }
+
+    /// <summary>What an arm cuts a trap with.</summary>
+    private static HandTool Blade(ArmParams arm, WorkPiece w) => w.Joints[0].With(arm.Has);
+
+    /// <summary>What of a trap an arm gets at from where its unit stands.</summary>
+    private static List<Joint> Within(WalkerRobot by, WorkPiece w)
+    {
+        Vec3 s = Shoulder(by);
+        double reach = by.Params.Loadout.Arm!.Reach + 0.12;
+        return new List<Joint>(w.Joints).FindAll(j => !j.Done && w.World(j.At) is var p && MathUtil.Hypot(p.X - s.X, p.Y - s.Y) < reach && p.Z - s.Z < reach);
+    }
+
+    /// <summary>How long it takes over that [s].</summary>
+    private static double Trimming(WalkerRobot by, WorkPiece w) => 1.5 + w.AutoTime / w.Joints.Count * Within(by, w).Count;
+
+    private void Trim(WalkerRobot by, WorkPiece w)
+    {
+        w.Automatic = true;
+        foreach (Joint j in Within(by, w)) if (j.After < 0 || w.Joints[j.After].Done) (j.Done, j.Progress) = (true, 1);
+        w.Version++;
+        var (done, of) = w.Count;
+        by.ArmReport = done < of ? $"ARM: cuts left {of - done}. Drive up to them" : w.Kind == TrapKinds.Bars ? "ARM: rebar trap cut away" : "ARM: vines down. Way clear";
     }
 
     /// <summary>It can be heard while it works, and it notices when somebody else has finished it.</summary>
@@ -443,10 +515,11 @@ public sealed partial class World
         double turns = (Time - j.Started) % 7;
         if (j.Task == ArmTask.Rewire) return false;
         // it saws and stops to look, in turns
-        string? what = j.Task == ArmTask.Demolish ? turns < 5.5 ? "saw" : null : turns < 2 ? "screw" : turns < 4 ? "grind" : null;
+        HandTool? now = j.ToolAt(Time);
+        string? what = j.Task == ArmTask.Clear ? (Time - j.Started) % 2.5 is > 1.5 and < 1.7 ? _works[j.Index].Kind == TrapKinds.Bars ? "bar_cut" : "snip" : null : j.Task == ArmTask.Demolish ? now == HandTool.Hammer ? "hammer" : now == HandTool.Shears ? (Time - j.Started) % 1.6 < 0.2 ? "bar_cut" : null : turns < 5.5 ? "saw" : null : turns < 2 ? "screw" : turns < 4 ? "grind" : null;
         if (what is null) return false;
         Report(new WorldEvent(Time, what, j.At ?? w.Position, 0.8));
-        Noise(j.At ?? w.Position, what == "saw" ? 22 : what == "grind" ? 9 : 3, 0.12);
+        Noise(j.At ?? w.Position, what is "saw" or "hammer" ? 22 : what == "bar_cut" ? 14 : what == "grind" ? 9 : 3, 0.12);
         return false;
     }
 
@@ -455,6 +528,15 @@ public sealed partial class World
     {
         w.Automatic = true;
         if (w.Blind) { (w.Joints[0].Done, w.Joints[0].Progress) = (true, 1); Array.Fill(w.Joints[0].Cut, 1); return; }
+        if (w.Plain)
+        {
+            // (it does not reach the back of a wall from outside)
+            bool back = w.Fell;
+            foreach (Joint j in w.Joints) if (j.Behind >= 0 == back) { (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
+            w.Version++;
+            by.ArmReport = "ARM: done";
+            return;
+        }
         foreach (Joint j in w.Joints) { (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
         by.ArmReport = w.Kind switch { "wall" => "Wall open", "circuit" => "Circuit closed. Door opening", _ => $"ARM: {w.Name} dismantled" };
         foreach (WorkPart p in w.Parts)
@@ -497,8 +579,19 @@ public sealed partial class World
             if (w is null) continue;
             w.Recall(s.Did);
             WorkSolids.Settle((Terrain)Terrain, w);
-            foreach (WorkPart p in w.Parts) if (p.Role == PartRole.Block && p.State != PartState.Seated) Opened(w);
-            w.Finished |= w.Blind && w.Joints[0].Done;
+            if (w.Spread)
+            {
+                Rods.Settle((Terrain)Terrain, w, double.PositiveInfinity);
+                w.Seen = w.Count.Done;
+                if (w.Finished) w.OnFinished?.Invoke();
+            }
+            foreach (WorkPart p in w.Parts)
+                if (p.Role == PartRole.Block && p.State != PartState.Seated)
+                {
+                    if (w.Plain) Litter(w);
+                    if (w.Finished || !w.Plain) Opened(w); // (with a mesh in it nobody gets through yet)
+                }
+            w.Finished |= w.Blind && w.Joints[0].Share > KeptRock;
             Retire(w);
         }
     }

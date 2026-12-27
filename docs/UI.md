@@ -131,7 +131,8 @@ of reach and a blade that is stuck are said in one line, in red.
 - *Machine* (pump set, equipment rack, and the four kinds of enemy once they are down): screws, welds, a cover, an isolator, cables, then a part of value.
   A cable cut before the isolator is out gives the unit a shock.
 - *Bricked-up doorway*: three cuts along a chalk line, then four bars, then the piece falls. Too much pressure stalls the blade and heats the motor. The
-  disc only goes in when the wrist is square to the wall, 75 mm at most.
+  saw only goes in when the wrist is square to the wall.
+- *Rebar trap* (two cuts for each bar: the free end, then the stub) and *vines* (one cut each): anywhere along them.
 - *Door circuit*: cover off, burnt fuse out, the spare one in, the plug in. The door opens.
 - *Letter* and *filing cabinet*: pull it out, let go.
 
@@ -139,7 +140,7 @@ of reach and a blade that is stuck are said in one line, in red.
 |---|---|---|---|
 | `arm` | gripper | everything with a mount | screws, cables, walls |
 | `rig` | gripper, driver, grinder, cutters | tracks, hexapod, heavy | doors |
-| `saw` | saw, shears | heavy | carry, doors |
+| `saw` | chain saw, shears, hammer | heavy | carry, doors |
 
 **On a tray** (`ServiceKinds`, `sim/WorldService.cs`). A battery, a repair and a load are done by hand too, with fingers only. The unit that is looked
 after holds a tray out before the arm; it goes along with the unit with the arm, and nothing has happened to anybody until all on it is done. Folding the
@@ -162,7 +163,21 @@ The wall scanner (`wallradar`) writes WALL, thickness, bars, WEAK, ROOM BEHIND, 
 manual control: a red line shows the block. One metre of wall must be flat and clear. The list says "concrete wall"; with the scanner also how thick it is or that
 there is only rock. Without it the first finished cut tells, and that place is done for. Bricked-up doorways are weak places: 48 s by itself, the usual 75 cm of concrete 80 s.
 
-**Test lab** (main menu, T; `--lab`): one hall with four breakers, one of everything else and a tray of each kind, no hostiles, four units with an arm each (TAB). A thing that
+The order on a concrete wall (`WorkPiece`, `sim/WorldCuts.cs`):
+1. *Saw*. The bar sits on a slide of 13 cm. While the left button is held it runs out and presses with 58 % of the arm's strength by itself; the operator only leads it
+   along the red line. Let go, it draws back. The line goes out where a bar lies under it. Whoever saws into a bar anyway catches the chain: CHAIN CAUGHT ON REBAR, let go.
+2. *Shears* for the bars in the slits. The jaws turn square to each bar.
+3. *Hammer* on the three or four red crosses. They are elsewhere in every wall and always the same in one wall. Then the block goes to pieces.
+4. *Rear mesh*, in walls over 30 cm. It is left standing at the far end of the opening: drive in, cut its four bars, it falls away from the unit.
+By itself the arm does 1 to 3 from where it stands, says "Rear mesh left", and does 4 when it is sent again from inside. Bricks have no hammer and no rear mesh.
+
+Dust (`sim/WorldDust.cs`) comes off every cut and blow and most of all off the falling block; it hides the picture for some seconds and the laser sees it. Rubble stays on both
+sides of the opening and along its jambs, the middle is free.
+
+**Rebar traps and vines** (`sim/Work/Rods.cs`). They are in the list as "cut rebar trap", "cut vines". Shears cut both, the cutters of the dismantling arm cut vines only. What
+is out of reach stays: "cuts left 3. Drive up to them". A trap with every bar off is harmless for good, also after loading.
+
+**Test lab** (main menu, T; `--lab`): one hall with four breakers, one of everything else (a concrete wall of 50 cm, a rebar trap and vines too) and a tray of each kind, no hostiles, four units with an arm each (TAB). A thing that
 was done is put back after six seconds when nobody stands before it. Each shows the best time. T starts it all again.
 
 ## Radio path on the map

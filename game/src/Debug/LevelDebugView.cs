@@ -192,7 +192,7 @@ public partial class LevelDebugView : Node3D
             for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
-                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "wall") || BuildPrim(p) is not { } put) continue;
+                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall") || BuildPrim(p) is not { } put) continue;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
@@ -205,8 +205,8 @@ public partial class LevelDebugView : Node3D
             if (f.Root.Visible) foreach (var (node, prim) in f.Loose)
             {
                 node.Position = SimConvert.ToGodot(prim.Center);
-                // (the levers of the breakers turn)
-                if (prim is { Kind: "breaker", Type: PrimType.Cylinder }) node.Basis = new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
+                // (the levers of the breakers turn, and what is cut off falls on its side)
+                if (prim is { Kind: "breaker" or "rebar" or "liana", Type: PrimType.Cylinder }) node.Basis = new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
             }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
@@ -584,7 +584,7 @@ public partial class LevelDebugView : Node3D
             if (mi == null) continue;
             f.Root.AddChild(TrueLayer.Put(mi));
             if (p.Kind == "wall") f.Walls.Add((i, mi, p));
-            if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct") f.Loose.Add((mi, p));
+            if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct" or "rebar" or "liana") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
         }

@@ -40,7 +40,7 @@ public sealed partial class World
         Vec3 mount = ArmModel.Mount(w.Params);
         Mat3 r = Mat3.FromQuat(w.Attitude);
         // a tall one goes down on its legs first
-        bool low = p.Swivel > 0 && (toward is not { } goal || goal.Z < (w.Position + r * mount).Z + 0.25 || _works.Exists(k => !k.Finished && (k.Middle - goal).Length < 0.01));
+        bool low = p.Swivel > 0 && (toward is not { } goal || goal.Z < (w.Position + r * mount).Z + 0.25 || _works.Exists(k => !k.Finished && (k.Nearest(goal) - goal).Length < 0.01));
         Vec3 stands = w.Position - Vec3.UnitZ * (low ? w.Params.Chassis.Kneel : 0);
         Vec3 to = toward is { } at ? r.TransposeMultiply(at - stands) - mount : Vec3.UnitX;
         double yaw = Math.Clamp(Math.Atan2(to.Y, to.X), -p.Side, p.Side), up = toward is null ? 0.05 : Math.Clamp(to.Z, -0.12, 0.12);
@@ -106,10 +106,10 @@ public sealed partial class World
         if (s.Kind == "grasp") return;
         double reach = s.Kind switch
         {
-            "lever" => 3 + 11 * s.Loud, "saw" => 7 + 20 * s.Loud, "grind" => 3 + 9 * s.Loud, "screw" => 1 + 3 * s.Loud, "bar_cut" => 14, "shears" => 6, "drawer" => 4, _ => 1 + 4 * s.Loud,
+            "lever" => 3 + 11 * s.Loud, "saw" or "hammer" => 7 + 20 * s.Loud, "concrete_cracks" => 16, "grind" => 3 + 9 * s.Loud, "screw" => 1 + 3 * s.Loud, "bar_cut" or "jam" => 14, "shears" => 6, "drawer" => 4, _ => 1 + 4 * s.Loud,
         };
-        Noise(s.At, reach, s.Kind is "saw" or "grind" or "screw" ? 0.12 : 0.5);
-        foreach (WalkerRobot w in _walkers) if (w.Hand is { } h && (h.Tip - s.At).Length < 0.6) h.Heard(s.Loud * (s.Kind is "lever" or "saw" ? 1 : s.Kind == "grind" ? 0.7 : 0.4));
+        Noise(s.At, reach, s.Kind is "saw" or "hammer" or "grind" or "screw" ? 0.12 : 0.5);
+        foreach (WalkerRobot w in _walkers) if (w.Hand is { } h && (h.Tip - s.At).Length < 0.6) h.Heard(s.Loud * (s.Kind is "lever" or "saw" or "hammer" ? 1 : s.Kind == "grind" ? 0.7 : 0.4));
     }
 
     /// <summary>What it is at, for the operator's panel: how much of it is done, what is next, and where in the picture there is
@@ -121,7 +121,8 @@ public sealed partial class World
         Mat3 r = Mat3.FromQuat(turned);
         double wide = Math.Tan(eye.HorizontalFov / 2);
         int width = eye.Width, height = eye.Height;
-        foreach (var (p, tool) in w.Marks())
+        bool Has(HandTool t) => Array.IndexOf(h.ToolList, t) >= 0;
+        foreach (var (p, tool) in w.Marks(Has))
         {
             Vec3 d = r.TransposeMultiply(OnSide(w, unit, p) - at);
             if (d.X < 0.02) continue;
@@ -130,14 +131,14 @@ public sealed partial class World
         }
         var (done, of) = w.Count;
         string next = "";
-        if (w.Next() is { } n) next = Array.IndexOf(h.ToolList, n.Tool) >= 0 ? n.What : $"{n.What}: other arm required";
+        if (w.Next(Has, h.Tip) is { } n) next = Has(n.Tool) ? n.What : $"{n.What}: other arm required";
         return (w.Name, done, of, next, marks);
     }
 
     /// <summary>A place on a wall as it is on the unit's side of it.</summary>
     private static Vec3 OnSide(WorkPiece w, WalkerRobot unit, Vec3 p)
     {
-        if (!w.TwoSided || w.Local(unit.Position).Y > 0) return p;
+        if (!w.Mirrored(unit.Position)) return p;
         Vec3 l = w.Local(p);
         return w.World(l with { Y = -l.Y });
     }
@@ -145,10 +146,12 @@ public sealed partial class World
     /// <summary>How far the next step is off, and whether it can be done from here.</summary>
     private static (double? Ahead, int Range) Way(WalkerRobot w, GuidedHand h)
     {
-        if (h.At is not { } at || at.Next() is not { } n) return (null, 0);
+        if (h.At is not { } at || at.Next(null, h.Tip) is not { } n) return (null, 0);
         Mat3 r = Mat3.FromQuat(w.Attitude);
         Vec3 from = r.TransposeMultiply(OnSide(at, w, n.At) - w.Position) - ArmModel.Mount(w.Params), d = from - h.Local;
         double away = MathUtil.Hypot(from.X, from.Y), most = MathUtil.Hypot(Math.Max(0, away - h.Params.Fingers), from.Z - h.Params.Rise);
+        // (what its slide does by itself is not the operator's to do)
+        if (h.Params.Slide > 0 && h.Slide > 0) return (null, 0);
         return (d.X * Math.Cos(h.Yaw) + d.Y * Math.Sin(h.Yaw), most > h.Params.Wrist + 0.01 ? 1 : away < h.Params.Least - 0.01 ? -1 : 0);
     }
 
@@ -163,7 +166,7 @@ public sealed partial class World
             (double? ahead, int range) = Way(w, h);
             var packet = new HandPacket
             {
-                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Work = job, Done = done, Of = of, Next = next, Marks = marks, Ahead = ahead, Range = range, Askew = h.Tool == HandTool.Saw && h.Askew > GuidedHand.TooAskew - 0.06,
+                Tool = (int)h.Tool, Spin = h.Spin, Heat = h.Heat, Tripped = h.Tripped, Stalled = h.Stalled, Jammed = h.Jammed, Work = job, Done = done, Of = of, Next = next, Marks = marks, Ahead = ahead, Range = range, Askew = h.Tool == HandTool.Saw && h.Askew > GuidedHand.TooAskew - 0.06,
                 Time = s.Time, Sequence = ++h.Pictures, Width = s.Width, Height = s.Height, Rgb = s.Image, Tip = h.Local, Stretch = h.Stretch, Load = h.Load, Grip = h.Grip, Holding = h.Holding is not null, Touching = h.Touching,
             };
             w.Radio?.Push(packet);

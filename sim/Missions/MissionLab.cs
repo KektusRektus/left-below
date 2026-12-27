@@ -30,8 +30,8 @@ public sealed partial class Mission
     public IReadOnlyList<Work.WorkPiece> Bench => _bench;
     private readonly List<Work.WorkPiece> _bench = new();
     private static readonly string[] BenchNames = { "bricked-up doorway", "pump set, screws", "gun post, welds", "door circuit", "filing cabinet", "letter", "equipment rack", "power unit", "sensor head", "cable drum",
-        "battery change", "hull repair", "shotgun loading", "turret loading", "launcher loading", "flamer loading" };
-    private const int FirstTray = 10;
+        "battery change", "hull repair", "shotgun loading", "turret loading", "launcher loading", "flamer loading", "concrete wall", "rebar trap", "vines" };
+    private const int FirstTray = 10, FreeWall = 16, Trap = 17, Hanging = 18;
     private double[] _benchAt = Array.Empty<double>(), _benchBest = Array.Empty<double>();
     public double? BestOf(int bench) => _benchBest[bench] is < 1e9 and var b ? b : null;
 
@@ -39,11 +39,12 @@ public sealed partial class Mission
     {
         for (int i = 0; i < BenchNames.Length; i++)
         {
-            bool wall = i == 0;
+            bool wall = i is 0 or FreeWall;
             if (Free(level, walk, taken, 11, wall ? 0.60 : 0.45, wall ? 2.2 : 1.7, false) is not { } at) continue;
             taken.Add(at);
             var foot = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y));
             double yaw = MissionProps.Front(_terrain, foot, 0.4 + 0.7 * i);
+            if (i == FreeWall) yaw = Math.Round(yaw / (Math.PI / 2)) * (Math.PI / 2); // (as walls stand)
             Mat3 turn = Mat3.FromYawPitchRoll(yaw, 0, 0);
             Vec3 On(double x, double y, double z) => foot + turn * new Vec3(x, y, z);
             Work.WorkPiece Tray(Work.WorkPiece w) => Work.ServiceKinds.Stand(w, On(0, 0, 0.106), yaw);
@@ -54,7 +55,14 @@ public sealed partial class Mission
                     foreach (int side in new[] { -1, 1 }) _terrain.AddBox(On(side * 0.10, -0.075, 0.20), new Vec3(0.04, 0.04, 0.40), turn, Materials.PaintedSteel, "stand");
                     _terrain.AddBox(On(0, -0.075, 0.02), new Vec3(0.40, 0.30, 0.03), turn, Materials.PaintedSteel, "stand");
                     break;
-                case >= FirstTray: // on a post
+                case Trap: // out of a piece of wall
+                    _terrain.AddBox(On(0, -0.22, 0.28), new Vec3(0.95, 0.12, 0.56), turn, Materials.Concrete, "stand");
+                    break;
+                case Hanging: // from a frame
+                    foreach (int side in new[] { -1, 1 }) _terrain.AddBox(On(side * 0.44, 0, 0.50), new Vec3(0.05, 0.05, 1.0), turn, Materials.PaintedSteel, "stand");
+                    _terrain.AddBox(On(0, 0, 1.0), new Vec3(0.93, 0.08, 0.05), turn, Materials.PaintedSteel, "stand");
+                    break;
+                case >= FirstTray and < FreeWall: // on a post
                     _terrain.AddBox(On(0, -0.02, 0.05), new Vec3(0.10, 0.06, 0.10), turn, Materials.PaintedSteel, "stand");
                     _terrain.AddBox(On(0, -0.02, 0.01), new Vec3(0.24, 0.12, 0.02), turn, Materials.PaintedSteel, "stand");
                     break;
@@ -68,6 +76,7 @@ public sealed partial class Mission
                 6 => Work.WorkKinds.Machine("rack", foot, yaw, 4, 2), 7 => Work.WorkKinds.Machine("loader", foot, yaw, 6, 2), 8 => Work.WorkKinds.Machine("stalker", foot, yaw, 7, 2), 9 => Work.WorkKinds.Machine("rigger", foot, yaw, 8, 2),
                 FirstTray => Tray(Work.ServiceKinds.ForBattery(Robots.Payloads.SpareKind.Medium)), FirstTray + 1 => Tray(Work.ServiceKinds.ForRepair()),
                 FirstTray + 2 => Loads("spare_shells"), FirstTray + 3 => Loads("spare_belt"), FirstTray + 4 => Loads("spare_grenades"), FirstTray + 5 => Loads("spare_fuel"),
+                FreeWall => Work.WorkKinds.Cut(foot, yaw, 0.50, false), Trap => Bars(On), Hanging => Vines(On),
                 5 => Work.WorkKinds.Letter(On(0, 0.035, 0.18), turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitX, 0.7))), _ => Work.WorkKinds.Wall(foot, yaw, 1),
             });
             _benchNames.Add(BenchNames[i]);
@@ -77,6 +86,31 @@ public sealed partial class Mission
         for (int i = 0; i < _bench.Count; i++) _bench[i].Key = "bench" + i;
     }
     private readonly List<string> _benchNames = new();
+
+    /// <summary>Three bars out of the piece of wall, one with a lump of concrete on it.</summary>
+    private Work.WorkPiece Bars(Func<double, double, double, Vec3> on)
+    {
+        var l = new List<(Vec3, Vec3, int[])>();
+        foreach (var (x, z, aside, long_) in new[] { (-0.21, 0.24, -0.05, 0.36), (0.02, 0.13, 0.02, 0.27), (0.21, 0.30, 0.05, 0.32) })
+        {
+            Vec3 root = on(x, -0.16, z), end = on(x + aside, -0.16 + long_, z + 0.05);
+            var prims = new List<int> { _terrain.AddCylinder((root + end) * 0.5, (end - root).Normalized(), 0.006, (end - root).Length, Materials.RustySteel, "rebar") };
+            if (z < 0.2) prims.Add(_terrain.AddChunk(root + (end - root) * 0.72, Rubble.Lump(new Rng(5), new Vec3(0.09, 0.07, 0.06), Mat3.Identity), Materials.Concrete, "rebar"));
+            l.Add((root, end, prims.ToArray()));
+        }
+        return Work.TrapKinds.OfBars(_terrain, on(0, 0, 0), l);
+    }
+
+    private Work.WorkPiece Vines(Func<double, double, double, Vec3> on)
+    {
+        var l = new List<(Vec3, Vec3, int[])>();
+        foreach (var (x, y, z) in new[] { (-0.20, 0.03, 0.10), (-0.10, -0.04, 0.26), (0.01, 0.05, 0.06), (0.11, -0.02, 0.20), (0.20, 0.03, 0.13) })
+        {
+            Vec3 top = on(x, 0, 0.98), end = on(x + 0.5 * y, y, z);
+            l.Add((top, end, new[] { _terrain.AddThin(top, end, 0.005, Materials.Foliage, "liana") }));
+        }
+        return Work.TrapKinds.OfVines(_terrain, on(0, 0, 0), l);
+    }
 
     /// <summary>Looks after the bench: takes the time, and puts back what is done.</summary>
     internal void Mind(World world)

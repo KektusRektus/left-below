@@ -19,6 +19,7 @@ public sealed record Firmware(string Kind, string Name, int Times, int Price, st
         new("stalker", "sensor head", 3, 70, PartCatalogue.Rig), new("sentry", "gun post", 3, 90, PartCatalogue.Rig),
         new(Work.ServiceKinds.Battery, "battery change", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Reload, "weapon loading", 3, 40, PartCatalogue.Arm), new(Work.ServiceKinds.Repair, "hull repair", 3, 60, PartCatalogue.Arm),
         new("wall", "wall cutting", 5, 120, PartCatalogue.Saw), new("circuit", "door circuit", 3, 40, PartCatalogue.Arm),
+        new(Work.TrapKinds.Bars, "rebar trap", 3, 60, PartCatalogue.Saw), new(Work.TrapKinds.Vines, "vines", 3, 40, PartCatalogue.Rig),
     };
 
     /// <summary>Its box in the tree.</summary>

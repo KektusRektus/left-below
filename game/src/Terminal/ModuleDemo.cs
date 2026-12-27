@@ -444,7 +444,7 @@ public partial class ModuleDemo : Control
             if (cut < 1)
             {
                 d.Reach(eye, _ => blade, .2f, 3.2f, 3.6f);
-                d.Ring(blade, 10, Hot, 0, Mathf.Tau, 2);
+                d.Line(blade - P(14, 0), blade + P(14, 0), Hot, 5); // the bar, right through
                 for (int i = 0; i < 6; i++) d.Dot(blade + P(-8 - (i * 13 + d._all * 160) % 34, 4 + (i * 7 + d._all * 90) % 22), Fade(Hot, .6f), 2);
                 d.Waves(blade, 150, .5f, Fade(Enemy, .5f));
             }

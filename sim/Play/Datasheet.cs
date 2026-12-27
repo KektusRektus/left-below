@@ -35,7 +35,7 @@ public static class Datasheet
             case PartCatalogue.Flamer: Far(new FlamerParams().Range); Say($"One burst, {new FlamerParams().Burn:0.#} s"); break;
             case PartCatalogue.Arm: Say($"Reach {new ArmParams().Reach:0.##} m"); Say($"Basket {new ArmParams().Basket:0.#} kg"); break;
             case PartCatalogue.Rig: Say($"Basket {ArmParams.Dismantling.Basket:0.#} kg"); Say("4 tools"); Say("Tracks, hexapod, heavy"); break;
-            case PartCatalogue.Saw: Say("Blade 220 mm"); Heard(27); Say("Heavy unit only"); break;
+            case PartCatalogue.Saw: Say($"Cuts {Work.WorkKinds.MostThick * 100:0} cm of concrete"); Heard(27); Say("Heavy unit only"); break;
             case PartCatalogue.Fibre: Say($"Length {new FibreParams().Length:0} m"); break;
             case PartCatalogue.Cable: Say($"Length {new CableParams().Length:0} m"); break;
             case PartCatalogue.Utility: Say($"Repairs {new UtilityParams().Repair * 100:0} %"); Say($"Charges {new UtilityParams().Charge * 100:0} %"); Say($"Takes {new UtilityParams().Time:0} s"); break;

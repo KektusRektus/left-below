@@ -137,6 +137,17 @@ public sealed partial class World
         var all = new List<Levels.Hazard>(level.Hazards);
         all.AddRange(level.Planted);
         _hazards = new Hazards.HazardField(all, Terrain, rng);
+        if (Terrain is not Levels.Terrain ground) return;
+        var traps = new Dictionary<Levels.Hazard, Work.WorkPiece>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (Work.TrapKinds.Of(ground, all[i]) is not { } w) continue;
+            Levels.Hazard h = all[i];
+            w.Key = $"trap-{i}";
+            w.OnFinished = () => _hazards.Disarm(h);
+            traps[h] = AddWork(w);
+        }
+        _hazards.Cut = (h, i) => traps.TryGetValue(h, out Work.WorkPiece? w) && i < w.Joints.Count && w.Joints[i].Done;
     }
 
     /// <summary>Something that sends (null: nothing does): every unit's radio hears how strong it is.</summary>
@@ -440,7 +451,7 @@ public sealed partial class World
         if (tick) { foreach (WalkerRobot w in _walkers) { Creep(w); w.Step(Time); } StepHands(); }
         if (tick) StepLimp();
         if (tick) StepRemains();
-        if (tick) StepWorks();
+        if (tick) { StepWorks(); StepDust(); }
         Time += Dt;
         Steps++;
         if (Time - _payloadClock >= 0.05)

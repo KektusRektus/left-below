@@ -32,7 +32,7 @@ public sealed class Charge
     internal double NextBeep;
 }
 
-public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate, Take, Swap, Load, Dismantle, Demolish, Rewire }
+public enum ArmTask { OpenDoor, CloseDoor, PickUp, CutWire, Upright, Repair, Tow, SealVent, Operate, Take, Swap, Load, Dismantle, Demolish, Rewire, Clear }
 
 /// <summary>What the arm is busy with. It is given up when the unit moves off.</summary>
 /// <param name="Unit">The unit it works on (null: it is no unit), which was at <paramref name="Was"/>.</param>
@@ -40,6 +40,17 @@ public sealed record ArmJob(ArmTask Task, string What, int Index, double Started
 {
     /// <summary>Where the gripper works (null: on the unit itself).</summary>
     public Vec3? At { get; init; }
+    /// <summary>The bar of a saw goes this deep in it [m].</summary>
+    public double Deep { get; init; }
+    /// <summary>The tools it takes one after the other, each until this share of the time (empty: the one it always has).</summary>
+    public IReadOnlyList<(HandTool Tool, double Until)> Tools { get; init; } = Array.Empty<(HandTool, double)>();
+    /// <summary>The tool it has in front now (null: whichever).</summary>
+    internal HandTool? ToolAt(double now)
+    {
+        double k = (now - Started) / Math.Max(1e-9, Done - Started);
+        foreach (var (t, until) in Tools) if (k <= until) return t;
+        return Tools.Count > 0 ? Tools[^1].Tool : null;
+    }
     /// <summary>What comes of it, and what is said then (<see cref="ArmTask.Operate"/>).</summary>
     internal Func<string>? Finish { get; init; }
 }
@@ -214,6 +225,7 @@ public sealed partial class World
             case ArmTask.CloseDoor: time = arm.Turn; break;
             case ArmTask.CutWire: time = arm.Cut; break;
             case ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire: time = Remaining(_works[index]); break;
+            case ArmTask.Clear: time = Trimming(w, _works[index]); break;
             case ArmTask.SealVent: time = 1.5 * arm.Turn; break;
             case ArmTask.Upright: time = arm.Lift; break;
             case ArmTask.Tow: time = now.Unit!.Trapped ? 2 * arm.Hook : arm.Hook; break;
@@ -224,15 +236,17 @@ public sealed partial class World
                 time = arm.Grab;
                 break;
         }
-        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero) { At = ReferenceEquals(now.Unit, w) ? null : now.At };
+        w.ArmJob = new ArmJob(task, what, index, Time, Time + time, w.Position, now.Unit, now.Unit?.Position ?? Vec3.Zero) { At = ReferenceEquals(now.Unit, w) ? null : now.At, Tools = task == ArmTask.Demolish ? Tools(_works[index]) : task == ArmTask.Clear ? new[] { (Blade(arm, _works[index]), 1.0) } : Array.Empty<(HandTool, double)>(), Deep = task == ArmTask.Demolish ? _works[index].Thick : 0 };
         return task switch
         {
             ArmTask.OpenDoor => $"ARM: opening {what}, {time:F0} s. Hold position",
             ArmTask.CloseDoor => $"ARM: closing door, {time:F0} s. Hold position",
             ArmTask.CutWire => $"ARM: cutting {what}, {time:F0} s. Hold position",
             ArmTask.Dismantle => $"ARM: dismantling {what}, {time:F0} s. Hold position",
+            ArmTask.Demolish when _works[index].Fell => $"ARM: cutting the rear mesh, {time:F0} s. Hold position",
             ArmTask.Demolish => $"ARM: sawing {what}, {time:F0} s. Hold position",
             ArmTask.Rewire => $"ARM: rewiring {what}, {time:F0} s. Hold position",
+            ArmTask.Clear => $"ARM: cutting {what}, {time:F0} s. Hold position",
             ArmTask.SealVent => $"ARM: sealing vent, {time:F0} s. Hold position",
             ArmTask.Upright => $"ARM: righting {what}, {time:F0} s. Hold position",
             ArmTask.Tow => $"ARM: hooking {what}, {time:F0} s. Hold position",
@@ -269,7 +283,7 @@ public sealed partial class World
             Report(new WorldEvent(Time, "creak", w.Position));
             Noise(w.Position, 7);
         }
-        if (j.Task is ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire && WorkAlone(w, j)) return;
+        if (j.Task is ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire or ArmTask.Clear && WorkAlone(w, j)) return;
         if (Time < j.Done) return;
         w.ArmJob = null;
         switch (j.Task)
@@ -284,6 +298,9 @@ public sealed partial class World
                 break;
             case ArmTask.Dismantle or ArmTask.Demolish or ArmTask.Rewire:
                 Complete(w, _works[j.Index]);
+                break;
+            case ArmTask.Clear:
+                Trim(w, _works[j.Index]);
                 break;
             case ArmTask.CutWire:
                 _hazards!.Disarm(_hazards.Hazards[j.Index]);

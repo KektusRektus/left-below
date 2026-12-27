@@ -6,7 +6,7 @@ using LeftBelow.Sim.Numerics;
 namespace LeftBelow.Sim.Work;
 
 /// <summary>What an arm can have at its end.</summary>
-public enum HandTool { Gripper, Driver, Grinder, Cutters, Saw, Shears }
+public enum HandTool { Gripper, Driver, Grinder, Cutters, Saw, Shears, Hammer }
 
 /// <summary>What holds things together.</summary>
 public enum JointKind
@@ -21,6 +21,10 @@ public enum JointKind
     Seam,
     /// <summary>A reinforcing bar: the shears.</summary>
     Bar,
+    /// <summary>A place where concrete that stands by itself breaks: the hammer.</summary>
+    Spot,
+    /// <summary>A root, a cable that hangs down: whatever has blades.</summary>
+    Vine,
 }
 
 /// <summary>What happens to whoever parts something that was still live.</summary>
@@ -49,6 +53,10 @@ public sealed class Joint
     public int Behind { get; init; } = -1;
     /// <summary>A bar: the line it crosses, which has to be open there first (-1: none).</summary>
     public int Across { get; init; } = -1;
+    /// <summary>It is in the open: blades take it anywhere along its path.</summary>
+    public bool Free { get; init; }
+    /// <summary>It comes after this one (-1: at any time).</summary>
+    public int After { get; init; } = -1;
     /// <summary>It bites until this part is pulled (-1: it does not), and how.</summary>
     public int LiveBy { get; init; } = -1;
     public Peril Peril { get; init; }
@@ -70,7 +78,12 @@ public sealed class Joint
 
     public double Length => (To - At).Length;
     public bool Line => Kind is JointKind.Weld or JointKind.Seam;
-    public HandTool Tool => Kind switch { JointKind.Screw => HandTool.Driver, JointKind.Weld => HandTool.Grinder, JointKind.Cable => HandTool.Cutters, JointKind.Seam => HandTool.Saw, _ => HandTool.Shears };
+    public HandTool Tool => Kind switch { JointKind.Screw => HandTool.Driver, JointKind.Weld => HandTool.Grinder, JointKind.Cable => HandTool.Cutters, JointKind.Seam => HandTool.Saw, JointKind.Spot => HandTool.Hammer, _ => HandTool.Shears };
+
+    /// <summary>This tool can do it.</summary>
+    public bool Takes(HandTool t) => t == Tool || Kind == JointKind.Vine && t == HandTool.Cutters;
+    /// <summary>What an arm that has these takes for it.</summary>
+    public HandTool With(Func<HandTool, bool>? has) => Kind == JointKind.Vine && has?.Invoke(Tool) == false ? HandTool.Cutters : Tool;
 
     /// <summary>0..1.</summary>
     public double Share
@@ -91,10 +104,12 @@ public sealed class Joint
         get
         {
             if (!Line) return At;
-            for (int i = 0; i < Cut.Length; i++) if (Cut[i] < 1) return At + (To - At) * ((i + 0.5) / Cut.Length);
+            for (int i = 0; i < Cut.Length; i++) if (Cut[i] < 1) return Middle(i);
             return To;
         }
     }
+    /// <summary>The middle of a piece of a line.</summary>
+    public Vec3 Middle(int piece) => At + (To - At) * ((piece + 0.5) / Cut.Length);
 }
 
 public enum PartState
@@ -117,7 +132,7 @@ public enum PartState
 }
 
 /// <summary>What a part is for.</summary>
-public enum PartRole { Cover, Loot, Isolator, Drawer, Paper, Fuse, Burnt, Plug, Block, Bystander, Piece }
+public enum PartRole { Cover, Loot, Isolator, Drawer, Paper, Fuse, Burnt, Plug, Block, Bystander, Piece, Mesh }
 
 /// <summary>Something fingers can take hold of and pull out of a <see cref="WorkPiece"/>. In its frame [m].</summary>
 public sealed class WorkPart
@@ -126,7 +141,7 @@ public sealed class WorkPart
     /// <summary>What the operator reads.</summary>
     public required string Name { get; init; }
     public (string File, string Body) Model { get; init; }
-    public Vec3 Seat { get; init; }
+    public Vec3 Seat { get; internal set; }
     public Mat3 Turned { get; init; } = Mat3.Identity;
     /// <summary>It comes out this way, slides so far, and that takes this much [N].</summary>
     public Vec3 Way { get; init; } = Vec3.UnitY;
@@ -211,6 +226,8 @@ public sealed class WorkPiece
     public int Stuff { get; init; } = Materials.PaintedSteel;
     /// <summary>How long an arm takes over it by itself [s].</summary>
     public double AutoTime { get; init; } = 30;
+    /// <summary>And over what is at the back of a wall once that is open [s].</summary>
+    public double BackTime { get; init; }
     /// <summary>It looks the same from behind and can be worked on from there too.</summary>
     public bool TwoSided { get; init; }
     /// <summary>No tool but fingers is needed.</summary>
@@ -246,6 +263,8 @@ public sealed class WorkPiece
     internal bool Automatic { get; set; }
     /// <summary>Something of it moves by itself.</summary>
     internal bool Moving { get; set; }
+    /// <summary>So many cuts of its rods have been seen to.</summary>
+    internal int Seen { get; set; }
     /// <summary>Raised once when it is done, with what the parts come to.</summary>
     internal Action? OnFinished { get; set; }
     /// <summary>A part has come out of its place.</summary>
@@ -254,29 +273,109 @@ public sealed class WorkPiece
     public void OnOutOf(Action<WorkPart> what) => OnOut += what;
     /// <summary>Which side of it the unit was that opened it (1: before its front): a block falls away from there.</summary>
     public double Side { get; internal set; } = 1;
+    /// <summary>On this side of it somebody works with a hammer (1: before its front), for the drawing.</summary>
+    internal double Struck { get; set; } = 1;
+    /// <summary>Long thin things that are cut off and come down.</summary>
+    public IReadOnlyList<Rod> Rods { get; init; } = Array.Empty<Rod>();
+    /// <summary>It is all over the place: what counts is the nearest thing to do, not its middle.</summary>
+    public bool Spread => Rods.Count > 0;
+    /// <summary>What somebody who comes for it goes to.</summary>
+    public Vec3 Nearest(Vec3 from)
+    {
+        if (!Spread) return Middle;
+        Vec3 l = Local(from), best = Centre;
+        double least = double.PositiveInfinity;
+        foreach (Joint j in Joints)
+        {
+            if (!Ready(j)) continue;
+            Vec3 d = j.Path[^1] - j.Path[0], q = j.Path[0] + d * Math.Clamp(Vec3.Dot(l - j.Path[0], d) / Vec3.Dot(d, d), 0, 1);
+            if ((q - l).Length < least) (least, best) = ((q - l).Length, q);
+        }
+        return World(best);
+    }
     internal int[] Prims = Array.Empty<int>();
+    /// <summary>A prim of its rods, whole or in pieces.</summary>
+    internal bool Owns(int prim)
+    {
+        foreach (Rod r in Rods)
+        {
+            if (Array.IndexOf(r.Prims, prim) >= 0) return true;
+            if (r.Pieces is { } l) foreach (Rod.Piece p in l) if (p.Prim == prim) return true;
+        }
+        return false;
+    }
+    /// <summary>The prims of what its concrete became.</summary>
+    internal List<int> Litter { get; } = new();
     /// <summary>Screws that fell out, and other small things that lie about (drawn from the fittings).</summary>
     public List<Bit> Bits { get; } = new();
 
     public Vec3 World(Vec3 p) => At + Turn * p;
     public Vec3 Local(Vec3 p) => Turn.TransposeMultiply(p - At);
 
+    /// <summary>The concrete of a wall is out: what was behind it can be got at.</summary>
+    public bool Fell => Plain && Parts[0].State != PartState.Seated;
+    /// <summary>Everything about it is the other way round for whoever stands there: it has two sides. Once it is open that goes by the side it was opened from.</summary>
+    public bool Mirrored(Vec3 from) => TwoSided && (Fell ? Side < 0 : Local(from).Y < 0);
+    /// <summary>On which side of what there is to do somebody stands (1: before its front).</summary>
+    internal double SideOf(Vec3 from) => Local(from).Y - (Fell ? Parts[^1].Seat.Y : 0) < 0 && TwoSided ? -1 : 1;
+
     /// <summary>One can get at it: what is before it is off.</summary>
     public bool Clear(int behind) => behind < 0 || Parts[behind].Off;
 
     public bool Ready(Joint j)
     {
-        if (j.Done || !Clear(j.Behind)) return false;
+        if (j.Done || !Clear(j.Behind) || j.After >= 0 && !Joints[j.After].Done) return false;
+        if (j.Line) return Open(j) >= 0;
+        // (it breaks only where nothing holds it any more)
+        if (j.Kind == JointKind.Spot) { foreach (Joint o in Joints) if (!o.Done && (o.Line || o.Across >= 0)) return false; return true; }
         if (j.Across < 0) return true;
         // the bar shows once the line is open on both sides of it
         Joint line = Joints[j.Across];
         double u = Vec3.Dot(j.At - line.At, line.To - line.At) / Math.Max(1e-9, line.Length * line.Length);
-        for (int i = 0; i < line.Cut.Length; i++) if (Math.Abs((i + 0.5) / line.Cut.Length - u) * line.Length < 0.05 && line.Cut[i] < 0.6) return false;
+        for (int i = 0; i < line.Cut.Length; i++) if (Math.Abs((i + 0.5) / line.Cut.Length - u) * line.Length is > LeftOut - 0.015 and < LeftOut + 0.012 && line.Cut[i] < 0.5) return false;
         return true;
     }
 
+    /// <summary>A bar lies this deep under the surface, and a blade gets no further than on to it [m]. The bar of a saw has a nose of this radius.</summary>
+    internal const double BarDeep = 0.050, Nose = 0.045, OnBar = BarDeep - 0.006;
+
+    /// <summary>How deep a saw gets into a line there, so far from its start [m]: on to a bar that crosses it, and beside that as far as its nose is round.</summary>
+    internal double Deepest(Joint line, double from)
+    {
+        double most = line.Deep;
+        foreach (Joint b in Joints)
+        {
+            if (b.Kind != JointKind.Bar || b.Done || b.Across < 0 || !ReferenceEquals(Joints[b.Across], line)) continue;
+            double q = Math.Max(0, Math.Abs(from - Vec3.Dot(b.At - line.At, line.To - line.At) / line.Length) - 0.006);
+            if (q < Nose) most = Math.Min(most, OnBar + Nose - Math.Sqrt(Nose * Nose - q * q));
+        }
+        return most;
+    }
+
+    /// <summary>The first piece of a line that a saw can still do something about (-1: none, but for what bars are in the way of).</summary>
+    internal int Open(Joint line)
+    {
+        for (int i = 0; i < line.Cut.Length; i++) if (line.Cut[i] < 1 && !Barred(line, i)) return i;
+        return -1;
+    }
+
+    /// <summary>So far to either side of a bar a saw stays away from it [m]: what is left there breaks out with the bar.</summary>
+    internal const double LeftOut = Nose + 0.008;
+
+    /// <summary>A bar is in the way of a saw there.</summary>
+    internal bool Barred(Joint line, int piece)
+    {
+        double from = (piece + 0.5) * line.Length / line.Cut.Length;
+        foreach (Joint b in Joints)
+            if (b.Kind == JointKind.Bar && !b.Done && b.Across >= 0 && ReferenceEquals(Joints[b.Across], line) && Math.Abs(from - Vec3.Dot(b.At - line.At, line.To - line.At) / line.Length) < LeftOut) return true;
+        return false;
+    }
+
+    /// <summary>Where a joint is best worked on next.</summary>
+    public Vec3 Place(Joint j) => j.Line && Open(j) is >= 0 and var i ? j.Middle(i) : j.Next;
+
     /// <summary>Fingers can take it.</summary>
-    public bool Ready(WorkPart p) => p.State == PartState.Seated && p.Role is not (PartRole.Block or PartRole.Bystander) && Clear(p.Behind) && Array.TrueForAll(p.After, i => Settled(Parts[i]));
+    public bool Ready(WorkPart p) => p.State == PartState.Seated && p.Role is not (PartRole.Block or PartRole.Bystander or PartRole.Mesh) && Clear(p.Behind) && Array.TrueForAll(p.After, i => Settled(Parts[i]));
 
     /// <summary>All that is left to do with it is to push it back in.</summary>
     public bool Closing(WorkPart p)
@@ -327,7 +426,7 @@ public sealed class WorkPiece
             foreach (Joint j in Joints) { of++; if (j.Done) done++; }
             foreach (WorkPart p in Parts)
             {
-                if (p.Role is PartRole.Block or PartRole.Bystander) continue;
+                if (p.Role is PartRole.Block or PartRole.Bystander or PartRole.Mesh) continue;
                 of++;
                 if (p.Socket is not null || p.Shuts ? Settled(p) : p.Off) done++;
             }
@@ -336,13 +435,22 @@ public sealed class WorkPiece
     }
 
     /// <summary>What there is to do next (null: nothing).</summary>
-    public (Vec3 At, HandTool Tool, string What)? Next()
+    public (Vec3 At, HandTool Tool, string What)? Next(Func<HandTool, bool>? has = null, Vec3? from = null)
     {
         foreach (WorkPart p in Parts)
             if (p.State == PartState.Held) return p.Socket is not null ? (World(p.Socket.Value + p.Grip), HandTool.Gripper, "insert " + p.Name) : (GripOf(p), HandTool.Gripper, "let go of " + p.Name);
         foreach (WorkPart p in Parts) if (Closing(p)) return (GripOf(p), HandTool.Gripper, "push in " + p.Name);
         foreach (WorkPart p in Parts) if (p.Role == PartRole.Isolator && Ready(p) && !p.Off && !(p.Shuts && Settled(p))) return (GripOf(p), HandTool.Gripper, "pull " + p.Name);
-        foreach (Joint j in Joints) if (Ready(j)) return (World(j.Next), j.Tool, What(j));
+        // (with many things all over the place, whichever is nearest to whoever asks)
+        if (Spread && from is { } here)
+        {
+            Joint? near = null;
+            // (free ends first: they are what one runs into)
+            double Off(Joint j) => (World(j.At) - here).Length + (j.After >= 0 ? 10 : 0);
+            foreach (Joint j in Joints) if (Ready(j) && (near is null || Off(j) < Off(near))) near = j;
+            return near is null ? null : (World(near.At), near.With(has), What(near));
+        }
+        foreach (Joint j in Joints) if (Ready(j)) return (World(Place(j)), j.With(has), What(j));
         foreach (WorkPart p in Parts)
         {
             if (Ready(p) && !p.Off && Loose(p) && (p.Socket is null || Clear(p.SocketBehind))) return (GripOf(p), HandTool.Gripper, p.Socket is null ? "pull out " + p.Name : "take " + p.Name);
@@ -352,14 +460,14 @@ public sealed class WorkPiece
 
     private static string What(Joint j) => j.Kind switch
     {
-        JointKind.Screw => "unscrew", JointKind.Weld => "cut the weld", JointKind.Cable => "cut the cable", JointKind.Seam => "saw along the line", _ => "cut the bar",
+        JointKind.Screw => "unscrew", JointKind.Weld => "cut the weld", JointKind.Cable => "cut the cable", JointKind.Seam => "saw along the line", JointKind.Spot => "break it at the mark", JointKind.Vine => "cut it anywhere", _ => "cut the bar",
     };
 
     /// <summary>For the operator's picture: every place one could work at now.</summary>
-    public IEnumerable<(Vec3 At, HandTool Tool)> Marks()
+    public IEnumerable<(Vec3 At, HandTool Tool)> Marks(Func<HandTool, bool>? has = null)
     {
         if (Finished) yield break;
-        foreach (Joint j in Joints) if (Ready(j)) yield return (World(j.Next), j.Tool);
+        foreach (Joint j in Joints) if (Ready(j)) yield return (World(Place(j)), j.With(has));
         foreach (WorkPart p in Parts)
         {
             if (p.State == PartState.Held && p.Socket is { } s && Clear(p.SocketBehind)) yield return (World(s + p.Grip), HandTool.Gripper);
@@ -371,6 +479,7 @@ public sealed class WorkPiece
     internal bool Complete()
     {
         foreach (WorkPart p in Parts) if (!Settled(p)) return false;
+        if (Spread) foreach (Joint j in Joints) if (!j.Done) return false;
         return true;
     }
 
@@ -378,7 +487,7 @@ public sealed class WorkPiece
     {
         if (p.Role is PartRole.Loot or PartRole.Paper && p.State is PartState.Seated or PartState.Held) return false;
         if (p.Socket is not null && p.State != PartState.Plugged) return false;
-        if (p.Role == PartRole.Block && !Loose(p)) return false;
+        if (p.Role is PartRole.Block or PartRole.Mesh && !Loose(p)) return false;
         if (p.Needed && !p.Off) return false;
         return !p.Shuts || p.Pulled && p.Out <= ShutAt * p.Travel;
     }
@@ -391,12 +500,18 @@ public sealed class WorkPiece
         var l = new List<double>();
         foreach (Joint j in Joints) l.Add(j.Done ? 1 : 0.999 * j.Share);
         // (a find that is in the air or in the fingers is back in its place, loose)
-        foreach (WorkPart p in Parts) l.Add(p.State switch { PartState.Held or PartState.Falling or PartState.Stowing when p.Loot is not null => 0, not PartState.Seated when p.Role == PartRole.Block => Side > 0 ? 1 : 1.5, PartState.Seated => p.Stays ? p.Out / p.Travel * 0.5 : 0, PartState.Plugged => 2, PartState.Held or PartState.Returning when p.Socket is not null => 0, _ => 1 });
+        foreach (WorkPart p in Parts) l.Add(p.State switch { PartState.Held or PartState.Falling or PartState.Stowing when p.Loot is not null => 0, not PartState.Seated when p.Role is PartRole.Block or PartRole.Mesh => Side > 0 ? 1 : 1.5, PartState.Seated => p.Stays ? p.Out / p.Travel * 0.5 : 0, PartState.Plugged => 2, PartState.Held or PartState.Returning when p.Socket is not null => 0, _ => 1 });
         return l.ToArray();
     }
 
     /// <summary>How something that stood lies once it has fallen on its front.</summary>
     internal (Vec3 At, Mat3 Turn) Flat(WorkPart p) => (World(p.Seat + p.Turned * new Vec3(0, 0.155, 0.155)), Turn * p.Turned * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitX, -Math.PI / 2)));
+
+    /// <summary>The mesh at the back of a wall, seen from whoever opened it.</summary>
+    internal void Hang(WorkPart p) => p.Seat = new Vec3(0, -Side * (Thick / 2 - BarDeep), 0.03);
+    /// <summary>A mesh that goes over, away from whoever cut it.</summary>
+    internal (Vec3 At, Mat3 Turn) Leaning(WorkPart p, double tip) => (World(p.Seat), Turn * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitX, Side * tip)));
+    internal const double MeshLies = 1.42;
 
     internal bool Touched
     {
@@ -412,6 +527,15 @@ public sealed class WorkPiece
     {
         if (was.Count != Joints.Count + Parts.Count)
         {
+            // (a wall from before there was a hammer: how far its lines were, or that it was open)
+            if (Plain && was.Count > 3)
+            {
+                var now = new double[Joints.Count + Parts.Count];
+                if (was[^1] >= 1) { Array.Fill(now, 1); for (int i = 0; i < Parts.Count; i++) now[Joints.Count + i] = was[^1]; }
+                else for (int i = 0; i < 3; i++) now[i] = was[i];
+                Recall(now);
+                return;
+            }
             // it was another make of machine when it was kept: whether it was emptied is what matters
             if (was.Count == 0 || Parts.Count == 0 || Parts[^1].Role != PartRole.Loot || was[^1] < 1) return;
             var all = new double[Joints.Count + Parts.Count];
@@ -422,7 +546,7 @@ public sealed class WorkPiece
         {
             Joint j = Joints[i];
             j.Done = was[i] >= 1;
-            if (!j.Line) { j.Progress = j.Kind is JointKind.Cable or JointKind.Bar && !j.Done ? 0 : was[i]; continue; }
+            if (!j.Line) { j.Progress = j.Kind is JointKind.Cable or JointKind.Bar or JointKind.Vine && !j.Done ? 0 : was[i]; continue; }
             // (from its start on; how it was spread along the line is not worth keeping)
             for (int k = 0; k < j.Cut.Length; k++) j.Cut[k] = Math.Clamp(was[i] * j.Cut.Length - k, 0, 1);
         }
@@ -431,9 +555,10 @@ public sealed class WorkPiece
             WorkPart p = Parts[i];
             double w = was[Joints.Count + i];
             if (p.Stays) (p.Out, p.Pulled) = (Math.Min(1, 2 * w) * p.Travel, w > 0.4);
-            else p.State = w >= 2 ? PartState.Plugged : w < 1 ? PartState.Seated : p.Role == PartRole.Bystander ? PartState.Lying : PartState.Gone;
+            else p.State = w >= 2 ? PartState.Plugged : w < 1 ? PartState.Seated : p.Role is PartRole.Bystander or PartRole.Mesh ? PartState.Lying : PartState.Gone;
             if (p.Role == PartRole.Block && w >= 1) Side = w > 1.2 ? -1 : 1;
-            if (p.State == PartState.Lying) (p.At, p.Turn) = Flat(p);
+            if (p.Role == PartRole.Mesh) Hang(p);
+            if (p.State == PartState.Lying) (p.At, p.Turn) = p.Role == PartRole.Mesh ? Leaning(p, MeshLies) : Flat(p);
         }
         Finished = Complete();
         Version++;

@@ -292,3 +292,10 @@
 | 2026-12-26 | How long it takes | The same for all / **by thickness, 55 to 105 s by itself; bricks 48 s** | Weak places are to be the quicker ones (Patrik), and a thick wall is a decision |
 | 2026-12-26 | Which walls are kept in a save | All that were ever faced / **only those with something cut** | A wall nobody cut into is only a wall again after two seconds |
 | 2026-12-26 | Circuits hidden behind the open leaf of their door | Move the leaf / **the planner picks the side the leaf does not cover; a door without current is not opened by the unrest; an open door needs no circuit** | Seen in Patrik's run: the cover came off, the fuses stayed behind the leaf |
+| 2026-12-27 | A disc of 220 mm cut half a metre deep | Shallower cuts / **a chain saw with a bar as long as the wall needs** | Patrik's idea. A disc cannot do it, a chain saw for concrete can |
+| 2026-12-27 | The saw is long: who presses | The operator drives the unit / **a slide of 13 cm that presses with 58 % while the button is held** | Patrik's idea. One leads, the machine presses; the unit stays where it is |
+| 2026-12-27 | Bars and the saw | Cut with it / **the chain catches, the shears do the bars and turn square to them** | Patrik's wish. Every tool has its own work |
+| 2026-12-27 | The mesh at the far side, out of reach of the shears | No mesh there / longer shears / **it is left standing in the opening and is cut from inside it** | Chosen with Patrik. It explains itself, and the unit has to go in |
+| 2026-12-27 | How the block comes out | It falls when the lines are done / **a hammer on 3 to 4 marked places, seeded by the place of the wall** | Patrik's idea. Without the bars it holds together until it is broken |
+| 2026-12-27 | Rubble | Pictures only / **solid lumps for everybody, 58 cm in the middle free** | Whoever cut the way must get through it |
+| 2026-12-27 | Traps and vines | A tool of their own / **the shears (vines: cutters as well), two cuts for a bar, one for a vine** | Patrik's wish. A trap was only something to go round until now |

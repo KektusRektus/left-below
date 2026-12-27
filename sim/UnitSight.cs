@@ -252,7 +252,7 @@ public sealed partial class World
         {
             Work.WorkPiece w = _works[i];
             bool lit = false;
-            if (w.Kind == "wall" && !w.Finished) foreach (WalkerRobot r in _walkers) lit |= r.Hand is { } h && ReferenceEquals(h.At, w);
+            if (w.Kind == "wall" && !w.Finished) foreach (WalkerRobot r in _walkers) if (r.Hand is { } h && ReferenceEquals(h.At, w)) (lit, w.Struck) = (true, w.Mirrored(r.Position) ? -1 : 1);
             if (i >= _workLooks.Count) _workLooks.Add((w.Version, lit, Looks.WorkLook.Of(w, lit)));
             else if (_workLooks[i].Version != w.Version || _workLooks[i].Lit != lit) _workLooks[i] = (w.Version, lit, Looks.WorkLook.Of(w, lit));
             l.Add(_workLooks[i].Sight);
@@ -264,7 +264,7 @@ public sealed partial class World
         for (int i = 0; i < _findLooks.Count; i++) if (!_taken[i] && _findLooks[i] is { } s) l.Add(s);
         for (int i = 0; i < _putLooks.Count && i < _put.Count; i++) if (!_put[i].Gone && _putLooks[i] is { } s) l.Add(s);
         foreach (WalkerRobot r in _walkers)
-            if (r.Hand is { Cutting: > 0 } h) l.Add(Looks.WorkLook.Sparks(h.CutAt, (r.Position + new Vec3(0, 0, 0.1) - h.CutAt).Normalized(), h.Cutting, h.Tool == Work.HandTool.Saw, Steps));
+            if (r.Hand is { Cutting: > 0 } h) l.Add(Looks.WorkLook.Sparks(h.CutAt, (r.Position + new Vec3(0, 0, 0.1) - h.CutAt).Normalized(), h.Cutting, h.Tool is Work.HandTool.Saw or Work.HandTool.Hammer, Steps));
         return _sights = l;
     }
     private Terrain Terrain_ => (Terrain)Terrain;

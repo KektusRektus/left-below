@@ -16,10 +16,6 @@ newmtl steel#8e9296
 Kd 0.557 0.573 0.588
 newmtl glass#22424f
 Kd 0.133 0.259 0.310
-newmtl blue#2c4f86
-Kd 0.173 0.310 0.525
-newmtl brass#b08d48
-Kd 0.690 0.553 0.282
 newmtl red#b01c14
 Kd 0.690 0.110 0.078
 newmtl gold#c9a24a

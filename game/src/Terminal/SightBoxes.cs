@@ -76,7 +76,7 @@ public partial class SightBoxes : Control
         var (_, name, needs) = d.What == Sighting.Work ? LeftBelow.Sim.Work.WorkKinds.Sorts[Mathf.Min(d.Of, LeftBelow.Sim.Work.WorkKinds.Sorts.Length - 1)] : ("", "", LeftBelow.Sim.Work.HandTool.Gripper);
         string text = name == "" ? Tr("ITEM") : $"{Tr("ITEM")}: {Tr(name)}";
         if (_arm is { } arm && arm.Has(needs)) return (text, null);
-        return (text, Tr(needs switch { LeftBelow.Sim.Work.HandTool.Saw => "concrete saw required", LeftBelow.Sim.Work.HandTool.Driver => "dismantling arm required", _ => "arm required" }));
+        return (text, Tr(needs switch { LeftBelow.Sim.Work.HandTool.Saw => "concrete saw required", LeftBelow.Sim.Work.HandTool.Driver => "dismantling arm required", LeftBelow.Sim.Work.HandTool.Shears => "shears required", LeftBelow.Sim.Work.HandTool.Cutters => "shears or cutters required", _ => "arm required" }));
     }
 
     private void Dashed(Rect2 r, Color c)

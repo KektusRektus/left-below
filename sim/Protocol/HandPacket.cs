@@ -33,6 +33,8 @@ public sealed class HandPacket : Packet
     public double Heat { get; init; }
     public bool Tripped { get; init; }
     public bool Stalled { get; init; }
+    /// <summary>Its chain has caught on a reinforcing bar.</summary>
+    public bool Jammed { get; init; }
     /// <summary>What it is at (empty: nothing), so many of so many steps done, and the next one.</summary>
     public string Work { get; init; } = "";
     public int Done { get; init; }

@@ -29,9 +29,19 @@ public sealed partial class GuidedHand
     public bool Tripped => _tripped > 0;
     /// <summary>The blade is stuck: pressed too hard.</summary>
     public bool Stalled { get; private set; }
+    /// <summary>The chain of a saw has caught on a reinforcing bar: it stands still and is held fast until the trigger is let go.</summary>
+    public bool Jammed { get; private set; }
+    private Vec3 _jam;
+    /// <summary>A chain that is pressed on to a bar this hard catches on it [N], and this is what it takes to pull it out as it is.</summary>
+    private const double Catches = 9, Held = 120;
     /// <summary>How much it cuts right now (0..1), and where.</summary>
     public double Cutting { get; private set; }
     public Vec3 CutAt { get; private set; }
+    /// <summary>How far the bar of a saw is out of its head beyond where it rests [m]: pressed into a wall it goes on to the other side of it.</summary>
+    public double Feed { get; private set; }
+    private double _feeds;
+    /// <summary>How fast the bar runs out and in [m/s], and how far it shows on the other side of a wall [m].</summary>
+    private const double FeedSpeed = 3, Shows = 0.02;
     /// <summary>How far the driver, the blade have turned [rad] (for the drawing).</summary>
     public double Angle { get; private set; }
     /// <summary>The wrist is turned this far off the straight line from the base, the head about its own axis [rad].</summary>
@@ -69,9 +79,9 @@ public sealed partial class GuidedHand
     private HandTool[]? _tools;
 
     /// <summary>The unit works on it from the back (the blade itself goes through).</summary>
-    private bool Behind(WorkPiece w) => w.TwoSided && w.Local(_w.Position).Y < 0;
+    private bool Behind(WorkPiece w) => w.Mirrored(_w.Position);
 
-    private static double Beyond(WorkPiece w, Vec3 p) => (w.Middle - p).Length - w.Reach;
+    private static double Beyond(WorkPiece w, Vec3 p) => (w.Nearest(p) - p).Length - (w.Spread ? 0.05 : w.Reach);
 
     /// <summary>The fingers close: on a part if there is one between them.</summary>
     private bool Take(IReadOnlyList<WorkPiece> works, Action<Sound> heard)
@@ -100,14 +110,16 @@ public sealed partial class GuidedHand
     /// <param name="inside">The blade is in this one: its solids are not in the way.</param>
     private Vec3 Work(double time, double dt, IReadOnlyList<WorkPiece> works, double strength, Mat3 body, ref bool touching, ref WorkPiece? inside, Action<Sound> heard)
     {
-        bool turns = Tool is HandTool.Driver or HandTool.Grinder or HandTool.Saw;
+        bool turns = Tool is HandTool.Driver or HandTool.Grinder or HandTool.Saw or HandTool.Hammer;
         if (_tripped > 0) { _tripped -= dt; }
-        bool on = turns && _wantsGrip && Changed >= 1 && _tripped <= 0;
+        bool on = turns && _wantsGrip && Changed >= 1 && _tripped <= 0 && !Jammed;
         Spin = Math.Clamp(Spin + (on ? dt / 0.35 : -dt / 0.45), 0, 1);
         Heat = Math.Max(0, Heat - 0.05 * dt);
-        Angle = (Angle + Spin * dt * (Tool == HandTool.Driver ? 16 : 37)) % Math.Tau;
+        Angle = (Angle + Spin * dt * (Tool switch { HandTool.Driver => 16, HandTool.Hammer => 88, _ => 37 })) % Math.Tau;
         Cutting = 0;
         Stalled = false;
+        _feeds = 0;
+        if (Jammed && !_wantsGrip) Jammed = false;
 
         At = null;
         double least = 0.30;
@@ -116,7 +128,15 @@ public sealed partial class GuidedHand
         Face(dt, body);
         Vec3 force = Vec3.Zero;
         double pressed = 0;
-        if (Part is not null) force = Pull(dt, ref touching, heard);
+        if (Jammed)
+        {
+            // (it hangs in its slit)
+            Spin = Math.Max(0, Spin - 8 * dt);
+            (touching, inside, _feeds) = (true, At, Feed);
+            force = (_jam - Tip) * 6000 - Velocity * 25;
+            if (force.Length > Held) force *= Held / force.Length;
+        }
+        else if (Part is not null) force = Pull(dt, ref touching, heard);
         else if (At is { } it && Changed >= 1)
         {
             // from behind, a thing with two sides is the same thing in a mirror
@@ -127,18 +147,21 @@ public sealed partial class GuidedHand
             {
                 HandTool.Driver => Drive(it, l, v, dt, ref touching, out pressed, heard),
                 HandTool.Grinder or HandTool.Saw => Cut(it, l, v, dt, strength, ref touching, ref inside, out pressed, heard),
-                HandTool.Cutters or HandTool.Shears => Close(it, l, v, dt, ref touching, heard),
+                HandTool.Hammer => Hit(it, l, dt, strength, ref touching, out pressed, heard),
+                HandTool.Cutters or HandTool.Shears => Close(it, l, v, dt, ref touching, ref inside, heard),
                 _ => Vec3.Zero,
             };
             if (behind) f = f with { Y = -f.Y };
             force = it.Turn * f;
         }
+        _pressed = pressed;
         if (Spin > 0.05 && time >= _said)
         {
             // it runs, and is heard: a blade that cuts far more than one that idles
             _said = time + 0.2;
-            heard(new Sound(Tool switch { HandTool.Driver => "screw", HandTool.Grinder => "grind", _ => "saw" }, Tip, Math.Clamp(0.25 * Spin + 0.75 * pressed / strength, 0, 1)));
+            heard(new Sound(Tool switch { HandTool.Driver => "screw", HandTool.Grinder => "grind", HandTool.Hammer => "hammer", _ => "saw" }, Tip, Math.Clamp(0.25 * Spin + 0.75 * pressed / strength, 0, 1)));
         }
+        Feed += Math.Clamp(_feeds - Feed, -FeedSpeed * dt, FeedSpeed * dt);
         if (Cutting > 0) force += new Vec3(Math.Sin(time * 211), Math.Sin(time * 173), Math.Sin(time * 257)) * (0.05 * strength * Cutting); // it shakes
         return force;
     }
@@ -149,20 +172,27 @@ public sealed partial class GuidedHand
         double want = 0, roll = 0, square = 0;
         if (Params.Swivel > 0 && At is { } w)
         {
-            Vec3 out_ = w.Turn * Vec3.UnitY;
-            if (Behind(w)) out_ *= -1;
+            Vec3 out_ = w.Turn * (Vec3.UnitY * w.SideOf(_w.Position));
             Vec3 way = body.TransposeMultiply(out_ * -1);
-            double off = square = Math.IEEERemainder(Math.Atan2(way.Y, way.X) - Math.Atan2(Local.Y, Local.X), Math.Tau);
-            if (Math.Abs(off) < Params.Swivel + 0.3)
+            double off = square = Math.IEEERemainder(Math.Atan2(way.Y, way.X) - Math.Atan2(Rest.Y, Rest.X), Math.Tau);
+            if (!w.Spread && Math.Abs(off) < Params.Swivel + 0.3)
             {
                 off = Math.Clamp(off, -Params.Swivel, Params.Swivel);
                 for (int i = 0; i <= 24; i++)
                 {
                     want = off * (1 - i / 24.0);
-                    double a = Math.Atan2(Local.Y, Local.X) + want;
-                    Vec3 wrist = Local - new Vec3(Math.Cos(a), Math.Sin(a), 0) * Params.Fingers;
+                    double a = Math.Atan2(Rest.Y, Rest.X) + want;
+                    Vec3 wrist = Rest - new Vec3(Math.Cos(a), Math.Sin(a), 0) * Params.Fingers;
                     if (MathUtil.Hypot(MathUtil.Hypot(wrist.X, wrist.Y), wrist.Z - Params.Rise) < Params.Wrist * 1.02) break;
                 }
+            }
+            if (Tool is HandTool.Shears or HandTool.Cutters && Along(w) is { } along)
+            {
+                // blades part a bar where they stand square to it: the pin they turn on lies along it
+                Vec3 d = body.TransposeMultiply(w.Turn * along);
+                double to = Math.Atan2(Rest.Y, Rest.X) + want;
+                roll = Math.Atan2(d.Z, d.Y * Math.Cos(to) - d.X * Math.Sin(to));
+                if (roll > Math.PI / 2 + 0.01) roll -= Math.PI; else if (roll < -Math.PI / 2 + 0.01) roll += Math.PI;
             }
             if (Tool == HandTool.Saw)
             {
@@ -178,13 +208,33 @@ public sealed partial class GuidedHand
         }
         double most = 2.2 * dt;
         Turned += Math.Clamp(want - Turned, -most, most);
-        Askew = At is null ? 0 : Math.Abs(square - Turned);
+        Askew = At is null or { Spread: true } ? 0 : Math.Abs(square - Turned);
         Roll += Math.Clamp(roll - Roll, -most, most);
+    }
+
+    /// <summary>Which way the nearest thing runs that these blades are for (null: there is none near), in the frame of what it is on.</summary>
+    private Vec3? Along(WorkPiece w)
+    {
+        Vec3 l = w.Local(Tip);
+        if (Behind(w)) l = l with { Y = -l.Y };
+        double near = 0.16;
+        Vec3? way = null;
+        foreach (Joint j in w.Joints)
+        {
+            if (j.Done || j.Path.Length < 2 || !j.Takes(Tool)) continue;
+            for (int i = 0; i + 1 < j.Path.Length; i++)
+            {
+                Vec3 a = j.Path[i], d = j.Path[i + 1] - a;
+                double u = Math.Clamp(Vec3.Dot(l - a, d) / Vec3.Dot(d, d), 0, 1), far = (a + d * u - l).Length;
+                if (far < near) (near, way) = (far, d.Normalized());
+            }
+        }
+        return way is { } v && Behind(w) ? v with { Y = -v.Y } : way;
     }
 
     /// <summary>How far off square the wrist stands to what is before it [rad]: it turns only so far, and reaches only so far when it does.</summary>
     public double Askew { get; private set; }
-    /// <summary>A disc this far off square does not go into a wall at all: its motor would be the first to touch [rad].</summary>
+    /// <summary>A blade this far off square does not go into a wall at all: its motor would be the first to touch [rad].</summary>
     public const double TooAskew = 0.42;
 
     /// <summary>The front of the tool, before the middle of the ball it touches things with.</summary>
@@ -233,29 +283,30 @@ public sealed partial class GuidedHand
         heard(new Sound(what, Tip, loud));
     }
 
-    /// <summary>A disc that stands on the bottom of its own cut: it goes in where it is pressed, and along only as it cuts.</summary>
+    /// <summary>A disc or the nose of a bar that stands on the bottom of its own cut: it goes in where it is pressed, and along only as it cuts.</summary>
     private Vec3 Cut(WorkPiece w, Vec3 l, Vec3 v, double dt, double strength, ref bool touching, ref WorkPiece? inside, out double pressed, Action<Sound> heard)
     {
         pressed = 0;
         Vec3 p = Front(l);
         Joint? on = null;
-        double best = 1, s = 0, deep = 0, off = 0, r = Params.Blade;
+        double best = 1, s = 0, deep = 0, off = 0, r = Params.Blade, past = Math.Max(0.8 * r, 0.05);
         Vec3 e = default, side = default;
         foreach (Joint j in w.Joints)
         {
-            if (!j.Line || j.Tool != Tool || !w.Ready(j)) continue;
+            if (!j.Line || j.Tool != Tool || j.Done || !w.Clear(j.Behind)) continue;
             Vec3 d = p - j.At, way = (j.To - j.At) * (1 / j.Length), across = Vec3.Cross(way, j.Out);
             double u = Vec3.Dot(d, way), into = -Vec3.Dot(d, j.Out), a = Vec3.Dot(d, across);
-            if (into < -0.03 || Math.Abs(a) > (into > 0.004 ? 0.03 : 0.016) || u < -0.8 * r || u > j.Length + 0.8 * r) continue;
+            if (into < -0.03 || Math.Abs(a) > (into > 0.004 ? 0.03 : 0.016) || u < -past || u > j.Length + past) continue;
             if (Math.Abs(a) < best) (best, on, s, deep, off, e, side) = (Math.Abs(a), j, u, into, a, way, across);
         }
         if (on is null) return Vec3.Zero;
         Vec3 f = side * Math.Clamp(-3000 * off - 15 * Vec3.Dot(v, side), -14, 14);
-        // at the end of the line the disc finds its way too
+        // (at the end of the line the blade finds its way too)
         double room = Tool == HandTool.Saw ? Math.Clamp((TooAskew - Askew) / 0.12, 0, 1) : 1;
         if (room > 0 && (deep > 0 || Spin > 0.3)) inside = w;
         if (deep <= 0 || room <= 0) return f;
         touching = true;
+        if (Tool == HandTool.Saw) _feeds = Math.Min(1, deep / on.Deep) * Math.Max(0, w.Thick + Shows - on.Deep);
         int n = on.Cut.Length;
         double piece = on.Length / n;
         const double stiff = 2200;
@@ -263,12 +314,16 @@ public sealed partial class GuidedHand
         {
             double q = (i + 0.5) * piece - s;
             if (Math.Abs(q) >= r || on.Cut[i] >= 1) continue;
+            double most_ = Tool == HandTool.Saw ? w.Deepest(on, (i + 0.5) * piece) / on.Deep : 1;
             double drop = Math.Sqrt(r * r - q * q), over = deep - (r - drop) - on.Cut[i] * on.Deep;
             if (over <= 0) continue;
             double push = stiff * over;
             f += (on.Out * drop - e * q) * (push / r);
             pressed += push;
-            if (Spin > 0.55) on.Cut[i] = Math.Min(1, on.Cut[i] + Params.Bite * w.Ease * push * Spin / (piece * on.Deep) * dt);
+            // concrete gives way, steel does not
+            if (on.Cut[i] >= most_ - 1e-9) { if (push > Catches && Spin > 0.55 && most_ * on.Deep < WorkPiece.OnBar + 0.002) Jammed = true; continue; }
+            if (Spin > 0.55) on.Cut[i] = Math.Min(most_, on.Cut[i] + Params.Bite * w.Ease * push * Spin / (piece * on.Deep) * dt);
+            if (on.Cut[i] > 0.97) on.Cut[i] = most_ < 1 ? on.Cut[i] : 1;
         }
         // the hub, or what is under the weld
         double most = on.Deep * room + 0.003;
@@ -276,6 +331,14 @@ public sealed partial class GuidedHand
         f -= v * 10;
         if (pressed <= 0) return f;
         w.Version++;
+        if (Jammed)
+        {
+            (_jam, Stalled) = (Tip, true);
+            CutAt = w.World(Behind(w) ? (p with { Y = -p.Y }) : p);
+            Heat = Math.Min(0.95, Heat + 0.06);
+            heard(new Sound("jam", Tip, 0.8));
+            return f;
+        }
         if (Spin > 0.55)
         {
             double hard = Math.Min(1.2, pressed / strength);
@@ -296,29 +359,72 @@ public sealed partial class GuidedHand
         return f;
     }
 
-    /// <summary>Jaws that close on a cable, or slowly on a bar.</summary>
-    private Vec3 Close(WorkPiece w, Vec3 l, Vec3 v, double dt, ref bool touching, Action<Sound> heard)
+    /// <summary>A spot goes to pieces under a hammer that is pressed on well in so long [s].</summary>
+    private const double HitTime = 1.6, Leans = 14;
+
+    /// <summary>A chisel on concrete that stands by itself: it has to stay where it is and be pressed on, and then the cracks run.</summary>
+    private Vec3 Hit(WorkPiece w, Vec3 l, double dt, double strength, ref bool touching, out double pressed, Action<Sound> heard)
     {
-        JointKind kind = Tool == HandTool.Shears ? JointKind.Bar : JointKind.Cable;
+        pressed = 0;
+        Vec3 p = Front(l);
         Joint? on = null;
-        double best = kind == JointKind.Bar ? 0.036 : 0.020;
+        double best = 0.045;
+        foreach (Joint j in w.Joints)
+        {
+            if (j.Kind != JointKind.Spot || !w.Ready(j)) continue;
+            Vec3 d = p - j.At;
+            double up = Vec3.Dot(d, j.Out), off = (d - j.Out * up).Length;
+            if (Math.Abs(up) < 0.02 && off < best) (best, on) = (off, j);
+        }
+        if (on is null) return Vec3.Zero;
+        double into = -Vec3.Dot(p - on.At, on.Out);
+        if (into <= 0) return Vec3.Zero;
+        touching = true;
+        pressed = Math.Min(strength, into * Hard);
+        Vec3 aside = p - on.At + on.Out * into, f = aside * -900;
+        if (f.Length > 12) f *= 12 / f.Length;
+        if (Spin < 0.7 || pressed < Light) return f;
+        if (Math.Sin(Angle) > 0.8) f += on.Out * (0.5 * strength); // (it kicks back)
+        on.Progress = Math.Min(1, on.Progress + dt / HitTime * Math.Min(1, pressed / Leans));
+        Cutting = Math.Min(1, 0.4 + pressed / strength);
+        CutAt = w.World(Behind(w) ? (p with { Y = -p.Y }) : p);
+        w.Version++;
+        if (on.Progress < 1) return f;
+        on.Done = true;
+        heard(new Sound("concrete_cracks", Tip, 1));
+        return f;
+    }
+
+    /// <summary>Jaws that close on a cable, or slowly on a bar.</summary>
+    private Vec3 Close(WorkPiece w, Vec3 l, Vec3 v, double dt, ref bool touching, ref WorkPiece? inside, Action<Sound> heard)
+    {
+        bool slow = Tool == HandTool.Shears;
+        Joint? on = null;
+        double best = slow ? 0.036 : 0.020;
         Vec3 at = default;
         foreach (Joint j in w.Joints)
         {
-            if (j.Kind != kind || !w.Ready(j)) continue;
+            if (!j.Takes(Tool) || !w.Ready(j)) continue;
+            if (j.Free)
+            {
+                Vec3 d = j.Path[^1] - j.Path[0], q = j.Path[0] + d * Math.Clamp(Vec3.Dot(l - j.Path[0], d) / Vec3.Dot(d, d), 0, 1);
+                if ((q - l).Length < best) (best, on, at) = ((q - l).Length, j, q);
+                continue;
+            }
             // a cable anywhere along it but its very ends
-            int a = kind == JointKind.Cable ? 1 : 0, b = kind == JointKind.Cable ? j.Path.Length - 2 : 0;
+            int a = slow ? 0 : 1, b = slow ? 0 : j.Path.Length - 2;
             for (int i = a; i <= b; i++)
             {
-                Vec3 q = kind == JointKind.Bar ? j.At : j.Path[i];
+                Vec3 q = slow ? j.At : j.Path[i];
                 if ((q - l).Length < best) (best, on, at) = ((q - l).Length, j, q);
             }
         }
         if (on is null) return Vec3.Zero;
         touching = true;
+        if (on.Free) inside = w; // (it is between the blades)
         Vec3 f = (at - l) * 500 - v * 6;
         if (f.Length > 6) f *= 6 / f.Length;
-        if (kind == JointKind.Bar)
+        if (slow)
         {
             if (!_wantsGrip) return f;
             f = (at - l) * 2500 - v * 25; // it bites
@@ -329,9 +435,19 @@ public sealed partial class GuidedHand
         on.Progress = 1;
         on.Done = true;
         w.Version++;
-        heard(new Sound(kind == JointKind.Bar ? "bar_cut" : "snip", Tip, kind == JointKind.Bar ? 1 : 0.25));
+        if (on.Across >= 0) Break(w, on);
+        heard(new Sound(on.Kind == JointKind.Bar ? "bar_cut" : "snip", Tip, on.Kind == JointKind.Bar ? 1 : 0.25));
         if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
         return f;
+    }
+
+    /// <summary>With the bar goes the concrete round it that no saw got at.</summary>
+    private void Break(WorkPiece w, Joint bar)
+    {
+        Joint line = w.Joints[bar.Across];
+        double at = Vec3.Dot(bar.At - line.At, line.To - line.At) / line.Length, piece = line.Length / line.Cut.Length;
+        for (int i = 0; i < line.Cut.Length; i++) if (Math.Abs((i + 0.5) * piece - at) < WorkPiece.Nose + 0.015) line.Cut[i] = 1;
+        if (line.Share > 0.965) { Array.Fill(line.Cut, 1); line.Done = true; }
     }
 
     /// <summary>A part in the fingers: on its slide it gives way against its friction, out of it it is carried.</summary>

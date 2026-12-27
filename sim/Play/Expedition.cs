@@ -342,7 +342,7 @@ public sealed partial class Expedition
         Work.WorkPiece? piece = world.WorkBefore(w, near + 0.35);
         // (a saw works on the wall it stands before, not on something further along it)
         if (w.Hand is null && world.WallBefore(w) is { } wall && (piece is null || MathUtil.Hypot(piece.At.X - w.Position.X, piece.At.Y - w.Position.Y) > (wall.At with { Z = w.Position.Z } - w.Position).Length + 0.35)) piece = world.StartOn(w);
-        if (piece is not null) to = piece.Middle;
+        if (piece is not null) to = piece.Nearest(w.Position);
         return world.Lead(w, to);
     }
 

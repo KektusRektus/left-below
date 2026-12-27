@@ -41,6 +41,8 @@ public sealed class HazardField
     public bool Mains { get; internal set; } = true;
     /// <summary>Set off or used up.</summary>
     public bool Spent(Hazard h) => _spent.Contains(h);
+    /// <summary>Whether a line of a hazard is down already (null: none can be).</summary>
+    internal Func<Hazard, int, bool>? Cut { get; set; }
     /// <summary>Electronics upsets by radiation so far.</summary>
     public int Upsets { get; private set; }
 
@@ -246,7 +248,7 @@ public sealed class HazardField
     private void Tangle(IRobot r, Hazard h)
     {
         int held = 0;
-        foreach (var (a, b) in h.Lines) if (r.Touches(a, b, 0.004)) held++;
+        for (int i = 0; i < h.Lines.Count; i++) if (Cut?.Invoke(h, i) != true && r.Touches(h.Lines[i].A, h.Lines[i].B, 0.004)) held++;
         if (held == 0) return;
         double drag = Math.Min(0.25, 0.05 * held);
         Vec3 dv = new(-r.Velocity.X * drag, -r.Velocity.Y * drag, r.Airborne ? -0.02 : 0);

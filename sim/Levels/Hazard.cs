@@ -42,8 +42,12 @@ public enum HazardKind
 /// <param name="Strength">Radiation: dose rate at 1 m [µSv/h]; gas: share of the explosive limit in the middle; radio
 /// shadow: loss in the middle [dB]; magnetic: gyro disturbance in the middle [rad/s]; smoke, steam: how thick it is in the
 /// middle [1/m].</param>
-/// <param name="Lines">Lianas: each one's top and bottom end.</param>
-public sealed record Hazard(HazardKind Kind, Vec3 At, Vec3 To, double Radius, double Strength, IReadOnlyList<(Vec3 A, Vec3 B)> Lines);
+/// <param name="Lines">Lianas: each one's top and bottom end; rebar: each bar's root and end.</param>
+public sealed record Hazard(HazardKind Kind, Vec3 At, Vec3 To, double Radius, double Strength, IReadOnlyList<(Vec3 A, Vec3 B)> Lines)
+{
+    /// <summary>The prims of each of its lines: itself first, then what hangs on it.</summary>
+    public IReadOnlyList<int[]> Prims { get; init; } = Array.Empty<int[]>();
+}
 
 /// <summary>
 /// Puts hazards into a finished bunker, from their own random stream so everything else in the bunker stays as it was.
@@ -205,11 +209,12 @@ public static class HazardPlanner
                 double what = look.NextDouble(); // roots, cables, chains
                 int stuff = what < 0.5 ? Materials.Foliage : what < 0.8 ? Materials.Rubber : Materials.RustySteel;
                 var lines = new List<(Vec3, Vec3)>();
+                var prims = new List<int[]>();
                 for (int i = 0; i < m; i++)
                 {
                     Vec3 top = mid + side * ((rng.NextDouble() * 2 - 1) * (half - 0.05)) + along * ((rng.NextDouble() - 0.5) * 0.8) + new Vec3(0, 0, BunkerGenerator.WallHeight);
                     var bottom = new Vec3(top.X + (rng.NextDouble() - 0.5) * 0.3, top.Y + (rng.NextDouble() - 0.5) * 0.3, 0.04 + 0.5 * rng.NextDouble() * rng.NextDouble());
-                    ter.AddThin(top, bottom, 0.003 + 0.004 * rng.NextDouble(), stuff, "liana");
+                    int first = ter.AddThin(top, bottom, 0.003 + 0.004 * rng.NextDouble(), stuff, "liana");
                     // some have side roots or frayed strands
                     if (look.NextDouble() < 0.5)
                     {
@@ -217,8 +222,9 @@ public static class HazardPlanner
                         ter.AddThin(fork, fork + new Vec3((look.NextDouble() - 0.5) * 0.4, (look.NextDouble() - 0.5) * 0.4, -0.1 - 0.3 * look.NextDouble()), 0.002, stuff, "liana");
                     }
                     lines.Add((top, bottom));
+                    prims.Add(From(first, ter));
                 }
-                return new Hazard(kind, mid, mid, 0.8, 1, lines);
+                return new Hazard(kind, mid, mid, 0.8, 1, lines) { Prims = prims };
             }
             if (!Around(lanes, n, g, ter.Origin, rooms, start, s)) continue; // the only way: leave it open
             // two slabs leaning in the doorway, a slot between them; a third over the slot makes a hole
@@ -274,17 +280,21 @@ public static class HazardPlanner
                     double sign = rng.NextDouble() < 0.5 ? 1 : -1;
                     var inward = alongX ? new Vec3(-sign, 0, 0) : new Vec3(0, -sign, 0);
                     int m = 3 + (int)(rng.NextDouble() * 4);
+                    var bars = new List<(Vec3, Vec3)>();
+                    var prims = new List<int[]>();
                     for (int i = 0; i < m; i++)
                     {
                         double off = (rng.NextDouble() - 0.5) * 0.9, len = 0.5 + 0.5 * rng.NextDouble(), z = 0.05 + 0.4 * rng.NextDouble();
                         Vec3 root = alongX ? new Vec3(rm.Center.X + sign * rm.Width / 2, c.Y + off, z) : new Vec3(c.X + off, rm.Center.Y + sign * rm.Depth / 2, z);
                         Vec3 axis = (inward + new Vec3((rng.NextDouble() - 0.5) * 0.5, (rng.NextDouble() - 0.5) * 0.5, (rng.NextDouble() - 0.3) * 0.3)).Normalized();
-                        ter.AddCylinder(root + axis * (len / 2), axis, 0.006, len, Materials.RustySteel, "rebar");
+                        int first = ter.AddCylinder(root + axis * (len / 2), axis, 0.006, len, Materials.RustySteel, "rebar");
                         if (look.NextDouble() < 0.4) // a lump of the wall still on it
                             ter.AddChunk(root + axis * (len * (0.4 + 0.4 * look.NextDouble())), Rubble.Lump(look, new Vec3(0.09, 0.07, 0.06), Mat3.FromYawPitchRoll(6 * look.NextDouble(), 0.4, 0)), Materials.Concrete, "rebar");
+                        bars.Add((root, root + axis * len));
+                        prims.Add(From(first, ter));
                     }
                     Vec3 at = alongX ? new Vec3(rm.Center.X + sign * rm.Width / 2, c.Y, 0.25) : new Vec3(c.X, rm.Center.Y + sign * rm.Depth / 2, 0.25);
-                    return new Hazard(kind, at, at, 1.0, 1, none);
+                    return new Hazard(kind, at, at, 1.0, 1, bars) { Prims = prims };
                 }
                 case HazardKind.Gas: return new Hazard(kind, c + new Vec3(0, 0, 0.3), c, 1.3 + 0.7 * rng.NextDouble(), 1.2 + 0.8 * rng.NextDouble(), none);
                 case HazardKind.RadioShadow: return new Hazard(kind, c, c, 2.2 + rng.NextDouble(), 45, none);
@@ -297,6 +307,13 @@ public static class HazardPlanner
             }
         }
         return null;
+    }
+
+    private static int[] From(int first, Terrain ter)
+    {
+        var l = new int[ter.Prims.Count - first];
+        for (int i = 0; i < l.Length; i++) l[i] = first + i;
+        return l;
     }
 
     private static bool Near(List<Hazard> made, Vec3 p, double d)

@@ -89,13 +89,13 @@ public partial class HandPanel : HudPlate
 
     public static string NameOf(HandTool t) => t switch
     {
-        HandTool.Gripper => "GRIPPER", HandTool.Driver => "DRIVER", HandTool.Grinder => "GRINDER", HandTool.Cutters => "CUTTERS", HandTool.Saw => "SAW", _ => "SHEARS",
+        HandTool.Gripper => "GRIPPER", HandTool.Driver => "DRIVER", HandTool.Grinder => "GRINDER", HandTool.Cutters => "CUTTERS", HandTool.Saw => "SAW", HandTool.Hammer => "HAMMER", _ => "SHEARS",
     };
 
     /// <summary>What the held left button does with each.</summary>
     private static string Does(HandTool t) => t switch
     {
-        HandTool.Gripper => "grip", HandTool.Driver => "unscrew", HandTool.Grinder or HandTool.Saw => "blade on", _ => "cut",
+        HandTool.Gripper => "grip", HandTool.Driver => "unscrew", HandTool.Grinder => "blade on", HandTool.Saw => "chain on", HandTool.Hammer => "hammer", _ => "cut",
     };
 
     private void LayOut(HopperDebugView h)
@@ -191,8 +191,8 @@ public partial class HandPanel : HudPlate
         _load.Value = s.Load;
         _load.Colour = s.Load > 0.95 ? TerminalStyle.Bad : TerminalStyle.Acc;
         var now_ = (HandTool)s.Tool;
-        _state.Text = s.Tripped ? "MOTOR HOT. WAIT" : s.Stalled ? "BLADE STUCK. PULL BACK" : s.Askew && s.Ahead < 0.05 ? "NOT SQUARE. TURN TO THE WALL" : s.Stretch > 0.985 && s.Load > 0.9 ? "END OF REACH. MOVE CLOSER" : s.Holding ? "GRIPPED"
-            : now_ is HandTool.Driver or HandTool.Grinder or HandTool.Saw && s.Spin > 0.1 ? s.Load > 0.8 ? "TOO MUCH PRESSURE" : "RUNNING"
+        _state.Text = s.Tripped ? "MOTOR HOT. WAIT" : s.Jammed ? "CHAIN CAUGHT ON REBAR. RELEASE" : s.Stalled ? "BLADE STUCK. PULL BACK" : s.Askew && s.Ahead < 0.05 ? "NOT SQUARE. TURN TO THE WALL" : s.Stretch > 0.985 && s.Load > 0.9 ? "END OF REACH. MOVE CLOSER" : s.Holding ? "GRIPPED"
+            : now_ is HandTool.Driver or HandTool.Grinder or HandTool.Saw or HandTool.Hammer && s.Spin > 0.1 ? s.Load > 0.8 ? "TOO MUCH PRESSURE" : "RUNNING"
             : s.Touching ? "TOUCHING" : now_ == HandTool.Gripper ? s.Grip > 0.7 ? "GRIP CLOSED" : "GRIP OPEN" : "READY";
         _state.AddThemeColorOverride("font_color", s.Tripped || s.Stalled || s.Askew && s.Ahead < 0.05 ? TerminalStyle.Bad : s.Holding ? TerminalStyle.WsEdit : TerminalStyle.Ink);
     }

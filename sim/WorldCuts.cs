@@ -23,7 +23,7 @@ public sealed partial class World
     /// <summary>In an <see cref="ArmOption"/>: a wall that nobody has started on.</summary>
     internal const int AnyWall = -2;
     /// <summary>It starts from no further than this, and no more askew than this.</summary>
-    private const double WallNear = 0.75, WallSquare = 0.75, Crumbles = 0.45;
+    private const double WallNear = 0.75, WallSquare = 0.75, Crumbles = 0.45, ShowsRock = 0.5, KeptRock = 0.45;
 
     private readonly List<(WorkPiece Piece, WallSpot Spot, double Since)> _cuts = new();
     private int _cut;
@@ -174,11 +174,11 @@ public sealed partial class World
         }
     }
 
-    /// <summary>The first slit is through, and there is rock at the end of it.</summary>
+    /// <summary>A good part of the first slit is through, and there is rock at the end of it.</summary>
     private void Probe(WorkPiece w)
     {
         bool through = false;
-        foreach (Joint j in w.Joints) through |= j.Line && j.Done;
+        foreach (Joint j in w.Joints) through |= j.Line && j.Share > ShowsRock;
         if (!through) return;
         (w.Finished, w.Version) = (true, w.Version + 1);
         foreach (WalkerRobot r in _walkers)
@@ -194,6 +194,65 @@ public sealed partial class World
         Report(new WorldEvent(Time, "wall_falls", there, 1));
         Noise(there, 20);
         Shake(there, 0.6 * ShakeOfBlast);
+        Billow(w.World(new Vec3(0, w.Side * w.Thick / 2, 0)), 0.4, 14);
+        Billow(there, 0.25, 6);
+        Litter(w);
+        if (w.Parts.Count == 1) { Opened(w); return; }
+        _site?.Changed();
+        foreach (WalkerRobot r in _walkers)
+            if (r.Params.Loadout.Arm is { } arm && arm.Has(HandTool.Shears) && (r.Position - w.At).Length < 1.8) r.ArmReport = "ARM: concrete out. Rear mesh left: drive up and cut it";
+    }
+
+    /// <summary>What is left of the block: heaps to both sides of the opening, before it and behind it, and lumps along its sides. The middle is
+    /// free for whoever made it. Always the same in the same place.</summary>
+    private void Litter(WorkPiece w)
+    {
+        if (_ground is not { } ter) return;
+        const double free = 0.29;
+        int first = ter.Prims.Count;
+        var rng = new Rng(unchecked((int)Math.Round(w.At.X * 40) * 5009 + (int)Math.Round(w.At.Y * 40) * 60013 + 23));
+        var spared = new List<Vec3>();
+        foreach (Robots.IRobot r in _units) if ((r.Position - w.At).Length < 2.5) spared.Add(new Vec3(r.Position.X, r.Position.Y, Girth(r) + 0.03));
+        double half = w.Thick / 2;
+        bool Clear(double x, double y, double r)
+        {
+            foreach (Vec3 s in spared) if (MathUtil.Hypot(x - s.X, y - s.Y) < s.Z + r) return false;
+            Vec3 l = w.Local(new Vec3(x, y, 0));
+            if (Math.Abs(l.X) < free + r) return false;
+            if (Math.Abs(l.Y) < half) return Math.Abs(l.X) + 0.5 * r < WorkKinds.BlockWide / 2;
+            return Math.Abs(l.Y) > half + 0.4 * r && ter.TopAt(x, y) < 0.26 && Walkable(x, y);
+        }
+        foreach (double way in new[] { w.Side, -w.Side })
+            foreach (int s in new[] { -1, 1 })
+            {
+                // (a passage stays a passage)
+                Vec3 foot = w.World(new Vec3(s * 0.56, way * (half + 0.02), 0.25)), out_ = w.Turn * new Vec3(0, way, 0);
+                bool narrow = Terrain.RayAll(foot, out_, 1.4, null) is not null;
+                Vec3 c = w.World(new Vec3(s * (narrow ? 0.52 : 0.58), way * (half + (narrow ? 0.10 : 0.20)), 0));
+                Rubble.Heap(ter, rng, new Vec2(c.X, c.Y), narrow ? 0.17 : 0.21, 0, way == w.Side ? 18 : 12, narrow ? 0.25 : 0.30, Rubble.Stuff.Concrete, Clear, 0.20);
+            }
+        for (int i = 0, n = (int)(w.Thick * 12); i < n; i++)
+        {
+            double l = 0.06 + 0.06 * rng.NextDouble();
+            Vec3 c = w.World(new Vec3((i % 2 == 0 ? 1 : -1) * (0.37 - 0.3 * l), (rng.NextDouble() - 0.5) * (w.Thick - 0.1), 0.3 * l));
+            if (!Clear(c.X, c.Y, 0.3 * l)) continue;
+            ter.AddChunk(c, Rubble.Lump(rng, new Vec3(l, 0.7 * l, 0.6 * l), Mat3.FromYawPitchRoll(6 * rng.NextDouble(), 0.6 * rng.NextDouble() - 0.3, 0.6 * rng.NextDouble() - 0.3)), Levels.Materials.Concrete, "rubble");
+        }
+        for (int i = first; i < ter.Prims.Count; i++) w.Litter.Add(i);
+        _site?.Changed();
+    }
+
+    /// <summary>A mesh that nothing holds any more goes over, away from whoever cut it.</summary>
+    private void Over(WorkPiece w, WorkPart p, double dt)
+    {
+        p.Speed = new Vec3(p.Speed.X + (1.5 * WorkG / 0.6 * Math.Sin(Math.Max(0.15, p.Tip)) + 1) * dt, 0, 0);
+        p.Tip = Math.Min(WorkPiece.MeshLies, p.Tip + p.Speed.X * dt);
+        (p.At, p.Turn) = w.Leaning(p, p.Tip);
+        if (p.Tip < WorkPiece.MeshLies) return;
+        p.State = PartState.Lying;
+        Vec3 there = w.World(p.Seat - new Vec3(0, 0.3 * w.Side, 0));
+        Report(new WorldEvent(Time, "mesh_falls", there, 0.8));
+        Noise(there, 12);
         Opened(w);
     }
 

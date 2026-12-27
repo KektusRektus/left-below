@@ -9,28 +9,36 @@ using LeftBelow.Sim.Work;
 namespace LeftBelow.Sim.Looks;
 
 /// <summary>The arms as they are drawn (tools/models/make_work.py): a base that turns, two links, a wrist, and at its end a gripper,
-/// or a head with four tools that turns the one that is wanted to the front, or the saw with the shears folded over it.</summary>
+/// or a head with four tools that turns the one that is wanted to the front, or the head with the saw, the hammer and the shears.</summary>
 public static class RigModel
 {
     /// <summary>What the hand is doing, for the drawing.</summary>
     /// <param name="Yaw">Where the wrist points in the unit's frame [rad].</param>
-    public readonly record struct State(double Yaw, HandTool Tool, HandTool Before, double Changed, double Grip, double Angle, double Roll)
+    /// <param name="Feed">How far the bar of the saw is out beyond where it rests [m].</param>
+    /// <param name="Slide">How far the head has run out on its slide [m].</param>
+    public readonly record struct State(double Yaw, HandTool Tool, HandTool Before, double Changed, double Grip, double Angle, double Roll, double Feed = 0, double Slide = 0)
     {
         public static State Of(WalkerRobot w, Vec3 goal, double now)
         {
-            if (w.Hand is { } h) return new State(h.Yaw, h.Tool, h.Before, h.Changed, h.Grip, h.Angle, h.Roll);
+            if (w.Hand is { } h) return new State(h.Yaw, h.Tool, h.Before, h.Changed, h.Grip, h.Angle, h.Roll, h.Feed, h.Slide);
             // on its own it works with what the job takes
             bool busy = w.ArmJob is not null;
-            HandTool t = w.Params.Loadout.Arm!.Hand.Tools[0];
+            HandTool t = w.ArmJob?.ToolAt(now) ?? w.Params.Loadout.Arm!.Hand.Tools[0];
             double turns = busy ? now - w.ArmJob!.Started : 0;
             if (busy && w.ArmJob!.Task == ArmTask.Dismantle) t = (turns % 7) switch { < 2 => HandTool.Driver, < 4 => HandTool.Grinder, < 5.5 => HandTool.Cutters, _ => t };
-            return new State(Math.Atan2(goal.Y, goal.X), t, t, 1, 0.5, busy ? 37 * turns % Math.Tau : 0, 0);
+            // (in and out again, a cut at a time)
+            double feed = t == HandTool.Saw && busy && w.ArmJob!.Deep > 0 ? w.ArmJob.Deep * Math.Clamp(Math.Min(turns % 7, 5.5 - turns % 7) / 1.5, 0, 1) : 0;
+            return new State(Math.Atan2(goal.Y, goal.X), t, t, 1, t == HandTool.Shears ? turns / 1.6 % 1 : 0.5, busy ? 37 * turns % Math.Tau : 0, 0, feed);
         }
         public static readonly State Rest = new(0, HandTool.Gripper, HandTool.Gripper, 1, 0, 0, 0);
     }
 
     private const double NoseLean = 35 * MathUtil.Deg, NoseAt = 0.030;
-    private static readonly Vec3 HeadPin = new(0.020, 0, 0.035), Blade = new(0.050, 0, -0.035), JawPin = new(-0.106, 0, 0.035);
+    private static readonly Vec3 HeadPin = new(0.020, 0, 0.035), JawPin = new(-0.163, 0, 0.035);
+    /// <summary>The bar of the saw: the middle of its nose, how long a link of it is, how many there are, and how far its teeth are apart.</summary>
+    private static readonly Vec3 Nose = new(0.181, 0, -0.035);
+    private const double BarLink = 0.110, Tooth = 0.018, NoseRadius = 0.036;
+    private const int BarLinks = 11;
 
     private static (double Upper, double Fore, double Rise) Links(ArmParams a) => a.Model switch { "saw" => (0.275, 0.265, 0.072), "rig" => (0.180, 0.170, 0.045), _ => (0.155, 0.145, 0.032) };
     private static string File(ArmParams a) => a.Model == "arm" ? "hand" : a.Model;
@@ -74,7 +82,7 @@ public static class RigModel
         var b = Bones(arm, mount, out_, goal);
         double link = arm.Model switch { "saw" => 0.026, "rig" => 0.018, _ => 0.011 };
         Vec3 end = b.Wrist + Pitch(Mix(0, s.Yaw, out_), Mix(0.35, 0, out_)) * new Vec3(arm.Hand.Fingers, 0, 0);
-        return new[] { (mount, b.Shoulder, 0.8 * Foot(arm)), (b.Shoulder, b.Elbow, link), (b.Elbow, b.Wrist, 0.85 * link), (b.Wrist, end, arm.Model == "saw" ? 0.05 : 1.2 * link) };
+        return new[] { (mount, b.Shoulder, 0.8 * Foot(arm)), (b.Shoulder, b.Elbow, link), (b.Elbow, b.Wrist, 0.85 * link), (b.Wrist, end, arm.Model == "saw" ? 0.045 : 1.2 * link) };
     }
 
     /// <summary>Every body in the unit's frame, always as many and in the same order.</summary>
@@ -140,11 +148,22 @@ public static class RigModel
     private static void Saw(List<Placed> l, Vec3 wrist, Mat3 rw, State s)
     {
         const string f = "saw";
-        double from = s.Before == HandTool.Shears ? 1 : 0, to = s.Tool == HandTool.Shears ? 1 : 0, k = s.Changed * s.Changed * (3 - 2 * s.Changed);
-        Mat3 head = rw * About(Vec3.UnitY, -Math.PI * Mix(from, to, k));
-        Vec3 at = wrist + rw * HeadPin;
+        static double Turn(HandTool t) => t switch { HandTool.Shears => 1, HandTool.Hammer => 0.5, _ => 0 };
+        double k = s.Changed * s.Changed * (3 - 2 * s.Changed);
+        Mat3 head = rw * About(Vec3.UnitY, Math.PI * Mix(Turn(s.Before), Turn(s.Tool), k));
+        Vec3 at = wrist + rw * (HeadPin + new Vec3(s.Slide, 0, 0));
+        l.Add(new(WorkModels.Of(f, "slide"), at, rw));
         l.Add(new(WorkModels.Of(f, "head"), at, head));
-        l.Add(new(WorkModels.Of(f, "blade"), at + head * Blade, head * About(Vec3.UnitY, s.Tool == HandTool.Saw ? s.Angle : 0)));
+        double turned = s.Tool == HandTool.Saw ? s.Angle : 0, slid = turned * NoseRadius % Tooth - Tooth, feed = Math.Clamp(s.Feed, 0, BarLink * BarLinks);
+        Vec3 Along(double x) => at + head * (Nose + new Vec3(x, 0, 0));
+        l.Add(new(WorkModels.Of(f, "bar"), Along(feed), head));
+        for (int i = 1; i <= BarLinks; i++) l.Add(new(WorkModels.Of(f, "rail"), Along(feed - Math.Min(i * BarLink, feed)), head)); // (rolled up: all of them in the first)
+        l.Add(new(WorkModels.Of(f, "nose"), Along(feed), head * About(Vec3.UnitY, turned)));
+        l.Add(new(WorkModels.Of(f, "run"), Along(slid), head));
+        l.Add(new(WorkModels.Of(f, "run"), Along(-Tooth - slid), head, true));
+        // the chisel comes out when it is its turn, and strikes
+        double drawn = 0.075 * (1 - (s.Tool == HandTool.Hammer ? k : s.Before == HandTool.Hammer ? 1 - k : 0)) + (s.Tool == HandTool.Hammer ? 0.007 * (1 + Math.Sin(s.Angle)) / 2 : 0);
+        l.Add(new(WorkModels.Of(f, "chisel"), at + head * new Vec3(0.035, 0, 0.205 - drawn), head * About(Vec3.UnitY, -Math.PI / 2)));
         Mat3 j = head * About(Vec3.UnitY, Math.PI);
         double open = 0.45 * (1 - (s.Tool == HandTool.Shears ? s.Grip : 0));
         l.Add(new(WorkModels.Of(f, "jaw"), at + head * JawPin, j * About(Vec3.UnitY, -open)));

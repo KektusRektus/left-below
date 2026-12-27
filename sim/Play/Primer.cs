@@ -53,7 +53,7 @@ public sealed record Primer(string What, string Good, string Bad)
         ["reconnector"] = new("A plug that joins one extension lead to another.", "Lines grow from run to run, as deep as you like", "The most expensive thing in the depot"),
         [PartCatalogue.Arm] = new("A small robot arm with a gripper, and a basket for what it finds.", "Doors, finds, towing, repairs", "Reaches half a metre, and works slowly"),
         [PartCatalogue.Rig] = new("A strong arm with a whole toolbox at its end.", "Valuable parts out of machines, also of those you stopped", "Heavy, noisy, and no good for doors"),
-        [PartCatalogue.Saw] = new("A builder's saw for concrete on an arm, with bolt cutters beside it.", "Makes its own way from room to room, through the wall", "Only the biggest unit carries it, and everything hears it"),
+        [PartCatalogue.Saw] = new("A builder's chain saw for concrete on an arm, with bolt cutters and a jackhammer on the same head.", "Makes its own way from room to room, through the wall", "Only the biggest unit carries it, and everything hears it"),
         ["basket"] = new("Room for more finds.", "More pay from one trip", "A full basket slows the unit down"),
         ["pack_s"] = new("A small charged battery to change for an empty one.", "A hopper runs again on the spot", "Fits only the smallest units"),
         ["pack_m"] = new("A charged battery to change for an empty one, like in a cordless drill.", "The unit runs as long again without going back", "Takes room in the basket that finds would need"),

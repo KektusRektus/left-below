@@ -223,6 +223,8 @@ public class WorkTests(ITestOutputHelper o)
     [InlineData("cabinet", 1, 0.30)]
     [InlineData("letter", 0, 0.12)]
     [InlineData("wall", 3, 0.24)]
+    [InlineData("rebar trap", 3, 0.22)]
+    [InlineData("vines", 2, 0.16)]
     [InlineData("battery change", 0, 0.12)]
     [InlineData("hull repair", 1, 0.12)]
     [InlineData("shotgun loading", 0, 0.12)]
@@ -233,13 +235,19 @@ public class WorkTests(ITestOutputHelper o)
     {
         var run = new Expedition(Lab.Ground);
         Site site = run.At(0);
-        WorkPiece p = site.World.Works.Single(x => x.Service ? x.Name == kind : x.Kind == kind);
+        WorkPiece p = site.World.Works.Single(x => x.Service || x.Spread ? x.Name == kind : x.Kind == kind && !x.Plain);
         TeamUnit u = run.Team[unit];
         var w = (WalkerRobot)u.Robot;
         Assert.True((p.At - new Vec3(site.Level.Spawn.X, site.Level.Spawn.Y, 0)).Length < 11);
-        double front = kind switch { "wall" => WorkKinds.WallThick / 2, "circuit" => 0.055, "letter" => 0.06, "cabinet" => 0.2, _ when p.Service => 0.06, _ => WorkKinds.Footprint(kind).Front } + gap + w.Params.Chassis.BodySize.X / 2;
+        double front = kind switch { "wall" => WorkKinds.WallThick / 2, "circuit" => 0.055, "letter" => 0.06, "cabinet" => 0.2, "rebar trap" => 0.26, "vines" => 0.06, _ when p.Service => 0.06, _ => WorkKinds.Footprint(kind).Front } + gap + w.Params.Chassis.BodySize.X / 2;
         Vec3 out_ = p.Turn * Vec3.UnitY;
         if (kind == "letter") out_ = (out_ with { Z = 0 }).Normalized();
+        if (kind == "rebar trap") // (it has no front of its own: the bars point at whoever comes)
+        {
+            out_ = Vec3.Zero;
+            foreach (Joint j in p.Joints) out_ += j.Path[^1] - j.Path[0];
+            out_ = (out_ with { Z = 0 }).Normalized();
+        }
         Vec3 at = p.At + out_ * front;
         w.Reset(new Vec2(at.X, at.Y), Math.Atan2(-out_.Y, -out_.X));
         site.World.Run(0.4);
@@ -263,18 +271,18 @@ public class WorkTests(ITestOutputHelper o)
         Assert.Equal(0, p.Count.Done);
     }
 
-    /// <summary>Only the disc goes into the wall: never its guard, its motor or the wrist, however the unit is parked.</summary>
+    /// <summary>Only the bar goes into the wall, and right through it: never its motor, the drum or the wrist, however the unit is parked.</summary>
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0.3, 0)]
     [InlineData(-0.3, 0)]
     [InlineData(0.15, -0.1)]
     [InlineData(-0.5, -0.2)]
-    public void Only_the_disc_of_the_saw_goes_into_the_wall(double askew, double aside)
+    public void Only_the_bar_of_the_saw_goes_into_the_wall(double askew, double aside)
     {
         var run = new Expedition(Lab.Ground);
         Site site = run.At(0);
-        WorkPiece p = site.World.Works.Single(x => x.Kind == "wall");
+        WorkPiece p = site.World.Works.Single(x => x.Kind == "wall" && !x.Plain);
         TeamUnit u = run.Team[3];
         var w = (WalkerRobot)u.Robot;
         double front = WorkKinds.WallThick / 2 + 0.24 + w.Params.Chassis.BodySize.X / 2;
@@ -294,20 +302,20 @@ public class WorkTests(ITestOutputHelper o)
             Mat3 r = Mat3.FromQuat(w.Attitude);
             foreach (var b in LeftBelow.Sim.Looks.RigModel.Pose(w.Params.Loadout.Arm!, LeftBelow.Sim.Looks.ArmModel.Mount(w.Params), reach, goal, LeftBelow.Sim.Looks.RigModel.State.Of(w, goal, site.World.Time)))
             {
-                string name = new[] { "head", "blade", "jaw", "wrist" }.FirstOrDefault(n => ReferenceEquals(b.Mesh, LeftBelow.Sim.Looks.WorkModels.Of("saw", n))) ?? "link";
+                string name = new[] { "head", "bar", "rail", "nose", "run", "jaw", "wrist" }.FirstOrDefault(n => ReferenceEquals(b.Mesh, LeftBelow.Sim.Looks.WorkModels.Of("saw", n))) ?? "link";
                 double into = 0;
                 foreach (var (v, _, _, _, _) in b.Mesh.All())
                 {
                     Vec3 l = p.Local(w.Position + r * (b.At + b.Turn * (b.Mirrored ? v with { Z = -v.Z } : v)));
                     if (Math.Abs(l.X) < WorkKinds.WallWide / 2 && l.Z < WorkKinds.WallHigh) into = Math.Max(into, WorkKinds.WallThick / 2 - l.Y);
                 }
-                if (name == "blade") deepest = Math.Max(deepest, into);
+                if (name is "bar" or "rail" or "nose" or "run") deepest = Math.Max(deepest, into);
                 else if (name == "jaw") shears = Math.Max(shears, into);
                 else if (into > worst) (worst, where) = (into, $"{name} at {hand.Doing}, turned {w.Hand!.Turned:F2}, askew {w.Hand.Askew:F2}");
             }
         }
-        o.WriteLine($"> askew {askew}, aside {aside}: disc {deepest * 1000:F0} mm in, the rest {worst * 1000:F0} mm ({where}), jaws {shears * 1000:F0} mm, {p.Count}, unit {p.Local(w.Position)}");
-        if (askew > -0.4) Assert.True(deepest > 0.03, $"disc only {deepest * 1000:F0} mm");
+        o.WriteLine($"> askew {askew}, aside {aside}: bar {deepest * 1000:F0} mm in, the rest {worst * 1000:F0} mm ({where}), jaws {shears * 1000:F0} mm, {p.Count}, unit {p.Local(w.Position)}");
+        if (askew > -0.4) Assert.True(deepest > WorkKinds.WallThick + 0.01, $"bar only {deepest * 1000:F0} mm");
         Assert.True(worst < 0.004, $"{worst * 1000:F0} mm: {where}");
     }
 }

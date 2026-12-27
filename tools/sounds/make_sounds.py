@@ -860,6 +860,16 @@ def motor(s, seconds, base, whine, rough, dirt=(400, 7000)):
     return out + rough * s.noise(seconds, pink(*dirt))
 
 
+def around(seconds, count, make):
+    """So many short sounds evenly in a loop; the last ones ring on into its beginning."""
+    out = np.zeros(int(seconds * SR))
+    for k in range(int(round(count))):
+        x = make(k)
+        at = int(k * len(out) / round(count))
+        np.add.at(out, (at + np.arange(len(x))) % len(out), x)
+    return out
+
+
 def bite(s, x, seconds, rate, depth):
     """The load of a cut: it comes and goes unevenly, many times a second."""
     n = len(x)
@@ -890,20 +900,68 @@ def grinder_cut_loop(s, v):
 
 @sound("robot", "saw_loop", loop=True, db=-4)
 def saw_loop(s, v):
-    """The big disc in the air: a heavy motor, the slots of the blade beat the air, water runs."""
+    """The chain runs round its bar in the air: a hydraulic motor, links over the nose, the slap of a slack side."""
     T = 2.4
-    out = motor(s, T, 88, 1180, .15, (150, 4000)) + .5 * s.hum(T, [(44, .7), (616, .25), (1232, .15)], .008, 4)
-    return out + .18 * s.noise(T, band(3000, 10000))
+    out = motor(s, T, 88, 1180, .15, (150, 4000)) + .5 * s.hum(T, [(44, .7), (330, .45), (660, .30), (990, .18)], .012, 5)
+    links = around(T, 40 * T, lambda k: s.modes(.05, [(1900 + 240 * (k % 3), 1, .004), (3700, .6, .003), (520, .5, .006)]) * s.rng.uniform(.35, 1))
+    return out + .45 * links + .14 * s.noise(T, band(3000, 10000))
 
 
 @sound("robot", "saw_cut_loop", loop=True, db=-1)
 def saw_cut_loop(s, v):
-    """Diamonds in brick and mortar: a roar with grit in it."""
+    """A diamond chain in concrete: a roar with grit in it, every segment a blow, no note one could sing."""
     T = 3.0
-    grit = bite(s, s.noise(T, pink(180, 6500)), T, 22, .55)
-    ring = s.hum(T, [(980, .30), (1610, .26), (2470, .2), (3350, .12)], .02, 8)
+    grit = bite(s, s.noise(T, pink(120, 5200)), T, 22, .55)
     low = s.hum(T, [(62, .8), (124, .6), (186, .4), (248, .3)], .03, 7)
-    return drive(1.0 * grit + .45 * bite(s, ring, T, 11, .7) + .6 * low, 1.8)
+    teeth = around(T, 40 * T, lambda k: s.modes(.05, [(s.rng.uniform(260, 420), 1, .010), (s.rng.uniform(900, 1700), .7, .005)]) * s.rng.uniform(.3, 1))
+    return drive(1.0 * grit + .7 * teeth + .6 * low, 1.8)
+
+
+@sound("robot", "saw_jam", variants=2, db=-1)
+def saw_jam(s, v):
+    """The chain catches on steel: a bang, the bar kicks, the motor stands against it and gives up."""
+    n = 1.1
+    N = int(n * SR)
+    t = np.arange(N) / SR
+    out = 1.2 * s.burst(n, band(250, 8000), .0002, .016) + s.modes(n, [(74, 1.1, .07), (260, .8, .05), (1050 + 90 * v, .6, .04)])
+    for at, g in ((.06, .6), (.11, .4), (.15, .22)):
+        add(out, s.modes(.25, s.plate(720 + 60 * v, 7, 8, .05, .5)), at, g)
+    p = np.cumsum(TAU * (210 * np.exp(-t / .16) + 38) / SR)
+    out += .5 * np.sign(np.sin(p)) * env(N, [(0, 0), (.02, .5), (.35, .35), (.6, 0), (n, 0)])
+    return fade_out(drive(out, 1.5), .3)
+
+
+@sound("robot", "hammer_loop", loop=True, db=-1)
+def hammer_loop(s, v):
+    """A breaker on concrete, fourteen blows a second: steel on steel, steel on stone, the wall under it."""
+    T = 2.0
+    blows = around(T, 14 * T, lambda k: (s.modes(.16, [(82, 1.2, .022), (190, .8, .016), (940 + 40 * (k % 3), .7, .008), (2350, .5, .005)]) + .7 * s.burst(.16, pink(250, 6500), .0003, .012)) * s.rng.uniform(.75, 1))
+    return drive(blows + .16 * s.noise(T, pink(200, 5000)), 1.7)
+
+
+@sound("world", "concrete_cracks", variants=3, db=-1)
+def concrete_cracks(s, v):
+    """A crack runs through a block that nothing holds: one dry report, and it runs on, and sand after it."""
+    n = 1.5
+    out = 1.3 * s.burst(n, band(180, 9000), .0001, .010) + s.modes(n, [(66 + 6 * v, 1.2, .08), (210, .9, .05), (720, .5, .02)])
+    at = .03
+    while at < .55:
+        add(out, 1.0 * s.burst(.12, band(700, 9000), .0001, .004) + s.modes(.12, [(s.rng.uniform(500, 1800), .7, .006)]), at, s.rng.uniform(.15, .7) * (1 - at))
+        at += s.rng.uniform(.02, .10)
+    m = int(1.1 * SR)
+    add(out, s.noise(1.1, band(2500, 9000))[:m] * env(m, [(0, 0), (.1, 1), (.5, .3), (1.1, 0)]), .2, .07)
+    return fade_out(drive(out, 1.4), .5)
+
+
+@sound("world", "mesh_falls", variants=2, db=-2)
+def mesh_falls(s, v):
+    """A mesh of bars goes over: a long loose ring, twice on the floor, and it shivers to a stop."""
+    n = 2.2
+    out = np.zeros(int(n * SR))
+    for at, g in ((.02, 1), (.21, .5), (.31, .3), (.37, .18)):
+        for hz in (180, 340, 610): add(out, s.modes(1.4, s.plate(hz + 14 * v, 7, 7, .30, .5)), at + s.rng.uniform(0, .02), .5 * g)
+        add(out, s.burst(.3, band(300, 7000), .0003, .012), at, .7 * g)
+    return fade_out(drive(out, 1.2), .8)
 
 
 @sound("robot", "screw_out", variants=3, db=-8)
