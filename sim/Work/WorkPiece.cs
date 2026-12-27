@@ -372,7 +372,20 @@ public sealed class WorkPiece
     }
 
     /// <summary>Where a joint is best worked on next.</summary>
-    public Vec3 Place(Joint j) => j.Line && Open(j) is >= 0 and var i ? j.Middle(i) : j.Next;
+    public Vec3 Place(Joint j)
+    {
+        if (!j.Line || Open(j) is not (>= 0 and var i)) return j.Next;
+        // (the nose of a saw is round: right beside a bar it would stand on what is left over that, a little further off it gets the same piece)
+        double from = (i + 0.5) * j.Length / j.Cut.Length;
+        foreach (Joint b in Joints)
+        {
+            if (b.Kind != JointKind.Bar || b.Done || b.Across < 0 || !ReferenceEquals(Joints[b.Across], j)) continue;
+            double bar = Vec3.Dot(b.At - j.At, j.To - j.At) / j.Length, off = from - bar;
+            if (Math.Abs(off) < Beside) return j.At + (j.To - j.At) * ((bar + Math.Sign(off) * Beside) / j.Length);
+        }
+        return j.Middle(i);
+    }
+    private const double Beside = 0.072;
 
     /// <summary>Fingers can take it.</summary>
     public bool Ready(WorkPart p) => p.State == PartState.Seated && p.Role is not (PartRole.Block or PartRole.Bystander or PartRole.Mesh) && Clear(p.Behind) && Array.TrueForAll(p.After, i => Settled(Parts[i]));

@@ -9,8 +9,8 @@ SUM=$(mktemp)
 part() { dotnet test tests -c Release --no-build --nologo --filter "$1" -- xUnit.MaxParallelThreads=${2:-4} 2>&1 | grep -E "\[FAIL\]|Úspěšné!|Neúspěšné!|Passed!|Failed!|No test" | tee -a "$SUM" ; }
 # the slow benchmark: its variants do not depend on each other
 B="$N~.LocalizationBenchmarkTests."
-{ part "$B&(DisplayName~reference|DisplayName~pose-graph)" 1; } &
-{ part "$B&DisplayName!~reference&DisplayName!~pose-graph" 1; } &
+{ part "$B&(DisplayName~reference|DisplayName~pose-graph)" 1; part "$N~.Tools.WorkTests"; } &
+{ part "$B&DisplayName!~reference&DisplayName!~pose-graph" 1; part "$N~.Tools.&$N!~.Tools.WorkTests"; } &
 { part "$N~.Walkers.|$N~.Hazards.|$N~.Payloads."; part "$N~.Sensors.|$N~.Radio.|$N~.Creatures.|$N~.Missions."; } &
 { part "$N~.Locomotion."; } &
 { part "$N~.Editor."; part "$N~.Levels.|$N~.Play."; } &
@@ -21,7 +21,7 @@ E="$N~.ExplorerTests."
 { part "$N~.PlanFollowsTests|$N~.SiteMapTests|$N~.EndToEndMappingTests" 3; } &
 { part "($N~.Mapping.&$N!~.ExplorerTests.&$N!~.PlanFollowsTests.&$N!~.SiteMapTests.&$N!~.EndToEndMappingTests.)"; } &
 { part "$N~.Localization.&$N!~.LocalizationBenchmarkTests."; } &
-{ part "$N!~.Walkers.&$N!~.Locomotion.&$N!~.Hazards.&$N!~.Payloads.&$N!~.Editor.&$N!~.Sensors.&$N!~.Radio.&$N!~.Levels.&$N!~.Creatures.&$N!~.Missions.&$N!~.Localization.&$N!~.Mapping.&$N!~.Play.&$N!~.Performance."; } &
+{ part "$N!~.Walkers.&$N!~.Locomotion.&$N!~.Hazards.&$N!~.Payloads.&$N!~.Editor.&$N!~.Sensors.&$N!~.Radio.&$N!~.Levels.&$N!~.Creatures.&$N!~.Missions.&$N!~.Localization.&$N!~.Mapping.&$N!~.Play.&$N!~.Performance.&$N!~.Tools."; } &
 wait
 # speed is measured with nothing else running
 part "$N~.Performance."

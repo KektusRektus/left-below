@@ -98,7 +98,7 @@ public sealed class PractisedHand(WalkerRobot u, WorkPiece w)
                 else if (h.Spin < 0.9 && deep < 0 || h.Stalled || h.Tripped) To(h.Tip + out_ * 0.01, true, j.Tool); // (up to speed first)
                 else
                 {
-                    Vec3 aim = on + out_ * (h.Params.Radius - Math.Min(deep + Lean * (1 - 0.6 * h.Heat), Math.Min(j.Deep + 0.006, w.Deepest(j, Vec3.Dot(Side(h.Tip) - w.World(j.At), w.Turn * (j.To - j.At)) / j.Length) + 0.002)));
+                    Vec3 aim = on + out_ * (h.Params.Radius - Math.Min(deep + Lean * (1 - 0.6 * h.Heat), j.Deep + 0.006));
                     To(aim, true, j.Tool);
                 }
                 break;
