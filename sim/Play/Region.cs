@@ -41,6 +41,7 @@ public static class Region
             }
         at.Sort((a, b) => (a - Depot).Length.CompareTo((b - Depot).Length));
         var names = new List<string>(Names);
+        Fate[] ends = Ends(seed);
         var l = new List<Place>();
         for (int i = 0; i < Count; i++)
         {
@@ -53,10 +54,27 @@ public static class Region
             names.Remove(name);
             var where = new PlaySetup((int)(rng.NextDouble() * 1000000), Difficulty.All[hard], DebrisLevel.All[(int)(rng.NextDouble() * 3)], size)
             {
-                Floors = planned + 1, Target = planned - 1, Return = true, Salvage = 5 + planned, Hazards = HazardLevel.All[traps], Pits = PitLevel.All[(int)(rng.NextDouble() * 3)],
+                Floors = planned + 1, Target = planned - 1, Return = true, Salvage = 5 + planned, Hazards = HazardLevel.All[traps], Pits = PitLevel.All[(int)(rng.NextDouble() * 3)], Fate = ends[i],
             };
             l.Add(new Place(i, $"{name} {(char)('A' + (int)(rng.NextDouble() * 6))}{1 + (int)(rng.NextDouble() * 9)}", at[i], where));
         }
+        return l;
+    }
+
+    /// <summary>What each bunker looks like inside. Most of them tell of what really happened in this career (<see cref="Plot.CauseOf"/>), the others of
+    /// something else; the first three of three different things, so that nothing is given away. Where the count never came out right all four
+    /// stories are told, as if somebody were trying out which one holds.</summary>
+    private static Fate[] Ends(int seed)
+    {
+        var rng = new Rng(unchecked(seed * 5023 + 61));
+        Fate truth = Plot.FateOf(Plot.CauseOf(seed));
+        var other = new List<Fate> { Fate.Fire, Fate.Gas, Fate.Fever, Fate.Machines };
+        other.Remove(truth);
+        for (int i = other.Count - 1; i > 0; i--) { int j = (int)(rng.NextDouble() * (i + 1)); (other[i], other[j]) = (other[j], other[i]); }
+        var l = new Fate[Count];
+        int own = (int)(3 * rng.NextDouble());
+        for (int i = 0; i < Count; i++)
+            l[i] = i < 3 ? i == own ? truth : other[i < own ? i : i - 1] : rng.NextDouble() < (truth == Fate.Count ? 0.35 : 0.6) ? truth : other[(int)(rng.NextDouble() * other.Count)];
         return l;
     }
 

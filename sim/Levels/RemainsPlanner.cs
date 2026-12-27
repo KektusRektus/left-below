@@ -15,12 +15,18 @@ public static class RemainsPlanner
 
     /// <param name="Yaw">Where a sitter looks, where the head of one that lies is.</param>
     /// <param name="Z">What it is on [m].</param>
-    private readonly record struct Spot(How How, Vec2 At, double Z, double Yaw, RoomUse Use, bool AtDoor = false);
+    private readonly record struct Spot(How How, Vec2 At, double Z, double Yaw, RoomUse Use, bool AtDoor = false)
+    {
+        /// <summary>Nobody fell: hands in the lap, back straight, or laid out on the back.</summary>
+        public bool Calm { get; init; }
+        /// <summary>It lies where the story of the bunker has it (<see cref="Ended"/>).</summary>
+        public bool Told { get; init; }
+    }
 
     /// <summary>No floor has more than this (they cost time and are worth less the more there are).</summary>
     public const int Most = 44;
 
-    internal static List<Remains> Lay(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, IReadOnlyList<bool> locked, Gate? gate, int floor, double amount, int seed)
+    internal static List<Remains> Lay(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, IReadOnlyList<bool> locked, Gate? gate, int floor, double amount, int seed, Fate fate = Fate.None)
     {
         var made = new List<Remains>();
         var rng = new Rng(unchecked(seed * 7919 + 97));
@@ -152,16 +158,18 @@ public static class RemainsPlanner
             spots.Add(more.NextDouble() < 0.6 ? new(How.Wall, at, 0, side * Math.PI / 2 + Of(-0.2, 0.2), uses[i]) : new(How.Crawl, rm.Center + new Vec2(Of(-0.3, 0.3) * rm.Width, Of(-0.3, 0.3) * rm.Depth), 0, Of(-3.1, 3.1), uses[i]));
         }
 
+        if (fate != Fate.None) spots = Ended(ter, ways, rooms, start, uses, gate, furniture, floor, amount, seed, fate, ref heap);
+
         foreach (Spot s in spots)
         {
             if (made.Count >= Most) break;
             if (s.How == How.Pile && heap <= 0) continue;
             // (each its own numbers, whatever became of the one before)
             var own = new Rng(unchecked(seed * 131 + 7 * (made.Count + 1) + (int)(rng.NextDouble() * 1e6)));
-            RemainsLook look = Dress(s, own);
-            for (int tries = 0; tries < (s.How == How.Pile ? 8 : 4); tries++)
+            RemainsLook look = fate == Fate.None ? Dress(s, own) : Dress(s, own, fate);
+            for (int tries = 0; tries < (s.Told ? 14 : s.How == How.Pile ? 8 : 4); tries++)
             {
-                double stiff = s.How is How.Seat or How.Wall && own.NextDouble() < 0.6 ? 0.3 + 0.7 * own.NextDouble() : 0.1 * own.NextDouble();
+                double stiff = s.Calm ? 0.95 : s.How is How.Seat or How.Wall && own.NextDouble() < 0.6 ? 0.3 + 0.7 * own.NextDouble() : 0.1 * own.NextDouble();
                 var r = new Remains(look, Drop(s, look.Scale, own, ter), stiff);
                 if (!Fits(ter, r)) continue;
                 r.Settle(ter, made);
@@ -187,6 +195,175 @@ public static class RemainsPlanner
     {
         foreach (Vec3 p in r.Points) if (p.Z < -0.02 || ter.Contact(p) is { Depth: > 0.012 }) return true;
         return false;
+    }
+
+    /// <summary>Where they are when it is known how it ended.</summary>
+    /// <param name="furniture">Where one can sit and lie, in a drawn order.</param>
+    /// <param name="heap">How many of the places before the gate are to be taken.</param>
+    private static List<Spot> Ended(Terrain ter, BunkerDresser ways, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, Gate? gate, List<Spot> furniture, int floor, double amount, int seed, Fate fate, ref int heap)
+    {
+        var l = new List<Spot>();
+        var rng = new Rng(unchecked(seed * 9781 + 503));
+        double In(double a, double b) => a + (b - a) * rng.NextDouble();
+        bool Chance(double p) => rng.NextDouble() < p;
+        Vec2[] sides = { new(1, 0), new(0, 1), new(-1, 0), new(0, -1) };
+        bool Within(Vec2 p, Room rm, double more) => Math.Abs(p.X - rm.Center.X) < rm.Width / 2 + more && Math.Abs(p.Y - rm.Center.Y) < rm.Depth / 2 + more;
+        RoomUse UseAt(Vec2 p)
+        {
+            for (int i = 0; i < rooms.Count && i < uses.Count; i++) if (Within(p, rooms[i], 0.1)) return uses[i];
+            return RoomUse.Store;
+        }
+        // against the wall of a room, looking into it
+        void AtWall(Room rm, RoomUse use, bool calm = false, double? along = null, int? which = null)
+        {
+            Vec2 d = sides[which ?? (int)(4 * rng.NextDouble())];
+            double u = along ?? In(-0.42, 0.42);
+            l.Add(new(How.Wall, new Vec2(rm.Center.X + d.X * (rm.Width / 2 - 0.17) - d.Y * u * rm.Width, rm.Center.Y + d.Y * (rm.Depth / 2 - 0.17) + d.X * u * rm.Depth), 0, Math.Atan2(-d.Y, -d.X) + (calm ? 0 : In(-0.2, 0.2)), use) { Calm = calm });
+        }
+        // rows along the walls of the passages: from a wall on, one behind the other
+        void Rows(int count, double least, double most, bool rooms_)
+        {
+            double o = ter.Origin, size = ter.Resolution * (ter.N - 1);
+            for (int tries = 0; tries < 700 && count > 0; tries++)
+            {
+                var p = new Vec2(o + size * rng.NextDouble(), o + size * rng.NextDouble());
+                bool room = false;
+                foreach (Room rm in rooms) room |= Within(p, rm, 0.1);
+                if (!ways.Open(p) || room != rooms_ || (p - new Vec2(start.Center.X, start.Center.Y)).Length < 3) continue;
+                Vec2 d = sides[(int)(4 * rng.NextDouble())];
+                double t = 0;
+                while (t < 1.5 && ways.Open(p + d * t)) t += 0.05;
+                if (t is 0 or >= 1.5) continue;
+                p += d * (t - 0.05);
+                var way = new Vec2(-d.Y, d.X);
+                if (Chance(0.5)) way *= -1;
+                double u = 0;
+                for (int k = 3 + (int)(4 * rng.NextDouble()); k > 0 && count > 0; k--, u += In(least, most))
+                {
+                    Vec2 at = p + way * u;
+                    // (as long as the same wall goes on)
+                    if (!ways.Open(at) || ways.Open(at + d * 0.3)) break;
+                    double x = rng.NextDouble();
+                    if (x < 0.45) l.Add(new(How.Wall, at - d * 0.13, 0, Math.Atan2(-d.Y, -d.X) + In(-0.15, 0.15), UseAt(at)));
+                    else if (x < 0.85) l.Add(new(How.Crawl, at - d * 0.16, 0, Math.Atan2(way.Y, way.X) + In(-0.12, 0.12), UseAt(at)));
+                    else l.Add(new(How.Crawl, at - d * 0.55, 0, Math.Atan2(d.Y, d.X) + In(-0.3, 0.3), UseAt(at)));
+                    count--;
+                }
+            }
+        }
+        // on their way through the passages, towards somewhere
+        void OnTheWay(int count, Vec2 to)
+        {
+            double o = ter.Origin, size = ter.Resolution * (ter.N - 1);
+            for (int tries = 0; tries < 700 && count > 0; tries++)
+            {
+                var p = new Vec2(o + size * rng.NextDouble(), o + size * rng.NextDouble());
+                bool room = false;
+                foreach (Room rm in rooms) room |= Within(p, rm, 0.2);
+                if (room || !ways.Open(p) || ter.TopAt(p.X, p.Y) is < -0.03 or > 0.1) continue;
+                // along the passage, whichever way of it is the nearer one
+                double yaw = double.NaN, best = -9;
+                foreach (Vec2 d in sides)
+                    if (ways.Open(p + d * 0.9) && ways.Open(p + d * 0.45) && ways.Open(p - d * 0.45) && ways.Open(p - d * 0.9) && d.X * (to.X - p.X) + d.Y * (to.Y - p.Y) is var nearer && nearer > best) (yaw, best) = (Math.Atan2(d.Y, d.X), nearer);
+                if (double.IsNaN(yaw)) continue;
+                l.Add(new(How.Crawl, p, 0, yaw + In(-0.3, 0.3), RoomUse.Store, true));
+                count--;
+            }
+        }
+        void Furniture_(double share, int most, bool calm, Func<Spot, bool>? which = null)
+        {
+            int left = (int)Math.Round(Math.Min(most, 2 + share * furniture.Count) * amount);
+            foreach (Spot s in furniture) if (left > 0 && (which?.Invoke(s) ?? true)) { l.Add(s with { Calm = calm }); left--; }
+        }
+        void Gate_(int count, bool backs)
+        {
+            if (gate is null) return;
+            double into = Math.Atan2(gate.In.Y, gate.In.X);
+            if (backs) { for (int i = 0; i < count; i++) l.Add(new(How.Wall, gate.From((i % 2 == 0 ? 1 : -1) * In(0.95, 1.7), 0.17), 0, into + In(-0.2, 0.2), RoomUse.Entrance, true)); return; }
+            for (int i = 3 * count; i > 0; i--) l.Add(new(How.Pile, gate.From(In(0.35, 1.15) * (i % 2 == 0 ? 1 : -1), In(0.15, 0.55)), 0, into + Math.PI + In(-0.9, 0.9), RoomUse.Entrance, true));
+        }
+        heap = 0;
+        var home = new Vec2(start.Center.X, start.Center.Y);
+        int size_ = rooms.Count;
+        switch (fate)
+        {
+            // starved behind a gate they had shut themselves: in their bunks, at empty tables, and round the larder
+            case Fate.Fire:
+                Gate_((int)Math.Round(3 * amount), backs: true);
+                for (int i = 0; i < rooms.Count && i < uses.Count; i++)
+                    if (uses[i] is RoomUse.Larder or RoomUse.Kitchen) for (int k = (int)Math.Round((uses[i] == RoomUse.Larder ? 4 : 2) * amount); k > 0; k--)
+                        if (Chance(0.5)) AtWall(rooms[i], uses[i]);
+                        else l.Add(new(How.Crawl, rooms[i].Center + new Vec2(In(-0.35, 0.35) * rooms[i].Width, In(-0.35, 0.35) * rooms[i].Depth), 0, In(-3.1, 3.1), uses[i]));
+                Furniture_(0.5, 17, false);
+                for (int i = 0; i < rooms.Count && i < uses.Count; i++) if (rooms[i].Big && !ReferenceEquals(rooms[i], start) && Chance(0.4 * amount)) AtWall(rooms[i], uses[i]);
+                OnTheWay((int)Math.Round((2 + 0.1 * size_) * amount), home);
+                break;
+            // everybody wanted through a door that somebody else had shut, and nobody got further than that
+            case Fate.Gas:
+                heap = (int)Math.Round(In(5, 8) * amount);
+                Gate_(heap, backs: false);
+                for (int i = 0; i < rooms.Count && i < uses.Count; i++)
+                    if (uses[i] is RoomUse.GasLock or RoomUse.Filter)
+                        for (int k = (int)Math.Round(4 * amount); k > 0; k--)
+                        {
+                            Room rm = rooms[i];
+                            var at = new Vec2(rm.Center.X + In(-0.4, 0.4) * rm.Width, rm.Center.Y + In(-0.4, 0.4) * rm.Depth);
+                            if (Chance(0.4)) AtWall(rm, uses[i]); else l.Add(new(How.Crawl, at, 0, Math.Atan2(home.Y - at.Y, home.X - at.X) + In(-0.6, 0.6), uses[i], true));
+                        }
+                OnTheWay((int)Math.Round((5 + 0.35 * size_) * amount), home);
+                for (int i = 0; i < rooms.Count && i < uses.Count; i++) if (rooms[i].Big && !ReferenceEquals(rooms[i], start) && Chance(0.45 * amount)) AtWall(rooms[i], uses[i]);
+                Furniture_(0.18, 7, false);
+                break;
+            // along the walls, one behind the other; nobody at the gate, they never found it
+            case Fate.Fever:
+                Rows((int)Math.Round((9 + 0.45 * size_) * amount), 1.0, 1.9, false);
+                Rows((int)Math.Round((5 + 0.35 * size_) * amount), 1.0, 1.8, true);
+                Furniture_(0.3, 9, false, s => s.How == How.Bed);
+                // and one who could still see, away from every wall
+                foreach (Room rm in rooms) if (rm.Big && !ReferenceEquals(rm, start) && Math.Min(rm.Width, rm.Depth) > 3) { l.Insert(0, new(How.Crawl, rm.Center + new Vec2(0.5, 0.45), 0, In(-3.1, 3.1), RoomUse.Laboratory)); break; }
+                break;
+            // looked after: everybody in a bed or on a chair, straight, and nothing on the floor
+            case Fate.Machines:
+                Furniture_(1.0, 30, true, s => s.How == How.Bed);
+                Furniture_(0.6, 12, true, s => s.How == How.Seat);
+                break;
+            // they sat down and kept quiet: in the corners and on every chair, looking at the middle of the room
+            case Fate.Count:
+                for (int i = 0; i < rooms.Count && i < uses.Count; i++)
+                {
+                    if (!rooms[i].Big || ReferenceEquals(rooms[i], start)) continue;
+                    for (int k = 0; k < 4; k++) if (Chance(0.42 * amount)) AtWall(rooms[i], uses[i], calm: true, along: (Chance(0.5) ? 1 : -1) * 0.40, which: k);
+                }
+                foreach (Spot s in furniture)
+                {
+                    if (s.How != How.Seat || !Chance(0.7 * amount)) continue;
+                    double yaw = s.Yaw;
+                    foreach (Room rm in rooms) if (Within(s.At, rm, 0)) yaw = Math.Atan2(rm.Center.Y - s.At.Y, rm.Center.X - s.At.X);
+                    l.Add(s with { Calm = true, Yaw = ter.TopAt(s.At.X + 0.45 * Math.Cos(yaw), s.At.Y + 0.45 * Math.Sin(yaw)) < 0.3 ? yaw : s.Yaw });
+                }
+                Furniture_(0.2, 6, true, s => s.How == How.Bed);
+                break;
+        }
+        for (int i = 0; i < l.Count; i++) l[i] = l[i] with { Told = true };
+        return l;
+    }
+
+    /// <summary>What they had on when it ended.</summary>
+    private static RemainsLook Dress(in Spot s, Rng rng, Fate fate)
+    {
+        RemainsLook r = Dress(s, rng);
+        double a = rng.NextDouble(), b = rng.NextDouble();
+        return fate switch
+        {
+            // (it was cold, and there was nothing to burn)
+            Fate.Fire => r with { Mask = false, Attire = r.Attire == Attire.None ? Attire.Coat : a < 0.3 ? Attire.Coat : r.Attire, Helmet = s.How != How.Bed && b < 0.35, Mummy = r.Mummy || a < 0.6 },
+            // nearly all of them had one, and it did not help
+            Fate.Gas => r with { Mask = b < 0.93, Helmet = false, Attire = a < 0.5 ? Attire.Suit : r.Attire == Attire.None ? Attire.Uniform : r.Attire },
+            Fate.Fever => r with { Mask = false, Helmet = false, Bandaged = b < 0.65, Attire = r.Attire == Attire.Suit ? Attire.Uniform : r.Attire },
+            Fate.Machines => r with { Mask = false, Helmet = false, Mummy = true, Attire = a < 0.75 ? Attire.Uniform : Attire.Coverall },
+            Fate.Count => r with { Mask = false, Helmet = false, Attire = Attire.Uniform, Mummy = a < 0.8 },
+            _ => r,
+        };
     }
 
     private static RemainsLook Dress(in Spot s, Rng rng)
@@ -219,10 +396,11 @@ public static class RemainsPlanner
                 // back in the chair, over the table, or on the way to the floor
                 double way = rng.NextDouble(), lean = way < 0.5 ? -In(0.05, 0.2) : way < 0.85 ? In(0.25, 0.6) : In(-0.1, 0.2), roll = way < 0.85 ? In(-0.2, 0.2) : (rng.NextDouble() < 0.5 ? 1 : -1) * In(0.35, 0.6);
                 if (!chair) lean = -In(0.02, 0.12);
+                if (s.Calm) (lean, roll) = (-0.06, 0);
                 Mat3 turn = Mat3.FromYawPitchRoll(s.Yaw, lean, roll);
-                double knees = chair ? 0 : rng.NextDouble() < 0.35 ? In(0.8, 1.6) : In(0, 0.15);
+                double knees = chair || s.Calm ? 0 : rng.NextDouble() < (s.Told ? 0.7 : 0.35) ? In(0.8, 1.6) : In(0, 0.15);
                 Vec3 shin = chair ? new(In(-0.2, 0.3), 0, -1) : new(1, 0, knees > 0.5 ? -In(1.4, 2) : 0);
-                Vec3 arm = lean > 0.2 ? new(0.8, In(-0.1, 0.3), -0.6) : new(In(0, 0.4), In(0, 0.5), -1), fore = lean > 0.2 ? new(1, In(-0.8, 0.2), 0) : new(In(0.3, 1.2), In(-0.9, 0.2), In(-0.8, 0.1));
+                Vec3 arm = s.Calm && s.How != How.Bed ? new(0.45, 0.05, -1) : lean > 0.2 ? new(0.8, In(-0.1, 0.3), -0.6) : new(In(0, 0.4), In(0, 0.5), -1), fore = s.Calm ? new(1, -0.15, -0.2) : lean > 0.2 ? new(1, In(-0.8, 0.2), 0) : new(In(0.3, 1.2), In(-0.9, 0.2), In(-0.8, 0.1));
                 double back = chair ? -0.04 : 0.02;
                 var hips = new Vec3(s.At.X + back * Math.Cos(s.Yaw), s.At.Y + back * Math.Sin(s.Yaw), floor + 0.10);
                 return Remains.Pose(size, hips, turn, Math.Max(0, lean) * 0.6 + In(0, 0.2), Leg(knees, In(0.05, 0.4)), Leg(knees * In(0.7, 1), -In(0.05, 0.4)), shin, shin, arm, arm with { Y = -arm.Y * In(0.3, 1.5) }, fore, fore with { Y = -fore.Y * In(0.3, 1.2) });
@@ -231,8 +409,11 @@ public static class RemainsPlanner
             {
                 // on the back, on a side, on the face
                 double how = rng.NextDouble(), roll = how < 0.6 ? In(-0.3, 0.3) : how < 0.88 ? (rng.NextDouble() < 0.5 ? 1 : -1) * In(1.1, 1.5) : Math.PI + In(-0.3, 0.3), curl = Math.Abs(roll) is > 1 and < 2 ? In(0.5, 1.6) : In(0, 0.35);
+                if (s.Calm) (roll, curl) = (0, 0);
                 Mat3 turn = Mat3.FromYawPitchRoll(s.Yaw, 0, 0) * Lying(roll);
                 var hips = new Vec3(s.At.X - 0.05 * Math.Cos(s.Yaw), s.At.Y - 0.05 * Math.Sin(s.Yaw), floor + 0.14);
+                // hands folded, feet together
+                if (s.Calm) return Remains.Pose(size, hips, turn, 0, new Vec3(0, 0.02, -1), new Vec3(0, -0.02, -1), new Vec3(0, 0, -1), new Vec3(0, 0, -1), new Vec3(0.05, 0.22, -1), new Vec3(0.05, -0.22, -1), new Vec3(0.35, -0.8, -0.35), new Vec3(0.35, 0.8, -0.35));
                 return Remains.Pose(size, hips, turn, 0.3 * curl, new Vec3(curl, 0.1, -1), new Vec3(curl * In(0.5, 1), -0.1, -1), new Vec3(-0.7 * curl, 0, -1), new Vec3(-0.8 * curl, 0, -1),
                     new Vec3(0.15, In(0, 0.35), -1), new Vec3(0.15, -In(0, 0.35), -1), new Vec3(In(0.2, 0.8), -In(0.2, 1), -In(0.1, 1)), new Vec3(In(0.2, 0.8), In(0.2, 1), -In(0.1, 1)));
             }
@@ -240,6 +421,14 @@ public static class RemainsPlanner
             {
                 // forwards onto the face, reaching out; in a pile from higher up and any way round
                 bool pile = s.How == How.Pile;
+                if (s.Told && !pile)
+                {
+                    // on the face with an arm ahead, or on a side with the knees drawn up
+                    bool side = rng.NextDouble() < 0.4;
+                    double over = side ? (rng.NextDouble() < 0.5 ? 1 : -1) * In(1.3, 1.6) : Math.PI + In(-0.25, 0.25), drawn = side ? In(0.3, 1.1) : In(0, 0.12);
+                    return Remains.Pose(size, new Vec3(s.At.X, s.At.Y, floor + 0.17), Mat3.FromYawPitchRoll(s.Yaw, 0, 0) * Lying(over), side ? In(0.1, 0.5) : 0, new Vec3(drawn, 0.12, -1), new Vec3(drawn * In(0.4, 1), -0.12, -1),
+                        new Vec3(side ? -0.9 * drawn : -0.1, 0, -1), new Vec3(side ? -0.6 * drawn : -In(0, 0.4), 0, -1), new Vec3(0.1, In(0.2, 0.7), In(0.4, 1)), new Vec3(0.1, -In(0.3, 0.8), In(-1, 0.8)), new Vec3(0.05, In(-0.4, 0.2), 1), new Vec3(0.05, In(-0.2, 0.4), In(-0.6, 1)));
+                }
                 double roll = pile && rng.NextDouble() < 0.5 ? In(-1.6, 1.6) : Math.PI + In(-0.5, 0.5);
                 Mat3 turn = Mat3.FromYawPitchRoll(s.Yaw, pile ? In(-0.5, 0.1) : -0.1, 0) * Lying(roll);
                 var hips = new Vec3(s.At.X - (pile ? 0.55 : 0) * Math.Cos(s.Yaw), s.At.Y - (pile ? 0.55 : 0) * Math.Sin(s.Yaw), floor + (pile ? In(0.35, 0.75) : 0.18));

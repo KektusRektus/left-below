@@ -83,6 +83,8 @@ public sealed record PlaceState(int Id)
     public int Runs { get; init; }
     /// <summary>Floors somebody has stood on.</summary>
     public int Reached { get; init; }
+    /// <summary>How its garrison ended (null: somebody was there before the rooms told of it, and they stay as they were).</summary>
+    public Levels.Fate? Fate { get; init; }
     /// <summary>Contracts done there.</summary>
     public int Done { get; init; }
     public IReadOnlyList<FloorState> Floors { get; init; } = Array.Empty<FloorState>();

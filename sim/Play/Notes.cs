@@ -126,6 +126,8 @@ public static class Plot
         return x < Rare ? Cause.Count : (Cause)Math.Min(3, (int)(4 * (x - Rare) / (1 - Rare)));
     }
 
+    public static Fate FateOf(Cause c) => c switch { Cause.War => Fate.Fire, Cause.Chemical => Fate.Gas, Cause.Biological => Fate.Fever, Cause.Machines => Fate.Machines, Cause.Count => Fate.Count, _ => Fate.None };
+
     /// <summary>1, 2 or 3; 4 when the last page was read.</summary>
     public static int Level(int seed, IReadOnlyList<string> read)
     {
@@ -153,7 +155,8 @@ public static class Plot
     /// <summary>The notes of the next run: the first lies on the way, the last where the job is. One of the operator's own story
     /// comes on top, when it is its turn and it is no mail.</summary>
     /// <param name="stalkersOnly">Nothing else lives there.</param>
-    public static IReadOnlyList<string> Next(int seed, int run, int place, IReadOnlyList<string> read, bool stalkersOnly)
+    /// <param name="fate">What the rooms there tell of: the notes tell of the same, as far as they may.</param>
+    public static IReadOnlyList<string> Next(int seed, int run, int place, IReadOnlyList<string> read, bool stalkersOnly, Fate fate = Fate.None)
     {
         HashSet<string> known = new(read);
         Cause truth = CauseOf(seed);
@@ -168,8 +171,10 @@ public static class Plot
         }
         Note? One() => level switch
         {
-            1 => Draw(n => n.Level == 1),
-            2 => (rng.NextDouble() < Bias ? Draw(n => n.Level == 2 && n.Cause == truth) : Draw(n => n.Level == 2 && n.Cause != truth && n.Cause != Cause.Count)) ?? Draw(n => n.Level == 2 && n.Cause == truth),
+            1 => (l.Count == 0 && fate != Fate.None ? Draw(n => n.Level == 1 && FateOf(n.Cause) == fate) : null) ?? Draw(n => n.Level == 1),
+            // (where the rooms tell of something else every second one does too)
+            2 => (rng.NextDouble() < (fate == Fate.None ? Bias : FateOf(truth) == fate ? 1 : 0.5) ? Draw(n => n.Level == 2 && n.Cause == truth)
+                : Draw(n => n.Level == 2 && n.Cause != truth && FateOf(n.Cause) == fate) ?? Draw(n => n.Level == 2 && n.Cause != truth && n.Cause != Cause.Count)) ?? Draw(n => n.Level == 2 && n.Cause == truth),
             // (what is left of the truth)
             _ => Draw(n => n.Level < 3 && n.Cause == truth),
         };

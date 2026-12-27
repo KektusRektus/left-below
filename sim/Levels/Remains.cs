@@ -11,7 +11,11 @@ public enum Attire { None, Uniform, Coverall, Coat, Suit }
 /// <param name="Mummy">Dried skin is left on the bones.</param>
 /// <param name="Scale">Size, 1 = 1.66 m.</param>
 /// <param name="Seed">For the small differences.</param>
-public sealed record RemainsLook(bool Mummy, Attire Attire, bool Mask, bool Helmet, double Scale, int Seed);
+public sealed record RemainsLook(bool Mummy, Attire Attire, bool Mask, bool Helmet, double Scale, int Seed)
+{
+    /// <summary>A bandage over the eyes.</summary>
+    public bool Bandaged { get; init; }
+}
 
 /// <summary>
 /// Somebody who never got out: fifteen points held together by sticks and by how far joints bend. It has no will and no

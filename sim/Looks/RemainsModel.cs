@@ -92,6 +92,12 @@ public sealed class RemainsModel
             double open = _look.Mummy ? 0.02 + 0.02 * rng.NextDouble() : 0.008 + 0.03 * rng.NextDouble();
             Box(Skull, 0.034, 0, -0.080 - open, 0.062, 0.066, 0.020, skin);
             Box(Skull, 0.062, 0, -0.068 - open, 0.005, 0.040, 0.010, Teeth);
+            if (_look.Bandaged)
+            {
+                int linen = Shade(0xA39C86, rng);
+                Rod(Skull, -0.012, 0, -0.024, -0.012, 0, 0.018, 0.0775, linen);
+                Box(Skull, -0.095, 0.02, -0.03, 0.012, 0.03, 0.07, linen); // the ends of the knot
+            }
         }
         if (_look.Helmet)
         {

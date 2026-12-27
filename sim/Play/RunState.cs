@@ -95,6 +95,8 @@ public sealed record SetupState
     public PlaceState? Before { get; init; }
     public bool Bare { get; init; }
     public string? Archive { get; init; }
+    /// <summary>(Runs saved before there was such a thing: none.)</summary>
+    public Fate Fate { get; init; }
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
     public IReadOnlyList<HazardKind> Wanted { get; init; } = Array.Empty<HazardKind>();
     public SortedDictionary<string, int> Depot { get; init; } = new(StringComparer.Ordinal);
@@ -113,7 +115,7 @@ public sealed record SetupState
         {
             Seed = s.Seed, Difficulty = s.Difficulty.Name, Debris = s.Debris.Name, Size = s.Size.Name, Pits = s.Pits.Name, Hazards = s.Hazards.Name, Fauna = s.Fauna.Name, Dressing = s.Dressing,
             Doors = s.Doors, Salvage = s.Salvage, Unrest = s.Unrest, Haunted = s.Haunted, Falls = s.Falls, Marks = s.Marks, DearData = s.DearData, Fort = s.Fort, Works = s.Works, Return = s.Return,
-            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Archive = s.Archive, Notes = s.Notes, Wanted = s.Wanted, Depot = s.Depot, Stock = s.Stock?.Items, Practice = s.Practice, Taught = s.Taught, Team = team,
+            Floors = s.Floors, Target = s.Target, Kind = s.Kind, Job = s.Job, Before = s.Before, Bare = s.Bare, Fate = s.Fate, Archive = s.Archive, Notes = s.Notes, Wanted = s.Wanted, Depot = s.Depot, Stock = s.Stock?.Items, Practice = s.Practice, Taught = s.Taught, Team = team,
         };
     }
 
@@ -139,7 +141,7 @@ public sealed record SetupState
         {
             Pits = Named(PitLevel.All, Pits, x => x.Name, PitLevel.None), Hazards = Named(HazardLevel.All, Hazards, x => x.Name, HazardLevel.None), Fauna = Named(Play.Fauna.All, Fauna, x => x.Name, Play.Fauna.Mix),
             Dressing = Dressing, Doors = Doors, Salvage = Salvage, Unrest = Unrest, Haunted = Haunted, Falls = Falls, Marks = Marks, DearData = DearData, Fort = Fort, Works = Works, Return = Return,
-            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Archive = Archive, Notes = Notes, Wanted = Wanted, Depot = Depot, Practice = Practice, Taught = Taught, Kinds = kinds,
+            Floors = Floors, Target = Target, Kind = Kind, Job = Job, Before = Before, Bare = Bare, Fate = Fate, Archive = Archive, Notes = Notes, Wanted = Wanted, Depot = Depot, Practice = Practice, Taught = Taught, Kinds = kinds,
             Stock = Stock is null ? null : new Stock { Items = new(Stock, StringComparer.Ordinal) },
         };
         return s.With(team);

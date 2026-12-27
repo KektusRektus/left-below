@@ -125,6 +125,8 @@ public partial class Main : Node
                 }
                 _setup = _setup with { Mates = mates };
             }
+            else if (a.StartsWith("--film=")) { edit = a["--film=".Length..]; start = "film"; explicitStart = true; } // see Debug.Film
+            else if (a.StartsWith("--fate=")) _setup = _setup with { Fate = System.Enum.Parse<LeftBelow.Sim.Levels.Fate>(a["--fate=".Length..], true) }; // how its garrison ended
             else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
             else if (a == "--demo-stores") _demoStores = true; // the depot opens with its shelves
             else if (a == "--demo-mail") _demoMail = true; // the depot opens with the newest note, as after a run that brought mail
@@ -144,6 +146,7 @@ public partial class Main : Node
         {
             case "play": ShowTerminal(); break;
             case "lab": ShowLab(); break;
+            case "film": Show(new Debug.Film(edit, _setup)); break;
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
             case "depot": OpenDepot(); break;

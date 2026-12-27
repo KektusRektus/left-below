@@ -328,7 +328,8 @@ public sealed record Career
             PlaceState was = StateOf(id);
             var rng = new Rng(unchecked(Seed * 3571 + Runs * 1009 + 31 * id));
             Tech? archive = TechTree.ArchiveAt(Seed, id) is { } a && !Has(a.Id) && !Found(a) ? a : null;
-            PlaySetup where = p.Where with { Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed) };
+            Fate fate = FateOf(p, was);
+            PlaySetup where = p.Where with { Fate = fate, Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed, fate) };
             if (!asked.Contains(id)) { l.Add(new Contract(p, "Nobody", 0, where with { Kind = JobKind.Own })); continue; }
             int hard = Array.IndexOf(Difficulty.All, where.Difficulty), traps = Array.IndexOf(HazardLevel.All, where.Hazards);
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());
@@ -386,6 +387,10 @@ public sealed record Career
         while (l.Count > 2) l.RemoveAt((int)(rng.NextDouble() * l.Count));
         return l;
     }
+
+    /// <summary>What a bunker looks like inside: as it was the first time somebody went in. Once it is known what happened, those nobody has
+    /// been to yet tell of nothing else.</summary>
+    private Fate FateOf(Place p, PlaceState was) => was.Runs > 0 ? was.Fate ?? Fate.None : Plot.Level(Seed, Notes) >= 3 ? Plot.FateOf(Plot.CauseOf(Seed)) : p.Where.Fate;
 
     /// <summary>The run a contract makes with these units, with everything the depot has improved. Nobody takes what is not on the shelves.</summary>
     public PlaySetup Go(Contract c, params Crew[] team)

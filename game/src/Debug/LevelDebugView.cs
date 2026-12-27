@@ -49,6 +49,8 @@ public partial class LevelDebugView : Node3D
         public readonly List<(int Index, MeshInstance3D Node, Prim Was)> Walls = new();
         /// <summary>What was drawn for each piece of the terrain, and how much of what was cut up since may move now.</summary>
         public MeshInstance3D?[] Nodes = System.Array.Empty<MeshInstance3D?>();
+        /// <summary>What the walls are painted with (null: bare).</summary>
+        public WallPaint? Paint;
         public int Uprooted;
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
@@ -199,6 +201,7 @@ public partial class LevelDebugView : Node3D
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
                 if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall" or LeftBelow.Sim.Levels.Prim.Cut) || BuildPrim(p) is not { } put) continue;
+                if (p.Kind == "wall" && f.Paint is { } paint) put.MaterialOverride = paint.Wall;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
@@ -228,6 +231,8 @@ public partial class LevelDebugView : Node3D
             var (index, node, was) = f.Walls[i];
             Prim now = f.Site.Level.Terrain.Prims[index];
             if (ReferenceEquals(now, was) || BuildPrim(now) is not { } put) continue;
+            if (f.Paint is { } paint) put.MaterialOverride = paint.Wall;
+            f.Paint?.Cut(was);
             f.Root.AddChild(TrueLayer.Put(put));
             put.Visible = node.Visible;
             f.Truth.Remove(node);
@@ -583,6 +588,16 @@ public partial class LevelDebugView : Node3D
         MeshInstance3D field = BuildHeightfield(level.Terrain);
         f.Root.AddChild(TrueLayer.Put(field));
         f.Truth.Add(field);
+        if (level.Terrain.Decor is { } decor)
+        {
+            f.Paint = new WallPaint(level.Terrain, decor);
+            field.MaterialOverride = f.Paint.Floor;
+            foreach (MeshInstance3D picture in f.Paint.Pictures)
+            {
+                f.Root.AddChild(TrueLayer.Put(picture));
+                f.Truth.Add(picture);
+            }
+        }
         f.Prims = level.Terrain.Prims.Count;
         f.Nodes = new MeshInstance3D?[f.Prims];
         for (int i = 0; i < level.Terrain.Prims.Count; i++)
@@ -593,6 +608,7 @@ public partial class LevelDebugView : Node3D
             f.Root.AddChild(TrueLayer.Put(mi));
             f.Nodes[i] = mi;
             if (p.Kind == "wall") f.Walls.Add((i, mi, p));
+            if (p.Kind == "wall" && f.Paint is { } paint) mi.MaterialOverride = paint.Wall;
             if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct" or "rebar" or "liana") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);
             else f.Truth.Add(mi);
@@ -650,6 +666,23 @@ public partial class LevelDebugView : Node3D
         ApplyTruthVisibility();
         ApplyCameraMode();
         UpdateHelp();
+    }
+
+    /// <summary>For <see cref="Film"/>: everything as it is, ceiling and all, without the sun and without a word on the screen.</summary>
+    public void Filming(float ambient)
+    {
+        _showCeiling = true;
+        SetTruth(true);
+        _sun.Visible = false;
+        if (_help is not null) _help.Visible = false;
+        if (_environment is not null) (_environment.AmbientLightEnergy, _environment.BackgroundColor) = (ambient, Colors.Black);
+        foreach (Storey f in _storeys)
+        {
+            foreach (Node3D m in f.Markers) m.QueueFree();
+            f.Markers.Clear();
+            f.Cloud.Visible = f.Targets.Visible = f.Zones.Visible = false;
+        }
+        foreach (HopperDebugView v in _views.Values) v.HudVisible = false;
     }
 
     /// <summary>Background of the 3D view.</summary>

@@ -34,6 +34,7 @@ public sealed partial class World
     {
         cam.CreatureSeen = ThingSeen;
         cam.Fires = FireAt;
+        cam.Decor = (Terrain as Terrain)?.Decor;
         cam.Targets = from => Around(from, owner);
         cam.Recogniser = new Rng(3301 + 17 * _units.Count);
         return cam;

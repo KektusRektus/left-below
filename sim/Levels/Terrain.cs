@@ -18,6 +18,9 @@ public sealed class Terrain : ITerrain
 
     private static readonly List<int> NoPrims = new();
 
+    /// <summary>The paint on its walls and what is written there (null: bare).</summary>
+    public Decor? Decor { get; internal set; }
+
     /// <summary>Side length of the square level [m].</summary>
     public double Size { get; }
     /// <summary>Heightfield grid spacing [m].</summary>

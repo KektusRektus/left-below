@@ -75,6 +75,21 @@ Selling pays half. Relays are not counted: they are issued with the radio.
 - Careers from before the stores get what all their units took along last time, one of everything unlocked at least, and a full load
   (`Career.Stocked`).
 
+## What a bunker tells
+
+Each bunker has one ending of the notes to show (`Fate`): who lies where, what they have on, the colours, what is on the walls and on the floor.
+
+| `Fate` | The dead | Walls | What else |
+| --- | --- | --- | --- |
+| Fire (siege) | in bunks, at tables, round the larder; coats | ochre over dark green | empty tins, sandbags, days in fives |
+| Gas | masks on, on the way out, a heap at the gate | mint over dark green, residue near the floor | used filters, water nobody drank, lime at the doors |
+| Fever | along the walls, one behind the other, eyes bandaged; nobody at the gate | white over sea green, rubbed off at the height of a hand | cots, buckets, a dashed line down the middle of the way |
+| Machines | laid out in beds, upright on chairs, nobody on the floor | light grey over fresh green, inventory numbers | boots in rows, served tins |
+| Count | sitting in the corners, facing the room | faded, much of it gone | 58 strokes; some arrows lead the wrong way |
+
+The first three bunkers show three of them, one is what happened in this career. Later about six in ten show the true one, and all new ones from
+story level 3 on. The notes found in a bunker lean towards what its rooms show. A bunker that was visited keeps its look (`PlaceState.Fate`).
+
 ## The map
 The depot shows the country round it (`Region`, 14 bunkers, made from the career's seed). At first three of them are known. The
 way to the others is in boxes of papers that lie in the bunkers, on the target's level or below it: R reads them.

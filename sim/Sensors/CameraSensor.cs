@@ -117,6 +117,9 @@ public sealed class CameraSensor
     /// <summary>The next still does not wait for a steady moment.</summary>
     public bool Urgent { get; private set; }
 
+    /// <summary>The paint of the walls (null: bare concrete).</summary>
+    public Levels.Decor? Decor { get; set; }
+
     /// <summary>Fire and flashes in the world at a moment; null: none.</summary>
     public Func<double, Fire?>? Fires { get; set; }
     /// <summary>What there is to recognise near the camera (the recogniser goes by the pixels that show it).</summary>
@@ -231,6 +234,7 @@ public sealed class CameraSensor
                 {
                     Vec3 hp = os + d * hit.T;
                     Vec3 col = hit.Paint > 0 ? Looks.Paints.Linear(hit.Paint) : Materials.All[hit.Material].Color;
+                    if (Decor is { } paint && hit.Paint == 0 && hit.Material is Levels.Materials.Concrete or Levels.Materials.ConcreteFloor) col = paint.On(hp, hit.Normal, col, hit.Material == Levels.Materials.ConcreteFloor);
                     double a0 = col.X, a1 = col.Y, a2 = col.Z;
                     // surface texture: grass blades vary, wood has grain, stone and concrete are speckled
                     double nz = Hash3(Math.Floor(hp.X * 90), Math.Floor(hp.Y * 90), Math.Floor(hp.Z * 90));

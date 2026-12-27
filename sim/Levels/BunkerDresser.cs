@@ -65,10 +65,11 @@ public sealed class BunkerDresser
     /// the ways that were open stay open.</summary>
     /// <param name="amount">1 = about four more pieces in a room of 7 m².</param>
     /// <param name="free">Places where nothing may stand: middle and radius.</param>
-    public static void More(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, double amount, IReadOnlyList<(Vec2 At, double Radius)> free, int seed)
+    /// <param name="fate">Instead of that: what was carried in towards the end.</param>
+    public static void More(Terrain ter, bool[] open, int n, double g, IReadOnlyList<Room> rooms, Room start, IReadOnlyList<RoomUse> uses, double amount, IReadOnlyList<(Vec2 At, double Radius)> free, int seed, Fate fate = Fate.None)
     {
         if (amount <= 0 || uses.Count == 0) return;
-        var d = new BunkerDresser(ter, open, n, g, rooms, start, seed, 53) { _free = free };
+        var d = new BunkerDresser(ter, open, n, g, rooms, start, seed, fate == Fate.None ? 53 : 71) { _free = free };
         d.Survey();
         d._stands = new bool[d._solid.Length];
         foreach (Prim p in ter.Prims) if (p.Kind is not ("wall" or "ceiling" or "door"))
@@ -80,6 +81,11 @@ public sealed class BunkerDresser
         {
             Room rm = rooms[i];
             if (!rm.Big || ReferenceEquals(rm, start) && uses[i] != RoomUse.Entrance) continue;
+            if (fate != Fate.None)
+            {
+                foreach (FurnitureKind k in Furniture.Left(fate, uses[i])) if (d._rng.NextDouble() < 0.8 * amount) d.Put(rm, k);
+                continue;
+            }
             FurnitureKind[] kinds = Furniture.MoreOf(uses[i]);
             int want = (int)Math.Round((3 + 3 * d._rng.NextDouble()) * amount * Math.Min(2, rm.Width * rm.Depth / 7)), first = (int)(2 * d._rng.NextDouble());
             for (int k = 0; k < want; k++) d.Put(rm, kinds[(first + k) % kinds.Length]);

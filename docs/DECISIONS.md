@@ -317,3 +317,8 @@
 | 2026-12-27 | Equipment | Unlocked once for all / **bought by the piece, kept in stores** | A lost unit should cost what was on it, a shot what it costs |
 | 2026-12-27 | Rounds missing | Refused / **the unit goes in with less** | Only a module that is not there has to be bought first; nobody gets stuck without scrap |
 | 2026-12-27 | Relays | By the piece / **not counted** | They are the network one learns the game with; a new career has nothing to buy them for |
+| 2026-12-27 | What a bunker tells of its garrison (`Fate`, `RemainsPlanner.Ended`, `Furniture.Left`) | The same dead everywhere / **each bunker one ending of the notes: siege, gas, fever, machines, count** | The notes had no evidence in the rooms (feedback.md, 7). The first three bunkers show three endings, one of them true; later ones mostly the true one, from level 3 on all new ones |
+| 2026-12-27 | Bunkers visited in an older career | New look / **stay as they were** | Saves name bodies and furniture by their place in the list |
+| 2026-12-27 | Colours of walls (`Decor`) | Painted pieces of wall / **a map of finishes and one formula, in the cameras of the units and in the shader of the view** | A sawn wall keeps its paint without any new piece; it takes no room, so levels with and without it are the same (golden tests) |
+| 2026-12-27 | What is written on the walls | Textures / **pictures of dots made by seed**, `Decal` | The same for cameras and view; stencils name real rooms, arrows lead to the real way out, except where the count is wrong |
+| 2026-12-27 | Quick run and lab | An ending drawn / **none, only painted** | The seeds people know stay as they are |

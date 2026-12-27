@@ -262,6 +262,10 @@ public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits 
     public int Machines { get; init; }
     public int Walls { get; init; }
     public int Circuits { get; init; }
+    /// <summary>The walls are painted and written on (<see cref="DecorPlanner"/>; only colours).</summary>
+    public bool Paint { get; init; }
+    /// <summary>How the garrison ended.</summary>
+    public Fate Fate { get; init; }
     /// <summary>How far down this is (0 = the top floor): what lies about is better.</summary>
     public int Floor { get; init; }
 
@@ -550,6 +554,11 @@ public static class BunkerGenerator
             }
             BunkerDresser.More(ter, open, n, g, rooms, startRoom, uses, options.Extra, free, seed);
             ter.BuildGrid();
+            if (options.Fate != Fate.None)
+            {
+                BunkerDresser.More(ter, open, n, g, rooms, startRoom, uses, options.Extra, free, seed, options.Fate);
+                ter.BuildGrid();
+            }
         }
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
@@ -562,7 +571,7 @@ public static class BunkerGenerator
             foreach (SalvageItem s in salvage) free.Add((new Vec2(s.At.X, s.At.Y), 0.2));
             if (lift is Vec2 pad) free.Add((pad, 1.0));
             if (gate is not null) free.Add((baseXy, 0.3));
-            dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, gate, options.Floor, options.Dead, seed);
+            dead = RemainsPlanner.Lay(ter, BunkerDresser.Look(ter, open, n, g, rooms, startRoom, free, seed), rooms, startRoom, uses, locked, gate, options.Floor, options.Dead, seed, options.Fate);
         }
         var clear = new List<(Vec2, double)> { (spawn, 1.0) };
         if (gate is not null) foreach (double side in new[] { -0.75, 0, 0.75 }) clear.Add((gate.From(side, 0.1), 0.6));
@@ -572,6 +581,7 @@ public static class BunkerGenerator
         if (lift is Vec2 plate) clear.Add((plate, 1.4));
         foreach (Hazard h in hazards) for (int i = 0; i <= 3; i++) clear.Add((new Vec2(h.At.X + (h.To.X - h.At.X) * i / 3, h.At.Y + (h.To.Y - h.At.Y) * i / 3), 0.6));
         List<Work.WorkSpec> works = WorkPlanner.Place(ter, open, n, g, rooms, startRoom, doors, salvage, clear, options, seed);
+        if (options.Paint) ter.Decor = DecorPlanner.Paint(ter, open, n, g, rooms, startRoom, uses, gate, lift, doors, dead, options.Fate, options.Floor, seed);
         return new BunkerLevel
         {
             Works = works, Remains = dead, Gate = gate,

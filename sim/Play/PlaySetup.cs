@@ -286,6 +286,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Every kind of unit there is, with those of the workshop: what a wreck once was is looked up here.</summary>
     public IReadOnlyList<UnitKind> Kinds { get; init; } = UnitKind.All;
     public Missions.JobKind Kind { get; init; } = Missions.JobKind.Cabinet;
+    /// <summary>How the garrison ended there: what lies about, who has what on, what is written on the walls.</summary>
+    public Fate Fate { get; init; }
     /// <summary>The box of the tech tree whose drawings lie on the target floor (null: none).</summary>
     public string? Archive { get; init; }
     /// <summary>What was written down and lies in the bunker this time (<see cref="Note.Id"/>, see <see cref="Plot"/>).</summary>
@@ -356,6 +358,6 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// <summary>Further down: more broken, more traps, better finds.</summary>
     public BunkerOptions BunkerAt(int floor) => new(Size.Rooms, Debris.Factor * (1 + 0.2 * floor), Pits.Count + (Pits.Count > 0 ? floor / 2 : 0), Hazards.Count + (Hazards.Count > 0 ? 3 * floor : 0))
     {
-        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Machines = Working ? 3 + floor / 2 : 0, Walls = Working ? 1 + (floor > 0 ? 1 : 0) : 0, Circuits = Working && Doors > 0 ? 1 : 0, Dead = Kind == Missions.JobKind.Training ? 0 : Dressing, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
+        Dressing = Dressing, Doors = Doors, Salvage = Salvage + (Salvage > 0 ? 2 * floor + (floor > TargetFloor ? 4 : 0) : 0), Floor = floor, Extra = Dressing, Machines = Working ? 3 + floor / 2 : 0, Walls = Working ? 1 + (floor > 0 ? 1 : 0) : 0, Circuits = Working && Doors > 0 ? 1 : 0, Dead = Kind == Missions.JobKind.Training ? 0 : Dressing, Paint = Fort, Fate = Fate, Vents = Dressing > 0 ? 3 + Size.Rooms : 0, Air = Hazards.Count == 0 ? 0 : 1 + (Hazards.Count + 3 * floor) / 4, Lift = floor < Floors - 1, Fort = Fort, Theme = ThemeOf(floor), Gate = Fort && floor == 0,
     };
 }
