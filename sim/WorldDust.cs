@@ -67,7 +67,8 @@ public sealed partial class World
         _dust.Add(d);
     }
 
-    private void Dusts(ref Fire? f, double time)
+    /// <summary>The balls of dust as they hang in the air now: where, how big [m] and how thick (0..1).</summary>
+    public IEnumerable<(Vec3 At, double Size, double Thick)> Airborne(double time)
     {
         foreach (Dust d in _dust)
         {
@@ -75,7 +76,12 @@ public sealed partial class World
             if (t < 0 || k >= 1) continue;
             // (it slows down in the air, and thins as it spreads)
             double gone = 1.6 * (1 - Math.Exp(-t / 1.6)), size = d.Small + (d.Big - d.Small) * Math.Sqrt(k), thick = d.Thick * (1 - k) * (0.35 + 0.65 * Math.Exp(-t / 2.0));
-            (f ??= new Fire()).Puffs.Add(new(d.At + d.Drift * gone + new Vec3(0, 0, -0.02 * t), size, Vec3.Zero, thick));
+            yield return (d.At + d.Drift * gone + new Vec3(0, 0, -0.02 * t), size, thick);
         }
+    }
+
+    private void Dusts(ref Fire? f, double time)
+    {
+        foreach (var (at, size, thick) in Airborne(time)) (f ??= new Fire()).Puffs.Add(new(at, size, Vec3.Zero, thick));
     }
 }

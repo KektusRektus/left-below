@@ -31,6 +31,9 @@ public partial class LevelDebugView : Node3D
         public readonly List<Node3D> Truth = new();
         /// <summary>Spawn / way-in markers: sized for the whole level, so hidden while the camera is at robot scale.</summary>
         public readonly List<Node3D> Markers = new();
+        public readonly List<MeshInstance3D> Reach = new();
+        /// <summary>Works and finds in detail, in place of the plain boxes that stand for them.</summary>
+        public readonly SightsView Sights = new();
         /// <summary>Solids that move while the run goes on: doors, finds, barricades.</summary>
         public readonly List<(MeshInstance3D Node, Prim Prim)> Loose = new();
         /// <summary>Water that is live while the breakers are closed.</summary>
@@ -203,6 +206,7 @@ public partial class LevelDebugView : Node3D
                 if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall" or LeftBelow.Sim.Levels.Prim.Cut) || BuildPrim(p) is not { } put) continue;
                 if (p.Kind == "wall" && f.Paint is { } paint) put.MaterialOverride = paint.Wall;
                 f.Root.AddChild(TrueLayer.Put(put));
+                if (p.Drawn) put.Layers = 0;
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
             }
@@ -220,7 +224,11 @@ public partial class LevelDebugView : Node3D
             }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
-            if (f.Root.Visible) foreach (RemainsView r in f.Dead) r.Refresh();
+            if (f.Root.Visible)
+            {
+                foreach (RemainsView r in f.Dead) r.Refresh();
+                f.Sights.Show(f.Site.World.Sights());
+            }
     }
 
     /// <summary>What a saw left of a wall takes the place of the whole of it.</summary>
@@ -606,6 +614,7 @@ public partial class LevelDebugView : Node3D
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             f.Root.AddChild(TrueLayer.Put(mi));
+            if (p.Drawn) mi.Layers = 0;
             f.Nodes[i] = mi;
             if (p.Kind == "wall") f.Walls.Add((i, mi, p));
             if (p.Kind == "wall" && f.Paint is { } paint) mi.MaterialOverride = paint.Wall;
@@ -634,9 +643,11 @@ public partial class LevelDebugView : Node3D
             };
             f.Root.AddChild(TrueLayer.Put(ball));
             f.Truth.Add(ball);
+            f.Reach.Add(ball);
             if (h.Kind == HazardKind.LiveWater) f.Live.Add(ball);
         }
         f.Root.AddChild(f.Targets);
+        f.Root.AddChild(f.Sights);
         double tall = new LeftBelow.Sim.Radio.LinkParams().BaseAntennaHeight;
         f.Targets.Mast(new LeftBelow.Sim.Numerics.Vec3(level.Base.X, level.Base.Y, tall), site.Floor == 0 ? "ANT" : "SHAFT");
         AddMarker(f, level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
@@ -680,6 +691,7 @@ public partial class LevelDebugView : Node3D
         {
             foreach (Node3D m in f.Markers) m.QueueFree();
             f.Markers.Clear();
+            foreach (MeshInstance3D m in f.Reach) m.Layers = 0;
             f.Cloud.Visible = f.Targets.Visible = f.Zones.Visible = false;
         }
         foreach (HopperDebugView v in _views.Values) v.HudVisible = false;

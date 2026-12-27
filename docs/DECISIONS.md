@@ -322,3 +322,5 @@
 | 2026-12-27 | Colours of walls (`Decor`) | Painted pieces of wall / **a map of finishes and one formula, in the cameras of the units and in the shader of the view** | A sawn wall keeps its paint without any new piece; it takes no room, so levels with and without it are the same (golden tests) |
 | 2026-12-27 | What is written on the walls | Textures / **pictures of dots made by seed**, `Decal` | The same for cameras and view; stencils name real rooms, arrows lead to the real way out, except where the count is wrong |
 | 2026-12-27 | Quick run and lab | An ending drawn / **none, only painted** | The seeds people know stay as they are |
+| 2026-12-27 | Works, finds and saw cuts in the true view | Plain boxes that stand for them / **the triangles of the same shapes the cameras see** (`Sight.All`, `SightsView`) | The film camera and the instructor's drone showed a sawn wall as a whole block |
+| 2026-12-27 | Trailers | A build of its own / **a camera over the running game**, `--film=` with `--write-movie` | Everything in the video is the game as it is |

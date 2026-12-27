@@ -645,16 +645,23 @@ public partial class TerminalView : Control
         if (kind == "cut" && _demoStep == 0 && h.World.Time > 1.5) _demoStep = FaceWall(h, w) ? 1 : 0;
         if (h.Site.Level.Terrain.Furnishings.Find(f => f.Name == kind) is { } thing)
         {
-            if (_demoStep++ > 0) { if (_demoStep is 5 or 100 or 600) GD.Print($"demo: {kind} in {h.World.Pieces().Count()} pieces"); return; }
             // (a prop is cut across at slants, one above the other, before the eyes of the unit)
             var out_ = LeftBelow.Sim.Numerics.Mat3.FromYawPitchRoll(thing.Yaw, 0, 0) * LeftBelow.Sim.Numerics.Vec3.UnitY;
             var side = new LeftBelow.Sim.Numerics.Vec3(-out_.Y, out_.X, 0);
-            h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(thing.At.X + 2.2 * out_.X, thing.At.Y + 2.2 * out_.Y), System.Math.Atan2(-out_.Y, -out_.X));
-            for (int i = 1; i <= steps; i++)
+            if (_demoStep > 0)
+            {
+                // (one every second and a half, to be seen)
+                if (_demoStep > steps || h.World.Time < 1.5 + 1.5 * _demoStep) return;
+                int i = _demoStep++;
                 h.World.CutThrough(thing.At + out_ * 1.5 + LeftBelow.Sim.Numerics.Vec3.UnitZ * (0.45 * i), side + LeftBelow.Sim.Numerics.Vec3.UnitZ * (0.4 * i), out_ * -1, 2, 2.5);
+                GD.Print($"demo: {kind} in {h.World.Pieces().Count()} pieces");
+                return;
+            }
+            _demoStep = 1;
+            h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(thing.At.X + 2.2 * out_.X, thing.At.Y + 2.2 * out_.Y), System.Math.Atan2(-out_.Y, -out_.X));
             return;
         }
-        if (h.World.Works.LastOrDefault(p => kind == "cut" ? p.Plain : p.Kind == kind || p.Name == kind) is not { } p)
+        if (h.World.Works.LastOrDefault(p => kind == "cut" ? p.Plain : !p.Plain && (p.Kind == kind || p.Name == kind)) is not { } p)
         {
             // (a wall becomes a piece of work once an arm is out before it)
             if (kind == "cut" && _demoStep == 1 && h.World.Time > 3 && w.Hand is null) h.TakeArm();

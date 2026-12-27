@@ -38,6 +38,38 @@ public sealed class Sight
         Reach(at, size.Length / 2);
     }
 
+    /// <summary>Every triangle where it is: its corners, the way it faces and its colour (for the game to draw the same thing).</summary>
+    public IEnumerable<(Vec3 A, Vec3 B, Vec3 C, Vec3 Normal, int Paint)> All()
+    {
+        foreach (var (b, _, _) in _bodies)
+            foreach (var (p, q, r, n, paint) in b.Mesh.All()) yield return (b.At + b.Turn * p, b.At + b.Turn * q, b.At + b.Turn * r, b.Turn * n, paint);
+        const int Sides = 6;
+        foreach (Rod r in _rods)
+        {
+            Vec3 way = (r.B - r.A).Normalized(), u = Vec3.Cross(way, Math.Abs(way.Z) < 0.9 ? Vec3.UnitZ : Vec3.UnitX).Normalized(), v = Vec3.Cross(way, u);
+            for (int i = 0; i < Sides; i++)
+            {
+                Vec3 Out(double k) => u * Math.Cos(Math.Tau * k / Sides) + v * Math.Sin(Math.Tau * k / Sides);
+                Vec3 a = Out(i) * r.Radius, b = Out(i + 1) * r.Radius, n = Out(i + 0.5);
+                yield return (r.A + a, r.B + a, r.B + b, n, r.Paint);
+                yield return (r.A + a, r.B + b, r.A + b, n, r.Paint);
+            }
+        }
+        foreach (Strip s in _strips)
+            for (int axis = 0; axis < 3; axis++)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    Vec3 n = axis == 0 ? Vec3.UnitX : axis == 1 ? Vec3.UnitY : Vec3.UnitZ, u = axis == 0 ? Vec3.UnitY : Vec3.UnitX, v = axis == 2 ? Vec3.UnitY : Vec3.UnitZ;
+                    Vec3 Corner(int i, int j)
+                    {
+                        Vec3 c = n * side + u * i + v * j;
+                        return s.At + s.Turn * new Vec3(c.X * s.Half.X, c.Y * s.Half.Y, c.Z * s.Half.Z);
+                    }
+                    yield return (Corner(-1, -1), Corner(1, -1), Corner(1, 1), s.Turn * (n * side), s.Paint);
+                    yield return (Corner(-1, -1), Corner(1, 1), Corner(-1, 1), s.Turn * (n * side), s.Paint);
+                }
+    }
+
     private void Reach(Vec3 p, double r)
     {
         _low = new(Math.Min(_low.X, p.X - r), Math.Min(_low.Y, p.Y - r), Math.Min(_low.Z, p.Z - r));

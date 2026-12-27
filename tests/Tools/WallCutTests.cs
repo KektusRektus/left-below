@@ -222,6 +222,8 @@ public class WallCutTests(ITestOutputHelper o)
         Assert.False(p.Finished);
         Assert.Contains("Rear mesh left", w.ArmReport);
         Assert.True(site.World.Dusty > 5);
+        Assert.All(site.World.Airborne(site.World.Time), d => Assert.True(d.Size is > 0 and < 1 && d.Thick is > 0 and <= 1));
+        Assert.InRange(site.World.Airborne(site.World.Time).Count(), 1, site.World.Dusty);
         Assert.All(spot.Cells, c => Assert.False(site.Level.Open[c]));
         Vec3 there = p.World(p.Local(w.Position) with { Y = 0 });
         Assert.NotNull(site.Level.Terrain.RayAll(there with { Z = 0.28 }, (w.Position - there) with { Z = 0 } * (-1 / (w.Position - there with { Z = w.Position.Z }).Length), 0.6, null)); // (a bar of it)

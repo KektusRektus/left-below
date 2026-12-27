@@ -19,6 +19,7 @@ public partial class Film : CanvasLayer
     private readonly Camera3D _camera = new() { Near = 0.03f, CullMask = TrueLayer.Bit };
     private readonly SpotLight3D _lamp = new() { SpotRange = 14, SpotAngle = 38, SpotAngleAttenuation = 1.4f, LightEnergy = 5, ShadowEnabled = true, LightColor = new Color(1f, 0.95f, 0.86f) };
     private readonly SpotLight3D _head = new() { SpotRange = 9, SpotAngle = 42, SpotAngleAttenuation = 1.2f, LightEnergy = 0, ShadowEnabled = true, LightColor = new Color(0.86f, 0.94f, 1f) };
+    private readonly List<MeshInstance3D> _dust = new();
     private float _ambient = 0.10f;
     private bool _carried;
     private double _time, _end = double.PositiveInfinity;
@@ -60,6 +61,19 @@ public partial class Film : CanvasLayer
         view.AddChild(_camera);
         // (they light only what is in the same viewport)
         foreach (SpotLight3D l in new[] { _lamp, _head }) { l.Layers = TrueLayer.Bit; _level.AddChild(l); }
+        // (what the saw and the hammer raise: soft balls that only a lamp makes visible)
+        var soft = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1, 0.5f), Width = 64, Height = 64,
+            Gradient = new Gradient { Offsets = new[] { 0f, 0.45f, 1f }, Colors = new[] { Colors.White, new Color(1, 1, 1, 0.45f), new Color(1, 1, 1, 0) } } };
+        for (int i = 0; i < 44; i++)
+        {
+            var puff = new MeshInstance3D
+            {
+                Mesh = new QuadMesh { Size = Vector2.One }, Layers = TrueLayer.Bit, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = new StandardMaterial3D { AlbedoTexture = soft, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, ProximityFadeEnabled = true, ProximityFadeDistance = 0.15f },
+            };
+            _level.AddChild(puff);
+            _dust.Add(puff);
+        }
         _camera.MakeCurrent();
         _Process(0);
     }
@@ -67,7 +81,27 @@ public partial class Film : CanvasLayer
     public override void _Process(double delta)
     {
         Move(delta);
+        Dust();
         _lamp.GlobalTransform = _camera.GlobalTransform.TranslatedLocal(new Vector3(0.12f, -0.10f, 0));
+    }
+
+    private void Dust()
+    {
+        int n = 0;
+        if (_level.Hopper is { } h)
+        {
+            _level.Runner.Settle();
+            foreach (var (at, size, thick) in h.World.Airborne(h.World.Time))
+            {
+                if (n >= _dust.Count) break;
+                MeshInstance3D puff = _dust[n++];
+                puff.Visible = true;
+                puff.Position = new Vector3((float)at.X, (float)at.Z, -(float)at.Y);
+                puff.Scale = Vector3.One * (float)(2.6 * size);
+                ((StandardMaterial3D)puff.MaterialOverride).AlbedoColor = new Color(0.62f, 0.60f, 0.56f, (float)(0.45 * thick));
+            }
+        }
+        for (; n < _dust.Count; n++) _dust[n].Visible = false;
     }
 
     private void Move(double delta)

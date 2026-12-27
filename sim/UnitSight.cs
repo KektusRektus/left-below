@@ -243,7 +243,7 @@ public sealed partial class World
     private double _sightsAt = double.NegativeInfinity;
 
     /// <summary>What is worked on, the finds on the floor and what flies off a blade, as cameras see them (looked up again every 20 ms).</summary>
-    internal IReadOnlyList<Looks.Sight> Sights()
+    public IReadOnlyList<Looks.Sight> Sights()
     {
         if (Time - _sightsAt < 0.02) return _sights;
         _sightsAt = Time;
