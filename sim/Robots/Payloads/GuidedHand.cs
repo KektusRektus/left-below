@@ -150,7 +150,8 @@ public sealed partial class GuidedHand
         if (Params.Slide <= 0) return;
         bool on = Tool is HandTool.Saw or HandTool.Hammer && _wantsGrip && Changed >= 1;
         // (a blade that was stopped by what it leans on gets room to run up again)
-        double v = !on ? -SlideIn : Jammed ? 0 : Spin < 0.8 ? _pressed > 0 ? -SlideOut : 0 : Math.Clamp((Params.Lean * strength - _pressed) * SlideGain, -SlideOut, SlideOut);
+        // (and one that stands too far off square comes out of the wall before its head touches it)
+        double v = !on || Tool == HandTool.Saw && Askew > TooAskew && !Jammed ? -SlideIn : Jammed ? 0 : Spin < 0.8 ? _pressed > 0 ? -SlideOut : 0 : Math.Clamp((Params.Lean * strength - _pressed) * SlideGain, -SlideOut, SlideOut);
         Slide = Math.Clamp(Slide + v * dt, 0, Params.Slide);
     }
 
