@@ -1,28 +1,32 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
-using LeftBelow.Sim.Play;
 
 namespace LeftBelow.Game.Debug;
 
-/// <summary>A camera with a lamp in a real bunker, for trailers and to look at what was built: <c>godot -- --film=shots.txt --seed=7 --fate=Gas</c>, recorded
-/// with Godot's <c>--write-movie</c>. Lines of the file: <c>time x y z yaw pitch [field of view]</c> in the coordinates of the simulation [s, m, deg]; with
-/// <c>u</c> before the time the place is ahead of, left of and over the driven unit and the camera looks at it (yaw and pitch: how far beside it).
-/// <c>cut</c> starts another shot, <c>lamp energy</c> and <c>dark ambient</c> set the light, <c>carried</c> gives it the sway of a hand, <c>end time</c> quits.</summary>
-public partial class Film : Node3D
+/// <summary>A camera with a lamp in a real bunker while the terminal runs unseen behind it, for trailers and to look at what was built:
+/// <c>godot -- --play --film=shots.txt --seed=7 --fate=Gas</c>, recorded with Godot's <c>--write-movie</c>. Lines of the file: <c>time x y z yaw pitch [field of view]</c>
+/// in the coordinates of the simulation [s, m, deg]; with <c>u</c> before the time the place is ahead of, left of and over the driven unit and the camera looks at it
+/// (yaw and pitch: how far beside it). <c>cut</c> starts another shot, <c>lamp energy</c> and <c>dark ambient</c> set the light, <c>carried</c> gives it the sway of a hand,
+/// <c>headlamp energy</c> puts a lamp on the unit, <c>place time x y yaw</c> puts the unit there, <c>end time</c> quits.</summary>
+public partial class Film : CanvasLayer
 {
     private sealed record Key(double T, Vector3 At, float Yaw, float Pitch, float Fov, bool Unit);
 
     private readonly List<List<Key>> _shots = new() { new() };
+    private readonly List<(double T, double X, double Y, double Yaw)> _places = new();
     private readonly LevelDebugView _level;
-    private readonly Camera3D _camera = new() { Near = 0.03f, CullMask = TrueLayer.All };
-    private readonly SpotLight3D _lamp = new() { SpotRange = 14, SpotAngle = 38, SpotAngleAttenuation = 1.4f, LightEnergy = 5, ShadowEnabled = true, LightColor = new Color(1f, 0.95f, 0.86f), Position = new Vector3(0.12f, -0.10f, 0) };
+    private readonly Camera3D _camera = new() { Near = 0.03f, CullMask = TrueLayer.Bit };
+    private readonly SpotLight3D _lamp = new() { SpotRange = 14, SpotAngle = 38, SpotAngleAttenuation = 1.4f, LightEnergy = 5, ShadowEnabled = true, LightColor = new Color(1f, 0.95f, 0.86f) };
+    private readonly SpotLight3D _head = new() { SpotRange = 9, SpotAngle = 42, SpotAngleAttenuation = 1.2f, LightEnergy = 0, ShadowEnabled = true, LightColor = new Color(0.86f, 0.94f, 1f) };
     private float _ambient = 0.10f;
     private bool _carried;
     private double _time, _end = double.PositiveInfinity;
 
-    public Film(string path, PlaySetup setup)
+    public Film(string path, LevelDebugView level)
     {
+        Layer = 100;
+        _level = level;
         foreach (string raw in System.IO.File.ReadAllLines(path))
         {
             string[] w = raw.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
@@ -32,8 +36,10 @@ public partial class Film : Node3D
             {
                 case "cut": _shots.Add(new()); break;
                 case "lamp": _lamp.LightEnergy = F(1); break;
+                case "headlamp": _head.LightEnergy = F(1); break;
                 case "dark": _ambient = F(1); break;
                 case "carried": _carried = true; break;
+                case "place": _places.Add((F(1), F(2), F(3), F(4))); break;
                 case "end": _end = F(1); break;
                 default:
                     int u = w[0] == "u" ? 1 : 0;
@@ -41,23 +47,46 @@ public partial class Film : Node3D
                     break;
             }
         }
-        _level = new LevelDebugView { Seed = setup.Seed, Setup = setup };
     }
 
     public override void _Ready()
     {
-        AddChild(_level);
+        var frame = new SubViewportContainer { Stretch = true, MouseFilter = Control.MouseFilterEnum.Ignore };
+        frame.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(frame);
+        var view = new SubViewport { World3D = _level.GetViewport().FindWorld3D(), Msaa3D = Viewport.Msaa.Msaa4X, HandleInputLocally = false };
+        frame.AddChild(view);
         _level.Filming(_ambient);
-        AddChild(_camera);
-        _camera.AddChild(_lamp);
+        view.AddChild(_camera);
+        // (they light only what is in the same viewport)
+        foreach (SpotLight3D l in new[] { _lamp, _head }) { l.Layers = TrueLayer.Bit; _level.AddChild(l); }
         _camera.MakeCurrent();
         _Process(0);
     }
 
     public override void _Process(double delta)
     {
+        Move(delta);
+        _lamp.GlobalTransform = _camera.GlobalTransform.TranslatedLocal(new Vector3(0.12f, -0.10f, 0));
+    }
+
+    private void Move(double delta)
+    {
         _time += delta;
         if (_time > _end) { GetTree().Quit(); return; }
+        if (_places.Count > 0 && _time >= _places[0].T && _level.Hopper is { } put)
+        {
+            var (_, x, y, way) = _places[0];
+            _places.RemoveAt(0);
+            _level.Runner.Settle();
+            put.World.Place(put.Unit, new LeftBelow.Sim.Numerics.Vec2(x, y), way * System.Math.PI / 180);
+        }
+        if (_level.Hopper is { } lit && _head.LightEnergy > 0)
+        {
+            Transform3D b0 = lit.Body.GlobalTransform;
+            Vector3 fore = b0.Basis.X.Normalized();
+            _head.GlobalTransform = new Transform3D(Basis.LookingAt(fore, Vector3.Up), b0.Origin + fore * 0.20f + Vector3.Up * 0.10f);
+        }
         List<Key> shot = _shots[0];
         foreach (var s in _shots) if (s.Count > 0 && s[0].T <= _time) shot = s;
         if (shot.Count == 0) return;

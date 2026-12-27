@@ -95,7 +95,7 @@ public sealed record Guide(string What, string How)
 public static class Lab
 {
     public const int Seed = 118; // (a hall of 8 x 6.5 m close to the way in takes most of it)
-    /// <summary>One on tracks and one on legs with the light arm, and one of each with a strong one.</summary>
+    /// <summary>One on tracks for each arm there is, and one on legs with the saw.</summary>
     public static readonly PlaySetup Ground = new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
     {
         Floors = 1, Target = 0, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Falls = false, Dressing = 0, Doors = 0, Salvage = 0, Kind = JobKind.Lab, Works = false,

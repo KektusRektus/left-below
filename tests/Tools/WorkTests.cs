@@ -233,7 +233,10 @@ public class WorkTests(ITestOutputHelper o)
     [InlineData("flamer loading", 0, 0.12)]
     public void The_lab_has_one_of_each_and_puts_it_back(string kind, int unit, double gap)
     {
-        var run = new Expedition(Lab.Ground);
+        // (one on legs with the light arm in place of the second)
+        Crew[] team = Lab.Ground.Team.ToArray();
+        team[1] = new Crew(UnitKind.Quadruped, Pack.Of("camera", "microphone", "arm"));
+        var run = new Expedition(Lab.Ground.With(team));
         Site site = run.At(0);
         WorkPiece p = site.World.Works.Single(x => x.Service || x.Spread ? x.Name == kind : x.Kind == kind && !x.Plain);
         TeamUnit u = run.Team[unit];

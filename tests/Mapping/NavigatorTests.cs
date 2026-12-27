@@ -26,6 +26,8 @@ public abstract class NavigatorBench(ITestOutputHelper o)
         var all = new List<BaseStation>();
         foreach (TeamUnit u in x.Team)
         {
+            // (bare walls: what is asked is how it finds its way, and every other picture a hopper takes sends it another way)
+            if ((u.Robot as Hopper)?.Camera is { } eye) eye.Decor = null;
             Terrain t = u.Site.Level.Terrain;
             var b = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }, new MapBounds(t.Origin, t.Size));
             if (u.Robot is WalkerRobot w) (b.Reach, b.Stands) = (0.5 * MathUtil.Hypot(w.Params.Chassis.BodySize.X, w.Params.Chassis.BodySize.Y) + 0.12, w.Params.Chassis.RideHeight);

@@ -62,6 +62,8 @@ public partial class TerminalView : Control
     private double _stalkedUntil = -1;
 
     private LevelDebugView _level = null!;
+    /// <summary>The bunker the units are in.</summary>
+    public LevelDebugView Level => _level;
     private PhotoMonitor _photos = null!;
     private ModuleBay _bay = null!;
     private DebugPanel _debug = null!;

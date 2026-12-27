@@ -25,7 +25,7 @@ public partial class Main : Node
     private SoundBank _sounds = null!;
     private MusicDirector _music = null!;
     private AudioLevels _levels = null!;
-    private string? _lang, _untranslated;
+    private string? _lang, _untranslated, _film;
     private PlaySetup _setup = PlaySetup.Default(7) with { Pack = MainMenu.Usual };
     private Node? _screen;
     private string? _shotPath;
@@ -125,7 +125,7 @@ public partial class Main : Node
                 }
                 _setup = _setup with { Mates = mates };
             }
-            else if (a.StartsWith("--film=")) { edit = a["--film=".Length..]; start = "film"; explicitStart = true; } // see Debug.Film
+            else if (a.StartsWith("--film=")) _film = a["--film=".Length..]; // see Debug.Film
             else if (a.StartsWith("--fate=")) _setup = _setup with { Fate = System.Enum.Parse<LeftBelow.Sim.Levels.Fate>(a["--fate=".Length..], true) }; // how its garrison ended
             else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
             else if (a == "--demo-stores") _demoStores = true; // the depot opens with its shelves
@@ -146,7 +146,6 @@ public partial class Main : Node
         {
             case "play": ShowTerminal(); break;
             case "lab": ShowLab(); break;
-            case "film": Show(new Debug.Film(edit, _setup)); break;
             case "intro": ShowIntro(); break;
             case "editor": ShowEditor(edit); break;
             case "depot": OpenDepot(); break;
@@ -431,6 +430,7 @@ public partial class Main : Node
             CallDeferred(MethodName.ShowMenu);
         };
         Show(terminal);
+        if (_film is not null) AddChild(new Debug.Film(_film, terminal.Level));
     }
 
     public override void _Process(double delta)
