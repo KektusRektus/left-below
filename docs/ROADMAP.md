@@ -52,6 +52,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 - [x] Arms learn their jobs from the operator (firmware), six different insides, batteries, repairs and loading by hand, the lidar as a part (v0.17.0)
 - [x] The saw goes through every wall, the wall scanner tells a room behind from rock, bricks are quicker (v0.18.0)
 - [x] Chain saw on a slide, hammer, a rear mesh, rubble and dust; shears cut rebar traps and vines (v0.19.0)
+- [x] The saw goes through furniture, shears take legs off chairs, tables and bunks (v0.20.0)
 - [ ] Cutting furniture and machines anywhere, not only along marked lines (idea)
 - [ ] A bunker of the week with a shared seed
 - [ ] Story and ending (Patrik)

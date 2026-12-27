@@ -252,7 +252,7 @@ public sealed partial class World
         {
             Work.WorkPiece w = _works[i];
             bool lit = false;
-            if (w.Kind == "wall" && !w.Finished) foreach (WalkerRobot r in _walkers) if (r.Hand is { } h && ReferenceEquals(h.At, w)) (lit, w.Struck) = (true, w.Mirrored(r.Position) ? -1 : 1);
+            if (w.Kind is "wall" or "furniture" && !w.Finished) foreach (WalkerRobot r in _walkers) if (r.Hand is { } h && ReferenceEquals(h.At, w)) (lit, w.Struck) = (true, w.Mirrored(r.Position) ? -1 : 1);
             if (i >= _workLooks.Count) _workLooks.Add((w.Version, lit, Looks.WorkLook.Of(w, lit)));
             else if (_workLooks[i].Version != w.Version || _workLooks[i].Lit != lit) _workLooks[i] = (w.Version, lit, Looks.WorkLook.Of(w, lit));
             l.Add(_workLooks[i].Sight);

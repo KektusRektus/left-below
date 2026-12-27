@@ -315,6 +315,22 @@ public sealed class Terrain : ITerrain
         Insert(index);
     }
 
+    /// <summary>Moves a box and turns it.</summary>
+    public void PosePrim(int index, Vec3 center, Mat3 rotation)
+    {
+        Prim p = _prims[index];
+        p.Stood ??= p.Rotation;
+        var (i0, i1, j0, j1) = GridRange(p.Bounds);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                _cells[j * _gridN + i].Remove(index);
+        (p.Center, p.Rotation) = (center, rotation);
+        Insert(index);
+    }
+
+    /// <summary>What was put into the rooms as one thing.</summary>
+    public List<Furnishing> Furnishings { get; } = new();
+
     private List<int> CellList(double x, double y)
     {
         int i = (int)Math.Floor(x - Origin), j = (int)Math.Floor(y - Origin);

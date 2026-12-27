@@ -170,6 +170,12 @@ public static class WorkLook
         {
             Vec3 at = j.At + way * (i + 0.5);
             double c = j.Cut[i], wide = weld ? 0.004 : 0.007;
+            if (j.On is { } on)
+            {
+                // (on whatever there is behind the line, however far)
+                if (double.IsNaN(on[i])) continue;
+                at -= j.Out * (on[i] - 0.0015);
+            }
             if (c > 0.02)
             {
                 // the dust it threw out lies along it
@@ -179,7 +185,7 @@ public static class WorkLook
                 if (c > 0.9 && w.TwoSided) s.AddStrip(w.World(at with { Y = -at.Y } - j.Out * 0.001), half, w.Turn, Dark);
             }
             else if (lit && !weld && !w.Barred(j, i)) // (it goes out where there is steel)
-                foreach (int side in new[] { 1, -1 })
+                foreach (int side in w.TwoSided ? new[] { 1, -1 } : new[] { 1 })
                     s.AddStrip(w.World(new Vec3(at.X, side * (at.Y + 0.001), at.Z)), flat ? new Vec3(piece * 0.7, 0.002, 0.004) : new Vec3(0.004, 0.002, piece * 0.7), w.Turn, Line);
         }
     }

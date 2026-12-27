@@ -87,6 +87,46 @@ public sealed partial class Mission
     }
     private readonly List<string> _benchNames = new();
 
+    /// <summary>Furniture to cut up: what a saw gets through, and what has legs for shears.</summary>
+    private static readonly FurnitureKind[] Pieces = { Furniture.Wardrobe, Furniture.Bunk, Furniture.Chair, Furniture.Table };
+    private readonly List<(int Index, string Name)> _pieces = new();
+    private bool[] _cutUp = Array.Empty<bool>();
+    private double[] _cutAt = Array.Empty<double>();
+
+    private void SetUpPieces(BunkerLevel level, bool[] walk, List<Vec2> taken)
+    {
+        for (int i = 0; i < Pieces.Length; i++)
+        {
+            FurnitureKind k = Pieces[i];
+            if (Free(level, walk, taken, 11, Math.Max(k.Width, k.Depth) / 2 + 0.15, Math.Max(k.Width, k.Depth) / 2 + 1.25, false) is not { } at) continue;
+            taken.Add(at);
+            var middle = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y));
+            double yaw = Math.Round(MissionProps.Front(_terrain, middle, 0.8 + 1.1 * i) / (Math.PI / 2)) * (Math.PI / 2);
+            Mat3 turn = Mat3.FromYawPitchRoll(yaw, 0, 0);
+            Vec3 back = middle - turn * new Vec3(0, k.Depth / 2, 0);
+            int first = _terrain.Prims.Count;
+            k.Build(new Stand(_terrain, new Rng(2), back + new Vec3(0, 0, 0.008), turn));
+            _pieces.Add((_terrain.Furnishings.Count, k.Name));
+            _terrain.Furnishings.Add(new Furnishing(k.Name, first, _terrain.Prims.Count - first, back, yaw, Array.Empty<int>()));
+        }
+        (_cutUp, _cutAt) = (new bool[_pieces.Count], new double[_pieces.Count]);
+    }
+
+    /// <summary>What was cut up stands there again once nobody is near.</summary>
+    private void MindPieces(World world)
+    {
+        for (int i = 0; i < _pieces.Count; i++)
+        {
+            bool cut = world.Cut(_pieces[i].Index), near = false;
+            if (!cut) { (_cutUp[i], _cutAt[i]) = (false, world.Time); continue; }
+            _cutUp[i] = true;
+            Vec3 at = _terrain.Furnishings[_pieces[i].Index].At;
+            foreach (Robots.IRobot r in world.Units) near |= (r.Position - at).Length < 2.2;
+            if (near) _cutAt[i] = world.Time;
+            else if (world.Time > _cutAt[i] + 4) world.Rebuild(_pieces[i].Index);
+        }
+    }
+
     /// <summary>Three bars out of the piece of wall, one with a lump of concrete on it.</summary>
     private Work.WorkPiece Bars(Func<double, double, double, Vec3> on)
     {
@@ -115,6 +155,7 @@ public sealed partial class Mission
     /// <summary>Looks after the bench: takes the time, and puts back what is done.</summary>
     internal void Mind(World world)
     {
+        MindPieces(world);
         for (int i = 0; i < _bench.Count; i++)
         {
             Work.WorkPiece w = _bench[i];
@@ -152,6 +193,7 @@ public sealed partial class Mission
             Switches.Add(new Switch(foot, s.Name, MissionProps.Breaker(_terrain, foot, yaw, s.Lever, turned: true)));
         }
         SetUpBench(level, walk, taken);
+        SetUpPieces(level, walk, taken);
     }
 
     /// <summary>The nearest free place to the way in, with room to drive round.</summary>
@@ -194,6 +236,7 @@ public sealed partial class Mission
             l.Add(new Objective($"Breaker {i + 1}: {Stations[i].Name}", Switches[i].On, Switches[i].On ? 1 : 0,
                 _lab[i] is { } b ? $"{b.Fastest:F1} s · noise {b.Quietest * 100:F0} %" : "open"));
         for (int i = 0; i < _bench.Count; i++) l.Add(new Objective(char.ToUpperInvariant(_benchNames[i][0]) + _benchNames[i][1..], _bench[i].Finished, _bench[i].Count is { Of: > 0 } c ? (double)c.Done / c.Of : 0, BestOf(i) is { } b ? $"{b:F1} s" : $"{_bench[i].Count.Done}/{_bench[i].Count.Of}"));
+        for (int i = 0; i < _pieces.Count; i++) l.Add(new Objective(char.ToUpperInvariant(_pieces[i].Name[0]) + _pieces[i].Name[1..], _cutUp[i], _cutUp[i] ? 1 : 0, _cutUp[i] ? "cut up" : ""));
         return l;
     }
 }

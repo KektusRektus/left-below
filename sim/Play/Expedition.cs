@@ -342,6 +342,7 @@ public sealed partial class Expedition
         Work.WorkPiece? piece = world.WorkBefore(w, near + 0.35);
         // (a saw works on the wall it stands before, not on something further along it)
         if (w.Hand is null && world.WallBefore(w) is { } wall && (piece is null || MathUtil.Hypot(piece.At.X - w.Position.X, piece.At.Y - w.Position.Y) > (wall.At with { Z = w.Position.Z } - w.Position).Length + 0.35)) piece = world.StartOn(w);
+        if (w.Hand is null && (piece is null || (piece.Nearest(w.Position) - w.Position).Length > 0.7)) piece = world.StartOnFurniture(w, true) ?? piece;
         if (piece is not null) to = piece.Nearest(w.Position);
         return world.Lead(w, to);
     }
@@ -359,6 +360,13 @@ public sealed partial class Expedition
             if (scans && wall.Blind) return "concrete wall, solid rock behind";
             (name, kind) = (scans ? $"concrete wall, {wall.Thick * 100:F0} cm" : "concrete wall", "wall");
         }
+        else if (u.Site.World.FurnitureBefore(w) is { } f)
+        {
+            if (f.TooDeep) return $"{f.Name}: too deep from this side";
+            if (f.TooClose) return $"{f.Name}: too close for the saw, back off";
+            (name, kind) = (f.Name, "furniture");
+        }
+        else if (u.Site.World.DangerBefore(w) is { } danger) return $"{danger}: do not cut";
         else return u.Site.World.AtWall(w) ? "wall: 1 m of it must be clear" : null;
         return Untaught(kind) is { } still ? $"{name}, practice {Math.Min(still.Done, still.Of)}/{still.Of}" : name;
     }

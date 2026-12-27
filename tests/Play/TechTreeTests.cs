@@ -41,7 +41,7 @@ public class TechTreeTests(ITestOutputHelper o)
                 foreach (Tech t in TechTree.All) if (c.Open(t)) { c = c.Unlock(t)!; more = true; }
             }
             o.WriteLine($"> {c.Techs.Count} of {TechTree.All.Count}, {1e6 - c.Scrap:F0} scrap");
-            if (pass == 0) Assert.Equal(TechTree.Hidden.Append("saw").Append("fw-wall").Append("fw-bars").OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
+            if (pass == 0) Assert.Equal(TechTree.Hidden.Append("saw").Append("fw-wall").Append("fw-bars").Append("fw-furniture").OrderBy(x => x), TechTree.All.Where(t => !c.Has(t.Id)).Select(t => t.Id).OrderBy(x => x));
             c = c with { Plans = TechTree.Hidden };
         }
         Assert.Equal(TechTree.All.Count, c.Techs.Count);

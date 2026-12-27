@@ -408,7 +408,9 @@ public sealed partial class GuidedHand
             if (j.Free)
             {
                 Vec3 d = j.Path[^1] - j.Path[0], q = j.Path[0] + d * Math.Clamp(Vec3.Dot(l - j.Path[0], d) / Vec3.Dot(d, d), 0, 1);
-                if ((q - l).Length < best) (best, on, at) = ((q - l).Length, j, q);
+                // (round something thick they close from further off)
+                double far = (q - l).Length - (j.Radius > 0.01 ? j.Radius : 0);
+                if (far < best) (best, on, at) = (far, j, q);
                 continue;
             }
             // a cable anywhere along it but its very ends
@@ -421,7 +423,7 @@ public sealed partial class GuidedHand
         }
         if (on is null) return Vec3.Zero;
         touching = true;
-        if (on.Free) inside = w; // (it is between the blades)
+        if (on.Free) (inside, on.Bitten) = (w, at); // (it is between the blades)
         Vec3 f = (at - l) * 500 - v * 6;
         if (f.Length > 6) f *= 6 / f.Length;
         if (slow)

@@ -525,7 +525,7 @@ public sealed class BunkerDresser
             if (_stands is { } there && cells.Exists(k => there[k])) continue;
             int first = _ter.Prims.Count;
             if (Try(() => kind.Build(new Stand(_ter, _rng, new Vec3(back.X, back.Y, 0.008), Mat3.FromYawPitchRoll(yaw, 0, 0)))) is not { } taken) continue;
-            if (kind.Tall) CloseTo(taken);
+            List<int> shut = kind.Tall ? CloseTo(taken) : new();
             // (a table in a bunk goes again, and nothing else notices: the numbers drawn and the ways stay as they were)
             if (Through(first))
             {
@@ -533,19 +533,26 @@ public sealed class BunkerDresser
                 if (_stands is not null) continue;
             }
             for (int k = first; k < _ter.Prims.Count; k++) _pieces.Add(_ter.Prims[k]);
+            _ter.Furnishings.Add(new Furnishing(kind.Name, first, _ter.Prims.Count - first, new Vec3(back.X, back.Y, 0), yaw, shut.ToArray()));
             if (_stands is not null) for (int k = first; k < _ter.Prims.Count; k++) Stands(_ter.Prims[k]);
             return;
         }
     }
 
     /// <summary>What walks on two legs goes round these cells.</summary>
-    private void CloseTo(List<int> cells)
+    /// <returns>Those that were open.</returns>
+    private List<int> CloseTo(List<int> cells)
     {
+        var shut = new List<int>();
         foreach (int k in cells)
         {
             double fx = (k % _m + 0.5) * Q / _g, fy = (k / _m + 0.5) * Q / _g;
-            if (Covered((int)fx, (int)fy)) _open[(int)fy * _n + (int)fx] = false;
+            int c = (int)fy * _n + (int)fx;
+            if (!_open[c] || !Covered((int)fx, (int)fy)) continue;
+            _open[c] = false;
+            shut.Add(c);
         }
+        return shut;
     }
 
     private bool Covered(int i, int j)

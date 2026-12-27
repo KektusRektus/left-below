@@ -24,6 +24,9 @@ public sealed partial class World
     /// <summary>How many balls of dust hang in the air.</summary>
     public int Dusty => _dust.Count;
 
+    /// <summary>Wood and sheet metal make less of it than concrete.</summary>
+    private const double OffFurniture = 0.45;
+
     private void StepDust()
     {
         if (Time - _dustClock < DustEvery) return;
@@ -31,8 +34,8 @@ public sealed partial class World
         _dust.RemoveAll(d => Time > d.Born + d.Life);
         foreach (WalkerRobot w in _walkers)
         {
-            if (w.Hand is { Cutting: > 0.2, Tool: HandTool.Saw or HandTool.Hammer } h) Raise(h.CutAt, w.Position, 0.42 + 0.4 * h.Cutting);
-            else if (w.ArmJob is { At: { } at } j && j.ToolAt(Time) is HandTool.Saw or HandTool.Hammer && (Time - j.Started) % 7 < 5.5) Raise(at, w.Position, 0.6);
+            if (w.Hand is { Cutting: > 0.2, Tool: HandTool.Saw or HandTool.Hammer } h) Raise(h.CutAt, w.Position, (0.42 + 0.4 * h.Cutting) * (h.At?.Carving is null ? 1 : OffFurniture));
+            else if (w.ArmJob is { At: { } at } j && j.ToolAt(Time) is HandTool.Saw or HandTool.Hammer && (Time - j.Started) % 7 < 5.5) Raise(at, w.Position, 0.6 * (j.Index >= 0 && j.Index < _works.Count && j.Task == ArmTask.Demolish && _works[j.Index].Carving is not null ? OffFurniture : 1));
         }
     }
 

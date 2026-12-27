@@ -47,6 +47,9 @@ public partial class LevelDebugView : Node3D
         public int Prims;
         /// <summary>The walls of the building, and which piece of the terrain each one is: a saw changes them.</summary>
         public readonly List<(int Index, MeshInstance3D Node, Prim Was)> Walls = new();
+        /// <summary>What was drawn for each piece of the terrain, and how much of what was cut up since may move now.</summary>
+        public MeshInstance3D?[] Nodes = System.Array.Empty<MeshInstance3D?>();
+        public int Uprooted;
         /// <summary>The one map of the floor, from every unit on it.</summary>
         public readonly SiteMapView Cloud = new(new LeftBelow.Base.SiteMap());
         /// <summary>Its closed places.</summary>
@@ -188,11 +191,14 @@ public partial class LevelDebugView : Node3D
         // what an arm has put down since, what came down from the ceiling
         foreach (Storey f in _storeys)
         {
+            // (furniture a saw got at falls apart)
+            for (; f.Uprooted < f.Site.World.Uprooted.Count; f.Uprooted++)
+                if (f.Site.World.Uprooted[f.Uprooted] is var up && up < f.Nodes.Length && f.Nodes[up] is { } node) f.Loose.Add((node, f.Site.Level.Terrain.Prims[up]));
             if (f.Prims < f.Site.Level.Terrain.Prims.Count) Recut(f);
             for (; f.Prims < f.Site.Level.Terrain.Prims.Count; f.Prims++)
             {
                 Prim p = f.Site.Level.Terrain.Prims[f.Prims];
-                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall") || BuildPrim(p) is not { } put) continue;
+                if (p.Kind is not ("salvage" or "rubble" or "rebar" or "liana" or "wall" or "furniture" or "scrap") || BuildPrim(p) is not { } put) continue;
                 f.Root.AddChild(TrueLayer.Put(put));
                 f.Loose.Add((put, p));
                 f.Truth.Add(put);
@@ -206,7 +212,8 @@ public partial class LevelDebugView : Node3D
             {
                 node.Position = SimConvert.ToGodot(prim.Center);
                 // (the levers of the breakers turn, and what is cut off falls on its side)
-                if (prim is { Kind: "breaker" or "rebar" or "liana", Type: PrimType.Cylinder }) node.Basis = new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
+                if (prim.Turns || prim is { Kind: "breaker" or "rebar" or "liana" or "scrap", Type: PrimType.Cylinder })
+                    node.Basis = prim.Type == PrimType.Box ? SimConvert.ToGodot(prim.Rotation) : new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
             }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;
         foreach (Storey f in _storeys)
@@ -577,12 +584,14 @@ public partial class LevelDebugView : Node3D
         f.Root.AddChild(TrueLayer.Put(field));
         f.Truth.Add(field);
         f.Prims = level.Terrain.Prims.Count;
+        f.Nodes = new MeshInstance3D?[f.Prims];
         for (int i = 0; i < level.Terrain.Prims.Count; i++)
         {
             Prim p = level.Terrain.Prims[i];
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             f.Root.AddChild(TrueLayer.Put(mi));
+            f.Nodes[i] = mi;
             if (p.Kind == "wall") f.Walls.Add((i, mi, p));
             if (p.Kind is "door" or "salvage" or "barricade" or "prop" or "breaker" or "duct" or "rebar" or "liana") f.Loose.Add((mi, p));
             if (p.Kind == "ceiling") f.Ceiling.Add(mi);

@@ -71,6 +71,13 @@ public sealed class Joint
 
     /// <summary>A line: how deep each piece of it is cut, 0..1 of <see cref="Deep"/>.</summary>
     public double[] Cut { get; init; } = Array.Empty<double>();
+    /// <summary>A line on furniture: how far behind the line there is anything there [m] (NaN: nothing). Null: it is on a flat face.</summary>
+    public double[]? On { get; init; }
+    /// <summary>A thin part of furniture: which one, and where blades have closed on it.</summary>
+    internal int Shard { get; init; } = -1;
+    internal Vec3 Bitten { get; set; }
+    /// <summary>What comes of it was seen to.</summary>
+    internal bool Seen { get; set; }
     /// <summary>A screw, a cable, a bar: how far it is, 0..1.</summary>
     public double Progress { get; internal set; }
     public bool Done { get; internal set; }
@@ -254,6 +261,18 @@ public sealed class WorkPiece
     /// <summary>There is nothing but rock behind it: the first slit that is through shows that.</summary>
     public bool Blind { get; init; }
 
+    /// <summary>Furniture: what it is made of, whether there are lines for a saw on it, and what comes out inside them (in its frame).</summary>
+    internal Carving? Carving { get; init; }
+    public bool Lined { get; init; }
+    internal (Vec3 Middle, Vec3 Half)? Window { get; init; }
+    internal double LaidAt { get; set; }
+    /// <summary>What was inside the lines is out.</summary>
+    public bool Through { get; internal set; }
+    /// <summary>There is more of it than one cut goes through.</summary>
+    internal bool Behind { get; init; }
+    /// <summary>What to tell whoever cut furniture.</summary>
+    internal string CameOf => !Through && !(Lined && Automatic) ? "Cut up" : Behind ? "Cut through. More of it behind" : "Cut through. Way open";
+
     public Vec3 Middle => At + Turn * Centre;
     /// <summary>Counts up whenever something of it changes its look.</summary>
     public int Version { get; internal set; }
@@ -297,6 +316,7 @@ public sealed class WorkPiece
     /// <summary>A prim of its rods, whole or in pieces.</summary>
     internal bool Owns(int prim)
     {
+        if (Carving is { } c && c.Owns(prim)) return true;
         foreach (Rod r in Rods)
         {
             if (Array.IndexOf(r.Prims, prim) >= 0) return true;
@@ -436,7 +456,8 @@ public sealed class WorkPiece
         get
         {
             int done = 0, of = 0;
-            foreach (Joint j in Joints) { of++; if (j.Done) done++; }
+            // (with lines on it, legs are only there for who wants them off)
+            foreach (Joint j in Joints) { if (Lined && !j.Line && !j.Done) continue; of++; if (j.Done) done++; }
             foreach (WorkPart p in Parts)
             {
                 if (p.Role is PartRole.Block or PartRole.Bystander or PartRole.Mesh) continue;
@@ -493,6 +514,7 @@ public sealed class WorkPiece
     {
         foreach (WorkPart p in Parts) if (!Settled(p)) return false;
         if (Spread) foreach (Joint j in Joints) if (!j.Done) return false;
+        if (Carving is not null) foreach (Joint j in Joints) if (!j.Done && (j.Line || !Lined)) return false;
         return true;
     }
 

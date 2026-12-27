@@ -99,7 +99,7 @@ public sealed partial class World
     private bool Hollow(Vec3 p)
     {
         if (_site is not { } level) return !Terrain.SolidAt(p with { Z = 0.3 });
-        return level.IsOpen(p.X, p.Y) || Chamber(CellAt(level, p)) is not null;
+        return level.IsOpen(p.X, p.Y) || Chamber(CellAt(level, p)) is not null || Behindhand(CellAt(level, p));
     }
 
     private static int CellAt(BunkerLevel l, Vec3 p) => (int)Math.Floor((p.Y - l.Terrain.Origin) / l.OpenCell) * l.OpenN + (int)Math.Floor((p.X - l.Terrain.Origin) / l.OpenCell);

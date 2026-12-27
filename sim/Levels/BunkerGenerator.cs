@@ -195,6 +195,7 @@ public sealed class BunkerLevel
 
     private Vec3[]? _homes;
     private bool[]? _openThen;
+    private int _furnishings;
 
     /// <summary>Remembers the level as generated.</summary>
     public BunkerLevel Keep()
@@ -202,6 +203,7 @@ public sealed class BunkerLevel
         _homes = new Vec3[Terrain.Prims.Count];
         for (int i = 0; i < _homes.Length; i++) _homes[i] = Terrain.Prims[i].Center;
         _openThen = (bool[])Open.Clone();
+        _furnishings = Terrain.Furnishings.Count;
         return this;
     }
 
@@ -209,7 +211,14 @@ public sealed class BunkerLevel
     public void Restore()
     {
         if (_homes is null) return;
-        for (int i = 0; i < _homes.Length; i++) if (Terrain.Prims[i].Center != _homes[i]) Terrain.MovePrim(i, _homes[i]);
+        for (int i = 0; i < _homes.Length; i++)
+        {
+            Prim p = Terrain.Prims[i];
+            if (p.Stood is { } was) (p.Rotation, p.Axis) = (was, p.Type == PrimType.Box ? p.Axis : was * Vec3.UnitZ);
+            if (p.Center != _homes[i] || p.Stood is not null) Terrain.MovePrim(i, _homes[i]);
+            p.Stood = null;
+        }
+        if (Terrain.Furnishings.Count > _furnishings) Terrain.Furnishings.RemoveRange(_furnishings, Terrain.Furnishings.Count - _furnishings);
         // (what a run put there is of no other run)
         for (int i = _homes.Length; i < Terrain.Prims.Count; i++) Terrain.MovePrim(i, Terrain.Prims[i].Center with { Z = -12 });
         _openThen!.CopyTo(Open, 0);

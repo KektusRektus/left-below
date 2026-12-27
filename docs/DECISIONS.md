@@ -299,3 +299,7 @@
 | 2026-12-27 | How the block comes out | It falls when the lines are done / **a hammer on 3 to 4 marked places, seeded by the place of the wall** | Patrik's idea. Without the bars it holds together until it is broken |
 | 2026-12-27 | Rubble | Pictures only / **solid lumps for everybody, 58 cm in the middle free** | Whoever cut the way must get through it |
 | 2026-12-27 | Traps and vines | A tool of their own / **the shears (vines: cutters as well), two cuts for a bar, one for a vine** | Patrik's wish. A trap was only something to go round until now |
+| 2026-12-27 | Furniture in the way behind a sawn wall | Keep it clear of walls / push it aside / **the saw cuts a passage through it** | Patrik: it is frustrating to get through and meet a wardrobe, with a saw on the arm |
+| 2026-12-27 | How furniture comes apart | Swap in a broken model / full rigid bodies / **boxes that touch: a cut takes some away, what is not held any more falls** | Works for every kind without a model of its own, is the same on every run, and is saved as the list of cuts |
+| 2026-12-27 | Thin parts | Only marked ones / **everything thinner than 5 cm across can be snipped where the shears are** | Patrik's wish: the leg of a chair or of a bed |
+| 2026-12-27 | What must not be cut | Everything can / **gas bottles and ammunition cannot** | No surprise explosion from a tool that is there to clear the way |

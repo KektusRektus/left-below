@@ -24,8 +24,8 @@ public readonly record struct Aabb(double X0, double Y0, double Z0, double X1, d
 
 /// <summary>
 /// A solid (or porous) 3D primitive in the level: walls, crates, barrels, pipes... Reference: the objects in
-/// <c>Terrain.prims</c>. After creation only the centre can change (<see cref="Terrain.MovePrim"/>), and the way a cylinder
-/// points (<see cref="Terrain.TurnPrim"/>).
+/// <c>Terrain.prims</c>. After creation only the centre can change (<see cref="Terrain.MovePrim"/>), the way a cylinder
+/// points (<see cref="Terrain.TurnPrim"/>) and how a box that falls is turned (<see cref="Terrain.PosePrim"/>).
 /// </summary>
 public sealed class Prim
 {
@@ -38,7 +38,10 @@ public sealed class Prim
     /// <summary>Box: half extents along its local axes [m].</summary>
     public Vec3 HalfExtents { get; init; }
     /// <summary>Box: rotation local -> world.</summary>
-    public Mat3 Rotation { get; init; } = Mat3.Identity;
+    public Mat3 Rotation { get; internal set; } = Mat3.Identity;
+    /// <summary>It was turned since it was put there (<see cref="Terrain.PosePrim"/>), and how it stood then.</summary>
+    public bool Turns => Stood is not null;
+    internal Mat3? Stood { get; set; }
 
     /// <summary>Cylinder/ring: unit axis.</summary>
     public Vec3 Axis { get; internal set; }

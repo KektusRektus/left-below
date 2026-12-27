@@ -49,7 +49,7 @@ public sealed partial class World
         double yaw = w.Attitude.Yaw;
         foreach (WorkPiece p in _works)
         {
-            if (p.Finished) continue;
+            if (p.Finished || p.Carving is not null) continue; // (furniture is laid out for each unit anew)
             Vec3 d = p.Nearest(nose) - nose;
             double far = MathUtil.Hypot(d.X, d.Y), off = Math.IEEERemainder(Math.Atan2(d.Y, d.X) - yaw, Math.Tau);
             if (far > near || far > 0.2 && Math.Abs(off) > 1.9) continue;
@@ -140,6 +140,7 @@ public sealed partial class World
             w.Version++;
         }
         StepServices();
+        StepFurniture(dt);
         foreach (WorkPiece w in _works)
         {
             if (!w.Finished) foreach (WorkPart p in w.Parts) if (p.State == PartState.Seated && p.Role is PartRole.Block or PartRole.Mesh && w.Clear(p.Behind) && w.Loose(p)) Release(w, p);
@@ -151,6 +152,7 @@ public sealed partial class World
         if (Time - _coreClock < 0.5) return;
         _coreClock = Time;
         Unmark();
+        ForgetFurniture();
         for (int i = 0; i < _things.Count; i++) if (_things[i].Dead && _cored.Add(_things[i])) DropCore(_things[i], i);
     }
 
@@ -327,7 +329,7 @@ public sealed partial class World
         foreach (WalkerRobot r in _walkers)
             if (r.Hand is not null && (r.Position - w.At).Length < 1.6)
             {
-                r.ArmReport = w.Kind switch { "circuit" => "Circuit closed. Door opening", "wall" => "Wall open", TrapKinds.Bars => "Rebar trap cut away", TrapKinds.Vines => "Vines down. Way clear", _ => r.ArmReport };
+                r.ArmReport = w.Kind switch { "circuit" => "Circuit closed. Door opening", "wall" => "Wall open", "furniture" => w.CameOf, TrapKinds.Bars => "Rebar trap cut away", TrapKinds.Vines => "Vines down. Way clear", _ => r.ArmReport };
                 if (!byHand) continue;
                 byHand = false;
                 if (ByHand?.Invoke(w.Kind) is { } said) r.ArmReport = said;
@@ -435,7 +437,7 @@ public sealed partial class World
         if (w.Finished || w.Service || w.Kind is "letter" or "cabinet") return null; // (those are read)
         foreach (Joint j in w.Joints) if (!arm.Has(j.With(arm.Has))) return null;
         if (w.Spread) return ArmTask.Clear;
-        if (w.Kind == "wall") return ArmTask.Demolish;
+        if (w.Kind is "wall" or "furniture") return ArmTask.Demolish;
         if (!arm.Has(HandTool.Gripper)) return null;
         return w.Kind == "circuit" ? ArmTask.Rewire : ArmTask.Dismantle;
     }
@@ -460,7 +462,7 @@ public sealed partial class World
             return Math.Max(4, (w.Fell ? w.BackTime : w.AutoTime) * (1 - did / Math.Max(1, all)));
         }
         var (_, of) = w.Count;
-        foreach (Joint j in w.Joints) did += j.Share;
+        foreach (Joint j in w.Joints) if (!w.Lined || j.Line) did += j.Share;
         foreach (WorkPart p in w.Parts) if (p.Role is not (PartRole.Block or PartRole.Bystander) && (p.Off || p.State == PartState.Plugged)) did++;
         return w.AutoTime * Math.Max(0.15, 1 - did / Math.Max(1, of));
     }
@@ -475,7 +477,7 @@ public sealed partial class World
         double all = 0;
         foreach (Joint j in w.Joints)
         {
-            if (j.Done || w.Plain && j.Behind >= 0 != w.Fell) continue;
+            if (j.Done || w.Plain && j.Behind >= 0 != w.Fell || w.Lined && !j.Line) continue;
             all += Weight(j);
             if (l.Count > 0 && l[^1].Item1 == j.Tool) l[^1] = (j.Tool, all); else l.Add((j.Tool, all));
         }
@@ -537,8 +539,8 @@ public sealed partial class World
             by.ArmReport = "ARM: done";
             return;
         }
-        foreach (Joint j in w.Joints) { (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
-        by.ArmReport = w.Kind switch { "wall" => "Wall open", "circuit" => "Circuit closed. Door opening", _ => $"ARM: {w.Name} dismantled" };
+        foreach (Joint j in w.Joints) { if (w.Lined && !j.Line) continue; (j.Done, j.Progress) = (true, 1); Array.Fill(j.Cut, 1); }
+        by.ArmReport = w.Kind switch { "wall" => "Wall open", "furniture" => w.CameOf, "circuit" => "Circuit closed. Door opening", _ => $"ARM: {w.Name} dismantled" };
         foreach (WorkPart p in w.Parts)
         {
             if (p.State != PartState.Seated || p.Role is PartRole.Block or PartRole.Bystander) continue;
@@ -559,6 +561,7 @@ public sealed partial class World
     {
         var l = new List<WorkState>();
         KeepCuts(l);
+        KeepFurniture(l);
         foreach (var (_, s) in _cores) l.Add(new WorkState(s.Key + ":" + s.Kind, new[] { s.At.X, s.At.Y, s.At.Z, s.Yaw, s.Seed })); // (first where it is, then how far)
         foreach (WorkPiece w in _works) if (w.Key.Length > 0 && w.Touched) l.Add(new WorkState(w.Key, w.Keep()));
         return l;
@@ -568,7 +571,7 @@ public sealed partial class World
     {
         foreach (WorkState s in l)
         {
-            if (RecallCut(s)) continue;
+            if (RecallFurniture(s) || RecallCut(s)) continue;
             if (s.Key.Split(':') is [var key, var kind] && s.Did.Count == 5)
             {
                 var spec = new WorkSpec($"old{key}", kind, new Vec3(s.Did[0], s.Did[1], s.Did[2]), s.Did[3], (int)s.Did[4], 1, 0, Array.Empty<int>());
