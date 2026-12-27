@@ -329,12 +329,12 @@ public class FurnitureCutTests(ITestOutputHelper o)
                     // (as straight as it goes)
                     Vec3 stood = w.Position;
                     w.Input.Velocity = new Vec2(0.15, 0);
-                    world.Run(7);
+                    world.Run(12); // (as long as it took before: it is slow in there)
                     w.Input.Velocity = new Vec2(0, 0);
                     world.Run(1);
                     o.WriteLine($"> then {(w.Position - stood).Length:F2} m on, {w.Drive.Status}");
-                    if ((w.Position - stood).Length > 0.6) break;
-                    Assert.True(cuts < 5, $"{w.Drive.Status}, {world.PropBefore(w)}");
+                    if ((w.Position - stood).Length > 0.7) break;
+                    Assert.True(cuts < 3, $"{w.Drive.Status}, {world.PropBefore(w)}");
                 }
                 w.Input.Velocity = new Vec2(0.15, 0);
                 world.Run(5);

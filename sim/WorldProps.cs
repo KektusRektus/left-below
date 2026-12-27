@@ -836,7 +836,7 @@ public sealed partial class World
     /// <param name="force">[N].</param>
     private void Lean(int prim, Vec3 at, Vec3 force, double dt)
     {
-        if (prim < 0 || _ground!.Prims[prim].Body is not { Fixed: false } b || force.Length < 1) return;
+        if (prim < 0 || _ground is not { } t || t.Prims[prim].Body is not { Fixed: false } b || force.Length < 1) return;
         // (what is heavy does not even notice)
         if (b.Still && force.Length < 0.2 * Tumble.G * b.Mass) return;
         Tumble.Wake(b);
