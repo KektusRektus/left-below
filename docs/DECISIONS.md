@@ -303,3 +303,5 @@
 | 2026-12-27 | How furniture comes apart | Swap in a broken model / full rigid bodies / **boxes that touch: a cut takes some away, what is not held any more falls** | Works for every kind without a model of its own, is the same on every run, and is saved as the list of cuts |
 | 2026-12-27 | Thin parts | Only marked ones / **everything thinner than 5 cm across can be snipped where the shears are** | Patrik's wish: the leg of a chair or of a bed |
 | 2026-12-27 | What must not be cut | Everything can / **gas bottles and ammunition cannot** | No surprise explosion from a tool that is there to clear the way |
+| 2026-12-27 | Something else to work on right before furniture (a trap) | The nearer one counts / **other work comes first when it is as near, and shears take what is between them** | Leading the shears to a bar must never cut a chair behind it |
+| 2026-12-27 | The hall of the test lab | Seed 23 / **seed 118, a hall of 8 x 6.5 m** | Past the edge of the map a place was looked for in the wrong row: a third of the stands were in the rock |

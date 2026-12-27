@@ -94,7 +94,7 @@ public sealed record Guide(string What, string How)
 /// nothing is won or lost.</summary>
 public static class Lab
 {
-    public const int Seed = 23; // (its entrance hall has room for all of it)
+    public const int Seed = 118; // (a hall of 8 x 6.5 m close to the way in takes most of it)
     /// <summary>One on tracks and one on legs with the light arm, and one of each with a strong one.</summary>
     public static readonly PlaySetup Ground = new PlaySetup(Seed, Difficulty.Empty, DebrisLevel.Light, BunkerSize.Small)
     {

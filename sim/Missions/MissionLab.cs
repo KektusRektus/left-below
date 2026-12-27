@@ -89,7 +89,7 @@ public sealed partial class Mission
 
     /// <summary>Furniture to cut up: what a saw gets through, and what has legs for shears.</summary>
     private static readonly FurnitureKind[] Pieces = { Furniture.Wardrobe, Furniture.Bunk, Furniture.Chair, Furniture.Table };
-    private readonly List<(int Index, string Name)> _pieces = new();
+    private readonly List<(int Index, string Name, Vec3 Middle, double Wide)> _pieces = new();
     private bool[] _cutUp = Array.Empty<bool>();
     private double[] _cutAt = Array.Empty<double>();
 
@@ -101,12 +101,20 @@ public sealed partial class Mission
             if (Free(level, walk, taken, 11, Math.Max(k.Width, k.Depth) / 2 + 0.15, Math.Max(k.Width, k.Depth) / 2 + 1.25, false) is not { } at) continue;
             taken.Add(at);
             var middle = new Vec3(at.X, at.Y, _terrain.Height(at.X, at.Y));
-            double yaw = Math.Round(MissionProps.Front(_terrain, middle, 0.8 + 1.1 * i) / (Math.PI / 2)) * (Math.PI / 2);
+            // its front to where there is most room for a unit
+            double yaw = 0, most = -1;
+            for (int q = 0; q < 4; q++)
+            {
+                double a = q * Math.PI / 2, free = 9;
+                Vec3 way = Mat3.FromYawPitchRoll(a, 0, 0) * Vec3.UnitY, side = new(way.Y, -way.X, 0);
+                foreach (double u in new[] { -0.3, 0, 0.3 }) free = Math.Min(free, _terrain.RayAll(middle + side * u + new Vec3(0, 0, 0.35), way, 4, null)?.T ?? 4);
+                if (free > most + 0.05) (most, yaw) = (free, a);
+            }
             Mat3 turn = Mat3.FromYawPitchRoll(yaw, 0, 0);
             Vec3 back = middle - turn * new Vec3(0, k.Depth / 2, 0);
             int first = _terrain.Prims.Count;
             k.Build(new Stand(_terrain, new Rng(2), back + new Vec3(0, 0, 0.008), turn));
-            _pieces.Add((_terrain.Furnishings.Count, k.Name));
+            _pieces.Add((_terrain.Furnishings.Count, k.Name, middle, Math.Max(k.Width, k.Depth) / 2));
             _terrain.Furnishings.Add(new Furnishing(k.Name, first, _terrain.Prims.Count - first, back, yaw, Array.Empty<int>()));
         }
         (_cutUp, _cutAt) = (new bool[_pieces.Count], new double[_pieces.Count]);
@@ -120,8 +128,7 @@ public sealed partial class Mission
             bool cut = world.Cut(_pieces[i].Index), near = false;
             if (!cut) { (_cutUp[i], _cutAt[i]) = (false, world.Time); continue; }
             _cutUp[i] = true;
-            Vec3 at = _terrain.Furnishings[_pieces[i].Index].At;
-            foreach (Robots.IRobot r in world.Units) near |= (r.Position - at).Length < 2.2;
+            foreach (Robots.IRobot r in world.Units) near |= (r.Position - _pieces[i].Middle).Length < _pieces[i].Wide + 0.75;
             if (near) _cutAt[i] = world.Time;
             else if (world.Time > _cutAt[i] + 4) world.Rebuild(_pieces[i].Index);
         }
@@ -135,7 +142,7 @@ public sealed partial class Mission
         {
             Vec3 root = on(x, -0.16, z), end = on(x + aside, -0.16 + long_, z + 0.05);
             var prims = new List<int> { _terrain.AddCylinder((root + end) * 0.5, (end - root).Normalized(), 0.006, (end - root).Length, Materials.RustySteel, "rebar") };
-            if (z < 0.2) prims.Add(_terrain.AddChunk(root + (end - root) * 0.72, Rubble.Lump(new Rng(5), new Vec3(0.09, 0.07, 0.06), Mat3.Identity), Materials.Concrete, "rebar"));
+            if (z < 0.2) prims.Add(_terrain.AddChunk(root + (end - root) * 0.90, Rubble.Lump(new Rng(5), new Vec3(0.09, 0.07, 0.06), Mat3.Identity), Materials.Concrete, "rebar"));
             l.Add((root, end, prims.ToArray()));
         }
         return Work.TrapKinds.OfBars(_terrain, on(0, 0, 0), l);

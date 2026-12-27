@@ -406,7 +406,8 @@ public sealed partial class Mission
                 double a = k * Math.Tau / Math.Max(1, (int)(r * 12));
                 var p = new Vec2(c.X + Math.Cos(a) * r, c.Y + Math.Sin(a) * r);
                 int cell = (int)((p.Y - t.Origin) / level.OpenCell) * level.OpenN + (int)((p.X - t.Origin) / level.OpenCell);
-                bool clear = cell >= 0 && cell < level.Open.Length && walk[cell];
+                // (past the edge of the level the count of cells would go on in the next row)
+                bool clear = p.X > t.Origin && p.Y > t.Origin && p.X < t.Origin + t.Size && p.Y < t.Origin + t.Size && cell < level.Open.Length && walk[cell];
                 foreach (Remains d in level.Remains) foreach (Vec3 q in d.Points) clear &= MathUtil.Hypot(q.X - p.X, q.Y - p.Y) > half + 0.08;
                 foreach (Work.WorkSpec s in level.Works) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.4;
                 foreach (SalvageItem s in level.Salvage) clear &= MathUtil.Hypot(s.At.X - p.X, s.At.Y - p.Y) > half + 0.05;

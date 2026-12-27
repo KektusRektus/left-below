@@ -212,7 +212,7 @@ public partial class LevelDebugView : Node3D
             {
                 node.Position = SimConvert.ToGodot(prim.Center);
                 // (the levers of the breakers turn, and what is cut off falls on its side)
-                if (prim.Turns || prim is { Kind: "breaker" or "rebar" or "liana" or "scrap", Type: PrimType.Cylinder })
+                if (prim.Turns || prim.Type is PrimType.Cylinder or PrimType.Ring)
                     node.Basis = prim.Type == PrimType.Box ? SimConvert.ToGodot(prim.Rotation) : new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(prim.Axis).Normalized()));
             }
         foreach (Storey f in _storeys) foreach (Node3D n in f.Live) n.Visible = f.Site.Mains;

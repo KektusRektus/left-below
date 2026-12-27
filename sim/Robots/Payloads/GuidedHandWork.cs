@@ -123,7 +123,19 @@ public sealed partial class GuidedHand
 
         At = null;
         double least = 0.30;
-        foreach (WorkPiece w in works) if (!w.Finished && Beyond(w, Tip) is var far && far < least) (least, At) = (far, w);
+        // (furniture only where there is nothing else: a trap often stands right before some)
+        foreach (WorkPiece w in works) if (!w.Finished && Beyond(w, Tip) + (w.Carving is null ? 0 : 0.10) is var far && far < least) (least, At) = (far, w);
+        // (blades close on what is between them, whatever else is about)
+        if (Tool is HandTool.Shears or HandTool.Cutters)
+        {
+            double close = double.PositiveInfinity;
+            foreach (WorkPiece w in works)
+            {
+                if (w.Finished || Beyond(w, Tip) > 0.30) continue;
+                Vec3 l = w.Local(Tip);
+                if (Between(w, Behind(w) ? l with { Y = -l.Y } : l, out double far) is not null && (far += w.Carving is null ? 0 : 0.02) < close) (close, At) = (far, w);
+            }
+        }
         if (Part is not null) At = _of;
         Face(dt, body);
         Vec3 force = Vec3.Zero;
@@ -399,8 +411,37 @@ public sealed partial class GuidedHand
     private Vec3 Close(WorkPiece w, Vec3 l, Vec3 v, double dt, ref bool touching, ref WorkPiece? inside, Action<Sound> heard)
     {
         bool slow = Tool == HandTool.Shears;
+        if (Between(w, l, out _) is not { } found) return Vec3.Zero;
+        var (on, at) = found;
+        touching = true;
+        if (on.Free) (inside, on.Bitten) = (w, at); // (it is between the blades)
+        Vec3 f = (at - l) * 500 - v * 6;
+        if (f.Length > 6) f *= 6 / f.Length;
+        if (slow)
+        {
+            if (!_wantsGrip) return f;
+            f = (at - l) * 2500 - v * 25; // it bites
+            on.Progress = Math.Max(on.Progress, Math.Min(1, Grip));
+            Say("shears", 0.5, heard);
+        }
+        if (Grip < 0.93) return f;
+        on.Progress = 1;
+        on.Done = true;
+        w.Version++;
+        if (on.Across >= 0) Break(w, on);
+        heard(new Sound(on.Kind == JointKind.Bar ? "bar_cut" : "snip", Tip, on.Kind == JointKind.Bar ? 1 : 0.25));
+        if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
+        return f;
+    }
+
+    /// <summary>What the blades have between them, and where they meet it.</summary>
+    /// <param name="l">Where they are, as the thing sees it.</param>
+    /// <param name="best">How far off [m].</param>
+    private (Joint On, Vec3 At)? Between(WorkPiece w, Vec3 l, out double best)
+    {
+        bool slow = Tool == HandTool.Shears;
         Joint? on = null;
-        double best = slow ? 0.036 : 0.020;
+        best = slow ? 0.036 : 0.020;
         Vec3 at = default;
         foreach (Joint j in w.Joints)
         {
@@ -421,26 +462,7 @@ public sealed partial class GuidedHand
                 if ((q - l).Length < best) (best, on, at) = ((q - l).Length, j, q);
             }
         }
-        if (on is null) return Vec3.Zero;
-        touching = true;
-        if (on.Free) (inside, on.Bitten) = (w, at); // (it is between the blades)
-        Vec3 f = (at - l) * 500 - v * 6;
-        if (f.Length > 6) f *= 6 / f.Length;
-        if (slow)
-        {
-            if (!_wantsGrip) return f;
-            f = (at - l) * 2500 - v * 25; // it bites
-            on.Progress = Math.Max(on.Progress, Math.Min(1, Grip));
-            Say("shears", 0.5, heard);
-        }
-        if (Grip < 0.93) return f;
-        on.Progress = 1;
-        on.Done = true;
-        w.Version++;
-        if (on.Across >= 0) Break(w, on);
-        heard(new Sound(on.Kind == JointKind.Bar ? "bar_cut" : "snip", Tip, on.Kind == JointKind.Bar ? 1 : 0.25));
-        if (w.Live(on)) Shocked?.Invoke(Tip, on.Peril);
-        return f;
+        return on is null ? null : (on, at);
     }
 
     /// <summary>With the bar goes the concrete round it that no saw got at.</summary>

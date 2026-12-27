@@ -342,9 +342,17 @@ public sealed partial class Expedition
         Work.WorkPiece? piece = world.WorkBefore(w, near + 0.35);
         // (a saw works on the wall it stands before, not on something further along it)
         if (w.Hand is null && world.WallBefore(w) is { } wall && (piece is null || MathUtil.Hypot(piece.At.X - w.Position.X, piece.At.Y - w.Position.Y) > (wall.At with { Z = w.Position.Z } - w.Position).Length + 0.35)) piece = world.StartOn(w);
-        if (w.Hand is null && (piece is null || (piece.Nearest(w.Position) - w.Position).Length > 0.7)) piece = world.StartOnFurniture(w, true) ?? piece;
+        if (w.Hand is null && FurnitureFirst(world, w, piece?.Nearest(w.Position)) is not null) piece = world.StartOnFurniture(w, true) ?? piece;
         if (piece is not null) to = piece.Nearest(w.Position);
         return world.Lead(w, to);
+    }
+
+    /// <summary>Furniture before a unit, unless something else to work on is as near.</summary>
+    private static FurnitureSpot? FurnitureFirst(World world, WalkerRobot w, Vec3? other)
+    {
+        if (world.FurnitureBefore(w) is not { } f) return null;
+        double Far(Vec3 p) => MathUtil.Hypot(p.X - w.Position.X, p.Y - w.Position.Y);
+        return other is { } o && Far(o) < Far(f.Face) + 0.10 ? null : f;
     }
 
     /// <summary>What there is before a unit for its arm to work on (null: nothing), and how far its operator has practised it.</summary>
@@ -352,19 +360,21 @@ public sealed partial class Expedition
     {
         if (u.Robot is not WalkerRobot w) return null;
         string name, kind;
-        if (u.Site.World.WorkBefore(w, 1.25) is { } p) (name, kind) = (p.Name, p.Kind);
-        else if (u.Site.World.WallBefore(w) is { } wall)
+        Work.WorkPiece? p = u.Site.World.WorkBefore(w, 1.25);
+        WallSpot? wall = p is null ? u.Site.World.WallBefore(w) : null;
+        if (FurnitureFirst(u.Site.World, w, p?.Nearest(w.Position) ?? wall?.Face) is { } f)
+        {
+            if (f.TooDeep) return $"{f.Name}: too deep from this side";
+            if (f.TooClose) return $"{f.Name}: too close for the saw, back off";
+            (name, kind) = (f.Name, "furniture");
+        }
+        else if (p is not null) (name, kind) = (p.Name, p.Kind);
+        else if (wall is not null)
         {
             // (what is behind it only its scanner knows)
             bool scans = w.Params.Loadout.Has(Robots.Payloads.InstrumentKind.WallRadar);
             if (scans && wall.Blind) return "concrete wall, solid rock behind";
             (name, kind) = (scans ? $"concrete wall, {wall.Thick * 100:F0} cm" : "concrete wall", "wall");
-        }
-        else if (u.Site.World.FurnitureBefore(w) is { } f)
-        {
-            if (f.TooDeep) return $"{f.Name}: too deep from this side";
-            if (f.TooClose) return $"{f.Name}: too close for the saw, back off";
-            (name, kind) = (f.Name, "furniture");
         }
         else if (u.Site.World.DangerBefore(w) is { } danger) return $"{danger}: do not cut";
         else return u.Site.World.AtWall(w) ? "wall: 1 m of it must be clear" : null;

@@ -376,6 +376,10 @@ public class FurnitureCutTests(ITestOutputHelper o)
         Terrain t = site.Level.Terrain;
         o.WriteLine($"> {string.Join(", ", t.Furnishings.Select(f => f.Name))}; {string.Join(", ", run.Team.Select(u => u.Name))}");
         Assert.Equal(new[] { "wardrobe", "bunk", "chair", "table" }, t.Furnishings.Select(f => f.Name));
+        // (all of the lab is inside the building)
+        Assert.All(site.Mission.Bench, p => Assert.True(site.Level.IsOpen(p.At.X, p.At.Y), $"{p.Name} {p.At}"));
+        Assert.All(t.Furnishings, f => Assert.True(site.Level.IsOpen(f.At.X, f.At.Y), $"{f.Name} {f.At}"));
+        Assert.Equal(19, site.Mission.Bench.Count);
         TeamUnit u = run.Team.First(x => x.Robot is WalkerRobot { Params.Loadout.Arm: { } a } && a.Has(HandTool.Saw));
         var w = (WalkerRobot)u.Robot;
         Vec2 home = new(w.Position.X, w.Position.Y);
@@ -394,10 +398,17 @@ public class FurnitureCutTests(ITestOutputHelper o)
                 spot = w.Position.Z < 0.6 ? site.World.FurnitureBefore(w) : null;
             }
             Assert.True(spot is { TooDeep: false } && spot.Index == i, $"{f.Name}: {spot}");
+            // (a hand's width before it)
+            double before = its.Where(p => p.Bounds.Z0 < 0.6).Max(p => new[] { p.Bounds.X0 * way.X, p.Bounds.X1 * way.X }.Max() + new[] { p.Bounds.Y0 * way.Y, p.Bounds.Y1 * way.Y }.Max()) - Vec3.Dot(f.At, way) + 0.24 + w.Params.Chassis.BodySize.X / 2;
+            w.Reset(new Vec2(f.At.X + before * way.X, f.At.Y + before * way.Y), Math.Atan2(-way.Y, -way.X));
+            site.World.Run(0.5);
+            // (what stands there is solid, and seen)
+            Assert.Contains(its, p => site.World.Terrain.SolidAt(p.Center));
             site.World.UseArm(w, site.World.ArmOptions(w).Single(x => x.What == f.Name));
             Assert.NotNull(w.ArmJob);
             site.World.Run(w.ArmJob!.Done - w.ArmJob.Started + 2);
             Pass(0.1);
+            o.WriteLine($"> {f.Name}: {w.ArmReport}, {string.Join(", ", site.Mission.Objectives.TakeLast(4).Select(x => $"{x.Text} {x.Note}"))}");
             Assert.Contains(site.Mission.Objectives, x => x.Text.Equals(f.Name, StringComparison.OrdinalIgnoreCase) && x.Done);
             Assert.NotEqual(was, its.Select(p => (p.Center, p.HalfExtents)).ToList());
             w.Reset(home, yaw);
