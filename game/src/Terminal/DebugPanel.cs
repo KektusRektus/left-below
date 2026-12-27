@@ -155,8 +155,8 @@ public partial class DebugPanel : PanelContainer
     /// the panel.</summary>
     public void Apply(HopperDebugView h)
     {
-        h.Link.Ideal = IdealRadio;
-        h.Unit.Battery.Infinite = InfiniteBattery;
+        h.Link.Ideal = IdealRadio || h.Spared;
+        h.Unit.Battery.Infinite = InfiniteBattery || h.Spared;
         if (!Visible) return;
 
         _truth.Shown = _level.TruthShown ? RibbonKey.State.On : RibbonKey.State.Off;

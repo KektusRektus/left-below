@@ -28,6 +28,12 @@ public partial class RadioPathView : Node3D
         });
     }
 
+    /// <summary>Not drawn at all (a film of the bare map).</summary>
+    public bool Off { get; set; }
+
+    /// <summary>How well the paths of the units that are not driven are seen.</summary>
+    public float Faint { get; set; } = 0.3f;
+
     public static Color ColourOf(double rssi) => rssi < LostRssi ? Lost : rssi < WeakRssi ? Weak : Good;
 
     /// <param name="points">Unit, relays, base station (one more than hops).</param>
@@ -36,12 +42,13 @@ public partial class RadioPathView : Node3D
     /// <param name="driven">The unit the operator drives: with numbers; the others only a faint line.</param>
     public void Draw(IReadOnlyList<Vector3> points, IReadOnlyList<double> rssi, bool linked, bool driven, double delta)
     {
-        Visible = true;
+        Visible = !Off;
+        if (Off) return;
         _mesh.ClearSurfaces();
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
         for (int i = 0; i < rssi.Count; i++)
         {
-            Color c = (linked ? ColourOf(rssi[i]) : Lost) with { A = driven ? 0.95f : 0.3f };
+            Color c = (linked ? ColourOf(rssi[i]) : Lost) with { A = driven ? 0.95f : Faint };
             Vector3 a = points[i], d = points[i + 1] - a;
             // whole when it carries, dashed when it does not
             int dashes = linked ? 1 : Mathf.Max(1, (int)(d.Length() / 0.3f));

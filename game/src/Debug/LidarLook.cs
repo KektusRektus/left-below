@@ -81,6 +81,18 @@ public static class LookMesh
 {
     private static readonly System.Collections.Generic.Dictionary<(MeshLook, bool), ArrayMesh> Made = new();
 
+    private static readonly System.Collections.Generic.Dictionary<int, StandardMaterial3D> Sheets = new();
+
+    /// <summary>The drawings have plates whose corners go round the wrong way (hundreds in every arm): seen from one side only they would be
+    /// see-through from the other. The simulated cameras take both sides too.</summary>
+    private static StandardMaterial3D BothSides(int paint)
+    {
+        if (Sheets.TryGetValue(paint, out StandardMaterial3D? m)) return m;
+        m = (StandardMaterial3D)ModuleMesh.Paint(paint).Duplicate();
+        m.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        return Sheets[paint] = m;
+    }
+
     /// <param name="mirrored">Upside down (the second of a pair of jaws).</param>
     public static ArrayMesh Of(MeshLook look, bool mirrored = false)
     {
@@ -102,7 +114,7 @@ public static class LookMesh
             arrays[(int)Mesh.ArrayType.Vertex] = on.At.ToArray();
             arrays[(int)Mesh.ArrayType.Normal] = on.Normal.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, ModuleMesh.Paint(paint));
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, BothSides(paint));
         }
         return Made[(look, mirrored)] = mesh;
     }

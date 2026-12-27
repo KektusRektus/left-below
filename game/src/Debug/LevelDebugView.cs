@@ -680,12 +680,26 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>For <see cref="Film"/>: everything as it is, ceiling and all, without the sun and without a word on the screen.</summary>
-    public void Filming(float ambient)
+    /// <param name="map">The map instead: raster [m], width of a dot [pixels], what is higher over the floor than this is left out [m].</param>
+    public void Filming(float ambient, (double Raster, float Dot, float Cut)? map = null)
     {
+        if (_help is not null) _help.Visible = false;
+        if (map is { } m0)
+        {
+            SetTruth(false);
+            foreach (Storey f in _storeys)
+            {
+                (f.Cloud.Raster, f.Cloud.Dot, f.Cloud.FineNear, f.Cloud.Budget, f.Cloud.Cut, f.Cloud.OldBright, f.Cloud.Colours) = (m0.Raster, m0.Dot, false, 0, m0.Cut, true, BaseMapView.Palette.Workspace);
+                f.Targets.Visible = f.Zones.Visible = false;
+                foreach (Node3D m in f.Markers) m.QueueFree();
+                f.Markers.Clear();
+            }
+            foreach (HopperDebugView v in _views.Values) v.PathOff = true;
+            return;
+        }
         _showCeiling = true;
         SetTruth(true);
         _sun.Visible = false;
-        if (_help is not null) _help.Visible = false;
         if (_environment is not null) (_environment.AmbientLightEnergy, _environment.BackgroundColor) = (ambient, Colors.Black);
         foreach (Storey f in _storeys)
         {
@@ -696,6 +710,27 @@ public partial class LevelDebugView : Node3D
         }
         foreach (HopperDebugView v in _views.Values) v.HudVisible = false;
     }
+
+    /// <summary>For a <see cref="FilmCast"/>: the plan, so many metres from top to bottom, about this place.</summary>
+    public void ShowPlan(float span, LeftBelow.Sim.Numerics.Vec2 at)
+    {
+        (_follow, _camera.Span) = (false, span);
+        ApplyCameraMode();
+        foreach (Storey f in _storeys)
+        {
+            foreach (Node3D m in f.Markers) m.QueueFree();
+            f.Markers.Clear();
+            (f.Cloud.Raster, f.Cloud.Dot, f.Cloud.Budget) = (0.05, 1, 0);
+        }
+        foreach (HopperDebugView v in _views.Values) v.PathFaint = 0.9f;
+        _camera.Target = SimConvert.ToGodot(at, 0);
+        if (!_camera.TopDown) SetTopDown(true);
+        else _camera.UpdateTransform();
+    }
+
+    /// <summary>Writes the map of the floor that is shown to a file, and takes one from there.</summary>
+    public void KeepMap(string file) { if (_hopper is not null) System.IO.File.WriteAllBytes(file, CloudOf(_hopper.Site).Map.Save()); }
+    public void RecallMap(string file) { if (_hopper is not null && !CloudOf(_hopper.Site).Map.Recall(System.IO.File.ReadAllBytes(file))) GD.PushWarning($"no map in {file}"); }
 
     /// <summary>Background of the 3D view.</summary>
     public Color Background

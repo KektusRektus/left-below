@@ -324,3 +324,5 @@
 | 2026-12-27 | Quick run and lab | An ending drawn / **none, only painted** | The seeds people know stay as they are |
 | 2026-12-27 | Works, finds and saw cuts in the true view | Plain boxes that stand for them / **the triangles of the same shapes the cameras see** (`Sight.All`, `SightsView`) | The film camera and the instructor's drone showed a sawn wall as a whole block |
 | 2026-12-27 | Trailers | A build of its own / **a camera over the running game**, `--film=` with `--write-movie` | Everything in the video is the game as it is |
+| 2026-12-27 | Plates of the arms that are wound the wrong way | Wind every `.look` file again / **draw both sides** (`LookMesh`) | The simulated cameras take both sides too, so the two pictures agree; the models from CAD stay one-sided |
+| 2026-12-27 | Actors in a film | Animate them / **units of the game that are placed, driven and told to fire** by lines of the film file (`FilmCast`) | They walk, shoot and map with the same physics as in play |

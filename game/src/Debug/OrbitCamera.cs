@@ -36,7 +36,7 @@ public partial class OrbitCamera : Camera3D
     /// <summary>Height of the floor, for the cut [m].</summary>
     public float Floor { get; set; }
     /// <summary>How much of the floor is on the screen from its top to its bottom [m].</summary>
-    public float Span { get; private set; } = 12;
+    public float Span { get; set; } = 12;
     /// <summary>With Shift held down: from where to where [pixels], and whether the button was let go.</summary>
     public System.Action<Vector2, Vector2, bool>? Draws;
     private bool _topDown, _moved;

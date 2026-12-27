@@ -700,14 +700,16 @@ public partial class TerminalView : Control
                 // (in sight of the antenna: without a link nobody leads an arm)
                 var antenna = new LeftBelow.Sim.Numerics.Vec3(h.Site.Level.Base.X, h.Site.Level.Base.Y, 0.3);
                 var sight = new LeftBelow.Sim.Numerics.Vec3(p.X, p.Y, 0.3) - antenna;
-                if (h.Site.Level.Terrain.RayAll(antenna, sight.Normalized(), sight.Length, null) is not null) continue;
+                if (!h.Link.Ideal && h.Site.Level.Terrain.RayAll(antenna, sight.Normalized(), sight.Length, null) is not null) continue;
                 for (int q = 0; q < 4; q++)
                 {
                     h.World.Place(w, p, q * System.Math.PI / 2);
                     if (h.World.WallBefore(w) is not { Blind: false } s) continue;
                     double front = (s.Face with { Z = w.Position.Z } - w.Position).Length - 0.24 - w.Params.Chassis.BodySize.X / 2;
                     h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(p.X + front * System.Math.Cos(q * System.Math.PI / 2), p.Y + front * System.Math.Sin(q * System.Math.PI / 2)), q * System.Math.PI / 2);
-                    if (h.World.WallBefore(w) is { Blind: false }) return true;
+                    if (h.World.WallBefore(w) is not { Blind: false }) continue;
+                    GD.Print($"demo: before the wall at {w.Position.X:F2} {w.Position.Y:F2}, {q * 90} deg");
+                    return true;
                 }
             }
         return false;

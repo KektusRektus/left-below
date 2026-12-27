@@ -47,12 +47,14 @@ public partial class SiteMapView : MeshInstance3D
                 shader_type spatial;
                 render_mode unshaded, shadows_disabled;
                 uniform float dot = 3.0;
+                uniform float cut = 1000.0;
                 uniform bool fine_near = true;
                 const float REF = 8.0;
                 varying vec3 colour;
                 void vertex() {
                     colour = COLOR.rgb;
                     float away = PROJECTION_MATRIX[3][3] > 0.5 ? REF : length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); // (a plan has no near and far)
+                    if (VERTEX.y > cut) VERTEX = vec3(0.0, -1000.0, 0.0);
                     POINT_SIZE = max(1.0, dot * (fine_near ? clamp(away / REF, 0.25, 1.0) : 1.0));
                 }
                 void fragment() {
@@ -68,6 +70,10 @@ public partial class SiteMapView : MeshInstance3D
     private double _raster;
     /// <summary>Width of a dot [pixels].</summary>
     public float Dot { get => _dot; set { if (value != _dot) Dots.SetShaderParameter("dot", _dot = value); } }
+    /// <summary>What is higher than this is left out [m].</summary>
+    public float Cut { set => Dots.SetShaderParameter("cut", value); }
+    /// <summary>What is from an earlier run is as bright as the rest.</summary>
+    public bool OldBright { get; set; }
     /// <summary>Near dots are drawn smaller than far ones.</summary>
     public bool FineNear { get => _fineNear; set { if (value != _fineNear) Dots.SetShaderParameter("fine_near", _fineNear = value); } }
     /// <summary>The dots lie on a fixed raster of this size [m]; 0: where they were measured.</summary>
@@ -125,7 +131,7 @@ public partial class SiteMapView : MeshInstance3D
             // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
             verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));
             Color c = BaseMapView.ColourOf(_palette, p[i * 3 + 2], floor);
-            colors.Add(i < _oldFrom ? c : c.Darkened(0.55f)); // (from an earlier run)
+            colors.Add(OldBright || i < _oldFrom ? c : c.Darkened(0.55f)); // (from an earlier run)
         }
         // what can be pushed about is shown like the rest, though nothing is matched against it
         List<Vec3> about = _map.Movables();

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using LeftBelow.Sim.Looks;
+using LeftBelow.Sim.Numerics;
 
 namespace LeftBelow.Game.Debug;
 
@@ -45,9 +46,11 @@ public sealed partial class SightsView : Node3D
             var (r, g, bl) = Paints.Screen(paint);
             t.SetColor(new Color((float)r, (float)g, (float)bl));
             t.SetNormal(SimConvert.ToGodot(normal));
+            // (Godot has the front where the corners go round clockwise; the wrong way round a lamp would light the inside of it)
+            bool round = Vec3.Dot(Vec3.Cross(b - a, c - a), normal) > 0;
             t.AddVertex(SimConvert.ToGodot(a));
-            t.AddVertex(SimConvert.ToGodot(b));
-            t.AddVertex(SimConvert.ToGodot(c));
+            t.AddVertex(SimConvert.ToGodot(round ? c : b));
+            t.AddVertex(SimConvert.ToGodot(round ? b : c));
         }
         var mesh = new ArrayMesh();
         if (dulls > 0) { dull.Commit(mesh); mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Dull); }

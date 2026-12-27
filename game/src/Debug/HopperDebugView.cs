@@ -84,6 +84,12 @@ public partial class HopperDebugView : Node3D
 
     private UnitBodyView? _bodyView;
     private readonly RadioPathView _pathView = new();
+    /// <summary>For a <see cref="FilmCast"/>: see <see cref="RadioPathView.Faint"/>.</summary>
+    public float PathFaint { set => _pathView.Faint = value; }
+    /// <inheritdoc cref="RadioPathView.Off"/>
+    public bool PathOff { set => _pathView.Off = value; }
+    /// <summary>For a <see cref="FilmCast"/>: its radio never fails and its battery never runs down.</summary>
+    public bool Spared { get; set; }
     private Label _hud = null!;
     private MultiMeshInstance3D _cloud = null!;
     private readonly Queue<List<(Vec3 Point, double Range)>> _frames = new();
@@ -1080,6 +1086,9 @@ public partial class HopperDebugView : Node3D
 
     private static bool Pressed(Key a, Key b) => Input.IsKeyPressed(a) || Input.IsKeyPressed(b);
 
+    /// <summary>What a <see cref="FilmCast"/> has it do, in its own frame [m/s, rad/s] (null: the keys drive it).</summary>
+    public (Vec2 Velocity, double Turn)? Directed { get; set; }
+
     /// <summary>The walker is driven in its own frame (W forward, A / D sideways, Q / E turn), like a vehicle.</summary>
     private void ReadWalkerKeys(WalkerRobot w)
     {
@@ -1105,6 +1114,12 @@ public partial class HopperDebugView : Node3D
             double t = _world.Time + 1.7 * _relayBodies.Count;
             input.Velocity = new Vec2(0.6 * p.TopSpeed, 0);
             input.TurnRate = t % 9 < 2.5 ? 0.7 * p.TopTurn : 0;
+            return;
+        }
+        if (Directed is { } told) // (a film's cast)
+        {
+            if (Seated) TakeOff();
+            (input.Velocity, input.TurnRate, input.RearUp) = (told.Velocity, told.Turn, false);
             return;
         }
         if (!Controlled)
