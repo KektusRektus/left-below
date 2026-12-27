@@ -193,10 +193,14 @@ public partial class SoundBank : Node
     private readonly RandomNumberGenerator _pick = new() { Seed = 1 };
     private readonly Dictionary<string, Node> _loops = new();
 
+    /// <summary>Cues that are left out (a film: <c>mute groan thud_far</c>).</summary>
+    public HashSet<string> Muted { get; } = new();
+
     /// <summary>The audio file of <paramref name="cue"/> (a random variant if there are several), or null if nobody
     /// made it yet.</summary>
     public AudioStream? Stream(string cue)
     {
+        if (Muted.Contains(cue)) return null;
         if (!_streams.TryGetValue(cue, out List<AudioStream>? found))
         {
             found = new List<AudioStream>();

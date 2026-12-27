@@ -321,4 +321,55 @@ public class WorkTests(ITestOutputHelper o)
         if (askew > -0.4) Assert.True(deepest > WorkKinds.WallThick + 0.01, $"bar only {deepest * 1000:F0} mm");
         Assert.True(worst < 0.004, $"{worst * 1000:F0} mm: {where}");
     }
+
+    /// <summary>The tools of the big head that rest point back at the arm: the elbow has to keep out of their way.</summary>
+    [Fact]
+    public void The_tools_of_the_saw_keep_out_of_its_own_arm()
+    {
+        var run = new Expedition(Lab.Ground);
+        Site site = run.At(0);
+        WorkPiece p = site.World.Works.Single(x => x.Kind == "wall" && !x.Plain);
+        TeamUnit u = run.Team[3];
+        var w = (WalkerRobot)u.Robot;
+        double front = WorkKinds.WallThick / 2 + 0.36 + w.Params.Chassis.BodySize.X / 2;
+        Vec3 out_ = p.Turn * Vec3.UnitY, at = p.World(new Vec3(0, front, 0));
+        w.Reset(new Vec2(at.X, at.Y), Math.Atan2(-out_.Y, -out_.X));
+        site.World.Run(0.4);
+        Assert.Equal("ARM: manual control", run.Lead(u));
+        site.World.Run(2.2);
+        var hand = new PractisedHand(w, p);
+        var arm = w.Params.Loadout.Arm!;
+        Vec3 mount = LeftBelow.Sim.Looks.ArmModel.Mount(w.Params);
+        var tools = new[] { "head", "bar", "rail", "nose", "run", "jaw", "chisel" }.Select(n => LeftBelow.Sim.Looks.WorkModels.Of("saw", n)).ToHashSet();
+        static double Off(Vec3 q, Vec3 a, Vec3 b) => (q - a - (b - a) * Math.Clamp(Vec3.Dot(q - a, b - a) / Vec3.Dot(b - a, b - a), 0, 1)).Length;
+        int seen = 0, bad = 0;
+        double worst = 0;
+        for (double end = site.World.Time + 55; site.World.Time < end && !p.Finished; site.World.Run(0.02))
+        {
+            hand.Step(site.World.Time);
+            if ((int)Math.Round(site.World.Time * 50) % 15 != 0) continue;
+            var (reach, goal) = LeftBelow.Sim.Looks.ArmModel.Now(w, site.World.Time);
+            var state = LeftBelow.Sim.Looks.RigModel.State.Of(w, goal, site.World.Time);
+            var rods = LeftBelow.Sim.Looks.RigModel.Rods(arm, mount, reach, goal, state);
+            var (_, elbow, _) = rods[1];
+            // (the last bit of the forearm is where the head sits on it)
+            Vec3 shoulder = rods[1].From, wrist = rods[2].To, near = wrist - (wrist - elbow).Normalized() * 0.055;
+            double into = 0;
+            foreach (var b in LeftBelow.Sim.Looks.RigModel.Pose(arm, mount, reach, goal, state))
+            {
+                if (!tools.Contains(b.Mesh)) continue;
+                foreach (var (v, _, _, _, _) in b.Mesh.All())
+                {
+                    Vec3 q = b.At + b.Turn * (b.Mirrored ? v with { Z = -v.Z } : v);
+                    into = Math.Max(into, Math.Max(rods[1].Radius - Off(q, shoulder, elbow), rods[2].Radius - Off(q, elbow, near)));
+                }
+            }
+            seen++;
+            if (into > 0.005) bad++;
+            worst = Math.Max(worst, into);
+        }
+        o.WriteLine($"> {bad} of {seen} looks at it with a tool in the arm, {worst * 1000:F0} mm at worst, {p.Count}");
+        Assert.True(p.Finished, $"{p.Count}");
+        Assert.True(bad <= seen * 0.10, $"{bad} of {seen}");
+    }
 }

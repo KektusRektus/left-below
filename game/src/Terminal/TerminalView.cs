@@ -705,7 +705,7 @@ public partial class TerminalView : Control
                 {
                     h.World.Place(w, p, q * System.Math.PI / 2);
                     if (h.World.WallBefore(w) is not { Blind: false } s) continue;
-                    double front = (s.Face with { Z = w.Position.Z } - w.Position).Length - 0.24 - w.Params.Chassis.BodySize.X / 2;
+                    double front = (s.Face with { Z = w.Position.Z } - w.Position).Length - 0.39 - w.Params.Chassis.BodySize.X / 2; // (far enough for the arm not to be folded up)
                     h.World.Place(w, new LeftBelow.Sim.Numerics.Vec2(p.X + front * System.Math.Cos(q * System.Math.PI / 2), p.Y + front * System.Math.Sin(q * System.Math.PI / 2)), q * System.Math.PI / 2);
                     if (h.World.WallBefore(w) is not { Blind: false }) continue;
                     GD.Print($"demo: before the wall at {w.Position.X:F2} {w.Position.Y:F2}, {q * 90} deg");

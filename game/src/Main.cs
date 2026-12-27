@@ -430,7 +430,7 @@ public partial class Main : Node
             CallDeferred(MethodName.ShowMenu);
         };
         Show(terminal);
-        if (_film is not null) AddChild(new Debug.Film(_film, terminal.Level));
+        if (_film is not null) AddChild(new Debug.Film(_film, terminal.Level, _sounds));
     }
 
     public override void _Process(double delta)

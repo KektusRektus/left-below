@@ -30,7 +30,7 @@ public partial class Film : CanvasLayer
     private bool _carried;
     private double _time, _end = double.PositiveInfinity;
 
-    public Film(string path, LevelDebugView level)
+    public Film(string path, LevelDebugView level, Audio.SoundBank? sounds = null)
     {
         Layer = 100;
         _level = level;
@@ -51,6 +51,7 @@ public partial class Film : CanvasLayer
                 case "screen": _screen = true; break;
                 case "map": _map = (F(1), F(2), F(3)); break;
                 case "end": _end = F(1); break;
+                case "mute": for (int i = 1; i < w.Length; i++) sounds?.Muted.Add(w[i]); break;
                 default:
                     if (_cast.Read(w)) break;
                     int u = w[0] == "u" ? 1 : 0;

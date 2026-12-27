@@ -68,7 +68,7 @@ public static class RigModel
     public static Vec3 Wrist(Vec3 mount, double out_, Vec3 goal) => mount + goal * out_;
 
     /// <summary>The axes of its joints in the unit's frame and how its bodies are turned.</summary>
-    private static (Vec3 Shoulder, Vec3 Elbow, Vec3 Wrist, double Yaw, double Up, Mat3 Upper, Mat3 Fore) Bones(ArmParams arm, Vec3 mount, double out_, Vec3 goal)
+    private static (Vec3 Shoulder, Vec3 Elbow, Vec3 Wrist, double Yaw, double Up, Mat3 Upper, Mat3 Fore) Bones(ArmParams arm, Vec3 mount, double out_, Vec3 goal, State s)
     {
         var (upper, fore, rise) = Links(arm);
         double h = MathUtil.Hypot(goal.X, goal.Y), v = goal.Z - rise, d = Math.Clamp(MathUtil.Hypot(h, v), Math.Abs(upper - fore) + 0.02, upper + fore - 0.001);
@@ -79,14 +79,29 @@ public static class RigModel
         double yaw = out_ * Math.Atan2(goal.Y, goal.X), up1 = Mix(Math.PI - 0.05, a1, out_), up2 = Mix(0.13, a2, out_);
         Vec3 shoulder = mount + new Vec3(0, 0, rise);
         Mat3 r1 = Pitch(yaw, up1), r2 = Pitch(yaw, up2);
-        Vec3 elbow = shoulder + r1 * new Vec3(upper, 0, 0);
-        return (shoulder, elbow, elbow + r2 * new Vec3(fore, 0, 0), yaw, up1, r1, r2);
+        Vec3 elbow = shoulder + r1 * new Vec3(upper, 0, 0), wrist = elbow + r2 * new Vec3(fore, 0, 0);
+        if (arm.Model == "saw" && Aside(s) * out_ is var aside && Math.Abs(aside) > 1e-6)
+        {
+            // the elbow goes round the line from the shoulder to the wrist
+            Mat3 swing = About((wrist - shoulder).Normalized(), aside);
+            (r1, r2) = (swing * r1, swing * r2);
+            elbow = shoulder + r1 * new Vec3(upper, 0, 0);
+        }
+        return (shoulder, elbow, wrist, yaw, up1, r1, r2);
+    }
+
+    /// <summary>The head with the saw has its tools all round, and those that rest point back at the arm. So it hangs under the wrist and
+    /// the elbow keeps to the side where they are not [rad from upright]: found by trying how deep they go into the links while a wall is cut.</summary>
+    private static double Aside(State s)
+    {
+        double Of(HandTool t) => t switch { HandTool.Shears => -74 * MathUtil.Deg - 0.85 * Math.Abs(s.Roll), HandTool.Hammer => 76 * MathUtil.Deg, _ => s.Roll };
+        return Mix(Of(s.Before), Of(s.Tool), s.Changed * s.Changed * (3 - 2 * s.Changed));
     }
 
     /// <summary>The same in a few rods, for what has to see past it: base, links, and what is at its end.</summary>
     public static (Vec3 From, Vec3 To, double Radius)[] Rods(ArmParams arm, Vec3 mount, double out_, Vec3 goal, State s)
     {
-        var b = Bones(arm, mount, out_, goal);
+        var b = Bones(arm, mount, out_, goal, s);
         double link = arm.Model switch { "saw" => 0.026, "rig" => 0.018, _ => 0.011 };
         Vec3 end = b.Wrist + Pitch(Mix(0, s.Yaw, out_), Mix(0.35, 0, out_)) * new Vec3(arm.Hand.Fingers, 0, 0);
         return new[] { (mount, b.Shoulder, 0.8 * Foot(arm)), (b.Shoulder, b.Elbow, link), (b.Elbow, b.Wrist, 0.85 * link), (b.Wrist, end, arm.Model == "saw" ? 0.045 : 1.2 * link) };
@@ -100,7 +115,7 @@ public static class RigModel
     {
         var l = new List<Placed>();
         string f = File(arm);
-        var (shoulder, elbow, wrist, yaw, up1, r1, r2) = Bones(arm, mount, out_, goal);
+        var (shoulder, elbow, wrist, yaw, up1, r1, r2) = Bones(arm, mount, out_, goal, s);
         double look = Mix(0.35, 0, out_), at = Mix(0, s.Yaw, out_);
         if (!hand)
         {
@@ -110,7 +125,7 @@ public static class RigModel
             l.Add(new(WorkModels.Of(f, "upper"), shoulder, up1 > Math.PI / 2 ? r1 * Mat3.FromYawPitchRoll(0, 0, Math.PI) : r1));
             l.Add(new(WorkModels.Of(f, "fore"), elbow, r2));
         }
-        Mat3 rw = Pitch(at, look) * Mat3.FromYawPitchRoll(0, 0, s.Roll * out_);
+        Mat3 rw = Pitch(at, look) * Mat3.FromYawPitchRoll(0, 0, (s.Roll + (f == "saw" ? Math.PI : 0)) * out_);
         l.Add(new(WorkModels.Of(f, "wrist"), wrist, rw));
         if (f == "saw") Saw(l, wrist, rw, s); else if (f == "rig") Head(l, wrist, rw, s); else Gripper(l, wrist, rw, s);
         return l;

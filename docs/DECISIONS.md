@@ -326,3 +326,5 @@
 | 2026-12-27 | Trailers | A build of its own / **a camera over the running game**, `--film=` with `--write-movie` | Everything in the video is the game as it is |
 | 2026-12-27 | Plates of the arms that are wound the wrong way | Wind every `.look` file again / **draw both sides** (`LookMesh`) | The simulated cameras take both sides too, so the two pictures agree; the models from CAD stay one-sided |
 | 2026-12-27 | Actors in a film | Animate them / **units of the game that are placed, driven and told to fire** by lines of the film file (`FilmCast`) | They walk, shoot and map with the same physics as in play |
+| 2026-12-27 | Tools of the saw arm that went through its own links (63 of 166 looks while a wall is cut) | Other models / a longer wrist / **the head hangs under the wrist and the elbow swings aside, by the tool in use and its roll** (`RigModel.Aside`) | Nothing about reach or work changes; the angles were found by measuring, 12 of 166 are left, mostly while the head turns over |
+| 2026-12-27 | How far from a wall a unit stops to cut it | 0.24 m / **0.39 m** in front of its body | The arm has room to unfold; the wall takes as long as before |
