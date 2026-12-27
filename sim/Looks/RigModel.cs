@@ -48,7 +48,14 @@ public static class RigModel
     {
         foreach (BodyPart b in c.Fittings) if (b.Of is Design.PartCatalogue.Arm or Design.PartCatalogue.Rig or Design.PartCatalogue.Saw) return InBox(a, b.A, b.Size);
         Vec3 s = c.BodySize;
-        return new Vec3(s.X / 2 - Foot(a) + 0.01, 0, s.Z / 2);
+        return new Vec3(s.X / 2 - Foot(a) + 0.01, 0, s.Z / 2 + (Raised(c, a) ? Riser : 0));
+    }
+    /// <summary>On a low deck the saw stands on a frame this high [m]: without it, it would not get to the upper corners of a way.</summary>
+    public const double Riser = 0.13;
+    public static bool Raised(ChassisParams c, ArmParams a)
+    {
+        foreach (BodyPart b in c.Fittings) if (b.Of is Design.PartCatalogue.Saw) return false;
+        return a.Model == "saw" && c.RideHeight + c.BodySize.Z / 2 < 0.18;
     }
     /// <summary>Where it stands when its box in a design has this middle.</summary>
     public static Vec3 InBox(ArmParams a, Vec3 centre, Vec3 size) => centre + new Vec3(size.X / 2 - Foot(a), 0, -size.Z / 2);
@@ -88,7 +95,8 @@ public static class RigModel
     /// <summary>Every body in the unit's frame, always as many and in the same order.</summary>
     /// <param name="goal">Where the wrist goes, from the base.</param>
     /// <param name="hand">Only what is at the wrist.</param>
-    public static List<Placed> Pose(ArmParams arm, Vec3 mount, double out_, Vec3 goal, State s, bool hand = false)
+    /// <param name="raised">It stands on its frame (<see cref="Raised"/>).</param>
+    public static List<Placed> Pose(ArmParams arm, Vec3 mount, double out_, Vec3 goal, State s, bool hand = false, bool raised = false)
     {
         var l = new List<Placed>();
         string f = File(arm);
@@ -96,6 +104,7 @@ public static class RigModel
         double look = Mix(0.35, 0, out_), at = Mix(0, s.Yaw, out_);
         if (!hand)
         {
+            if (raised) l.Add(new(WorkModels.Of("riser", "riser"), mount, Mat3.Identity));
             l.Add(new(WorkModels.Of(f, "base"), mount, Mat3.FromYawPitchRoll(yaw, 0, 0)));
             // (folded over, it lies on its back: its actuator would be in the deck)
             l.Add(new(WorkModels.Of(f, "upper"), shoulder, up1 > Math.PI / 2 ? r1 * Mat3.FromYawPitchRoll(0, 0, Math.PI) : r1));

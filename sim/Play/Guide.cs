@@ -101,7 +101,7 @@ public static class Lab
         Floors = 1, Target = 0, Return = true, Hazards = HazardLevel.None, Pits = PitLevel.None, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Falls = false, Dressing = 0, Doors = 0, Salvage = 0, Kind = JobKind.Lab, Works = false,
     }.With(new[]
     {
-        new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "arm")), new Crew(UnitKind.Quadruped, Pack.Of("camera", "microphone", "arm")),
+        new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "arm")), new Crew(UnitKind.Tracks, Pack.Of("camera", "saw")) { Name = "Tracked saw" },
         new Crew(UnitKind.Tracks, Pack.Of("camera", "microphone", "rig")) { Name = "Rig" }, new Crew(UnitKind.Heavy, Pack.Of("camera", "microphone", "saw", "wallradar")) { Name = "Saw" },
     });
 }

@@ -104,7 +104,10 @@ public sealed record ArmParams
     public double Hook { get; init; } = 1.5;
     /// <summary>A utility pack this near the unit or the one it repairs will do, whoever carries it [m].</summary>
     public double PackWithin { get; init; } = 2;
+    /// <summary>At work [W].</summary>
     public double Power { get; init; } = 5;
+    /// <summary>Led by hand with nothing running [W] (null: the same).</summary>
+    public double? Held { get; init; }
     public double Mass { get; init; } = 0.28;
     /// <summary>How it is drawn: "arm" (Patrik's), "rig" or "saw" (<see cref="Looks.RigModel"/>).</summary>
     public string Model { get; init; } = "arm";
@@ -139,7 +142,7 @@ public sealed record ArmParams
     /// <summary>The concrete saw: a chain on a bar that comes out of its head as far as the wall is thick, shears for the bars in it, and a hammer that breaks what was cut out. It carries nothing and opens nothing with a wheel.</summary>
     public static ArmParams ConcreteSaw { get; } = new()
     {
-        Model = "saw", Mass = 1.3, Reach = 0.82, Basket = 0, Doors = false, Helps = false, LeastPayload = 1.4, Power = 25,
+        Model = "saw", Mass = 1.3, Reach = 0.82, Basket = 0, Doors = false, Helps = false, LeastPayload = 1.3, Power = 45, Held = 8,
         Hand = new HandParams
         {
             Tools = new[] { Work.HandTool.Saw, Work.HandTool.Shears, Work.HandTool.Hammer }, Fingers = 0.225, Wrist = 0.52, Rise = 0.072, Least = 0.245, Swivel = 60 * Numerics.MathUtil.Deg, Torque = 24, Force = 60, Mass = 1.1, Stiffness = 2200, Damping = 95,

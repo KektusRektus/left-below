@@ -22,8 +22,7 @@ public readonly record struct Rack(double Payload, bool Camera, bool Strobe, boo
     public static implicit operator Rack(HopperParams p) => new(p.Payload, p.HasCamera, p.StrobeRange > 0, p.HasLaser, null, true);
 }
 
-/// <summary>Something a unit can take along: a part of the workshop's catalogue, with what the depot asks for it.</summary>
-/// <param name="Price">Once and for all units [scrap]; 0: everybody has it from the start.</param>
+/// <summary>Something a unit can take along: a part of the workshop's catalogue. What the depot pays for one is in <see cref="Supply"/>.</summary>
 public sealed record PackItem(string Id, string Group)
 {
     public CataloguePart Part { get; } = PartCatalogue.Find(Id) ?? throw new ArgumentException(Id);
@@ -35,8 +34,6 @@ public sealed record PackItem(string Id, string Group)
         PartCatalogue.Fibre => "Fibre 60 m", PartCatalogue.Cable => "Cable 60 m", PartCatalogue.Shotgun => "Gun, 1 shell", PartCatalogue.Autoloader => "Gun, 5 shells", PartCatalogue.Charge => "Charge",
         PartCatalogue.Mine => "Mine", PartCatalogue.Launcher => "Launcher", PartCatalogue.Flamer => "Flamer", "geiger" => "Geiger", PartCatalogue.Rig => "Dismantler", PartCatalogue.Saw => "Saw", "thermal" => "Thermal cam", _ => Name,
     };
-    /// <summary>What one costs every time it goes in [scrap]: it stays down there (0: it is used again).</summary>
-    public int PerRun => Id switch { PartCatalogue.Fibre => 25, PartCatalogue.Cable => 40, _ => 0 };
     /// <summary>How many of it one unit takes.</summary>
     public int Most => Part.Most;
     /// <summary>In the basket of the arm: it shares the room there with finds and is not part of the load.</summary>

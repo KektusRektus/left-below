@@ -21,7 +21,7 @@ public sealed partial class Expedition
         return new RunState
         {
             Noted = _noted.ToArray(), Practised = Practised, NotesSeen = notes,
-            Setup = SetupState.Of(Setup), GoalMet = GoalMet, Deepest = Deepest, Hauled = hauled, Read = _read.ToArray(), Floors = floors,
+            Stock = Stock?.Items, Setup = SetupState.Of(Setup), GoalMet = GoalMet, Deepest = Deepest, Hauled = hauled, Read = _read.ToArray(), Floors = floors,
             Team = _team.ConvertAll(Save), Wrecks = _wrecks.ConvertAll(Save),
         };
     }
@@ -78,6 +78,7 @@ public sealed partial class Expedition
         floors.Sort((a, b) => a.Floor.Floor.CompareTo(b.Floor.Floor));
         foreach (SiteState f in floors) { At(f.Floor.Floor).Resume(f); _sites[f.Floor.Floor]!.World.HangLines(LineOf); }
         (GoalMet, Deepest) = (s.GoalMet, s.Deepest);
+        if (s.Stock is { } shelves) Stock = new Stock { Items = new(shelves, StringComparer.Ordinal) };
         _read.AddRange(s.Read);
         _noted.AddRange(s.Noted);
         foreach (var (kind, n) in s.Practised) Practised[kind] = n;

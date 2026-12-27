@@ -46,6 +46,7 @@ public class EnduranceTests
         var got = new (double Moving, double Standing)[UnitKind.All.Length];
         Parallel.For(0, got.Length, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => got[i] = Of(UnitKind.All[i]));
         for (int i = 0; i < got.Length; i++) _out.WriteLine($"> {UnitKind.All[i].Name}: {got[i].Moving:F0} min on the move, {got[i].Standing:F0} standing");
-        foreach (var g in got) { Assert.InRange(g.Moving, 8, 30); Assert.True(g.Standing > g.Moving); }
+        // (the big one carries the work of a whole run: a battery that lasts it out)
+        for (int i = 0; i < got.Length; i++) { Assert.InRange(got[i].Moving, UnitKind.All[i] == UnitKind.Heavy ? 38 : 8, UnitKind.All[i] == UnitKind.Heavy ? 50 : 30); Assert.True(got[i].Standing > got[i].Moving); }
     }
 }

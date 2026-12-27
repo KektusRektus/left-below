@@ -91,7 +91,7 @@ public sealed record UnitKind(string Name, string Code, WalkerParams? Design, in
     public static readonly UnitKind Hexapod = new("Hexapod", "X-01", Mounted(StepperParams.Hexapod, 3.0, 0.07) with { HasCamera = false }, 8, true, "6 legs. Very stable, high payload. Wide, slow. 1 berth. No camera.") { Price = 340 };
     public static readonly UnitKind Biped = new("Biped", "B-01", Mounted(StepperParams.Biped, 1.6, 0.10) with { Shotgun = null }, 4, true, "2 legs. Tall, narrow, high viewpoint. Easily toppled, no strafe. Camera.") { Price = 190 };
     public static readonly UnitKind Scout = new("Scout", "S-01", Mounted(ScoutParams.Whoop, 0.6, 0) with { Shotgun = null }, 1, false, "Drone. Autonomous exploration. 10 min endurance. Audible everywhere. Camera. Dockable.") { Price = 190 };
-    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 6.5, 0.07) with { HasCamera = false }, 10, true, "Large quadruped. Survives one mine, highest payload. Loud, wide, expensive. 2 berths. No camera.") { Price = 600 };
+    public static readonly UnitKind Heavy = new("Heavy", "K-01", Mounted(HeavyParams.Standard, 10, 0.07) with { HasCamera = false }, 10, true, "Large quadruped. Survives one mine, highest payload. Loud, wide, expensive. 2 berths. No camera.") { Price = 600 };
     public static readonly UnitKind[] All = { Hopper, Quadruped, Rover, Tracks, Hexapod, Biped, Scout, Heavy };
 
     /// <summary>The standard sensor head on an undercarriage: dToF in the front face, lidar <paramref name="mast"/>
@@ -214,6 +214,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// counts, and every arm does everything by itself.</summary>
     public SortedDictionary<string, int>? Practice { get; init; }
     public IReadOnlyList<string> Taught { get; init; } = Array.Empty<string>();
+    /// <summary>What is on the depot's shelves before the team takes its things (null: there is enough of everything).</summary>
+    public Stock? Stock { get; init; }
     private int StepOf(Upgrade u) => Depot.TryGetValue(u.Id, out int n) ? n : 0;
     /// <summary>Another change to every unit, for tests and tools (a save does not keep it).</summary>
     public Func<WalkerParams, WalkerParams>? Improve { get; init; }

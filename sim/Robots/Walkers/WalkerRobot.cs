@@ -134,17 +134,28 @@ public sealed partial class WalkerRobot : IRobot
 
     /// <summary>The spares it went in with are there and full again, as far as the basket has room.</summary>
     /// <returns>Something was missing.</returns>
-    private bool Restock()
+    /// <param name="take">Fetches so many of something and says how many there were (null: there is always enough).</param>
+    private bool Restock(Func<string, int, int>? take = null)
     {
         if (Params.Loadout is not { Arm: { } arm, Spares: { } want }) return false;
         bool missing = false;
-        foreach (Payloads.Spare s in Spares) { missing |= s.Left < s.Kind.Full - 0.01; s.Left = s.Kind.Full; }
+        foreach (Payloads.Spare s in Spares)
+        {
+            double gone = s.Kind.Full - s.Left;
+            if (gone < 0.01) continue;
+            // (a battery is charged, a box is filled up)
+            double more = s.Kind.Battery || take is null ? gone : take(Shelf(s.Kind), (int)gone);
+            missing |= more > 0;
+            s.Left += more;
+        }
         var there = new List<Payloads.Spare>(Spares);
         foreach (string id in want)
         {
             if (there.FindIndex(s => s.Kind.Id == id) is >= 0 and var i) { there.RemoveAt(i); continue; }
             if (Payloads.SpareKind.Find(id) is not { } k || Carried + k.Mass > arm.Basket + 1e-9) continue;
-            Spares.Add(Payloads.Spare.New(k));
+            double full = take is null ? k.Full : take(Shelf(k), (int)k.Full);
+            if (full <= 0) continue;
+            Spares.Add(new Payloads.Spare { Kind = k, Left = full });
             missing = true;
         }
         return missing;
@@ -168,6 +179,48 @@ public sealed partial class WalkerRobot : IRobot
             Payloads.Loadout l = Params.Loadout;
             return (Fibre is null ? 0 : (l.Fibre ?? new()).Mass) - (l.Fibre?.Mass ?? 0) + (Cable is null ? 0 : (l.Cable ?? new()).Mass) - (l.Cable?.Mass ?? 0);
         }
+    }
+
+    /// <summary>Under what it is kept in the depot: a mine for the basket is a mine.</summary>
+    private static string Shelf(Payloads.SpareKind k) => k.Use is Payloads.SpareUse.Mine or Payloads.SpareUse.Charge or Payloads.SpareUse.Decoy or Payloads.SpareUse.Flashbang ? k.For! : k.Id;
+
+    /// <summary>Nothing in it to fire, throw or set down, and nothing in its basket.</summary>
+    internal void Unload()
+    {
+        (DecoysLeft, MinesLeft, ChargesLeft, FlashbangsLeft, GrenadesLeft, FlamerSpent) = (0, 0, 0, 0, 0, Params.Loadout.Flamer is not null);
+        if (Gun is { } g) g.Shells = 0;
+        if (Turret is { } t) t.Rounds = 0;
+        Spares.Clear();
+    }
+
+    /// <summary>It goes without some of what it fires, throws or sets down.</summary>
+    internal bool Lacks
+    {
+        get
+        {
+            Payloads.Loadout l = Params.Loadout;
+            return DecoysLeft < l.Decoys || MinesLeft < l.Mines || ChargesLeft < l.Charges || FlashbangsLeft < l.Flashbangs || l.Flamer is not null && FlamerSpent || l.Launcher is { } g && GrenadesLeft < g.Rounds
+                || Gun is { } s && s.Shells < s.Params.Shells || Turret is { } t && t.Rounds < t.Params.Rounds;
+        }
+    }
+
+    /// <summary>What was fired, thrown or set down is there again, as far as there is any.</summary>
+    /// <param name="take">Fetches so many of something and says how many there were.</param>
+    /// <returns>Something came.</returns>
+    internal bool Rearm(Func<string, int, int> take)
+    {
+        Payloads.Loadout l = Params.Loadout;
+        int all = 0;
+        int More(string id, int missing) { int n = missing > 0 ? take(id, missing) : 0; all += n; return n; }
+        DecoysLeft += More(Design.PartCatalogue.Decoy, l.Decoys - DecoysLeft);
+        MinesLeft += More(Design.PartCatalogue.Mine, l.Mines - MinesLeft);
+        ChargesLeft += More(Design.PartCatalogue.Charge, l.Charges - ChargesLeft);
+        FlashbangsLeft += More(Design.PartCatalogue.Flashbang, l.Flashbangs - FlashbangsLeft);
+        GrenadesLeft += More("spare_grenades", (l.Launcher?.Rounds ?? 0) - GrenadesLeft);
+        if (l.Flamer is not null && FlamerSpent && More("spare_fuel", 1) > 0) FlamerSpent = false;
+        if (Gun is { } g) g.Shells += More("spare_shells", g.Params.Shells - g.Shells);
+        if (Turret is { } t) t.Rounds += More("spare_belt", t.Params.Rounds - t.Rounds);
+        return Restock(take) || all > 0;
     }
 
     /// <summary>Everything that was fired, thrown or set down is there again.</summary>
@@ -379,6 +432,8 @@ public sealed partial class WalkerRobot : IRobot
     /// <summary>What it carries, finds included, against the most it was built for (over 1: more than that).</summary>
     public double Burden => MathUtil.Clamp((Params.Loaded + Carried + Reels) / Math.Max(1e-6, Params.Chassis.Payload), 0, 1.6);
     /// <summary>How fast it goes with it, 1 = as fast as ever.</summary>
+    /// <summary>What the arm takes now [W]: a chain that runs is another thing than one that is held.</summary>
+    private double ArmPower => Params.Loadout.Arm is not { } a || ArmJob is null && Hand is null && Towing is null ? 0 : ArmJob is null && Hand is { Spin: < 0.3 } ? a.Held ?? a.Power : a.Power;
     public double Pace => PaceWith(Burden);
     public static double PaceWith(double burden) => 1 - 0.35 * Math.Min(1.6, Math.Max(0, burden));
 
@@ -521,7 +576,7 @@ public sealed partial class WalkerRobot : IRobot
             cam += e.PowerCameraActive + (c.Lit(time) ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         if (Armed) el += (Instruments?.Power ?? 0) + (SirenOn ? Siren?.Power ?? 0 : 0) + (Turret is { On: true } tu ? tu.Params.Power : 0)
-            + (Sounder?.Power ?? 0) + (ArmJob is null && Hand is null && Towing is null ? 0 : Params.Loadout.Arm?.Power ?? 0);
+            + (Sounder?.Power ?? 0) + ArmPower;
         double lidar = Armed && Limp is null && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);

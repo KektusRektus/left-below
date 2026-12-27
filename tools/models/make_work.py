@@ -1279,6 +1279,24 @@ def wallscan():
     save("wallscan", {"wallscan": b})
 
 
+@part
+def riser():
+    """A frame that lifts the saw off a low deck, so that it gets to the top of what it cuts: its top at the origin, 130 high."""
+    b = Body()
+    b.box("dark", (0, 0, -127), (118, 104, 6), 1)
+    b.box("dark", (0, 0, -3), (112, 98, 6), 1)
+    for x in (-46, 46):
+        for y in (-40, 40):
+            b.box("greydark", (x, y, -65), (11, 11, 118), 1)
+            b.bolt((x * .72, y, -124), (0, 0, 1), 5, "steel", washer=False)
+    for y in (-40, 40):
+        b.rod("alu", (-42, y, -118), (42, y, -12), 3.4, 10)
+        b.rod("alu", (42, y, -118), (-42, y, -12), 3.4, 10)
+    b.box("hazard", (52.5, 0, -14), (2, 80, 12), .5)
+    b.pipe("black", [(-20, 12, -124), (-24, 16, -80), (-12, 10, -40), (-16, 8, -6)], 4, 8)
+    save("riser", {"riser": b})
+
+
 if __name__ == "__main__":
     for n, fn in PARTS.items():
         if len(sys.argv) < 2 or n in sys.argv[1:]: fn()

@@ -159,7 +159,7 @@ public partial class UnitBodyView : Node3D
         if (w.Hand is not null)
         {
             (_armOut, _armGoal) = (reach, goal);
-            _rig.Pose(RigModel.Pose(arm, ArmModel.Mount(w.Params), reach, goal, RigModel.State.Of(w, goal, _time)));
+            _rig.Pose(RigModel.Pose(arm, ArmModel.Mount(w.Params), reach, goal, RigModel.State.Of(w, goal, _time), raised: RigModel.Raised(w.Params.Chassis, arm)));
             return;
         }
         LimpBody? tow = w.Towing?.Limp;
@@ -168,7 +168,7 @@ public partial class UnitBodyView : Node3D
         // given up halfway it folds as calmly
         _armOut += System.Math.Clamp(reach - _armOut, -0.03, 0.03);
         Vec3 mount = ArmModel.Mount(w.Params), at = _armGoal + new Vec3(0, tow is null ? 0.004 * System.Math.Sin(9 * _time) : 0, 0);
-        _rig.Pose(RigModel.Pose(arm, mount, _armOut, at, RigModel.State.Of(w, at, _time)));
+        _rig.Pose(RigModel.Pose(arm, mount, _armOut, at, RigModel.State.Of(w, at, _time), raised: RigModel.Raised(w.Params.Chassis, arm)));
         if (tow is null) { if (_strap is not null) _strap.Visible = false; return; }
         if (_strap is null) AddChild(_strap = new MeshInstance3D { Name = "Strap", Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1, RadialSegments = 6, Rings = 1 }, MaterialOverride = StrapMaterial });
         Vec3 wrist = w.Position + Mat3.FromQuat(w.Attitude) * RigModel.Wrist(mount, _armOut, at);

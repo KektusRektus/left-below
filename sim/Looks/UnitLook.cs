@@ -106,7 +106,7 @@ public sealed class UnitLook
         if (w.Params.Loadout.Arm is not { } arm) return;
         var (out_, goal) = ArmModel.Now(w, _world.Time);
         Vec3 mount = ArmModel.Mount(w.Params);
-        _meshes.AddRange(RigModel.Pose(arm, mount, out_, goal, RigModel.State.Of(w, goal, _world.Time), _handOnly));
+        _meshes.AddRange(RigModel.Pose(arm, mount, out_, goal, RigModel.State.Of(w, goal, _world.Time), _handOnly, RigModel.Raised(w.Params.Chassis, arm)));
         if (w.Towing?.Limp is { } hangs) _parts.Add((BodyPart.Rod(RigModel.Wrist(mount, out_, goal), _attitude.TransposeMultiply(hangs.HookAt - w.Position), 0.004), Paints.Limb, false));
     }
 

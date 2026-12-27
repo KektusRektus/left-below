@@ -311,3 +311,9 @@
 | 2026-12-27 | Gas bottles and ammunition | Cannot be cut / **can be, by hand, and explode** | "Any prop"; the panel warns first, the arm by itself never does it |
 | 2026-12-27 | Pieces in the way of a unit | Solid / **below 17 cm or 9 kg it shoves them along** | A passage must not end as a heap that nobody gets over |
 | 2026-12-27 | A blade along the seam of two parts | Does nothing / **parts them, also in several goes** | A mattress can be cut off its frame |
+| 2026-12-27 | Battery of the heavy unit | 6.5 Ah / **10 Ah** | It lasted half an hour on the move, less than a careful run; now three quarters of an hour |
+| 2026-12-27 | Saw on tracks | Heavy only / **tracks too, for 420 scrap instead of 320** | Wanted by the playtest; the price, the full payload and a fifth of the battery for a wall keep the heavy unit better |
+| 2026-12-27 | Its reach there | Longer links / **a frame 13 cm high under it** | On the low deck it met the upper corners of a way at too steep an angle |
+| 2026-12-27 | Equipment | Unlocked once for all / **bought by the piece, kept in stores** | A lost unit should cost what was on it, a shot what it costs |
+| 2026-12-27 | Rounds missing | Refused / **the unit goes in with less** | Only a module that is not there has to be bought first; nobody gets stuck without scrap |
+| 2026-12-27 | Relays | By the piece / **not counted** | They are the network one learns the game with; a new career has nothing to buy them for |

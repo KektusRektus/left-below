@@ -55,9 +55,25 @@ an arm, no clearing without a weapon, no hazard logging without the instrument f
 Careers from before the tree keep everything they had (`Career.BeforeTheTree`), a full team too.
 
 **Three arms.** The small one opens doors, carries and repairs. After it come the dismantling arm (tracks, hexapod, heavy: takes machines apart, carries 4 kg)
-and the concrete saw (heavy only: a way through any wall, quickest where a doorway was bricked up). The saw also cuts up everything that stands about, and its shears take the legs off it. They also cut rebar traps and vines, the cutters of
+and the concrete saw (heavy and tracks: a way through any wall, quickest where a doorway was bricked up). On tracks it stands on a frame, leaves no
+payload for anything but a camera, and a wall costs a fifth of the battery or more, against a tenth of the heavy unit's. The saw also cuts up everything that stands about, and its shears take the legs off it. They also cut rebar traps and vines, the cutters of
 the dismantling arm only vines. A unit has one of them; contracts that ask for an arm mean one that can carry.
 After the rangefinder comes the wall scanner.
+
+## The stores
+A box of the tree says *what may be bought*; what there is lies in the stores (`Stock`, screen **I**), by the piece (`Supply`: modules,
+batteries, ammunition in single rounds, and what is used up below). The first piece comes with its box, a weapon with something to fire.
+Selling pays half. Relays are not counted: they are issued with the radio.
+
+- A unit goes in with what it takes off the shelves. A module that is missing has to be bought or taken off first (one key buys all that is
+  missing for the team); a weapon may go in with fewer rounds.
+- At the entry batteries are swapped as before, but what was fired, thrown or set down comes off the shelves too, as long as there is any
+  (`Expedition.Stock`, kept in saves).
+- After the run everything the units that came out have on them goes back (`Expedition.On`): modules, the rounds left, batteries. A lost unit takes
+  its things with it; a wreck brought home brings its modules back.
+- The training ground, the lab and a quick run count nothing (`PlaySetup.Stock` is null).
+- Careers from before the stores get what all their units took along last time, one of everything unlocked at least, and a full load
+  (`Career.Stocked`).
 
 ## The map
 The depot shows the country round it (`Region`, 14 bunkers, made from the career's seed). At first three of them are known. The

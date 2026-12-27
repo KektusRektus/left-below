@@ -200,7 +200,7 @@ public class WorkSiteTests(ITestOutputHelper o)
     {
         PackItem rig = PackItem.Find("rig")!, saw = PackItem.Find("saw")!, arm = PackItem.Find("arm")!;
         Assert.Equal(new[] { "Heavy", "Hexapod", "Tracks" }, UnitKind.All.Where(u => !u.AsBuilt && rig.Fits(u.RackOf(true))).Select(u => u.Name).OrderBy(x => x));
-        Assert.Equal(new[] { "Heavy" }, UnitKind.All.Where(u => !u.AsBuilt && saw.Fits(u.RackOf(true))).Select(u => u.Name));
+        Assert.Equal(new[] { "Heavy", "Tracks" }, UnitKind.All.Where(u => !u.AsBuilt && saw.Fits(u.RackOf(true))).Select(u => u.Name).OrderBy(x => x));
         Rack heavy = UnitKind.Heavy.RackOf(true);
         Pack p = Pack.Empty.Add(heavy, arm);
         Assert.Equal(1, p.Count("arm"));

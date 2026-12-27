@@ -111,6 +111,9 @@ public sealed record Career
     private static Owned Loan => new(UnitKind.Hopper.Name) { Pack = Pack.Of("relay:2") };
     /// <summary>What was unlocked (<see cref="Tech.Id"/>): equipment is there for every unit and as many as it carries.</summary>
     public IReadOnlyList<string> Techs { get; init; } = TechTree.Start;
+    /// <summary>What the depot has by the piece: modules, ammunition, batteries. What a unit took along last time is its <see cref="Owned.Pack"/>, and
+    /// stands on these shelves between runs.</summary>
+    public Stock Stock { get; init; } = Stock.Empty;
     /// <summary>Drawings that were found: these boxes of the tree can be paid for.</summary>
     public IReadOnlyList<string> Plans { get; init; } = Array.Empty<string>();
 
@@ -202,19 +205,36 @@ public sealed record Career
         return (int)(10 * Math.Round((60 + 70 * d.Chassis.BodyMass + parts) / 10));
     }
 
-    /// <summary>What a team's spools cost for one run: they stay in the bunker. (On the training ground nobody takes any.)</summary>
-    public static int SpoolsOf(Contract c, IEnumerable<Crew> team)
+    /// <summary>What is not on the shelves of what a team would take (empty: all of it is there), and in <paramref name="rounds"/> what its
+    /// weapons would go without: they may.</summary>
+    public SortedDictionary<string, int> Short(IEnumerable<(UnitKind Unit, Pack Pack)> team, out SortedDictionary<string, int> rounds)
     {
-        int sum = 0;
-        if (c.Kind == JobKind.Training) return 0;
-        foreach (Crew m in team)
-            if (c.Where.OutfitOf(m) is { Loadout: var l })
-                sum += (l.Fibre is null ? 0 : PackItem.Find(PartCatalogue.Fibre)!.PerRun) + (l.Cable is null ? 0 : PackItem.Find(PartCatalogue.Cable)!.PerRun);
-        return sum;
+        Stock left = Stock;
+        var none = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        void Out(IReadOnlyDictionary<string, int> what, SortedDictionary<string, int> into)
+        {
+            foreach (var (id, n) in what) if (n > left.Count(id)) into[id] = into.GetValueOrDefault(id) + n - left.Count(id);
+            left = left.And(what, -1);
+        }
+        var loads = new List<SortedDictionary<string, int>>();
+        foreach (var (unit, pack) in team) { Out(Stock.Needs(unit, pack, out var fires), none); loads.Add(fires); }
+        rounds = new(StringComparer.Ordinal);
+        foreach (var load in loads) Out(load, rounds);
+        return none;
     }
 
-    /// <summary>Pays for them (null: too poor).</summary>
-    public Career? Provide(Contract c, IEnumerable<Crew> team) => SpoolsOf(c, team) is var cost && cost > Scrap ? null : this with { Scrap = Scrap - cost };
+    public static int CostOf(IReadOnlyDictionary<string, int> what) { int sum = 0; foreach (var (id, n) in what) sum += n * Supply.Find(id)!.Price; return sum; }
+
+    /// <summary>Buys by the piece (null: too poor, or nobody sells that here yet).</summary>
+    public Career? Buy(IReadOnlyDictionary<string, int> what)
+    {
+        foreach (var (id, _) in what) if (Supply.Find(id) is not { } s || !s.Offered(this)) return null;
+        return CostOf(what) is var cost && cost > Scrap ? null : this with { Scrap = Scrap - cost, Stock = Stock.And(what) };
+    }
+    public Career? Buy(Supply s, int count) => Buy(new SortedDictionary<string, int>(StringComparer.Ordinal) { [s.Id] = count });
+
+    /// <summary>Sells what it has, for half (null: there are not so many).</summary>
+    public Career? Sell(Supply s, int count) => Stock.Count(s) < count || count <= 0 ? null : this with { Scrap = Scrap + Math.Floor(count * s.Back), Stock = Stock.With(s.Id, -count) };
 
     /// <summary>What making it whole again costs.</summary>
     public static int RepairOf(Owned o, UnitKind u) => (int)Math.Ceiling((1 - o.Condition) * 0.6 * PriceOf(u));
@@ -232,11 +252,21 @@ public sealed record Career
         return l;
     }
 
-    /// <summary>Pays for a box. The first unit of a new kind comes with it.</summary>
+    /// <summary>What lies on the shelves with a box of the tree: the first piece, and something to fire.</summary>
+    public static SortedDictionary<string, int> ComesWith(Tech t)
+    {
+        var d = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        if (t.Kind != TechKind.Item) return d;
+        if (Supply.Find(t.Of) is { } s) d[s.Id] = s.First;
+        if (Supply.FiredBy(t.Of) is var (fired, load)) d[fired] = Math.Max(load, Supply.Find(fired)!.First);
+        return d;
+    }
+
+    /// <summary>Pays for a box. The first unit of a new kind comes with it, and so does the first of an item.</summary>
     public Career? Unlock(Tech t)
     {
         if (!Open(t) || t.Price > Scrap) return null;
-        Career c = this with { Scrap = Scrap - t.Price, Techs = Add(Techs, t.Id) };
+        Career c = this with { Scrap = Scrap - t.Price, Techs = Add(Techs, t.Id), Stock = Stock.And(ComesWith(t)) };
         return t.Kind == TechKind.Unit ? (c with { Units = Add(Units, new Owned(t.Of)) }).Christened() : c;
     }
 
@@ -357,8 +387,19 @@ public sealed record Career
         return l;
     }
 
-    /// <summary>The run a contract makes with these units, with everything the depot has improved.</summary>
-    public PlaySetup Go(Contract c, params Crew[] team) => c.Where.With(c.Kind == JobKind.Training ? new[] { Drill.Loan } : team);
+    /// <summary>The run a contract makes with these units, with everything the depot has improved. Nobody takes what is not on the shelves.</summary>
+    public PlaySetup Go(Contract c, params Crew[] team)
+    {
+        if (c.Kind == JobKind.Training) return c.Where.With(new[] { Drill.Loan });
+        Stock left = Stock;
+        var go = new Crew[team.Length];
+        for (int i = 0; i < go.Length; i++)
+        {
+            go[i] = team[i] with { Pack = left.Of(team[i].Unit, team[i].Pack) };
+            left = left.And(Stock.Needs(go[i].Unit, go[i].Pack, out _), -1);
+        }
+        return c.Where.With(go) with { Stock = Stock };
+    }
 
     /// <summary>After a run: pay, finds, losses, what became known. <paramref name="used"/>: where each of the team's units
     /// stood in <see cref="Units"/>.</summary>
@@ -372,6 +413,8 @@ public sealed record Career
         bool back = false, all = true;
         var units = new List<Owned?>(Units);
         int lost = 0;
+        Stock stock = run.Returned() ?? Stock;
+        if (Used(run) is { Length: > 0 } fired) lines.Add(($"Used up: {fired}", 0));
         for (int i = 0; i < run.Team.Count; i++)
         {
             TeamUnit u = run.Team[i];
@@ -387,11 +430,17 @@ public sealed record Career
             units[used[i]] = null;
             lost++;
             lines.Add(($"{o.Called} lost, {c.Site} level {u.Site.Floor + 1}", 0));
+            if (Modules(u.Kind, run.Setup.Team[i].Pack) is { Worth: > 0 } gone)
+            {
+                lines.Add(($"Equipment on it: worth {gone.Worth:F0}", 0));
+                if (run.Stock is null) stock = stock.And(gone.Items, -1); // (a run from before there were shelves)
+            }
         }
         foreach (TeamUnit w in run.Wrecks)
         {
             if (!w.Out || w.Was is not { Foreign: false } old) continue;
             if (old.Unit.Name is { } name && units.Exists(o => o?.Name == name)) continue; // (it was back already, see Unhaunted)
+            if (Array.Find(UnitKind.All, k => k.Name == old.Unit.Unit) is { } was_) stock = stock.And(Modules(was_, old.Unit.Pack ?? Pack.Empty).Items);
             units.Add(old.Unit with { Condition = 0.1, Scars = Add(old.Unit.Scars, $"recovered from {c.Site}") });
             lines.Add(($"{old.Unit.Called} recovered", 0));
         }
@@ -449,9 +498,28 @@ public sealed record Career
         Career after = (this with
         {
             Scrap = Scrap + sum, Earned = Earned + sum, Runs = Runs + 1, Completed = Completed + (done ? 1 : 0), Lost = Lost + lost,
-            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Practice = practice, Sent = Sent + run.Team.Count,
+            Deepest = Math.Max(Deepest, run.Deepest + 1), Units = units!, Known = known, Places = places, Plans = plans, Notes = notes, Practice = practice, Sent = Sent + run.Team.Count, Stock = stock,
         }).Christened();
         return (after, new Settlement(well ? MissionResult.Complete : MissionResult.Failed, lines, sum, mail));
+    }
+
+    /// <summary>What lasts of a pack: it comes back with the wreck.</summary>
+    private static Stock Modules(UnitKind u, Pack p)
+    {
+        Stock s = Stock.Empty;
+        foreach (var (id, n) in Stock.Needs(u, p, out _)) if (Supply.Find(id) is { Group: Supply.Modules }) s = s.With(id, n);
+        return s;
+    }
+
+    /// <summary>What was fired, thrown, set down or paid out by those who came back (what a lost one had is lost with it).</summary>
+    private string Used(Expedition run)
+    {
+        if (run.Stock is null || run.Setup.Stock is not { } had) return "";
+        Stock now = run.Returned()!;
+        foreach (TeamUnit u in run.Team) if (!u.Out && !u.Kind.AsBuilt) now = now.And(run.On(u));
+        var l = new List<string>();
+        foreach (Supply s in Supply.All) if (s.Spent && had.Count(s) - now.Count(s) is > 0 and var n) l.Add($"{n}× {s.Name.ToLowerInvariant()}");
+        return string.Join(", ", l);
     }
 
     // ---------------------------------------------------------------- file
@@ -481,10 +549,23 @@ public sealed record Career
             if (c.Sent == 0) c = c with { Sent = c.Runs + c.Lost }; // (until v0.11 nobody counted)
             if (!d.RootElement.TryGetProperty("techs", out _)) c = BeforeTheTree(c, d.RootElement);
             if (!d.RootElement.TryGetProperty("practice", out _)) c = c.WithLidars();
+            c = d.RootElement.TryGetProperty("stock", out JsonElement shelves) && shelves.ValueKind == JsonValueKind.Object && c.Stock?.Items is not null ? c : c.Stocked();
             return c.Unhaunted().Christened();
         }
         catch (JsonException) { return null; }
         catch (NotSupportedException) { return null; }
+    }
+
+    /// <summary>Until v0.21 whatever was unlocked was there for every unit: what all of them took along last time stays, with one of
+    /// everything at least, and enough to fire.</summary>
+    private Career Stocked()
+    {
+        Stock s = Stock.Empty;
+        foreach (Owned o in Units)
+            if (Array.Find(UnitKind.All, k => k.Name == o.Unit) is { } u) s = s.And(Stock.Needs(u, o.Pack ?? Pack.Empty, out var fires)).And(fires);
+        foreach (Tech t in TechTree.All)
+            if (Has(t.Id)) foreach (var (id, n) in ComesWith(t)) if (s.Count(id) < n) s = s.With(id, n - s.Count(id));
+        return this with { Stock = s };
     }
 
     /// <summary>Until v0.6.1 a unit that was brought back stayed on the list of its bunker when the run had been loaded from a save.

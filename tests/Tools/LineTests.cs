@@ -296,11 +296,20 @@ public class LineTests
         var c = new Career { Scrap = 100, Techs = TechTree.Start.Concat(new[] { "rover", "tracks", "fibre", "cable" }).ToList() };
         Contract job = c.Offers()[0];
         var both = new Crew(UnitKind.Tracks, Pack.Of("fibre", "cable"));
-        Assert.Equal(65, Career.SpoolsOf(job, new[] { both }));
-        Assert.Equal(35, c.Provide(job, new[] { both })!.Scrap);
-        Assert.Null(c.Provide(job, new[] { both, both }));
-        Assert.Equal(0, Career.SpoolsOf(c.Course(), new[] { both }));
-        Assert.Equal(100, c.Provide(job, new[] { new Crew(UnitKind.Rover, Pack.Empty) })!.Scrap);
+        SortedDictionary<string, int> none = c.Short(new[] { (both.Unit, both.Pack) }, out _);
+        Assert.Equal(65, Career.CostOf(none));
+        Career has = c.Buy(none)!;
+        Assert.Equal(35, has.Scrap);
+        Assert.Null(has.Buy(has.Short(new[] { (both.Unit, both.Pack), (both.Unit, both.Pack) }, out _)));
+        // connected at the way in, they stay below
+        var x = new Expedition(has.Go(job, both));
+        TeamUnit u = x.Team[0];
+        Assert.Equal((0, 0), (x.Stock!.Count("fibre"), x.Stock.Count("cable")));
+        u.Site.World.Run(0.2);
+        x.Use(u);
+        x.Use(u);
+        Assert.True(u.Out);
+        Assert.Equal((0, 0), (x.Returned()!.Count("fibre"), x.Returned()!.Count("cable")));
         // only the heaviest pull a cable
         PackItem cable = PackItem.Find("cable")!;
         Assert.Equal(new[] { "Tracks", "Hexapod", "Heavy" }, UnitKind.All.Where(u => cable.Fits(u.RackOf(true)) && cable.MassOn(u.RackOf(true)) <= u.RackOf(true).Payload).Select(u => u.Name));

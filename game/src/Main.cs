@@ -126,6 +126,7 @@ public partial class Main : Node
                 _setup = _setup with { Mates = mates };
             }
             else if (a.StartsWith("--seed=")) _setup = _setup with { Seed = int.Parse(a["--seed=".Length..]) }; // which bunker
+            else if (a == "--demo-stores") _demoStores = true; // the depot opens with its shelves
             else if (a == "--demo-mail") _demoMail = true; // the depot opens with the newest note, as after a run that brought mail
             else if (a.StartsWith("--notes=")) _setup = _setup with { Notes = a["--notes=".Length..].Split(',') }; // --notes=war-1-1,ai-2-1: these lie there
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
@@ -227,7 +228,7 @@ public partial class Main : Node
     }
 
     private Job? _job;
-    private bool _demoMail;
+    private bool _demoMail, _demoStores;
     private Settlement? _bill;
 
     /// <summary>The career's depot; the last run's bill is shown once.</summary>
@@ -239,6 +240,7 @@ public partial class Main : Node
         var depot = new Depot(career, _sounds, _bill);
         _bill = null;
         if (_demoMail) depot.CallDeferred(Depot.MethodName.Read);
+        if (_demoStores) depot.CallDeferred(Depot.MethodName.Shelves);
         depot.Leave += () => CallDeferred(MethodName.ShowMenu);
         depot.OpenSaves += OpenSaves;
         depot.Deploy += job =>

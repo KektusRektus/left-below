@@ -153,9 +153,9 @@ public partial class Depot : Control
         if (_bill?.Mail is not null) Read(); // (the newest is shown first)
     }
 
-    private void Change(Career? next, string said)
+    private void Change(Career? next, string said, string denied = "Insufficient scrap")
     {
-        if (next is null) { _said = "Insufficient scrap"; _sounds?.Play("ui_deny"); }
+        if (next is null) { _said = denied; _sounds?.Play("ui_deny"); }
         else
         {
             _career = next;
@@ -247,6 +247,23 @@ public partial class Depot : Control
             column.AddChild(under);
             return;
         }
+        if (_store)
+        {
+            var shelves = new StoreScreen(_career, Taken());
+            shelves.Asked += (s, n) => Change(n > 0 ? _career.Buy(s, n) : _career.Sell(s, -n), n > 0 ? $"{s.Name}: {n} delivered" : $"{s.Name}: {-n} sold", s.Offered(_career) || n < 0 ? n > 0 ? "Insufficient scrap" : "None in stores" : "Tech tree first");
+            three.AddChild(shelves);
+            var under = new HBoxContainer();
+            under.AddThemeConstantOverride("separation", 10);
+            var home = new MainButton("◂ Depot");
+            home.Pressed += () => Pick(() => _store = false);
+            under.AddChild(home);
+            Missing(under);
+            Label keys = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> Bought by the piece. Whatever comes back goes on the shelf again · ESC depot", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+            keys.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            under.AddChild(keys);
+            column.AddChild(under);
+            return;
+        }
         Work(Column(three, "Map", 1.5f));
         bool course = Work()[Math.Clamp(_contract, 0, Work().Count - 1)].Kind == JobKind.Training;
         if (course) Lent(Column(three, "Training", 1.1f));
@@ -261,8 +278,9 @@ public partial class Depot : Control
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (_career.Notes.Count > 0) Key(actions, "notes", false, Read, $"Notes read: {_career.Notes.Count}").SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        if (!course) Key(actions, "stores", false, () => Pick(() => _store = true), "Modules, ammunition, batteries: buy, sell").SizeFlagsVertical = SizeFlags.ShrinkCenter;
         Key(actions, "saves", false, () => OpenSaves?.Invoke(), "Save, load").SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · I stores · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
@@ -376,11 +394,47 @@ public partial class Depot : Control
         if (unit is { Berths: > 0 }) Berths(v, _team[_slot].Unit, unit);
         if (unit is not null) Tunings(v, _team[_slot].Unit, unit);
         v.AddChild(Small("LOADOUT · RMB REMOVES · HOVER EXPLAINS"));
-        var panel = new PackPanel(_career.Has, bare: true, basket: _career.Basket);
-        panel.Changed += p => { _team[_slot] = _team[_slot] with { Pack = p }; _sounds?.Play("ui_move"); };
+        // what the others take is not there for this one
+        Stock shelf = _career.Stock;
+        for (int i = 0; i < _team.Count; i++) if (i != _slot && KindOf(_career.Units[_team[i].Unit]) is { } other) shelf = shelf.And(Stock.Needs(other, _team[i].Pack, out _), -1);
+        var panel = new PackPanel(_career.Has, bare: true, basket: _career.Basket, free: i => Supply.Of(i) is var (what, count) ? shelf.Count(what) / count : null);
+        var buy = new HFlowContainer();
+        buy.AddThemeConstantOverride("h_separation", 8);
+        panel.Changed += p => { _team[_slot] = _team[_slot] with { Pack = p }; _sounds?.Play("ui_move"); Missing(buy); };
         panel.Refused += () => _sounds?.Play("ui_deny");
         panel.Show(unit, _team[_slot].Pack);
         v.AddChild(panel);
+        v.AddChild(buy);
+        Missing(buy);
+    }
+
+    private IEnumerable<(UnitKind Unit, Pack Pack)> Loads() => _team.Where(m => KindOf(_career.Units[m.Unit]) is not null).Select(m => (KindOf(_career.Units[m.Unit])!, m.Pack));
+
+    /// <summary>What the team would take off the shelves, with what its weapons are loaded with.</summary>
+    private SortedDictionary<string, int> Taken()
+    {
+        Stock s = Stock.Empty;
+        foreach (var (unit, pack) in Loads()) s = s.And(Stock.Needs(unit, pack, out var rounds)).And(rounds);
+        return s.Items;
+    }
+
+    /// <summary>What the team still has to have bought for it, and the key that does.</summary>
+    private void Missing(Container into)
+    {
+        foreach (Node n in into.GetChildren()) if (n is Control { Name: var name } && ((string)name).StartsWith("Missing")) { into.RemoveChild(n); n.QueueFree(); }
+        SortedDictionary<string, int> lacks = _career.Short(Loads(), out var rounds);
+        if (lacks.Count + rounds.Count == 0) return;
+        Stock all = Stock.Empty.And(lacks).And(rounds);
+        int cost = Career.CostOf(all.Items);
+        var what = new List<string>();
+        foreach (Supply s in Supply.All) if (all.Count(s) is > 0 and var n) what.Add($"{n}× {s.Name}");
+        RibbonKey k = Key(into, $"buy missing · {cost}", false, () => Change(_career.Buy(all.Items), "Missing items delivered"), string.Join(", ", what));
+        k.Name = "MissingBuy";
+        if (cost > _career.Scrap) k.Modulate = new Color(1, 1, 1, 0.45f);
+        Label l = TerminalStyle.Text(lacks.Count > 0 ? "Not in stores: " + string.Join(", ", what) : "Goes in with less ammunition: " + string.Join(", ", what), TerminalStyle.Type.Control, lacks.Count > 0 ? TerminalStyle.Bad : TerminalStyle.MutedStrong);
+        l.Name = "MissingWhat";
+        l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        into.AddChild(l);
     }
 
     /// <summary>Those who take a place of the team; whoever rides does not.</summary>
@@ -538,7 +592,8 @@ public partial class Depot : Control
 
     // ---------------------------------------------------------------- the tree
 
-    private bool _tree;
+    private bool _tree, _store;
+    private void Shelves() => Pick(() => _store = true);
     private string _tech = "";
     private TechMap? _map;
 
@@ -603,8 +658,7 @@ public partial class Depot : Control
             crew.Add(new Crew(k, pack) { Condition = _career.Units[at].Condition, Name = _career.Units[at].Name, Tune = _career.Units[at].Tune ?? Tune.None, On = on is int o ? _team.FindIndex(t => t.Unit == o) : null });
             used.Add(at);
         }
-        if (_career.Provide(c, crew) is not { } paid) { Deny("Not enough scrap for spools"); return; }
-        _career = paid;
+        if (_career.Short(Loads(), out _).Count > 0) { Deny("Not in stores. Buy what is missing or take it off"); return; }
         // they remember it for the next time
         var units = new List<Owned>(_career.Units);
         foreach (var (at, pack, _) in _team) units[at] = units[at] with { Pack = pack };
@@ -627,10 +681,18 @@ public partial class Depot : Control
             GetViewport()?.SetInputAsHandled();
             return;
         }
+        if (_store)
+        {
+            if (key.Keycode is not (Godot.Key.Escape or Godot.Key.I)) return;
+            Pick(() => _store = false);
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
         int offers = _career.Known.Count + 1;
         switch (key.Keycode)
         {
             case Godot.Key.T: Pick(() => _tree = true); break;
+            case Godot.Key.I: if (Work()[Math.Clamp(_contract, 0, offers - 1)].Kind != JobKind.Training) Pick(() => _store = true); break;
             case Godot.Key.Enter or Godot.Key.KpEnter: Go(); break;
             case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % offers); break;
             case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + offers - 1) % offers); break;

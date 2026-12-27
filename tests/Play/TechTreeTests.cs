@@ -210,7 +210,7 @@ public class TechTreeTests(ITestOutputHelper o)
     [Fact]
     public void A_save_keeps_what_the_depot_and_the_machine_have()
     {
-        var c = new Career { Seed = 9, Known = Enumerable.Range(0, 6).ToArray(), Techs = new[] { "hopper", "rover", "arm", "basket-1", "basket-2", "relay", "relays-1" } };
+        var c = new Career { Seed = 9, Known = Enumerable.Range(0, 6).ToArray(), Techs = new[] { "hopper", "rover", "arm", "basket-1", "basket-2", "relay", "relays-1" }, Stock = Stock.Empty.With("arm", 1) };
         Contract job = c.Offers()[4];
         job = job with { Where = job.Where with { Kind = JobKind.Signal, Wanted = new[] { HazardKind.Gas } } };
         var x = new Expedition(c.Go(job, new Crew(UnitKind.Rover, Pack.Of("arm")) { Tune = Tune.None.With(Tuning.Plating, 2) }, new Crew(UnitKind.Hopper, Pack.Of("relay"))));

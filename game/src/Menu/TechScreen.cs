@@ -218,7 +218,7 @@ public static class TechText
             Say(t.Kind switch
             {
                 TechKind.Unit => "One is in the depot already. Choose it under UNIT.",
-                TechKind.Item => "Every machine may take it now. Add it under LOADOUT.",
+                TechKind.Item => "One is in the stores already. Add it under LOADOUT. More of them: STORES, by the piece.",
                 TechKind.Upgrade => "In effect for all units.",
                 TechKind.Firmware => "In every arm that has the tools for it. In the bunker: R.",
                 TechKind.Tuning => "Fit it to a machine under TUNING. It is paid for each machine.",

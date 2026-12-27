@@ -25,14 +25,17 @@ public partial class PackPanel : VBoxContainer
     public event Action? Refused;
 
     private readonly bool _bare;
+    private readonly Func<PackItem, int?>? _free;
     private readonly double? _basket;
     private Rack RackOf(UnitKind u) => _basket is { } kg ? u.RackOf(_bare) with { Basket = kg } : u.RackOf(_bare);
 
     /// <param name="has">Which items there are to choose from.</param>
     /// <param name="bare">Units are as the depot has them, with nothing on (false: as in a quick run).</param>
     /// <param name="basket">What an arm's basket holds (null: as it comes).</param>
-    public PackPanel(Func<PackItem, bool> has, bool bare = false, double? basket = null)
+    /// <param name="free">How many of it are on the shelves for this unit (null: nobody counts).</param>
+    public PackPanel(Func<PackItem, bool> has, bool bare = false, double? basket = null, Func<PackItem, int?>? free = null)
     {
+        _free = free;
         _basket = basket;
         _bare = bare;
         AddThemeConstantOverride("separation", 5);
@@ -69,7 +72,7 @@ public partial class PackPanel : VBoxContainer
             PackItem item = i;
             var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 2);
-            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = Tip.Of(i.Name, i.Id, i.Most > 1 ? $"Up to {i.Most}. Right click: one less" : bare && i.PerRun > 0 ? $"{i.PerRun} scrap every run" : "") };
+            var key = new RibbonKey("") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, Alignment = HorizontalAlignment.Left, TooltipText = Tip.Of(i.Name, i.Id, (i.Most > 1 ? $"Up to {i.Most}. Right click: one less" : "") + (bare && Supply.Of(i) is var (of, each) ? $"{(i.Most > 1 ? "\n" : "")}{each * of.Price} scrap a piece{(of.Spent ? "\nUsed up below" : "")}" : "")) };
             key.Pressed += () => More(item);
             key.GuiInput += e =>
             {
@@ -100,12 +103,6 @@ public partial class PackPanel : VBoxContainer
         _load.Text = most < 0.5 ? $"{kg * 1000:F0} OF {most * 1000:F0} G" : $"{kg:F2} OF {most:F2} KG";
         if (kg > 0 && !d.Small) _load.Text += $" · SPEED {WalkerRobot.PaceWith(kg / most) * 100:F0} %";
         if (pack.InBasket() is > 0 and var inside) _load.Text += $" · BASKET {inside:F2} OF {pack.BasketOn(d):F1} KG";
-        if (_bare)
-        {
-            int spools = 0;
-            foreach (PackItem i in PackItem.All) if (i.PerRun > 0 && pack.Wears(d, i)) spools += i.PerRun;
-            if (spools > 0) _load.Text += $" · SPOOLS {spools} SCRAP";
-        }
         _bar.Value = most > 0 ? Math.Min(1, kg / most) : 0;
         foreach (var (i, cell, key, less) in _items)
         {
@@ -114,6 +111,10 @@ public partial class PackPanel : VBoxContainer
             bool more = fitted ? pack.Meets(d, i) : pack.CanAdd(d, i);
             double g = fitted ? 0 : (i.Spare?.Mass ?? i.MassOn(d)) * 1000; // (its own: part of what the unit weighs)
             key.Text = (n > 1 || n > 0 && i.Most > 1 ? $"{n}× " : "") + $"{i.Short} {g:F0} g".ToUpperInvariant();
+            // (more than there are: they have to be bought before it goes)
+            bool lacks = !fitted && n > 0 && _free?.Invoke(i) is { } there && n > there;
+            if (!fitted && _free?.Invoke(i) is { } stock) key.Text += lacks ? " · BUY" : $" · {stock}×";
+            key.SelfModulate = lacks ? TerminalStyle.Bad : Colors.White;
             key.Shown = n > 0 ? RibbonKey.State.On : RibbonKey.State.Off;
             cell.Visible = (fitted || i.Fits(d)) && (i.Spare is null || pack.Meets(d, i));
             cell.Modulate = new Color(1, 1, 1, n > 0 || more ? 1 : 0.4f);

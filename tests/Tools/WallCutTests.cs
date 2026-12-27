@@ -19,7 +19,7 @@ namespace LeftBelow.Tests.Tools;
 /// <summary>A saw goes through every wall of a bunker, and the scanner knows where that leads somewhere.</summary>
 public class WallCutTests(ITestOutputHelper o)
 {
-    private static Expedition Run(int seed) => new(PlaySetup.Default(seed).With(new[] { new Crew(UnitKind.Heavy, Pack.Of("saw", "wallradar")) }) with
+    private static Expedition Run(int seed, UnitKind? unit = null) => new(PlaySetup.Default(seed).With(new[] { new Crew(unit ?? UnitKind.Heavy, unit == UnitKind.Tracks ? Pack.Of("saw") : Pack.Of("saw", "wallradar")) }) with
         { Hazards = HazardLevel.None, Difficulty = Difficulty.Empty, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Falls = false });
 
     /// <summary>Places before walls, facing them: from all over the bunker, the same every time.</summary>
@@ -69,6 +69,38 @@ public class WallCutTests(ITestOutputHelper o)
         w.Input.Velocity = new Vec2(0, 0);
         Assert.True(p.Finished, $"{p.Count}: {hand.Doing}, {w.ArmReport}, unit {p.Local(w.Position)}, askew {w.Hand?.Askew:F2}");
         return world.Time - from;
+    }
+
+    /// <summary>Tracks carry it too, and little else: it does the same work, and eats a good part of their battery.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void On_tracks_the_saw_costs_a_good_part_of_the_battery(bool byHand)
+    {
+        double[] used = new double[2];
+        foreach (UnitKind kind in new[] { UnitKind.Tracks, UnitKind.Heavy })
+        {
+            Expedition run = Run(5, kind);
+            var (w, _) = Before(run, s => !s.Blind && Math.Abs(s.Thick - 0.75) < 0.01);
+            World world = run.Team[0].Site.World;
+            Assert.True(w.Params.Loadout.Arm is { Model: "saw" });
+            double soc = w.Battery.Soc;
+            if (byHand) { run.Lead(run.Team[0]); Saw(run, w, world.Works[^1], 170); }
+            else
+            {
+                string said = world.UseArm(w, world.ArmOptions(w).Single(x => x.What == "concrete wall"));
+                double end = world.Time + 170;
+                while (w.ArmJob is not null && world.Time < end) world.Run(0.2);
+                o.WriteLine($"> {said} {w.ArmReport}");
+                Assert.True(world.Works[^1].Fell, w.ArmReport); // (the mesh at the back comes after that, from inside)
+            }
+            used[kind == UnitKind.Heavy ? 1 : 0] = soc - w.Battery.Soc;
+            Assert.False(w.Fallen);
+            Assert.Equal(1.0, w.Integrity);
+        }
+        o.WriteLine($"> a wall: tracks {used[0] * 100:F0} %, heavy {used[1] * 100:F0} %");
+        Assert.InRange(used[0], 0.12, 0.35);
+        Assert.InRange(used[1], 0.02, 0.10);
     }
 
     [Theory]

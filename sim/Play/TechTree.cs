@@ -105,7 +105,7 @@ public static class TechTree
         Item(PartCatalogue.Charge, Tools, 3, 3, 70, "arm");
 
         Item(PartCatalogue.Rig, Tools, 0, 6, 180, "arm", "tracks");
-        Item(PartCatalogue.Saw, Tools, 1, 6, 320, "rig", "heavy");
+        Item(PartCatalogue.Saw, Tools, 1, 6, 420, "rig");
 
         Item(PartCatalogue.Cable, Tools, 0, 5, 200, "fibre", "tracks");
         Steps(TechKind.Upgrade, Upgrade.Reconnector.Id, Tools, 1, 5, Upgrade.Reconnector.Prices, false, "cable");

@@ -217,7 +217,8 @@ public sealed partial class Expedition
         Setup = setup;
         _sites = new Site?[Math.Max(1, setup.Floors)];
         foreach (Crew c in setup.Team) _team.Add(new TeamUnit { Kind = c.Unit, Outfit = setup.OutfitOf(c), Hopper = setup.HopperOf(c), Radio = setup.RadioOf(c), Condition = c.Condition, Name = c.Name, Index = _team.Count, Site = At(0) });
-        foreach (TeamUnit u in _team) Enter(u, At(0));
+        Stock = setup.Stock;
+        foreach (TeamUnit u in _team) { Enter(u, At(0)); Issue(u); }
         for (int i = 0; i < _team.Count; i++) if (setup.Team[i].On is int on) TakeOn(_team[on], _team[i], quietly: true);
     }
 
@@ -766,7 +767,7 @@ public sealed partial class Expedition
                 int n = Unload(u);
                 u.Robot.Battery.Set(1);
                 int relays = u.Link.Restock();
-                bool armed = u.Robot is WalkerRobot gun && gun.Rearm();
+                bool armed = u.Robot is WalkerRobot gun && (Stock is null || u.Kind.AsBuilt ? gun.Rearm() : gun.Rearm(Take));
                 string got = "";
                 foreach (TeamUnit w in AtEntry(u))
                 {
@@ -774,7 +775,7 @@ public sealed partial class Expedition
                     HandOver(w);
                     got += $"{w.Name ?? w.Kind.Name} handed over at entry. ";
                 }
-                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (relays > 0 ? $"{relays} relay{(relays == 1 ? "" : "s")} restocked. " : "") + (armed ? "Battery swapped, ammunition restocked. U again to extract" : "Battery swapped. U again to extract");
+                return got + (n > 0 ? $"{n} item{(n == 1 ? "" : "s")} delivered, total {HauledValue:F0}. " : "") + (relays > 0 ? $"{relays} relay{(relays == 1 ? "" : "s")} restocked. " : "") + (armed ? "Battery swapped, ammunition restocked. " : "Battery swapped. ") + (Stock is not null && u.Robot is WalkerRobot { Lacks: true } ? "Stores have no more ammunition. " : "") + "U again to extract";
             default:
                 int to = u.Site.Floor + (Offers(u) == LiftUse.Down ? 1 : -1);
                 u.Ride = (to, now + RideTime, u.Robot.Position);
