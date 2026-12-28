@@ -57,9 +57,6 @@ public partial class TerminalView : Control
     private readonly AlertBoard _board = new();
     private AlertStrip _alerts = null!;
     private object? _boardOf;
-    private int _attacksHeard;
-    private bool _stingHit;
-    private double _stalkedUntil = -1;
 
     private LevelDebugView _level = null!;
     /// <summary>The bunker the units are in.</summary>
@@ -726,8 +723,9 @@ public partial class TerminalView : Control
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
         ShowNote();
-        if (!Halted) UpdateTension(h);
+        if (_pause is null) UpdateMusic(h, delta); // (it goes on while a letter is read)
         _audio.Update(h, !Halted ? delta : 0);
+        _stingers.Covered = Music is { Storms: true };
         _stingers.Update(h, !Halted ? delta : 0);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         if (!Halted) UpdateAlerts(h);
@@ -1132,30 +1130,24 @@ public partial class TerminalView : Control
         }
     }
 
-    /// <summary>The stalker loop while a Thing stalks the unit; the attack sting from the moment one commits to an
-    /// attack (its hit lands at the Thing's planned contact; a late start skips ahead into the track).</summary>
-    private void UpdateTension(HopperDebugView h)
+    private readonly LeftBelow.Sim.Play.Danger _danger = new();
+    private readonly List<LeftBelow.Sim.World> _floors = new();
+
+    /// <summary>What the music goes by: how bad it is, and otherwise what the unit in front is about.</summary>
+    private void UpdateMusic(HopperDebugView h, double delta)
     {
         if (Music is null) return;
-        bool stalked = false;
-        double? strike = null;
-        int attacks = 0;
-        foreach (var t in h.Things)
+        _floors.Clear();
+        foreach (LeftBelow.Sim.Play.Site? s in _level.Run.Sites) if (s is { Peopled: true }) _floors.Add(s.World);
+        Music.Threaten(_danger.Step(delta, _floors));
+        LeftBelow.Sim.Play.PlaySetup setup = _level.Run.Setup;
+        Music.Follow(delta, new LeftBelow.Sim.Play.Scene
         {
-            stalked |= t.State is LeftBelow.Sim.Creatures.ThingState.Stalk;
-            if (t.StrikeAt is double at && (strike is null || at < strike)) strike = at;
-            if (t.Breed.Contact) attacks += t.Attacks;
-        }
-        double now = h.World.Time;
-        // the loop holds a while after the Thing ducks out of the stalk (it is still close; no flicker)
-        if (_stalkedUntil - now > 8) _stalkedUntil = -1; // a new session restarted the clock
-        if (stalked || strike is not null) _stalkedUntil = now + 8;
-        Music.SetStalked(now < _stalkedUntil);
-        if (attacks > _attacksHeard) _stingHit = true; // after a hit the sting plays out its tail
-        else if (!Music.StingPlaying) _stingHit = false;
-        _attacksHeard = attacks;
-        if (strike is double s) Music.StartSting(LeftBelow.Sim.Creatures.Thing.StrikeLead - (s - now));
-        else if (!_stingHit) Music.StopSting(); // called off before the hit
+            // (before the training lets it go nothing of it runs yet)
+            Linked = h.Mission.Held || h.World.Time - h.Link.LastAckTime < 0.5, ByHand = h.HandOut,
+            Machines = h.Site.Level.Uses.Contains(LeftBelow.Sim.Levels.RoomUse.Plant), Lowest = setup.Floors > 1 && h.Site.Floor == setup.TargetFloor,
+            Home = _level.Run.GoalMet, Hushed = h.World.Hushed, Letters = _level.Run.Noted.Count, Dead = h.World.DeadPassed,
+        });
     }
 
     private void ReadArgs()

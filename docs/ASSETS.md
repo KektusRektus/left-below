@@ -124,20 +124,9 @@ Units standing, with legs or wheels, without load, lidar or gun:
 The list of every cue, what it is for and its volume group is `SoundBank.Cues` (`game/src/Audio/SoundBank.cs`); how
 the present sounds were made and how to replace one is in `docs/AUDIO.md`.
 
-### Music and long ambiences (`game/assets/audio/music/`, `MusicDirector`)
-The current tracks are placeholders taken from YouTube: they stay on Patrik's machine (`*.mp3` in this folder is
-in .gitignore) and must be replaced by licensed music before anything is published.
-
-| File | Plays |
-|---|---|
-| `main_menu.mp3` | main menu (loop); also one of the in-game ambiences, never the first |
-| `intro_sounds.mp3` | with the intro cutscene (fades out when the terminal fills the window) |
-| `ambience_1.mp3` … `ambience_4.mp3` | in the game, random one after another; the first of a run is always one of these |
-| `ambience_5.mp3` | the robot editor; also one of the in-game ambiences, never the first |
-| `stalker.mp3` | loop while a Thing stalks the unit (fades in over the ambience, which ducks) |
-| `attack_sting.mp3` | when a Thing commits to an attack, 20 s (`Thing.StrikeLead`) before the planned hit; its hit should sit 20 s into the file. Faded out if the attack is called off (strobe, lost sight) |
-
-The ambience starts when the terminal fills the window. The pause menu pauses the stalker loop and the sting.
+### Music (`game/assets/audio/ost/`, `MusicDirector`)
+Our own, made with synthesisers only; which piece plays when is in `docs/AUDIO.md`. The folder `game/assets/audio/music/` held the
+placeholders of the first versions. Nothing plays them any more; they have no licence and stay out of the repository and of every export.
 
 ## Licences of third-party material
 Only CC0, or CC BY / CC BY-SA with an entry in `CREDITS.md` (file, author, source URL, licence). Nothing with

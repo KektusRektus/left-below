@@ -34,6 +34,9 @@ public partial class Stingers : Node
     private int _events, _photos;
     private bool _dead, _stray;
 
+    /// <summary>The music is loud enough by itself: an attack needs none.</summary>
+    public bool Covered { get; set; }
+
     public Stingers(SoundBank? bank) => _bank = bank;
     public Stingers() : this(null) { }
 
@@ -43,6 +46,7 @@ public partial class Stingers : Node
     /// <summary>Asks for one; most of the time nothing comes of it.</summary>
     public bool Ask(string cue)
     {
+        if (Covered && cue == "stinger_attack") return false;
         var (again, db) = Kinds[cue];
         if (_clock - _any < (cue == "stinger_attack" ? RestBeforeAttack : Rest) || (_last.TryGetValue(cue, out double at) && _clock - at < again)) return false;
         _any = _last[cue] = _clock;

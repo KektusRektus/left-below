@@ -13,5 +13,5 @@ The program is one file: Godot, .NET and the game's data are packed into it (`ga
 an empty folder, once in the menu and once in a run, without a picture. How it looks and sounds has to be tried by somebody.
 **Run workflow** on the Actions page builds without publishing; the program is then an artifact of the run.
 
-The folder `assets/audio/music` is left out of every export, because what lies there has no licence. Take the filter out of the preset when there is music
-of our own.
+The folder `assets/audio/music` is left out of every export, because what lies there (the placeholders of the first versions) has no licence. The game's
+own music is in `assets/audio/ost`.

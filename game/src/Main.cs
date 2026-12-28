@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using LeftBelow.Game.Audio;
 using LeftBelow.Game.Editor;
@@ -43,6 +44,7 @@ public partial class Main : Node
         string start = "menu", edit = "";
         bool explicitStart = false;
         int load = 0;
+        bool talks = false;
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a is "--play" or "--intro" or "--menu" or "--editor" or "--depot" or "--career-run" or "--modules") { start = a[2..]; explicitStart = true; }
@@ -133,6 +135,8 @@ public partial class Main : Node
             else if (a.StartsWith("--notes=")) _setup = _setup with { Notes = a["--notes=".Length..].Split(',') }; // --notes=war-1-1,ai-2-1: these lie there
             else if (a.StartsWith("--levels=")) _setup = _setup with { Floors = int.Parse(a["--levels=".Length..]), Return = true };
             else if (a.StartsWith("--job=")) _setup = _setup with { Kind = System.Enum.Parse<LeftBelow.Sim.Missions.JobKind>(a["--job=".Length..], true), Return = true }; // --job=power
+            else if (a.StartsWith("--threat=")) { talks = true; At(a["--threat=".Length..], t => _music.Pretended = System.Enum.Parse<Threat>(t)); } // the music of danger, as in --threat=Storm@20,None@45 (smoke runs)
+            else if (a == "--say-music") talks = true;
             else if (a.StartsWith("--perf=")) { Debug.Perf.File = a["--perf=".Length..]; System.IO.File.Delete(Debug.Perf.File); }
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -142,6 +146,7 @@ public partial class Main : Node
         BringOldFiles();
         _levels = new AudioLevels();
         Language.Start(_lang, _untranslated is not null);
+        _music.Talks = talks;
         switch (start)
         {
             case "play": ShowTerminal(); break;
@@ -195,8 +200,6 @@ public partial class Main : Node
     {
         if (_screen is not null)
         {
-            // (left from the pause menu: the stalker's loop would stay silent in the next run)
-            if (_screen is TerminalView) { _music.SetPaused(false); _music.SetStalked(false); _music.StopSting(); }
             RemoveChild(_screen);
             _screen.QueueFree();
         }
@@ -215,7 +218,7 @@ public partial class Main : Node
 
     private void ShowMenu()
     {
-        _music.Play(MusicDirector.Menu);
+        _music.Play(Soundtrack.Menu);
         var menu = new MainMenu(_setup, _sounds, _levels);
         menu.Deploy += s =>
         {
@@ -232,11 +235,14 @@ public partial class Main : Node
     private Job? _job;
     private bool _demoMail, _demoStores;
     private Settlement? _bill;
+    private bool _allBack;
 
     /// <summary>The career's depot; the last run's bill is shown once.</summary>
     private void OpenDepot()
     {
-        _music.Play(MusicDirector.Menu);
+        // (everybody is back and the job is done: that is worth another music, once)
+        _music.Play(_allBack ? Soundtrack.Daylight : Soundtrack.Menu, then: _allBack ? Soundtrack.Menu : null);
+        _allBack = false;
         Career career = CareerFile.Load() ?? CareerFile.Fresh();
         CareerFile.Save(career);
         var depot = new Depot(career, _sounds, _bill);
@@ -263,6 +269,7 @@ public partial class Main : Node
         (Career next, _bill) = career.Settle(job.Contract, terminal.Run, job.Used, terminal.Mapped);
         CareerFile.Save(next);
         _job = null;
+        _allBack = terminal.Run.GoalMet && terminal.Run.Team.All(u => u.Out);
         _music.FadeOut(0.8);
         CallDeferred(MethodName.OpenDepot);
     }
@@ -384,7 +391,7 @@ public partial class Main : Node
 
     private void ShowEditor(string demo)
     {
-        _music.Play(MusicDirector.Editor);
+        _music.Play(Soundtrack.Hands);
         var editor = new RobotEditor(_design, _sounds);
         editor.Left += unit =>
         {
@@ -406,7 +413,7 @@ public partial class Main : Node
         intro.Sounds = _sounds;
         intro.Setup = _job?.Setup ?? _setup;
         intro.Place = _job?.Contract.Site ?? "";
-        _music.Play(MusicDirector.Intro, loop: false, fade: 0.8);
+        _music.BeginRun(first: true); // (the first piece of the run is under it already)
         intro.Finished += () => CallDeferred(MethodName.ShowTerminal);
         Show(intro);
         ulong from = Time.GetTicksMsec();
@@ -416,8 +423,8 @@ public partial class Main : Node
 
     private void ShowTerminal()
     {
-        // the ambience starts as the terminal fills the window (the intro track fades out under it)
-        _music.StartAmbience();
+        if (_screen is TerminalView) _music.FadeOut(); // (a save was loaded in the middle of a run: that one is over)
+        _music.BeginRun();
         bool career = _job is not null;
         System.Func<int, string>? survey = _job is { Contract.Place.Id: >= 0 } j && CareerFile.Load() is { } c ? f => CareerFile.Survey(c.Seed, j.Contract.Place.Id, f) : null;
         var terminal = new TerminalView { Resumed = _resumed, Setup = _lab ?? _job?.Setup ?? _setup, Survey = survey, Career = career, Book = career ? CareerFile.Load() : null, Music = _music, Sounds = _sounds, Levels = _levels };

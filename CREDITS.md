@@ -12,8 +12,8 @@ The game's fonts are whatever the system has; none is shipped.
 
 ## What comes with a build
 A build contains Godot (MIT), the libraries in it and the .NET runtime (MIT). `LICENSES.txt` of a release has their notices, this file and
-`LICENSE`; the release workflow puts it together (docs/RELEASES.md). The placeholder music in `game/assets/audio/music/` has no licence: it is
-neither in the repository nor in an export.
+`LICENSE`; the release workflow puts it together (docs/RELEASES.md). The music in `game/assets/audio/ost/` was made for the game. Placeholders that
+may lie in `game/assets/audio/music/` have no licence: they are neither in the repository nor in an export.
 
 ## V8 licence (`Hypot`)
 ```

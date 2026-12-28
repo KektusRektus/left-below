@@ -17,7 +17,7 @@ Every effect, drive and ambience in `game/assets/audio/robot|world|terminal|ui/`
   from the walking ones only the footfalls are taken out. Those are the `step_*` files, played when a foot really lands.
   A walking loop runs at the pace of the real strides, the others get faster with the speed (100 % at full speed).
 
-They are CC BY-SA 4.0 like the other assets. Music is separate (`docs/ASSETS.md`): still placeholders.
+They are CC BY-SA 4.0 like the other assets. The music has its own section below.
 
 ## Replacing or adding one
 Drop `<cue>.wav`, `.ogg` or `.mp3` into any of the folders (delete the old file). Numbered variants `<cue>_01`,
@@ -58,5 +58,38 @@ Godot's movie mode writes the sound of a run: `godot --path game --fixed-fps 30 
 ## Stingers (`Stingers`)
 Three short musical shocks for the operator, on the music bus: `stinger_attack` (something attacks), `stinger_sight` (a picture has
 a machine or somebody in it for the first time), `stinger_low` (the first of the dead, a call nobody made). They ask one clock, and
-most of the time it says no: `Rest`, `RestBeforeAttack` and the pause of each kind are at the top of the class. The placeholder
-`attack_sting` in the music folder is still played as well where the file is there.
+most of the time it says no: `Rest`, `RestBeforeAttack` and the pause of each kind are at the top of the class. While one of the fast
+pieces plays, `stinger_attack` is left out.
+
+## Music (`game/assets/audio/ost/`, `MusicDirector`)
+Twenty-one pieces made for the game in Strudel, with synthesisers only: no samples, nothing of anybody else. CC BY-SA 4.0 like the other
+assets. Most are eight or nine minutes long, with one voice in front of a quiet ground. What plays is decided in the simulation library,
+without Godot, so it is tested: `Soundtrack` chooses the calm pieces and the silence, `Danger` says how bad it is. `MusicDirector` only plays.
+
+| File | Plays |
+|---|---|
+| `main_menu` | menu and depot, goes round |
+| `daylight` | once in the depot, after a job that was done and from which everybody came back; then `main_menu` |
+| `hands` | the robot editor; on a run after 12 s of work with an arm by hand |
+| `first_rooms`, `long_corridor`, `point_cloud`, `standing_water`, `ventilation`, `night_shift` | on a run, in a random order, none twice before all were heard; the opening scene and a new operator's first run begin with `first_rooms` |
+| the same with `_bare` | the second time round: without the melody |
+| `gears`, `conveyor` | among them on a floor with machines, never two in a row |
+| `lower_level` | on reaching the last of several floors |
+| `what_they_left` | a letter was read; another one within ten minutes gets silence instead |
+| `no_carrier` | the link has been gone for 10 s, until it holds for 15 s |
+| `roll_call` | once a run, after three of the dead on the floor were passed |
+| `whistler` | once a run, after 40 minutes |
+| `way_back` | the job is done, all that is left is the way out |
+| `held_breath` | something stalks a unit |
+| `wrong_heart` | something goes for a unit that is alone |
+| `red_light_run`, `red_light_out` | the fibre is in danger or was cut, or a unit is attacked with another one within 12 m |
+| `black_bass_run`, `black_bass_out` | ticks attack, or two units were attacked within 20 s |
+
+Between two pieces there are one to three minutes of silence. A calm piece that was interrupted goes on where it was.
+
+The two fast ones have 36 bars a minute and are cut on them. `_run` is the way in (2 bars of `black_bass`, which strikes at once; 4 of
+`red_light`, which creeps in while the calm piece fades), then the loop of 16 bars twice, of which the second goes round (`LoopOffset`).
+When the danger is over the loop plays to the end of its four bars and `_out` takes over; that file begins 0.1 s before the bar, so the two
+overlap. If you replace one, keep these lengths or change them at the top of `MusicDirector`.
+
+`--say-music` prints every change, `--threat=Storm@20,None@45` pretends a danger (Stalked, Attacked, Closing, Storm, None).

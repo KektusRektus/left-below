@@ -87,9 +87,9 @@ See docs/ASSETS.md → Sounds: drop `hatch_open.wav` (etc.) into `game/assets/au
 list of cue names the game already calls is in the table there. Volumes per group: **Audio** panel at the bottom
 of the editor (buses Music, Ambience, Sfx, Ui).
 
-Music (menu, intro, ambiences, stalker, attack sting) is in `game/assets/audio/music/`: replace a file with
-another of the same name. Which track plays when is listed in docs/ASSETS.md; the duck levels (how much quieter
-the ambience gets while stalked) are `DuckStalkDb` / `DuckStingDb` in `src/Audio/MusicDirector.cs`.
+Music is in `game/assets/audio/ost/`: replace a file with another of the same name. Which piece plays when is listed in
+docs/AUDIO.md. When what comes is decided in `sim/Play/Soundtrack.cs` (pauses, how long the link has to be gone, ...) and
+`sim/Play/Danger.cs` (what counts as danger and for how long); the numbers are at the top of both.
 
 ## 6. When something breaks
 - Red errors in the **Output** / **Debugger** panel at the bottom: read the first line, it names the node.
