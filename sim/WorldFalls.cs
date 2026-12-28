@@ -62,7 +62,7 @@ public sealed partial class World
         }
         _shake *= Math.Exp(-dt / ShakeFades);
         if (_shake < 0.02) (_shake, _shookAt) = (0, null);
-        if (_site is null || _fellNow + _loose.Count >= MostFalls || rng.NextDouble() > dt * (1 / FallEvery + FallPerShake * _shake)) return;
+        if (_site is null || Hushed || _fellNow + _loose.Count >= MostFalls || rng.NextDouble() > dt * (1 / FallEvery + FallPerShake * _shake)) return;
         Loosen(rng);
     }
 

@@ -51,7 +51,7 @@ public sealed partial class World
                 EstimatedPosition = s.At, EstimatedAttitude = s.Look, Gyro = Vec3.Zero, ResetCount = 0, AppliedCorrection = null, Detections = done.Detections,
             });
         }
-        if (Time < _hauntDue) return;
+        if (Time < _hauntDue || Hushed) return;
         _hauntDue = Time + 0.5;
         if (!_strayed && Time > _nextStray && u.Level > StrayFrom && Near(null) is not null)
         {

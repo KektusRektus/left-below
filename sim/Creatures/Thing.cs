@@ -153,7 +153,7 @@ public sealed partial class Thing
         SeenTime = time;
     }
 
-    private bool Calm(double time) => time < _cooldownUntil || State is ThingState.Stunned or ThingState.Fleeing or ThingState.Dead;
+    private bool Calm(double time) => time < _cooldownUntil || time < QuietUntil || State is ThingState.Stunned or ThingState.Fleeing or ThingState.Dead;
 
     public bool Dead => State == ThingState.Dead;
     /// <summary>Height of what is left after a shot [m].</summary>
@@ -183,6 +183,7 @@ public sealed partial class Thing
     public void Hurt(double hp, double time)
     {
         if (Dead || hp <= 0) return;
+        Provoke();
         Health -= hp;
         if (Health <= 0) { Kill(); return; }
         _blow = time - _blowAt < 0.2 ? _blow + hp : hp;
@@ -377,6 +378,7 @@ public sealed partial class Thing
         if (State is ThingState.Stunned || (State == ThingState.Fleeing && Params.Breed.Mind != Mind.Ambush)) { State = ThingState.Roam; _goal = null; }
 
         double d = Flat(r.Position);
+        if (time < QuietUntil && Params.Breed.Mind != Mind.Ambush) { KeepAway(dt, time, r, d); return; }
         bool sees = (d < 1.2 || time >= _luredUntil) && d < SightRange && LineOfSight(r.Position);
         if (sees)
         {

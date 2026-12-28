@@ -64,7 +64,7 @@ public sealed partial class Thing
         if (State == ThingState.Stunned) State = ThingState.Lurk;
         double d = Flat(r.Position), to = Math.Atan2(r.Position.Y - Position.Y, r.Position.X - Position.X);
         bool onto = State is ThingState.Challenge or ThingState.Attack;
-        bool sees = r.Armed && !r.Trapped && d < GuardRange && Math.Abs(Angle(to - Aim)) < (onto ? 1.2 : GuardView) && LineOfSight(r.Position);
+        bool sees = time >= QuietUntil && r.Armed && !r.Trapped && d < GuardRange && Math.Abs(Angle(to - Aim)) < (onto ? 1.2 : GuardView) && LineOfSight(r.Position);
         if (sees) _lastSightTime = time;
 
         double want = onto ? to : time < _turnedUntil ? _bearing : _facing + GuardSweep * Math.Sin(GuardTurn * time);

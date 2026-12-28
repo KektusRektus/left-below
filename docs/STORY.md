@@ -30,7 +30,8 @@ The truth is for the player alone. No client asks for it, and there is no report
 ## In a run
 The camera's recogniser frames a note (NOTE); any unit that has one before it within 2.5 m, or a camera within 6 m, puts it on the
 map in its own colour. From 1 m away: action menu (R), *scan note*. It goes over the radio at once, so it is kept even when the
-unit is lost. The run stands still while it is read. Older ones: pause menu and depot, *notes*. One of the dead with an unread note
+unit is lost. The run stands still while it is read. After that nothing
+attacks for 75 s (`World.Hush`). Older ones: pause menu and depot, *notes*. One of the dead with an unread note
 on it never vanishes.
 
 ## Writing them

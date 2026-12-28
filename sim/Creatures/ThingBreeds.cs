@@ -90,7 +90,7 @@ public sealed partial class Thing
         }
         if (_goal is not null || State is ThingState.Hunt or ThingState.Fleeing) { _goal = null; _phaseUntil = time + 60 + 60 * _rng.NextDouble(); }
         State = ThingState.Lurk;
-        if (d < DropRange && time >= _cooldownUntil && !r.Trapped && r.Position.Z < _z && LineOfSight(r.Position))
+        if (d < DropRange && time >= _cooldownUntil && time >= QuietUntil && !r.Trapped && r.Position.Z < _z && LineOfSight(r.Position))
         {
             State = ThingState.Attack;
             _phaseUntil = time + 1.2;

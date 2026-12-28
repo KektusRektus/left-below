@@ -164,6 +164,8 @@ public sealed record SiteState(FloorState Floor)
     public HauntState? Haunt { get; init; }
     /// <summary>How much the place was shaken lately.</summary>
     public double Shake { get; init; }
+    /// <summary>Until then the units are left alone [s] (<see cref="World.Hush"/>).</summary>
+    public double Hush { get; init; }
     public IReadOnlyList<CreatureState> Things { get; init; } = Array.Empty<CreatureState>();
     public IReadOnlyList<LaidState> Mines { get; init; } = Array.Empty<LaidState>();
     public IReadOnlyList<LaidState> Charges { get; init; } = Array.Empty<LaidState>();

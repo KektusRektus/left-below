@@ -40,6 +40,7 @@ public sealed partial class World
         if (Unrest is not { } u || _moodRng is not { } rng || Time - _moodClock < 0.25) return;
         double dt = Time - _moodClock;
         _moodClock = Time;
+        if (Hushed) return;
         var here = new List<IRobot>();
         foreach (IRobot r in _units) if (!_derelicts.Contains(r)) here.Add(r);
         if (here.Count == 0) return;

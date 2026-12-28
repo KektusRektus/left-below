@@ -262,6 +262,10 @@ public sealed partial class Expedition
         site.Cabinet?.OnOutOf(p => { if (p.Role == Work.PartRole.Paper && !site.PapersRead) Scan(site); });
         if (floor == 0) site.World.LineSource = new Vec3(site.Level.Base.X, site.Level.Base.Y, 0);
         site.World.HangLines(LineOf);
+        // (a letter was read just now on another floor)
+        double left = 0;
+        foreach (Site? o in _sites) if (o is not null) left = Math.Max(left, o.World.HushUntil - o.World.Time);
+        if (left > 0) site.World.Hush(left);
         if (Setup.Before is { } was)
             foreach (Wreck w in was.Wrecks)
             {

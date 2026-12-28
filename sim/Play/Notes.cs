@@ -294,6 +294,7 @@ public sealed partial class Expedition
         }
         _noted.Add(n.Note.Id);
         site.World.Report(new WorldEvent(site.World.Time, "note", n.At));
+        foreach (Site? s in _sites) s?.World.Hush();
     }
 
     /// <summary>The notes on a floor the operator knows of and has not read.</summary>

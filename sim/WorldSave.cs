@@ -29,7 +29,7 @@ public sealed partial class World
         {
             Time = Time, Steps = Steps, Things = things, Mines = mines, Charges = charges, Decoys = decoys, Blows = blows,
             Unrest = Unrest?.Save() is { } u ? u with { DoorDue = _doorDue, SendDue = _sendDue, KnockDue = _knockDue } : null,
-            Shake = _shake,
+            Shake = _shake, Hush = HushUntil,
             Haunt = _hauntRng is null ? null : new HauntState(_nextStray, _nextStill, _strayed, _pictured) { NextLeave = _nextLeave, NextFigure = double.IsPositiveInfinity(_nextFigure) ? 0 : _nextFigure, Figures = _figures, Passed = RemainsPassed() },
         };
     }
@@ -62,6 +62,7 @@ public sealed partial class World
             (_doorDue, _sendDue, _knockDue) = (u.DoorDue, u.SendDue, u.KnockDue);
         }
         _shake = s.Shake;
+        ResumeHush(s.Hush);
         if (s.Haunt is { } h && _hauntRng is not null) (_nextStray, _nextStill, _strayed, _pictured) = (h.NextStray, h.NextStill, h.Strayed, h.Pictured);
         if (s.Haunt is { } g && _figureRng is not null)
         {
