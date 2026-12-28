@@ -99,6 +99,9 @@ public sealed partial class World
         _nextFigure = Time + 80 + 150 * rng.NextDouble();
     }
 
+    /// <summary>How many of the dead of this floor units went by.</summary>
+    public int DeadPassed => _passed.Count;
+
     private void Pass()
     {
         foreach (IRobot r in _units)
