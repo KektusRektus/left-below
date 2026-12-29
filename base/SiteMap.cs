@@ -125,7 +125,7 @@ public sealed partial class SiteMap
     {
         if (Rank()) Bind();
         int rank = _stations.IndexOf(s);
-        if (rank < 0 || s.Matcher.Graph is null) return;
+        if (rank < 0 || s.Matcher.Graph is null || !s.Shifts) return;
         _found.TryGetValue(s, out var f);
         f.Count++;
         if (s.Held && (rank == 0 || s.LastSweep is { Mates: > 0.3 })) { f.Pending = null; _found[s] = f; return; } // (its lidar lies on the map)
@@ -391,7 +391,7 @@ public sealed partial class SiteMap
     public HashSet<long> FloorSquares(double cell = 0.25)
     {
         var squares = cell == OldCell ? new HashSet<long>(_oldSquares) : new HashSet<long>();
-        foreach (BaseStation s in _stations) s.Map.FloorSquares(squares, cell);
+        foreach (BaseStation s in _stations) s.FloorSquares(squares, cell);
         return squares;
     }
 

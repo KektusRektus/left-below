@@ -183,7 +183,7 @@ public partial class ReviewPanel : PanelContainer
         lines.Add($"Time            T+{m.EndTime ?? h.World.Time:F0} s");
         lines.Add(h.Walker is { } wk ? $"Steps           {wk.Drive.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");
         lines.Add($"Battery used    {r.Battery.UsedMah:F0} mAh ({(1 - r.Battery.Soc) * 100:F0} %)");
-        lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m²");
+        lines.Add($"Map             {s.Map.Count} cells, {s.FloorArea():F0} m²");
         if (s.Laser.Count > 0) lines.Add($"Laser           {s.LaserFramesReceived} lines, {s.Laser.Count} points");
         if (s.Photos.Count > 0) lines.Add($"Stills          {s.Photos.Count}");
         lines.Add($"Relays deployed {h.Link.Relays.Count}");

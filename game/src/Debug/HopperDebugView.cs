@@ -118,6 +118,8 @@ public partial class HopperDebugView : Node3D
     public LeftBelow.Sim.Missions.Mission Mission => _mission;
     private LeftBelow.Sim.Missions.Mission _mission = null!;
     public BaseStation Station => _station;
+    /// <summary>The map is put together this way from now on (while nothing of the run is under way).</summary>
+    public void Tune(MapTuning t) => _station.Tune(t);
     public BunkerLevel Level => _level;
     /// <summary>The unit did something on command that has a sound (its cue, SoundBank.Cues).</summary>
     public event System.Action<string>? Acted;
@@ -265,7 +267,7 @@ public partial class HopperDebugView : Node3D
         _walker = _unit as WalkerRobot;
         _link = _unit.Radio!;
         _mission = Site.Mission;
-        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true },
+        _station = new BaseStation(_host.Matching.Now.On(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true, LidarMatch = true }),
             new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
         if (_walker is { } body)
         {
@@ -276,6 +278,7 @@ public partial class HopperDebugView : Node3D
             _station.Rolls = body.Params.Chassis is LeftBelow.Sim.Robots.Locomotion.RoverParams;
         }
         else (_station.Reach, _station.Stands) = (0.1, 0.1);
+        _station.Tune(_host.Matching.Now);
         _host.CloudOf(Site).Map.Join(_station);
         _host.CloudOf(Site).Map.Fitted += Fitted;
         // the live dToF points are what reached the base (placed with its correction): no link, no points

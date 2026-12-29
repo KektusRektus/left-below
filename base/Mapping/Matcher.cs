@@ -54,7 +54,9 @@ public sealed partial class Matcher
         public required Vec3 C { get; set; }
     }
 
-    private readonly BaseStationParams _p;
+    private BaseStationParams _p;
+    /// <summary>The station's settings (they may change on the way: <see cref="BaseStation.Tune"/>).</summary>
+    internal BaseStationParams Params { set => _p = value; }
     private readonly MapBounds _bounds;
     private MatchResult? _pendingLoop;
     private Vec3 _triedAt;
@@ -236,6 +238,9 @@ public sealed partial class Matcher
     public Vec3 T { get; private set; }
     public double Theta { get; private set; }
     public MapCorrection Correction => new(T, Theta);
+
+    /// <summary>What a look counts (<see cref="Certainty"/>); null: all the same.</summary>
+    internal Func<TofPacket, double>? Trust { get; set; }
 
     internal List<PlacedFrame> Batch { get; } = new();
     internal List<TofPacket> RawBatch { get; } = new();
@@ -461,7 +466,7 @@ public sealed partial class Matcher
         LoopTries++;
         // a small map of that old stretch only (in its current placement)
         int i0 = Keys[Math.Max(0, best - 2)].I, i1 = best + 3 < Keys.Count ? Keys[best + 3].I : Log.Count;
-        var old = new Mapper(_bounds, Math.Max(0.05, _p.MapResolution));
+        var old = new Mapper(_bounds, Math.Max(0.05, _p.MapResolution)) { Trust = Trust };
         for (int i = i0; i < i1 && Path - Log[i].S >= _p.LoopGap * 0.6; i++)
         {
             PlacedFrame g = Place(Log[i]);
@@ -517,7 +522,7 @@ public sealed partial class Matcher
         if (_lastPos is Vec3 lp) _lastPos = D(1, lp);
         Loops++;
         _coolS = Path + 1.5;
-        var m = new Mapper(_bounds, _p.MapResolution, _p.ConeCarving);
+        var m = new Mapper(_bounds, _p.MapResolution, _p.ConeCarving) { Trust = Trust };
         foreach (LogEntry e in Log)
         {
             PlacedFrame g = Place(e);
@@ -538,9 +543,16 @@ public sealed partial class Matcher
             foreach (Func<Mapper> m in Mates) if (m() is { Count: >= 200 } o) others.Add(o);
         }
         var pts = new List<Vec3>();
+        // among these looks the most certain one counts in full, the others against it
+        var say = new List<double>();
+        double top = 0;
+        if (Trust is not null) foreach (PlacedFrame f in frames) top = Math.Max(top, Trust(f.Packet));
         foreach (PlacedFrame f in frames)
+        {
+            double t = Trust is null ? 1 : Trust(f.Packet) / top;
             foreach (var (pt, r) in Mapper.FramePoints(f.Packet, f.Position, f.Attitude))
-                if (r < 3.0) pts.Add(pt);
+                if (r < 3.0) { pts.Add(pt); say.Add(t); }
+        }
         var res = new MatchResult { Points = pts.Count };
         if (pts.Count < 40 || (mapper.Count < 200 && others is not { Count: > 0 })) return res;
         double cx = 0, cy = 0, cz = 0;
@@ -559,8 +571,9 @@ public sealed partial class Matcher
             double c = Math.Cos(x[3]), s = Math.Sin(x[3]);
             Array.Clear(h); Array.Clear(b);
             used = 0; borrowed = 0; rss = 0;
-            foreach (Vec3 p0 in pts)
+            for (int ip = 0; ip < pts.Count; ip++)
             {
+                Vec3 p0 = pts[ip];
                 double dx0 = p0.X - cen.X, dy0 = p0.Y - cen.Y;
                 var p = new Vec3(cen.X + c * dx0 - s * dy0 + x[0], cen.Y + s * dx0 + c * dy0 + x[1], p0.Z + x[2]);
                 Mapper from = mapper;
@@ -574,7 +587,8 @@ public sealed partial class Matcher
                 if (sl < 0) continue;
                 if (from.NormalAt(sl) is not Vec3 n) continue;
                 double r = n.X * (p.X - q.X) + n.Y * (p.Y - q.Y) + n.Z * (p.Z - q.Z);
-                double w = Math.Abs(r) < 0.03 ? 1 : 0.03 / Math.Abs(r);
+                double w = (Math.Abs(r) < 0.03 ? 1 : 0.03 / Math.Abs(r)) * say[ip];
+                if (from.Trust is not null) w *= 0.25 + 0.75 * Math.Min(1, 1.5 * from.TrustOf(sl));
                 a[0] = n.X; a[1] = n.Y; a[2] = n.Z; a[3] = n.X * -(p.Y - cen.Y - x[1]) + n.Y * (p.X - cen.X - x[0]);
                 for (int i = 0; i < 4; i++)
                 {

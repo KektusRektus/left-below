@@ -65,6 +65,14 @@ public sealed record BaseStationParams
     /// <summary>Lidar scans are fitted to the surfaces seen so far (<see cref="Mapping.PlaneMap"/>) and hold the unit in place; the
     /// dToF then only sees to the height. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
     public bool LidarMatch { get; init; }
+    /// <summary>Looks count by how certain they are (<see cref="Mapping.Certainty"/>): on the map, in what they clear away and in the
+    /// matching. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
+    public bool Weigh { get; init; }
+    /// <summary>Finished sweeps of the line laser are the gauge the rest is tied to (<see cref="BaseStation.SweepsLaid"/>). Needs the pose
+    /// graph. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
+    public bool LaserMatch { get; init; }
+    /// <summary>Distances to relays farther than one is made out count (<see cref="BaseStation.RangesSeen"/>). Not in the reference.</summary>
+    public bool Ranging { get; init; } = true;
     /// <summary>Height of the foot point the robot reports above the floor it stands on [m].</summary>
     public double FootSole { get; init; }
 

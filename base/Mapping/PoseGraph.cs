@@ -37,13 +37,14 @@ public readonly record struct PoseSigma(double Xy, double Z, double Yaw);
 public sealed partial class PoseGraph
 {
     private readonly List<Pose4> _x = new();
-    private readonly List<(int I, int J, Pose4 Z, PoseSigma S)> _rel = new();
+    private readonly List<(int I, int J, Pose4 Z, PoseSigma S, double[]? W)> _rel = new();
     private readonly List<(int I, Pose4 Z, PoseSigma S)> _prior = new();
 
     private readonly List<(int I, Vec3 Mark, Vec3 Seen, double S)> _sights = new();
 
     public int Count => _x.Count;
-    public int Edges => _rel.Count + _prior.Count + _sights.Count;
+    private readonly List<(int I, Vec3 Mark, Vec3 From, double D, double S)> _ranges = new();
+    public int Edges => _rel.Count + _prior.Count + _sights.Count + _ranges.Count;
     public Pose4 this[int i] => _x[i];
 
     public int AddNode(Pose4 pose)
@@ -56,12 +57,16 @@ public sealed partial class PoseGraph
     /// (see <see cref="Pose4.Between"/>).</summary>
     public int AddRelative(int i, int j, Pose4 z, PoseSigma s)
     {
-        _rel.Add((i, j, z, s));
+        _rel.Add((i, j, z, s, null));
         return _rel.Count - 1;
     }
 
+    /// <summary>The same, held only as far as <paramref name="sure"/> says: the information of x, y, z and yaw in pose i's heading frame
+    /// (row-major, 4x4, [1/m², 1/rad²]). A wall holds across itself and says nothing along.</summary>
+    public void AddTie(int i, int j, Pose4 z, double[] sure) => _rel.Add((i, j, z, new PoseSigma(1, 1, 1), sure));
+
     /// <summary>Replaces the measurement of relative edge <paramref name="edge"/>.</summary>
-    public void SetRelative(int edge, Pose4 z) => _rel[edge] = (_rel[edge].I, _rel[edge].J, z, _rel[edge].S);
+    public void SetRelative(int edge, Pose4 z) => _rel[edge] = (_rel[edge].I, _rel[edge].J, z, _rel[edge].S, _rel[edge].W);
 
     public void AddPrior(int i, Pose4 z, PoseSigma s) => _prior.Add((i, z, s));
 
@@ -70,11 +75,29 @@ public sealed partial class PoseGraph
     /// about the heading, several from different poses do.</summary>
     public void AddSight(int i, Vec3 mark, Vec3 seen, double sigma) => _sights.Add((i, mark, seen, sigma));
 
+    /// <summary>From pose <paramref name="i"/> (from the place <paramref name="from"/> on it) it was so far to a thing whose place is known.
+    /// One that contradicts the rest counts little: it came round a corner.</summary>
+    public void AddRange(int i, Vec3 mark, Vec3 from, double distance, double sigma) => _ranges.Add((i, mark, from, distance, sigma));
+
+    /// <summary>So many standard deviations off a distance counts half.</summary>
+    private const double Doubt = 3;
+
+    private double RangeResidual(int i, Vec3 mark, Vec3 from, double distance, out Vec3 way, out Vec3 arm)
+    {
+        Pose4 x = _x[i];
+        Vec3 at = Pose4.Compose(x, new Pose4(from, 0)).P;
+        arm = at - x.P;
+        Vec3 d = at - mark;
+        double l = Math.Max(1e-6, d.Length);
+        way = d * (1 / l);
+        return l - distance;
+    }
+
     /// <summary>A copy to try things on.</summary>
     public PoseGraph Copy()
     {
         var g = new PoseGraph();
-        g._x.AddRange(_x); g._rel.AddRange(_rel); g._prior.AddRange(_prior); g._sights.AddRange(_sights);
+        g._x.AddRange(_x); g._rel.AddRange(_rel); g._prior.AddRange(_prior); g._sights.AddRange(_sights); g._ranges.AddRange(_ranges);
         return g;
     }
 
@@ -95,6 +118,7 @@ public sealed partial class PoseGraph
         _rel.RemoveAll(e => e.I >= count || e.J >= count);
         _prior.RemoveAll(e => e.I >= count);
         _sights.RemoveAll(e => e.I >= count);
+        _ranges.RemoveAll(e => e.I >= count);
     }
 
     /// <summary>Everything from node <paramref name="from"/> on turned out to lie elsewhere: it moves as one piece, with what
@@ -111,7 +135,7 @@ public sealed partial class PoseGraph
             return;
         }
         _rel.RemoveAll(e => (e.I < from) != (e.J < from));
-        _rel.Add((from - 1, from, Pose4.Between(_x[from - 1], _x[from]), new PoseSigma(0.5, 0.1, 30 * MathUtil.Deg)));
+        _rel.Add((from - 1, from, Pose4.Between(_x[from - 1], _x[from]), new PoseSigma(0.5, 0.1, 30 * MathUtil.Deg), null));
     }
 
     /// <summary>Total weighted squared error.</summary>
@@ -119,14 +143,26 @@ public sealed partial class PoseGraph
     {
         double c = 0;
         Span<double> e = stackalloc double[4];
-        foreach (var r in _rel) { RelResidual(r.I, r.J, r.Z, e); c += Weighted(e, r.S); }
+        foreach (var r in _rel) { RelResidual(r.I, r.J, r.Z, e); c += r.W is null ? Weighted(e, r.S) : Weighted(e, r.W); }
         foreach (var p in _prior) { PriorResidual(p.I, p.Z, e); c += Weighted(e, p.S); }
         foreach (var s in _sights) { RelResidual(_x[s.I], new Pose4(s.Mark, 0), new Pose4(s.Seen, 0), e); e[3] = 0; c += Weighted(e, new PoseSigma(s.S, s.S, 1)); }
+        foreach (var (i, mark, from, d, s) in _ranges)
+        {
+            double k = RangeResidual(i, mark, from, d, out _, out _) / (Doubt * s);
+            c += Doubt * Doubt * Math.Log(1 + k * k);
+        }
         return c;
     }
 
     private static double Weighted(ReadOnlySpan<double> e, PoseSigma s) =>
         (e[0] * e[0] + e[1] * e[1]) / (s.Xy * s.Xy) + e[2] * e[2] / (s.Z * s.Z) + e[3] * e[3] / (s.Yaw * s.Yaw);
+
+    private static double Weighted(ReadOnlySpan<double> e, double[] w)
+    {
+        double c = 0;
+        for (int r = 0; r < 4; r++) for (int q = 0; q < 4; q++) c += e[r] * w[r * 4 + q] * e[q];
+        return c;
+    }
 
     private void RelResidual(int i, int j, Pose4 z, Span<double> e) => RelResidual(_x[i], _x[j], z, e);
 
@@ -156,14 +192,33 @@ public sealed partial class PoseGraph
         var e = new double[4];
         var w = new double[4];
         int it = 0;
+        Span<double> row = stackalloc double[4];
         for (; it < maxIterations; it++)
         {
             Array.Clear(diag); Array.Clear(off); Array.Clear(b);
             for (int k = 0; k < _rel.Count; k++)
             {
-                var (i, j, z, s) = _rel[k];
+                var (i, j, z, s, full) = _rel[k];
                 RelResidual(i, j, z, e);
                 Jacobians(_x[i], _x[j], ji, jj);
+                if (full is not null)
+                {
+                    for (int r = 0; r < 4; r++)
+                        for (int m = 0; m < 4; m++)
+                            for (int q = 0; q < 4; q++)
+                            {
+                                double v = full[m * 4 + q], a = ji[m * 4 + r] * v, d = jj[m * 4 + r] * v;
+                                b[i * 4 + r] -= a * e[q];
+                                b[j * 4 + r] -= d * e[q];
+                                for (int c = 0; c < 4; c++)
+                                {
+                                    diag[i * 16 + r * 4 + c] += a * ji[q * 4 + c];
+                                    diag[j * 16 + r * 4 + c] += d * jj[q * 4 + c];
+                                    off[k * 16 + r * 4 + c] += a * jj[q * 4 + c];
+                                }
+                            }
+                    continue;
+                }
                 w[0] = w[1] = 1 / (s.Xy * s.Xy); w[2] = 1 / (s.Z * s.Z); w[3] = 1 / (s.Yaw * s.Yaw);
                 for (int r = 0; r < 4; r++)
                     for (int c = 0; c < 4; c++)
@@ -204,6 +259,16 @@ public sealed partial class PoseGraph
                         b[i * 4 + r] -= ji[m * 4 + r] * v * e[m];
                         for (int c = 0; c < 4; c++) diag[i * 16 + r * 4 + c] += ji[m * 4 + r] * v * ji[m * 4 + c];
                     }
+            }
+            foreach (var (i, mark, from, d, s) in _ranges)
+            {
+                double res = RangeResidual(i, mark, from, d, out Vec3 way, out Vec3 arm), k = res / (Doubt * s), v = 1 / (s * s * (1 + k * k));
+                (row[0], row[1], row[2], row[3]) = (way.X, way.Y, way.Z, -way.X * arm.Y + way.Y * arm.X);
+                for (int r = 0; r < 4; r++)
+                {
+                    b[i * 4 + r] -= row[r] * v * res;
+                    for (int c = 0; c < 4; c++) diag[i * 16 + r * 4 + c] += row[r] * v * row[c];
+                }
             }
             for (int i = 0; i < n; i++)
                 for (int r = 0; r < 4; r++) diag[i * 16 + r * 5] += 1e-9; // keeps it solvable while a part floats

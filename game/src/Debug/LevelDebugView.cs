@@ -66,6 +66,8 @@ public partial class LevelDebugView : Node3D
 
     /// <summary>The unit the operator drives now (replaced on a new seed, another unit, another floor).</summary>
     public HopperDebugView? Hopper => _hopper;
+    /// <summary>How maps are put together, as the operator has it.</summary>
+    public LeftBelow.Game.Terminal.MapMatching Matching { get; } = new();
     /// <summary>The view of a unit where it is now, if it has one.</summary>
     public HopperDebugView? Known(LeftBelow.Sim.Play.TeamUnit u) => _views.GetValueOrDefault((u.Index, u.Site.Floor));
     /// <summary>The run: floors, units, what was brought out.</summary>
@@ -188,6 +190,7 @@ public partial class LevelDebugView : Node3D
         foreach (HopperDebugView v in _views.Values)
         {
             v.Station.Away = !v.Afoot;
+            v.Tune(Matching.Now);
             if (v.Present || v.IsVisibleInTree()) using (Perf.Of("units")) v.UpdateVisuals();
         }
         foreach (Storey f in _storeys)
@@ -282,7 +285,7 @@ public partial class LevelDebugView : Node3D
         var floor = new HashSet<long>();
         foreach (Storey f in _storeys) if (ReferenceEquals(f.Site, site)) floor = f.Cloud.Map.FloorSquares();
         return new(floor.Count * 0.25 * 0.25, (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Laser.CountIn(a, b); return n; },
-            (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.Map.CountIn(a, b); return n; })
+            (a, b) => { int n = 0; foreach (HopperDebugView v in on) n += v.Station.CellsIn(a, b); return n; })
         { Creatures = on.Sum(v => v.Station.Photos.Count(p => p.Packet.Detections.Any(d => d.What == LeftBelow.Sim.Protocol.Sighting.Hostile && d.Confidence >= LeftBelow.Sim.Missions.Mission.Certain))),
             FloorIn = (a, b) => LeftBelow.Base.SiteMap.AreaIn(floor, a, b),
             Erased = on.Sum(v => v.Station.Erasures),

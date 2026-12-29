@@ -40,7 +40,7 @@ public sealed partial class SiteMap
         Refresh();
         if (Count == 0 || FloorZ is not double floor) return Array.Empty<byte>();
         var squares = new HashSet<long>(_oldSquares);
-        foreach (BaseStation s in _stations) s.Map.FloorSquares(squares, OldCell);
+        foreach (BaseStation s in _stations) s.FloorSquares(squares, OldCell);
         using var file = new MemoryStream();
         using (var packed = new GZipStream(file, CompressionLevel.Fastest, leaveOpen: true))
         using (var to = new BinaryWriter(packed))

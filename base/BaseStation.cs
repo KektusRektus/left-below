@@ -17,14 +17,14 @@ public sealed record EchoSounding(Vec3 From, IReadOnlyList<Vec3> Points, int Ser
 /// </summary>
 public sealed partial class BaseStation
 {
-    private readonly BaseStationParams _p;
+    private BaseStationParams _p;
 
     public BaseStation(BaseStationParams p, MapBounds bounds)
     {
         _p = p;
         Bounds = bounds;
         Laser = new LaserMap(p.LaserSpacing);
-        Matcher = new Matcher(p, bounds);
+        Matcher = new Matcher(p, bounds) { Trust = Counts };
         Map = NewMap();
         NewNav();
     }
@@ -102,9 +102,14 @@ public sealed partial class BaseStation
         DisplaySerial++;
     }
 
-    private Mapper NewMap() => new(Bounds, _p.MapResolution, _p.ConeCarving);
+    private Mapper NewMap() => new(Bounds, _p.MapResolution, _p.ConeCarving) { Trust = Counts };
 
-    private void NewNav() => NavMap = _p.MapResolution < 0.029 ? new Mapper(Bounds, 0.05, _p.ConeCarving) : null;
+    /// <summary>What a look counts on the map and in the matching; null: all the same.</summary>
+    private Func<TofPacket, double>? Counts => _p.Weigh ? f => Certainty.Weight(Certainty.Spread(f, _hops)) : null;
+    /// <summary>It has a foot to hop on (it stands on it before it first takes off).</summary>
+    private bool _hops;
+
+    private void NewNav() => NavMap = _p.MapResolution < 0.029 ? new Mapper(Bounds, 0.05, _p.ConeCarving) { Trust = Counts } : null;
 
     private void MapInsert(PlacedFrame f)
     {
@@ -127,6 +132,8 @@ public sealed partial class BaseStation
         _sole = null;
         Movables.Clear();
         _saves.Clear(); _making = null; _own = null; ChangedFrom = (0, 0);
+        _whole = null; _between.Clear();
+        Gauge = new PlaneMap(); (_swept, _tiedAt) = (0, -1000);
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); _shown = false; DisplaySerial++;
     }
@@ -276,6 +283,7 @@ public sealed partial class BaseStation
         foreach (LaserPacket l in _laserLog) if (l.Time > cut) points += l.Height;
         foreach (LidarPacket d in _lidarLog) if (d.Time > cut) { points += d.Count; if (d.Echo) LastEcho = null; }
         _laserLog.RemoveAll(l => l.Time > cut);
+        (_swept, _tiedAt) = (Math.Min(_swept, _laserLog.Count), Math.Min(_tiedAt, Matcher.LastNode));
         _lidarLog.RemoveAll(d => d.Time > cut);
         Movables.Forget(cut);
         _wait.RemoveAll(d => d.Time > cut);
@@ -342,6 +350,54 @@ public sealed partial class BaseStation
             looks.Add(() => (p + Mat3.FromQuat(q) * d.MountPosition, d.Place(p, q)));
         }
     }
+
+    // ---- what is mapped, for whoever counts it
+
+    /// <summary>The whole map from before the record moved, while a small one serves (<see cref="Shifting"/>).</summary>
+    private Mapper? _whole;
+    /// <summary>Floor that only small maps have shown since then.</summary>
+    private readonly HashSet<long> _between = new();
+    private const double Square = 0.25;
+
+    /// <summary>Adds the floor it has mapped, in squares (<see cref="Mapper.FloorSquares"/>). While its map is being made anew the
+    /// one from before counts, and what lies clear of that and was seen since: the small map that serves meanwhile knows only what is
+    /// round the unit.</summary>
+    internal void FloorSquares(HashSet<long> into, double cell)
+    {
+        if (_whole is not { } whole) { Map.FloorSquares(into, cell); return; }
+        var had = new HashSet<long>();
+        whole.FloorSquares(had, cell);
+        var now = new HashSet<long>();
+        Map.FloorSquares(now, cell);
+        if (cell == Square) now.UnionWith(_between);
+        AddClear(had, now);
+        into.UnionWith(had);
+    }
+
+    /// <summary>Adds the squares of <paramref name="now"/> that do not touch any of <paramref name="had"/>: the same floor may lie a
+    /// little elsewhere now, and is not to count twice.</summary>
+    private static void AddClear(HashSet<long> had, HashSet<long> now)
+    {
+        var clear = new List<long>();
+        foreach (long k in now)
+        {
+            bool touches = false;
+            for (int i = -1; i <= 1 && !touches; i++) for (int j = -1; j <= 1 && !touches; j++) touches = had.Contains(k + i * 1_000_003L + j);
+            if (!touches) clear.Add(k);
+        }
+        had.UnionWith(clear);
+    }
+
+    /// <summary>Floor it has mapped [m²].</summary>
+    public double FloorArea()
+    {
+        var squares = new HashSet<long>();
+        FloorSquares(squares, Square);
+        return squares.Count * Square * Square;
+    }
+
+    /// <summary>Occupied cells of its map in a box (min, max corners), of the whole map while a small one serves.</summary>
+    public int CellsIn(Vec3 min, Vec3 max) => Math.Max(Map.CountIn(min, max), _whole?.CountIn(min, max) ?? 0);
 
     // ---- fitted to the master map (SiteMap)
 
@@ -449,6 +505,8 @@ public sealed partial class BaseStation
         Mapper map = small.Map.Result;
         for (int i = small.Frames; i < Matcher.Log.Count; i++) { PlacedFrame g = Matcher.Place(Matcher.Log[i]); map.Insert(g.Packet, g.Position, g.Attitude); }
         while (_saves.Count > 0 && _saves[^1].Nodes > moved) _saves.RemoveAt(_saves.Count - 1);
+        if (_whole is null) _whole = Map;
+        else Map.FloorSquares(_between, Square); // (moved again before the last one was made)
         Map = map;
         MapGeneration++;
         Surfaces = small.Surfaces.Result;
@@ -461,6 +519,7 @@ public sealed partial class BaseStation
         foreach (LidarPacket d in small.Left) Late(d);
         for (int i = small.Scans; i < _lidarLog.Count; i++) Late(_lidarLog[i]);
         RebuildAnchors();
+        RebuildGauge();
         if (_ownNodes > moved) _own = null;
     }
 
@@ -519,6 +578,11 @@ public sealed partial class BaseStation
             var (p, q) = PlaceAt(d);
             foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) rays.Add((p, v));
         }
+        for (i = LineFrom(t0); i < _laserLog.Count && _laserLog[i].Time <= t1; i++)
+        {
+            Vec3 from = PlaceAt(_laserLog[i]).P;
+            foreach (Vec3 v in Line(_laserLog[i], 30)) rays.Add((from, v));
+        }
         return rays;
     }
 
@@ -548,7 +612,16 @@ public sealed partial class BaseStation
             var (p, q) = Matcher.Apply(tr.T, tr.Theta, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
             foreach (Vec3 v in d.Place(p, q)) if ((v - p).Length < 6) Add(v);
         }
+        for (int i = LineFrom(t0); i < _laserLog.Count && _laserLog[i].Time <= t1; i++) foreach (Vec3 v in Line(_laserLog[i], 30)) Add(v);
         return pts;
+    }
+
+    /// <summary>The first laser frame made at <paramref name="time"/> or later.</summary>
+    private int LineFrom(double time)
+    {
+        int a = 0, b = _laserLog.Count;
+        while (a < b) { int m = (a + b) / 2; if (_laserLog[m].Time < time) a = m + 1; else b = m; }
+        return a;
     }
 
     /// <summary>The most it leaned during a node's frames, as 1 - cos: a tumble shows here.</summary>
@@ -860,6 +933,7 @@ public sealed partial class BaseStation
     /// <summary>A lidar packet with the correction of the time it was made, once the record was moved in pieces; before that with
     /// the current one.</summary>
     private (Vec3 P, Quat Q) PlaceAt(LidarPacket d) => PlaceAt(d.Time, d.EstimatedPosition, d.EstimatedAttitude, d.AppliedCorrection);
+    private (Vec3 P, Quat Q) PlaceAt(LaserPacket l) => PlaceAt(l.Time, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
 
     internal (Vec3 P, Quat Q) PlaceAt(double time, Vec3 position, Quat attitude, MapCorrection? applied)
     {
@@ -871,8 +945,8 @@ public sealed partial class BaseStation
         return Matcher.Apply(log[a].T.T, log[a].T.Theta, position, attitude, applied);
     }
 
-    /// <summary>After the map moved: every laser frame again with the current correction (the reference places each
-    /// with its frame's own solved pose; close enough for now).</summary>
+    /// <summary>After the map moved: every laser frame and lidar packet again, with the correction its time has now. (What was swept
+    /// minutes ago does not move with the unit: with the current correction a swept cabinet jumped away on the way back.)</summary>
     private void RebuildLaser()
     {
         Laser.Clear();
@@ -880,7 +954,7 @@ public sealed partial class BaseStation
         Surfaces = new PlaneMap();
         foreach (LaserPacket l in _laserLog)
         {
-            var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
+            var (p, q) = PlaceAt(l);
             foreach (Vec3 v in LaserMap.Triangulate(l, p, q)) Laser.Add(v);
         }
         foreach (LidarPacket d in _lidarLog)
@@ -893,12 +967,13 @@ public sealed partial class BaseStation
         }
     }
 
-    /// <summary>What the lidar saw, as it lies on a map in the making.</summary>
+    /// <summary>What the lidar and the line laser saw, as it lies on a map in the making.</summary>
     private sealed record Scans(LaserMap Laser, LaserMap Sweeps, PlaneMap Surfaces);
 
-    private static Scans PutScans(List<(LidarPacket D, Vec3 P, Quat Q)> placed, double resolution)
+    private static Scans PutScans(List<(LidarPacket D, Vec3 P, Quat Q)> placed, List<(LaserPacket L, Vec3 P, Quat Q)> lines, double resolution)
     {
         var all = new Scans(new LaserMap(resolution), new LaserMap(SiteMap.Cell), new PlaneMap());
+        foreach (var (l, p, q) in lines) foreach (Vec3 v in LaserMap.Triangulate(l, p, q)) all.Laser.Add(v);
         foreach (var (d, p, q) in placed)
         {
             Vec3[] pts = d.Place(p, q);
@@ -1031,6 +1106,7 @@ public sealed partial class BaseStation
     private void ReceiveTof(TofPacket frame, double time)
     {
         FramesReceived++;
+        _hops |= frame.StanceFoot is not null;
         Matcher m = Matcher;
         if (!_p.ScanMatch)
         {
@@ -1157,7 +1233,7 @@ public sealed partial class BaseStation
         List<PlacedFrame> fix;
         if (SpinTurn() >= _p.SpinScanMinTurn)
         {
-            Anchors ??= new Mapper(Bounds, 0.05, _p.ConeCarving);
+            Anchors ??= new Mapper(Bounds, 0.05, _p.ConeCarving) { Trust = Counts };
             bool trusted, anchored = false;
             if (AnchorScans == 0)
             {
@@ -1291,8 +1367,26 @@ public sealed partial class BaseStation
             if (_markNode.TryGetValue(s.Id, out int was) && n - was < MarkNodes && was <= n) continue;
             _markNode[s.Id] = n;
             Vec3 seen = Pose4.Compose(step, Pose4.Between(here, new Pose4(at, here.Yaw))).P;
-            _wary.Add((n, s.Id, s.At, seen, Math.Max(0.03, s.Sigma)));
+            _wary.Add((n, s.Id, s.At, seen, Math.Max(0.03, s.Sigma), null));
         }
+        if (_p.Ranging) { RangesSeen += m.Ranges.Length; foreach (MarkRange s in m.Ranges) _markAt[s.Id] = s.At; }
+        if (_p.Ranging && Trilaterate(m, p + Mat3.FromQuat(q) * m.Antenna) is { } fix)
+        {
+            Vec3 thought = p + Mat3.FromQuat(q) * m.Antenna;
+            FixOff = MathUtil.Hypot(fix.At.X - thought.X, fix.At.Y - thought.Y);
+            (Fixes, FixTime, FixRelays, FixSigma) = (Fixes + 1, m.Time, m.Ranges.Length + m.Sights.Length, fix.Sigma);
+            if (FixOff > MarkSlack + 2 * fix.Sigma) bad = true;
+            _markErr.Add((n, thought, fix.At, 1 / (fix.Sigma * fix.Sigma)));
+            // only together do they go into the graph: one or two leave a way to give in, and the turn gives in first (15 deg in a corridor)
+            foreach (MarkRange s in m.Ranges)
+            {
+                if (_markNode.TryGetValue(s.Id, out int was) && n - was < MarkNodes && was <= n) continue;
+                _markNode[s.Id] = n;
+                // (where the antenna is as seen from the node: its body turns and leans with it)
+                _wary.Add((n, s.Id, s.At, Pose4.Compose(step, Pose4.Between(here, new Pose4(thought, here.Yaw))).P, s.Sigma, s.Distance));
+            }
+        }
+        else if (m.Sights.Length == 0) return; // (one or two distances do not say where it is)
         double ex = 0, ey = 0, w = 0;
         foreach (var e in _markErr) { ex += (e.At.X - e.Seen.X) * e.Weight; ey += (e.At.Y - e.Seen.Y) * e.Weight; w += e.Weight; }
         bool drifted = _markErr.Count >= 4 && MathUtil.Hypot(ex, ey) / w > MarkSlack + 2 / Math.Sqrt(w);
@@ -1322,16 +1416,82 @@ public sealed partial class BaseStation
         }
     }
 
+    /// <summary>Distances measured, and places found from three or more of them.</summary>
+    public int RangesSeen { get; private set; }
+    public int Fixes { get; private set; }
+    /// <summary>The last such place: when, from how many relays, how sure it is and how far from it the unit was thought to be [m].</summary>
+    public double FixTime { get; private set; } = double.NegativeInfinity;
+    public int FixRelays { get; private set; }
+    public double FixSigma { get; private set; }
+    public double FixOff { get; private set; }
+
+    /// <summary>The place from the distances to three relays or more, as satellite navigation does it. Relays on a floor say little about the
+    /// height, so that is held to what is believed. Null: too few, in a line, or two places fit and neither is near.</summary>
+    private static (Vec3 At, double Sigma)? Trilaterate(MarkPacket m, Vec3 thought)
+    {
+        var l = new List<(Vec3 At, double D, double W)>();
+        foreach (MarkRange r in m.Ranges) l.Add((r.At, r.Distance, 1 / (r.Sigma * r.Sigma)));
+        foreach (MarkSight s in m.Sights) l.Add((s.At, (s.Seen - m.Antenna).Length, 1 / (0.03 * 0.03)));
+        if (l.Count < 3 || m.Ranges.Length == 0) return null; // (relays close by say more by themselves)
+        const double height = 0.15;
+        Vec3 mid = Vec3.Zero;
+        foreach (var r in l) mid += r.At * (1.0 / l.Count);
+        var found = new List<(Vec3 At, double Sigma, double Off)>();
+        for (int k = 0; k <= 8; k++)
+        {
+            Vec3 x = k == 0 ? thought : new Vec3(mid.X + 4 * Math.Cos(k * Math.PI / 4), mid.Y + 4 * Math.Sin(k * Math.PI / 4), thought.Z);
+            double sigma = 0, off = 0;
+            bool ok = false;
+            for (int it = 0; it < 15; it++)
+            {
+                double xx = 0, xy = 0, yy = 0, bx = 0, by = 0;
+                off = 0;
+                // (the height goes into the distances only slantwise: it widens their error instead of being solved for)
+                foreach (var (at, d, w0) in l)
+                {
+                    Vec3 v = x - at;
+                    double far = Math.Max(0.05, v.Length), r = far - d, slant = height * v.Z / far, w = 1 / (1 / w0 + slant * slant);
+                    double ax = v.X / far, ay = v.Y / far;
+                    xx += w * ax * ax; xy += w * ax * ay; yy += w * ay * ay;
+                    bx -= w * ax * r; by -= w * ay * r;
+                    off += r * r;
+                }
+                double det = xx * yy - xy * xy;
+                if (det < 1e-3 * (xx + yy) * (xx + yy)) { ok = false; break; }
+                double dx = (yy * bx - xy * by) / det, dy = (xx * by - xy * bx) / det, step = MathUtil.Hypot(dx, dy);
+                if (step > 2) (dx, dy) = (dx * 2 / step, dy * 2 / step);
+                x = new Vec3(x.X + dx, x.Y + dy, x.Z);
+                sigma = Math.Sqrt((xx + yy) / det);
+                ok = true;
+                if (step < 1e-4) break;
+            }
+            off = Math.Sqrt(off / l.Count);
+            if (!ok || sigma > 0.3 || off > 0.15 || found.Exists(f => (f.At - x).Length < 0.3)) continue;
+            found.Add((x, sigma, off));
+        }
+        if (found.Count == 0) return null;
+        found.Sort((a, b) => (a.At - thought).Length.CompareTo((b.At - thought).Length));
+        // relays nearly in a line do not tell their two sides apart: only what is believed does
+        if (found.Count > 1 && (found[0].At - thought).Length > 0.3 * (found[1].At - thought).Length) return null;
+        return (found[0].At, found[0].Sigma);
+    }
+
     /// <summary>Sights that did not fit and are not in the graph yet. When it was thrown some of them hang on a node from before
     /// that, turned by all that it was thrown: they would pull the graph out of shape.</summary>
-    private readonly List<(int Node, int Id, Vec3 At, Vec3 Seen, double Sigma)> _wary = new();
+    private readonly List<(int Node, int Id, Vec3 At, Vec3 Seen, double Sigma, double? Range)> _wary = new();
 
     /// <summary>The waiting sights go into the graph, those from before node <paramref name="from"/> do not.</summary>
     private void Trust(int from)
     {
         foreach (var s in _wary)
         {
-            if (s.Node >= from) Matcher.Graph!.AddSight(s.Node, s.At, s.Seen, s.Sigma);
+            if (s.Node >= from && s.Range is { } d)
+            {
+                Matcher.Graph!.AddRange(s.Node, s.At, s.Seen, d, s.Sigma);
+                double off = (Pose4.Compose(Matcher.Graph[s.Node], new Pose4(s.Seen, 0)).P - s.At).Length - d;
+                if (Math.Abs(off) > MarkSlack + 2 * s.Sigma) _solve = true;
+            }
+            else if (s.Node >= from) Matcher.Graph!.AddSight(s.Node, s.At, s.Seen, s.Sigma);
             else if (_markNode.TryGetValue(s.Id, out int at) && at == s.Node) _markNode.Remove(s.Id);
         }
         _wary.Clear();
@@ -1425,6 +1585,8 @@ public sealed partial class BaseStation
         /// <summary>Frames put on it.</summary>
         public required int Remade;
         public required HashSet<LidarPacket> Has;
+        /// <summary>The laser frames it has.</summary>
+        public required HashSet<LaserPacket> Lines;
         /// <summary>A solved graph the record has still to follow, and the small map for then.</summary>
         public PoseGraph? Solved;
         public Meanwhile? Meanwhile;
@@ -1474,18 +1636,28 @@ public sealed partial class BaseStation
             scans.Add((d, p, q));
             has.Add(d);
         }
+        var lines = new List<(LaserPacket, Vec3, Quat)>(_laserLog.Count);
+        var drawn = new HashSet<LaserPacket>(_laserLog.Count, ReferenceEqualityComparer.Instance);
+        foreach (LaserPacket l in _laserLog)
+        {
+            if (l.Time >= end) continue;
+            MapTransform t = lies[NodeAt(l.Time)];
+            var (p, q) = Matcher.Apply(t.T, t.Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
+            lines.Add((l, p, q));
+            drawn.Add(l);
+        }
         double fine = Laser.Resolution;
         if (_making is { Solved: not null }) _solve = true; // (that has not moved yet: it is solved again)
         _making = new Making
         {
-            Begun = Now, Remade = frames.Count, Moved = moved, Nodes = Matcher.LastNode + 1, Frames = Matcher.Log.Count, Has = has,
+            Begun = Now, Remade = frames.Count, Moved = moved, Nodes = Matcher.LastNode + 1, Frames = Matcher.Log.Count, Has = has, Lines = drawn,
             Map = System.Threading.Tasks.Task.Run(() =>
             {
                 Mapper map = save?.Clone(apart: true) ?? NewMap();
                 foreach (PlacedFrame g in frames) map.Insert(g.Packet, g.Position, g.Attitude);
                 return map;
             }),
-            Scans = System.Threading.Tasks.Task.Run(() => PutScans(scans, fine)),
+            Scans = System.Threading.Tasks.Task.Run(() => PutScans(scans, lines, fine)),
         };
         return true;
     }
@@ -1512,23 +1684,28 @@ public sealed partial class BaseStation
         while (_saves.Count > 0 && _saves[^1].Nodes > m.Moved) _saves.RemoveAt(_saves.Count - 1);
         for (int i = m.Frames; i < Matcher.Log.Count; i++) { PlacedFrame g = Matcher.Place(Matcher.Log[i]); map.Insert(g.Packet, g.Position, g.Attitude); }
         Map = map;
+        _whole = null;
+        _between.Clear();
         MapGeneration++;
-        if (_laserLog.Count > 0) RebuildLaser();
-        else
+        scans.Laser.Follow(Laser);
+        scans.Sweeps.Follow(Sweeps);
+        (Laser, Sweeps, Surfaces) = (scans.Laser, scans.Sweeps, scans.Surfaces);
+        foreach (LaserPacket l in _laserLog)
         {
-            scans.Laser.Follow(Laser);
-            scans.Sweeps.Follow(Sweeps);
-            (Laser, Sweeps, Surfaces) = (scans.Laser, scans.Sweeps, scans.Surfaces);
-            foreach (LidarPacket d in _lidarLog)
-            {
-                if (m.Has.Contains(d) || _loose.Contains(d) || (_wait.Count > 0 && _wait.Contains(d))) continue;
-                var (p, q) = PlaceAt(d);
-                Vec3[] pts = d.Place(p, q);
-                Sweep(d, pts);
-                AddSurfaces(d, pts);
-            }
+            if (m.Lines.Contains(l)) continue;
+            var (p, q) = PlaceAt(l);
+            foreach (Vec3 v in LaserMap.Triangulate(l, p, q)) Laser.Add(v);
+        }
+        foreach (LidarPacket d in _lidarLog)
+        {
+            if (m.Has.Contains(d) || _loose.Contains(d) || (_wait.Count > 0 && _wait.Contains(d))) continue;
+            var (p, q) = PlaceAt(d);
+            Vec3[] pts = d.Place(p, q);
+            Sweep(d, pts);
+            AddSurfaces(d, pts);
         }
         RebuildAnchors();
+        RebuildGauge();
         if (_ownNodes > m.Moved) _own = null;
         MadeAside++;
         MapRebuilt?.Invoke();
@@ -1567,6 +1744,8 @@ public sealed partial class BaseStation
             }
         }, RebuildLaser);
         Map = map;
+        _whole = null;
+        _between.Clear();
         MapGeneration++;
         NewNav();
         if (NavMap is not null)
@@ -1576,6 +1755,7 @@ public sealed partial class BaseStation
                 NavMap.Insert(g.Packet, g.Position, g.Attitude);
             }
         RebuildAnchors();
+        RebuildGauge();
         if (_ownNodes > moved) _own = null;
     }
 
@@ -1583,7 +1763,7 @@ public sealed partial class BaseStation
     private void RebuildAnchors()
     {
         if (Anchors is null || Matcher.Graph is null) return;
-        var a = new Mapper(Bounds, 0.05, _p.ConeCarving);
+        var a = new Mapper(Bounds, 0.05, _p.ConeCarving) { Trust = Counts };
         foreach (int node in _anchorNodes)
         {
             var (first, count) = Matcher.NodeFrames(node);
@@ -1628,6 +1808,7 @@ public sealed partial class BaseStation
         }
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
+        Lay();
         if (_wary.Count > 0 && m.LastNode - _wary[^1].Node > ClearNodes)
         {
             // the relays went out of sight before it was clear

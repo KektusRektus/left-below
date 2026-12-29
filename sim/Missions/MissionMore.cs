@@ -39,19 +39,57 @@ public sealed partial class Mission
     }
 
     /// <summary>How much of a cabinet the base station has, and how much it takes.</summary>
-    private (int Has, int Goal) Swept(MissionEvidence seen, Aabb b)
+    /// <param name="most">The most it ever had: what was scanned once stays scanned, however the map is moved about later.</param>
+    private (int Has, int Goal) Swept(MissionEvidence seen, Aabb b, IReadOnlyList<IRobot> units, ref int most)
+    {
+        most = Math.Max(most, In(seen, b));
+        foreach (IRobot u in units)
+            if (MathUtil.Hypot(u.Position.X - 0.5 * (b.X0 + b.X1), u.Position.Y - 0.5 * (b.Y0 + b.Y1)) < ScanNear) most = Math.Max(most, In(seen, AsBelieved(b, u)));
+        return (most, Laser ? LaserGoal : MapCellGoal);
+    }
+
+    /// <summary>A unit this near may be scanning it [m].</summary>
+    private const double ScanNear = 3;
+
+    private int In(MissionEvidence seen, Aabb b)
     {
         var max = new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin);
         // laser points may sit a little below the cabinet's foot; dToF cells there would be the floor
         return Laser
-            ? (seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin), max), LaserGoal)
-            : (seen.MapCellsIn?.Invoke(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 + 0.06), max) ?? 0, MapCellGoal);
+            ? seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin), max)
+            : seen.MapCellsIn?.Invoke(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 + 0.06), max) ?? 0;
     }
 
-    private Objective? LookAtArchive(MissionEvidence seen)
+    /// <summary>Where a unit that is wrong about its own place puts a thing it looks at. The operator sees the whole cabinet on the map,
+    /// only elsewhere: that is a scan of it as well.</summary>
+    private static Aabb AsBelieved(Aabb b, IRobot u)
+    {
+        (Vec3 at, Quat q) = u switch
+        {
+            Hopper h => (h.Firmware.Estimator.Position, h.Firmware.Estimator.Attitude),
+            Robots.Walkers.WalkerRobot w => (w.Estimator.Position, w.Estimator.Attitude),
+            _ => (u.Position, u.Attitude),
+        };
+        double turn = q.Yaw - u.Attitude.Yaw, c = Math.Cos(turn), s = Math.Sin(turn);
+        double x = 0.5 * (b.X0 + b.X1) - u.Position.X, y = 0.5 * (b.Y0 + b.Y1) - u.Position.Y, rise = at.Z - u.Position.Z;
+        double hx = 0.5 * (b.X1 - b.X0), hy = 0.5 * (b.Y1 - b.Y0), wx = Math.Abs(c) * hx + Math.Abs(s) * hy, wy = Math.Abs(s) * hx + Math.Abs(c) * hy;
+        double mx = at.X + c * x - s * y, my = at.Y + s * x + c * y;
+        return new Aabb(mx - wx, my - wy, b.Z0 + rise, mx + wx, my + wy, b.Z1 + rise);
+    }
+
+    private int _swept, _sweptArchive;
+    private bool _mapped;
+
+    /// <summary>So much floor is on the map, or was once.</summary>
+    private bool Mapped(MissionEvidence seen, double goal) => _mapped |= seen.MappedFloorArea >= goal;
+
+    /// <summary>What the list says: never less than what was asked for, once that is done.</summary>
+    private double Shown(MissionEvidence seen, double goal) => _mapped ? Math.Max(goal, seen.MappedFloorArea) : seen.MappedFloorArea;
+
+    private Objective? LookAtArchive(MissionEvidence seen, IReadOnlyList<IRobot> units)
     {
         if (Archive is not { } b) return null;
-        var (has, goal) = Swept(seen, b);
+        var (has, goal) = Swept(seen, b, units, ref _sweptArchive);
         ArchiveRead |= has >= goal;
         if (Kind == JobKind.Cabinet) return new Objective("Cabinet holds technical drawings", ArchiveRead, ArchiveRead ? 1 : 0, ArchiveRead ? "plans recovered" : "optional");
         return new Objective($"Scan drawings archive, {_archiveWay}", ArchiveRead, Math.Min(1, (double)has / goal), ArchiveRead ? "plans recovered" : $"optional, {has}/{goal}");
@@ -87,11 +125,11 @@ public sealed partial class Mission
     private (List<Objective>, bool) JudgeSignal(MissionEvidence seen)
     {
         _locked |= seen.Signal > LockLevel;
-        bool mapped = seen.MappedFloorArea >= SignalArea, met = Traced && mapped;
+        bool mapped = Mapped(seen, SignalArea), met = Traced && mapped;
         var l = new List<Objective>
         {
             new("Find signal source and identify it (R)", Traced, Traced ? 1 : 0, Traced ? "identified" : seen.Signal is { } dbm ? $"strongest {dbm:F0} dBm" : "no signal"),
-            new($"Map {SignalArea:F0} m² of this level", mapped, Math.Min(1, seen.MappedFloorArea / SignalArea), $"{seen.MappedFloorArea:F0}/{SignalArea:F0} m²"),
+            new($"Map {SignalArea:F0} m² of this level", mapped, Math.Min(1, Shown(seen, SignalArea) / SignalArea), $"{Shown(seen, SignalArea):F0}/{SignalArea:F0} m²"),
         };
         foreach (HazardKind h in Wanted)
         {
@@ -169,7 +207,7 @@ public sealed partial class Mission
 
     private (List<Objective>, bool) JudgeCourse(MissionEvidence seen, IReadOnlyList<IRobot> units)
     {
-        (int has, int goal) = Swept(seen, Cabinet);
+        (int has, int goal) = Swept(seen, Cabinet, units, ref _swept);
         Turn();
         if (Now is { Task: not null } now)
         {

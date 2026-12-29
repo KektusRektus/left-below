@@ -65,6 +65,8 @@ public sealed partial class SiteMap
             double floor = s.Map.FloorZ ?? 0;
             var near = new List<Vec3>();
             for (int c = 0; c < s.Nav.Count; c++) if (s.Nav.Occupied(c) && s.Nav.Position(c) is var p && p.Z > floor + 0.1 && Off(p, a, b, out _) < 3) near.Add(p);
+            // (what the line laser drew is the clearest thing to draw along)
+            for (int c = 0; c < s.Laser.Count; c++) if (s.Laser[c] is var p && p.Z > floor + 0.1 && Off(p, a, b, out _) < 3) near.Add(p);
             double share = Along(near, a, b);
             if (share <= most) continue;
             (best, most) = ((s, near), share);
@@ -203,16 +205,32 @@ public sealed partial class SiteMap
         return runs;
     }
 
+    /// <summary>What was drawn holds along a wall (the laser draws one wall with hundreds of points, and it slid 80 cm along it): so much
+    /// more has to agree for every metre away from it, while searching and when places are held against each other.</summary>
+    private const double Keep = 0.6, Slide = 0.4;
+    /// <summary>The same for every radian it is turned otherwise than drawn; and what a point counts that lands where nobody has been: it
+    /// says nothing, so neither for nor against (all of these measured with <c>HandFitTests</c>).</summary>
+    private const double Twist = 0.5, Unknown = 0.5;
+
     /// <summary>Fits the points close round where a move puts them; null when nothing there agrees.</summary>
     private static FitResult? Close(MapFit reference, List<Vec3> pts, MapMove rough, double reach, double turn)
     {
         var put = pts.ConvertAll(rough.Apply);
-        // (along a plain wall many places are as good: then the one nearest to what was drawn)
-        FitResult r = reference.Find(put, Math.Min(reach, 0.25), turn);
-        if (reach > 0.25 && reference.Find(put, reach, turn) is var far && far.After > r.After + 0.15) r = far;
-        // (what comes to lie where nobody has been says nothing)
-        var (agree, known) = reference.Agree(put, r.Move);
-        return known > 0.2 && r.Near > 0.4 * known && agree > 0.45 * known ? r with { Move = rough.Then(r.Move) } : null;
+        Vec3 mid = Vec3.Zero;
+        foreach (Vec3 p in put) mid += p * (1.0 / put.Count);
+        FitResult? best = null;
+        double most = double.MinValue;
+        void Try(double within, double keep)
+        {
+            FitResult r = reference.Find(put, within, turn, keep);
+            // (what comes to lie where nobody has been says nothing; and along a plain wall many places are as good: the one nearest to what was drawn)
+            var (agree, known) = reference.Agree(put, r.Move);
+            if (known <= 0.2 || r.Near <= 0.4 * known || agree <= 0.45 * known) return;
+            double good = agree + Unknown * (1 - known) - Slide * (r.Move.Apply(mid) - mid).Length - Twist * Math.Abs(r.Move.Turn);
+            if (good > most) (best, most) = (r with { Move = rough.Then(r.Move) }, good);
+        }
+        foreach (double keep in new[] { Keep, 0 }) { Try(Math.Min(reach, 0.25), keep); if (reach > 0.25) Try(reach, keep); }
+        return best;
     }
 
     /// <summary>The node from which on the map agrees better moved than as it lies. Between nodes that say nothing the one that leaned

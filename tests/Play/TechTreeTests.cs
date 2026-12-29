@@ -236,14 +236,14 @@ public class TechTreeTests(ITestOutputHelper o)
             Primer p = Assert.IsType<Primer>(Primer.Of(t));
             Assert.False(string.IsNullOrWhiteSpace(p.Good) || string.IsNullOrWhiteSpace(p.Bad), t.Id);
         }
-        foreach (string id in new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg }) Assert.NotNull(Primer.Find(id));
+        foreach (string id in new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg, Primer.Matching }) Assert.NotNull(Primer.Find(id));
         foreach (var (id, p) in Primer.All)
         {
             Assert.True(p.What.Length <= 170, $"{id}: {p.What.Length}");
             Assert.True(p.Good.Length <= 60 && p.Bad.Length <= 60, $"{id}: {p.Good.Length}, {p.Bad.Length}");
         }
         // nothing in it that nothing asks for
-        var keys = TechTree.All.Select(Guide.Key).Concat(new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg }).ToHashSet();
+        var keys = TechTree.All.Select(Guide.Key).Concat(new[] { Primer.Tof, Primer.Lidar, Primer.Lamp, Primer.Leg, Primer.Matching }).ToHashSet();
         Assert.All(Primer.All.Keys, k => Assert.Contains(k, keys));
     }
 }

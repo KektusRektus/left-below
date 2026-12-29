@@ -13,7 +13,12 @@ public readonly record struct SweepPoint(Vec3 P, double Range);
 /// <param name="On">Share of those by walls that lie on them after the move (floor and ceiling fit wherever the unit is).</param>
 /// <param name="Mates">Share of the points used that lie on another unit's map.</param>
 /// <param name="Free">Directions (of x, y, yaw) that the surfaces seen do not hold: 0 is a full fix.</param>
-public readonly record struct SweepFit(MapMove Move, double Known, double On, double Mates, int Free, int Used, double Rms);
+public readonly record struct SweepFit(MapMove Move, double Known, double On, double Mates, int Free, int Used, double Rms)
+{
+    /// <summary>What the points say of a move about <see cref="Centre"/> along x, y, z and round (row-major, 4x4, on average per point).</summary>
+    public double[]? Says { get; init; }
+    public Vec3 Centre { get; init; }
+}
 
 /// <summary>
 /// The surfaces a lidar saw, as lidar odometry keeps them: a voxel holds the mean and the spread of the points in it, and
@@ -156,6 +161,7 @@ public sealed class PlaneMap
         var h = new double[4, 4];
         var b = new double[4];
         var a = new double[4];
+        var says = new double[16];
         Span<double> h3 = stackalloc double[9];
         foreach (double gate in Gates)
         {
@@ -195,6 +201,7 @@ public sealed class PlaneMap
             const double lever = 2; // yaw by the 2 m the walls are away, so the units compare
             h3[0] = h[0, 0]; h3[1] = h3[3] = h[0, 1]; h3[2] = h3[6] = h[0, 3] / lever; h3[4] = h[1, 1]; h3[5] = h3[7] = h[1, 3] / lever; h3[8] = h[3, 3] / (lever * lever);
             var (val, vec) = LinearAlgebra.Eig3(h3);
+            for (int i = 0; i < 16; i++) says[i] = h[i / 4, i % 4] / used;
             double least = Math.Max(6, 0.03 * used);
             for (int i = 0; i < 4; i++) h[i, i] += 1;
             if (LinearAlgebra.Solve(h, b) is not { } d) return none;
@@ -209,6 +216,6 @@ public sealed class PlaneMap
             x += v.X; y += v.Y; z += h[2, 2] - 1 < least ? 0 : d[2]; th += v.Z / lever;
             if (gate <= 0.15 && v.Length < 0.001) break;
         }
-        return new SweepFit(MapMove.About(cen, th, new Vec3(x, y, z)), known / (double)pts.Count, on / (double)Math.Max(1, walls), mates / (double)Math.Max(1, used), free, used, Math.Sqrt(rss / Math.Max(1, used)));
+        return new SweepFit(MapMove.About(cen, th, new Vec3(x, y, z)), known / (double)pts.Count, on / (double)Math.Max(1, walls), mates / (double)Math.Max(1, used), free, used, Math.Sqrt(rss / Math.Max(1, used))) { Says = says, Centre = cen };
     }
 }

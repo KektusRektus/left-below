@@ -6,6 +6,7 @@ using LeftBelow.Sim.Creatures;
 using LeftBelow.Sim.Levels;
 using LeftBelow.Sim.Missions;
 using LeftBelow.Sim.Numerics;
+using LeftBelow.Sim.Play;
 using LeftBelow.Sim.Radio;
 using LeftBelow.Sim.Robots;
 using LeftBelow.Sim.Sensors;
@@ -48,6 +49,26 @@ public class MissionTests
         m.Update(2, h, world.Things, new MissionEvidence(Mission.AreaGoal, (_, _) => Mission.LaserGoal));
         Assert.Equal(MissionResult.Complete, m.Result);
         Assert.Equal(2, m.EndTime);
+    }
+
+    /// <summary>Patrik's case: the cabinet was scanned and the floor mapped, then the map was moved about and both were gone.</summary>
+    [Fact]
+    public void What_was_scanned_and_mapped_once_stays_done_and_comes_back_from_a_save()
+    {
+        var x = new Expedition(PlaySetup.Default(7) with { Difficulty = Difficulty.Empty, Unrest = false });
+        void Look(Expedition e, double t, double area, int points) => e.Team[0].Site.Mission.Update(t, e.Team[0].Robot, e.Team[0].Site.World.Things, new MissionEvidence(area, (_, _) => points, (_, _) => points));
+        Mission m = x.Team[0].Site.Mission;
+        Look(x, 1, Mission.AreaGoal + 2, 60);
+        double had = m.Objectives[0].Progress;
+        Look(x, 2, 12, 10);
+        Assert.True(m.Objectives[1].Done);
+        Assert.True(had > 0);
+        Assert.Equal(had, m.Objectives[0].Progress, 6);
+        Expedition again = Expedition.Resume(x.Save(), UnitKind.All, out string? why)!;
+        Assert.Null(why);
+        Look(again, 3, 12, 10);
+        Assert.True(again.Team[0].Site.Mission.Objectives[1].Done);
+        Assert.Equal(had, again.Team[0].Site.Mission.Objectives[0].Progress, 6);
     }
 
     [Fact]

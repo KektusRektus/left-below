@@ -246,7 +246,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(_debug);
         _debug.Visible = _openDebug;
 
-        _bay = new ModuleBay { Runner = _level.Runner, Visible = false };
+        _bay = new ModuleBay { Runner = _level.Runner, Matching = _level.Matching, Visible = false };
         column.AddChild(_bay);
         foreach (char c in _openPanels) Toggle("F" + c);
         Resized += Fit;
@@ -1145,7 +1145,7 @@ public partial class TerminalView : Control
         {
             // (before the training lets it go nothing of it runs yet)
             Linked = h.Mission.Held || h.World.Time - h.Link.LastAckTime < 0.5, ByHand = h.HandOut,
-            Machines = h.Site.Level.Uses.Contains(LeftBelow.Sim.Levels.RoomUse.Plant), Lowest = setup.Floors > 1 && h.Site.Floor == setup.TargetFloor,
+            Machines = h.Site.Level.Uses.Contains(LeftBelow.Sim.Levels.RoomUse.Plant), Lowest = setup.DownAt(h.Site.Floor),
             Home = _level.Run.GoalMet, Hushed = h.World.Hushed, Letters = _level.Run.Noted.Count, Dead = h.World.DeadPassed,
         });
     }

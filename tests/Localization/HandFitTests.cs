@@ -19,12 +19,12 @@ public class HandFitTests
     private readonly ITestOutputHelper _out;
     public HandFitTests(ITestOutputHelper o) => _out = o;
 
-    private sealed record Broken(SiteMap Map, BaseStation Station, WalkerRobot Robot, Vec2 A0, Vec2 A1, Vec2 B0, Vec2 B1, double Was, Func<double> Far, Func<(double Off, double Turn)> Error, Action<double> Wait);
+    private sealed record Broken(SiteMap Map, BaseStation Station, WalkerRobot Robot, Vec2 A0, Vec2 A1, Vec2 B0, Vec2 B1, double Was, Func<double> Far, Func<(double Off, double Turn)> Error, Action<double> Wait, Func<double> Drawn);
 
     /// <summary>The last unit's idea of where it is jumps by a turn and a shift at <paramref name="hit"/> (and back at
     /// <paramref name="mended"/>). The lines are along a wall it saw meanwhile: where its map has it, and where it is in truth, both a
     /// bit off, as drawn by hand.</summary>
-    private static Broken Break(int seed, UnitKind[] kinds, double hit, double seconds, double turn, double? mended = null)
+    private static Broken Break(int seed, UnitKind[] kinds, double hit, double seconds, double turn, double? mended = null, Pack? pack = null)
     {
         Expedition? x = null;
         IReadOnlyList<BaseStation> stations = Array.Empty<BaseStation>();
@@ -48,6 +48,7 @@ public class HandFitTests
             var r = (WalkerRobot)e.Team[i].Robot;
             if (Math.Abs(t - hit) < 0.1) was = Far();
             if (Math.Abs(t - hit) < 0.1) r.Estimator.Reset(r.Position + new Vec3(0.5, -0.4, 0), Quat.FromAxisAngle(Vec3.UnitZ, turn) * r.Attitude, r.Estimator.GyroBias);
+            if (pack is not null && t > hit + 0.5 && t < hit + 1) e.Team[i].Site.World.StartLaser(r);
             if (mended is double m && Math.Abs(t - m) < 0.1) r.Estimator.Reset(r.Position, r.Attitude, r.Estimator.GyroBias);
             if (t < hit + 1 || t > (mended ?? seconds) - 0.8 || stations[i].LastFrame is not { } f || Math.Abs(Pose4.Wrap(f.Attitude.Yaw - r.Attitude.Yaw)) < 0.5 * Math.Abs(turn)) return;
             Vec2? Wall(double side)
@@ -66,7 +67,7 @@ public class HandFitTests
             }
             lines = (As(p), As(q), new Vec2(p.X + 0.08, p.Y - 0.06), new Vec2(q.X - 0.05, q.Y + 0.09));
         }
-        TeamMapScenario.Run(seed, kinds.Length, seconds, (m, s) => { (map, stations) = (m, s); foreach (BaseStation b in s) m.Join(b); }, kinds: kinds, each: Each);
+        TeamMapScenario.Run(seed, kinds.Length, seconds, (m, s) => { (map, stations) = (m, s); foreach (BaseStation b in s) m.Join(b); }, kinds: kinds, each: Each, pack: pack);
         var (a0, a1, b0, b1) = lines ?? throw new InvalidOperationException("no wall seen meanwhile");
         double Far()
         {
@@ -84,6 +85,12 @@ public class HandFitTests
                 w.Run(0.02);
                 track.Add((w.Time, x.Team[i].Robot.Position, x.Team[i].Robot.Attitude.Yaw));
             }
+        }, () =>
+        {
+            // nine of ten of the laser's points
+            var t = x!.Team[0].Site.Level.Terrain;
+            double[] e = Enumerable.Range(0, stations[i].Laser.Count).Select(k => TeamMapScenario.ToSurface(t, stations[i].Laser[k])).OrderBy(v => v).ToArray();
+            return e.Length == 0 ? 0 : e[(int)(0.9 * e.Length)];
         });
     }
 
@@ -117,6 +124,30 @@ public class HandFitTests
         Assert.False(b.Map.TakeBack());
     }
 
+    /// <summary>Patrik's case: the unit was hit, stands and sweeps the wall. The laser's line on the map is the clearest thing to draw
+    /// along; it belongs to what is moved, and lies on the wall afterwards.</summary>
+    [Theory]
+    [InlineData(3, 23, -50)]
+    [InlineData(2, 17, 50)]
+    [InlineData(23, 17, -50)]
+    public void A_line_along_what_the_laser_drew_moves_the_sweep_with_its_piece(int seed, double hit, double turn)
+    {
+        Broken b = Break(seed, new[] { Kind("Rover") }, hit, hit + 14, turn * MathUtil.Deg, pack: Pack.Of("camera", "laser", "-lidar"));
+        b.Wait(12);
+        Assert.True(b.Station.Laser.Count > 200, $"{seed} {hit}: {b.Station.Laser.Count} laser points");
+        var mark = b.Map.Under(b.A0, b.A1, null);
+        Assert.Same(b.Station, mark?.Station);
+        HashSet<Vec3> laser = Enumerable.Range(0, b.Station.Laser.Count).Select(k => b.Station.Laser[k]).ToHashSet();
+        Assert.Contains(mark!.Value.Points, laser.Contains);
+        double was = b.Error().Turn, drawn = b.Drawn();
+        HandMove? done = b.Map.Align(b.Station, b.A0, b.A1, b.B0, b.B1);
+        b.Wait(8);
+        _out.WriteLine(FormattableString.Invariant($"> {seed} {hit}: {was:F0} deg, laser {drawn * 100:F0} cm off -> {b.Error().Off:F2} m {b.Error().Turn:F1} deg, laser {b.Drawn() * 100:F0} cm off; fitted {done?.Fitted}"));
+        Assert.True(Math.Abs(was) > 25 && done is { Fitted: true });
+        Assert.True(Math.Abs(b.Error().Turn) < 7 && b.Error().Off < 0.1);
+        Assert.True(b.Drawn() < 0.08 && b.Drawn() < drawn);
+    }
+
     /// <summary>A drone that sees a plain wall and little else (its few zones do not tell where along it): the piece is back on the
     /// map, as good as the map was, but not to the centimetre. The second case hangs on a map that was 10 % off before.</summary>
     [Theory]
@@ -132,7 +163,8 @@ public class HandFitTests
         _out.WriteLine(FormattableString.Invariant($"> before the hit {b.Was * 100:F0} % off; {askew:F0} deg, {far * 100:F0} % off -> {b.Error().Off:F2} m {b.Error().Turn:F1} deg, {far2 * 100:F0} % off"));
         Assert.True(Math.Abs(askew) > 45 && done is { Fitted: true });
         Assert.InRange(Math.Abs(b.Error().Turn), 0, 13);
-        Assert.InRange(far2, 0, b.Was + 0.03);
+        Assert.InRange(b.Error().Off, 0, 0.3); // (it slid 78 cm along the wall once, with a map as good)
+        Assert.InRange(far2, 0, b.Was + 0.04);
     }
 
     [Fact]

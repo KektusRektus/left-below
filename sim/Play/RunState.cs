@@ -186,6 +186,10 @@ public sealed record MissionState
     public bool Traced { get; init; }
     /// <summary>How far the training is.</summary>
     public int Step { get; init; }
+    /// <summary>The most the base ever had of the job's cabinet and of the archive, and whether it had floor enough.</summary>
+    public int Swept { get; init; }
+    public int SweptArchive { get; init; }
+    public bool Mapped { get; init; }
 }
 
 public sealed record UnrestState

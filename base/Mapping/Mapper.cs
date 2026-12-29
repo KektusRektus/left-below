@@ -63,7 +63,7 @@ public sealed class Mapper
     private readonly int _nx, _ny, _nz, _chunk, _ncx, _ncy;
 
     // per cell (slot), in creation order
-    private float[] _l, _s, _w, _foot, _xsig, _snr, _refl, _mgP;
+    private float[] _l, _s, _w, _foot, _xsig, _snr, _refl, _mgP, _trust;
     private ushort[] _cnt, _miss, _multi, _nx2;
     private long[] _vid;
     private int[] _lf;
@@ -114,10 +114,37 @@ public sealed class Mapper
         _chunk = Math.Max(16, (int)MathUtil.JsRound(0.8 / resolution));
         Fine = resolution < 0.029;
         _ncx = (_nx + _chunk - 1) / _chunk; _ncy = (_ny + _chunk - 1) / _chunk;
-        _l = _s = _w = _foot = _xsig = _snr = _refl = _mgP = Array.Empty<float>();
+        _l = _s = _w = _foot = _xsig = _snr = _refl = _mgP = _trust = Array.Empty<float>();
         _cnt = _miss = _multi = _nx2 = Array.Empty<ushort>();
         _vid = Array.Empty<long>(); _lf = Array.Empty<int>(); _mgOn = Array.Empty<byte>(); _tc = Array.Empty<List<int>>();
         Grow(65536);
+    }
+
+    /// <summary>What a look counts, 0..1 (<see cref="Certainty"/>). Null: all the same, as in the reference.</summary>
+    public Func<TofPacket, double>? Trust
+    {
+        get => _trusted;
+        init { _trusted = value; if (value is not null) Array.Resize(ref _trust, _cap); }
+    }
+    private readonly Func<TofPacket, double>? _trusted;
+
+    /// <summary>What the looks that made a cell counted on average.</summary>
+    internal double TrustOf(int s) => _trust[s] / Math.Max(1, (int)_cnt[s]);
+
+    /// <summary>An uncertain point lies beside what certain ones have drawn: it belongs there, and is no second wall.</summary>
+    private int Beside(int i, int j, int k, double trust)
+    {
+        int best = -1;
+        double most = 2 * trust;
+        for (int dk = -1; dk <= 1; dk++)
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    int x = i + di, y = j + dj, z = k + dk;
+                    if (x < 0 || y < 0 || z < 0 || x >= _nx || y >= _ny || z >= _nz) continue;
+                    if (_map.TryGetValue(Id(x, y, z), out int s) && _l[s] > Iso && TrustOf(s) > most) (best, most) = (s, TrustOf(s));
+                }
+        return best;
     }
 
     /// <summary>This map as it is now; what is put into either from here on does not show in the other. (The raw archive is only
@@ -125,10 +152,11 @@ public sealed class Mapper
     /// <param name="apart">With a raw archive of its own: needed when the copy goes on while this one, or another copy, does too.</param>
     public Mapper Clone(bool apart = false)
     {
-        var m = new Mapper(Bounds, Resolution, ConeCarving) { Refine = Refine };
+        var m = new Mapper(Bounds, Resolution, ConeCarving) { Refine = Refine, Trust = Trust };
         // (as much as there is, not all that was set aside to grow into)
         int n = Math.Max(1, Count);
         (m._l, m._s, m._w, m._foot) = (_l[..n], _s[..(n * 3)], _w[..n], _foot[..n]);
+        m._trust = Trust is null ? _trust : _trust[..n];
         (m._xsig, m._snr, m._refl, m._mgP) = (_xsig[..n], _snr[..n], _refl[..n], _mgP[..(n * 3)]);
         (m._cnt, m._miss, m._multi, m._nx2) = (_cnt[..n], _miss[..n], _multi[..n], _nx2[..n]);
         (m._vid, m._lf, m._mgOn, m._cap) = (_vid[..n], _lf[..n], _mgOn[..n], n);
@@ -162,6 +190,7 @@ public sealed class Mapper
         Array.Resize(ref _w, n); Array.Resize(ref _miss, n); Array.Resize(ref _foot, n); Array.Resize(ref _xsig, n); Array.Resize(ref _snr, n);
         Array.Resize(ref _refl, n); Array.Resize(ref _multi, n); Array.Resize(ref _nx2, n); Array.Resize(ref _mgP, n * 3); Array.Resize(ref _mgOn, n);
         Array.Resize(ref _tc, n);
+        if (Trust is not null) Array.Resize(ref _trust, n);
         _cap = n;
     }
 
@@ -192,13 +221,50 @@ public sealed class Mapper
     public void FloorSquares(HashSet<long> squares, double cell)
     {
         if (FloorLevel() is not double fz) return;
+        double[] raised = Raised(fz, out int n);
         for (int s = 0; s < Count; s++)
         {
             if (!Occupied(s)) continue;
             Vec3 p = Position(s);
-            if (p.Z > fz + 0.1) continue;
+            if (p.Z > fz + 0.1 + Bend) continue;
+            if (p.Z > fz + 0.1 && p.Z > raised[Part(p, n)] + 0.1) continue;
             squares.Add((long)Math.Floor(p.X / cell) * 1_000_003L + (long)Math.Floor(p.Y / cell));
         }
+    }
+
+    /// <summary>So much higher than most of it a part of the floor may lie [m]: a hopper loses some height on a long way out, and
+    /// that part is no less mapped. Parts are so wide [m].</summary>
+    private const double Bend = 0.3, PartSize = 2;
+
+    private int Part(Vec3 p, int n) => Math.Clamp((int)((p.Y - Bounds.Origin) / PartSize), 0, n - 1) * n + Math.Clamp((int)((p.X - Bounds.Origin) / PartSize), 0, n - 1);
+
+    /// <summary>The height of the floor in each part of the map where it lies higher than <paramref name="level"/>, elsewhere that.</summary>
+    private double[] Raised(double level, out int n)
+    {
+        const double step = 0.025;
+        const int wide = 4, low = 4; // (from 10 cm under the level on)
+        int high = low + (int)Math.Ceiling(Bend / step), rows = high + 3 * wide;
+        n = Math.Max(1, (int)Math.Ceiling(Bounds.Size / PartSize));
+        var at = new int[n * n * rows];
+        for (int s = 0; s < Count; s++)
+        {
+            if (!Occupied(s)) continue;
+            Vec3 p = Position(s);
+            int i = (int)Math.Floor((p.Z - level) / step) + low;
+            if (i >= 0 && i < rows) at[Part(p, n) * rows + i]++;
+        }
+        var raised = new double[n * n];
+        var sum = new int[high + 2 * wide + 1];
+        for (int t = 0; t < raised.Length; t++)
+        {
+            raised[t] = level;
+            for (int i = 0; i < sum.Length; i++) { sum[i] = 0; for (int k = 0; k < wide && i + k < rows; k++) sum[i] += at[t * rows + i + k]; }
+            int best = 0;
+            for (int i = 1; i <= high; i++) if (sum[i] > sum[best]) best = i;
+            // (a floor lies all at one height, a wall is as thick above as below)
+            if (sum[best] >= 40 && sum[best] > 2.5 * sum[Math.Min(best + 2 * wide, sum.Length - 1)]) raised[t] = Math.Max(level, level + (best - low + 0.5 * wide) * step);
+        }
+        return raised;
     }
 
     /// <summary>
@@ -321,6 +387,7 @@ public sealed class Mapper
         if (_map.TryGetValue(id, out int s)) return s;
         if (Count >= _cap) Grow(_cap * 2);
         s = Count++;
+        if (Trust is not null) _trust[s] = 0;
         _map[id] = s; _vid[s] = id; _l[s] = 0; _cnt[s] = 0; _w[s] = 0; _miss[s] = 0; _foot[s] = 99; _nx2[s] = 0;
         _tc[s] = new List<int>(2) { ChunkOf(i, j, k) };
         _s[s * 3] = _s[s * 3 + 1] = _s[s * 3 + 2] = 0;
@@ -728,7 +795,8 @@ public sealed class Mapper
     /// <summary>Lowers the log-odds of cells the ray o -> p passes through (3D DDA), stopping short of the hit.
     /// Rays grazing a surface, or clipping only the corner of a cell away from its point, do not count.
     /// Reference: <c>carve(o, p)</c>.</summary>
-    private void Carve(Vec3 o, Vec3 p)
+    /// <param name="trust">What the look counts.</param>
+    private void Carve(Vec3 o, Vec3 p, double trust)
     {
         double r = Resolution;
         Vec3 dv = p - o;
@@ -779,6 +847,8 @@ public sealed class Mapper
                 double dperp = MathUtil.Hypot(w0 - tt * dir.X, w1 - tt * dir.Y, w2 - tt * dir.Z);
                 if (dperp > Math.Max(r * 0.45, 0.012)) continue;
             }
+            // (a look that is not sure where it is does not take away what was seen for certain)
+            if (Trust is not null && old > Iso) k *= Math.Min(1, trust / Math.Max(1e-6, TrustOf(s)));
             double nw = Math.Max(LogMin, old - LogMiss * k);
             _l[s] = (float)nw;
             if (_miss[s] < 65535) _miss[s]++;
@@ -848,6 +918,7 @@ public sealed class Mapper
         Mat3 rot = Mat3.FromQuat(attitude);
         double cd = Math.Cos(f.Depression), sd = Math.Sin(f.Depression);
         Vec3 o = position + rot * f.MountPosition;
+        double trust = Trust?.Invoke(f) ?? 1;
         Frames++;
         Trail.Add(position);
         int zones = nZ * nZ;
@@ -874,10 +945,10 @@ public sealed class Mapper
                         for (int b = -1; b <= 1; b++)
                         {
                             Vec3 dd = (a != 0 || b != 0) ? RayDirection(rot, cd, sd, az + b * zw * 0.4, el + a * zw * 0.4) : d;
-                            Carve(o, o + dd * r0);
+                            Carve(o, o + dd * r0, trust);
                         }
                 }
-                else Carve(o, p);
+                else Carve(o, p, trust);
             }
 
         // zones with no return where the floor should be: water, black rubber or a hole. Remember where.
@@ -911,16 +982,18 @@ public sealed class Mapper
                 double snr = f.TargetSignal[ti], refl = f.TargetReflectance[ti];
                 AddRaw(p, foot, xs, snr, refl, t, nt);
                 if (!Vox(p, out int vi, out int vj, out int vk)) continue;
-                int s = Slot(vi, vj, vk);
+                int s = trust < 0.4 ? Beside(vi, vj, vk, trust) : -1;
+                if (s < 0) s = Slot(vi, vj, vk);
                 double old = _l[s];
                 _l[s] = (float)Math.Min(LogMax, old + LogHit * (t != 0 ? 0.6 : 1));
                 // footprint-weighted mean: a close look (small footprint) outweighs many distant ones
-                double w = (t != 0 ? 0.5 : 1) / (foot * foot);
+                double w = (t != 0 ? 0.5 : 1) / (foot * foot) * trust;
                 _s[s * 3] = (float)(_s[s * 3] + w * p.X);
                 _s[s * 3 + 1] = (float)(_s[s * 3 + 1] + w * p.Y);
                 _s[s * 3 + 2] = (float)(_s[s * 3 + 2] + w * p.Z);
                 _w[s] = (float)(_w[s] + w);
                 if (_cnt[s] < 65535) _cnt[s]++;
+                if (Trust is not null) _trust[s] += (float)trust;
                 int c = _cnt[s];
                 // spinning smears the zone across the scene: that range spread is motion, not texture
                 if (!(f.GyroRate > 1.2))

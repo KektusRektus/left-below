@@ -144,7 +144,9 @@ public sealed class MapFit
     }
 
     /// <summary>The best place for the points within <paramref name="reach"/> [m] and <paramref name="turn"/> [rad].</summary>
-    public FitResult Find(IReadOnlyList<Vec3> pts, double reach, double turn)
+    /// <param name="keep">So much more of the points has to agree for every metre it is moved: along a plain wall many places are as
+    /// good, and what is there already is likelier.</param>
+    public FitResult Find(IReadOnlyList<Vec3> pts, double reach, double turn, double keep = 0)
     {
         Vec3 c = Vec3.Zero;
         foreach (Vec3 p in pts) c += p;
@@ -174,6 +176,8 @@ public sealed class MapFit
                 }
             }
         });
+        if (keep > 0)
+            for (int i = 0; i < score.Length; i++) score[i] -= (int)(10 * keep * few.Count * Cell * MathUtil.Hypot(i % w - n, i / w % w - n));
         int top = 0;
         for (int i = 1; i < score.Length; i++) if (score[i] > score[top]) top = i;
         (double Yaw, double X, double Y) Of(int i) => (Yaw(i / (w * w)), (i % w - n) * Cell, (i / w % w - n) * Cell);
@@ -192,7 +196,7 @@ public sealed class MapFit
         double Closeness(double[] v)
         {
             MapMove mv = MapMove.About(c, v[2], new Vec3(v[0], v[1], 0));
-            double s = 0;
+            double s = -0.15 * keep * pts.Count * MathUtil.Hypot(v[0], v[1]);
             foreach (Vec3 p in pts) s += 0.15 - Distance(mv.Apply(p));
             return s;
         }

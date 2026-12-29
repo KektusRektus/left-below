@@ -8,7 +8,7 @@ namespace LeftBelow.Sim.Play;
 public sealed record Primer(string What, string Good, string Bad)
 {
     /// <summary>What every unit has and nobody has to unlock.</summary>
-    public const string Tof = "tof", Lidar = "lidar", Lamp = "led", Leg = "hop";
+    public const string Tof = "tof", Lidar = "lidar", Lamp = "led", Leg = "hop", Matching = "matching";
 
     /// <summary>By the id of a box (all steps of one thing share a text), or one of the above.</summary>
     public static Primer? Find(string id) => All.TryGetValue(id, out Primer? p) ? p : null;
@@ -19,6 +19,7 @@ public sealed record Primer(string What, string Good, string Bad)
         [Tof] = new("Sends out invisible light and times how long it takes to come back. That gives the distance to 64 spots at once: a very coarse 3D picture.", "Works in the dark, light, little data", "4 m ahead only, no colours, misses wires and glass"),
         [Lidar] = new("A spinning laser that times its own echo. It measures the walls all around, hundreds of times a second.", "Draws the map by itself, 10 m in every direction", "Heavy, halves the battery time, an arm blocks its view"),
         [Lamp] = new("A lamp for the camera.", "Without it pictures are black", "It can be seen from far away"),
+        [Matching] = new("Units always err a little about where they are. The base lays what one sees now over the finished map, like the next piece of a panorama. That shows where it really is.", "Mends the map while you drive, for all units at once", "Bare corridors and rooms that look alike can fool it"),
         [Leg] = new("A motor winds up a spring in the leg, then lets it go.", "Jumps over what stops wheels", "Every landing is heard"),
 
         ["hopper"] = new("One leg with a spring, like a pogo stick. Small propellers keep it upright.", "Cheap, jumps over rubble", "Loud, carries 30 g, sees only ahead"),

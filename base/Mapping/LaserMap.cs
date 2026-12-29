@@ -76,14 +76,15 @@ public sealed class LaserMap
     /// <summary>Rows of line peaks -> 3D points (camera ray × laser plane), placed with the pose
     /// (<paramref name="p"/>, <paramref name="q"/>) and moved along each row's read-out time by the robot's own gyro and
     /// velocity. Reference: <c>laserTriangulate</c>.</summary>
-    public static List<Vec3> Triangulate(LaserPacket pkt, Vec3 p, Quat q)
+    /// <param name="step">Only every so many rows.</param>
+    public static List<Vec3> Triangulate(LaserPacket pkt, Vec3 p, Quat q, int step = 1)
     {
         LaserGeometry G = pkt.Geometry;
         int W = pkt.Width, H = pkt.Height;
         double th = Math.Tan(pkt.HorizontalFov / 2), tv = th * H / W;
         var output = new List<Vec3>();
         double off = Vec3.Dot(G.L - G.C, G.N);
-        for (int row = 0; row < H; row++)
+        for (int row = step / 2; row < H; row += step)
         {
             double u = pkt.Rows[row];
             if (double.IsNaN(u)) continue;

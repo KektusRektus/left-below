@@ -249,7 +249,9 @@ namespace LeftBelow.Base
                 _photos.Clear();
                 return false;
             }
-            if (_anchorNodes.Count > 0) (Anchors, AnchorScans) = (new Mapper(Bounds, 0.05, _p.ConeCarving), _anchorNodes.Count);
+            _swept = _laserLog.Count;
+            _hops = Matcher.Log.Exists(e => e.Frame.StanceFoot is not null);
+            if (_anchorNodes.Count > 0) (Anchors, AnchorScans) = (new Mapper(Bounds, 0.05, _p.ConeCarving) { Trust = Counts }, _anchorNodes.Count);
             if (Matcher.Log.Count > 0) LastFrame = Matcher.Correct(Matcher.Log[^1].Frame);
             RebuildMaps();
             MapRebuilt?.Invoke();
@@ -384,20 +386,39 @@ namespace LeftBelow.Base.Mapping
             w.Write(_x.Count);
             foreach (Pose4 p in _x) Write(w, p);
             w.Write(_rel.Count);
-            foreach (var (i, j, z, s) in _rel) { w.Write(i); w.Write(j); Write(w, z); Write(w, s); }
+            foreach (var (i, j, z, s, full) in _rel)
+            {
+                w.Write(i); w.Write(j); Write(w, z);
+                // (no number in place of the first sigma: the whole information follows; saves from before never have it)
+                Write(w, full is null ? s : new PoseSigma(double.NaN, 0, 0));
+                if (full is not null) foreach (double v in full) w.Write(v);
+            }
             w.Write(_prior.Count);
             foreach (var (i, z, s) in _prior) { w.Write(i); Write(w, z); Write(w, s); }
-            w.Write(_sights.Count);
+            w.Write(_sights.Count + _ranges.Count);
             foreach (var (i, mark, seen, s) in _sights) { w.Write(i); w.Write(mark); w.Write(seen); w.Write(s); }
+            // (a mere distance: with a minus, and the distance after it; saves from before have none)
+            foreach (var (i, mark, from, d, s) in _ranges) { w.Write(i); w.Write(mark); w.Write(from); w.Write(-s); w.Write(d); }
         }
 
         internal void Read(BinaryReader r)
         {
             for (int n = r.Many(); n > 0; n--) _x.Add(Pose(r));
             int Node(int i) => i >= 0 && i < _x.Count ? i : throw new InvalidDataException("edge");
-            for (int n = r.Many(); n > 0; n--) _rel.Add((Node(r.ReadInt32()), Node(r.ReadInt32()), Pose(r), Sigma(r)));
+            for (int n = r.Many(); n > 0; n--)
+            {
+                var (i, j, z, s) = (Node(r.ReadInt32()), Node(r.ReadInt32()), Pose(r), Sigma(r));
+                double[]? full = double.IsNaN(s.Xy) ? new double[16] : null;
+                if (full is not null) for (int k = 0; k < 16; k++) full[k] = r.ReadDouble();
+                _rel.Add((i, j, z, full is null ? s : new PoseSigma(1, 1, 1), full));
+            }
             for (int n = r.Many(); n > 0; n--) _prior.Add((Node(r.ReadInt32()), Pose(r), Sigma(r)));
-            for (int n = r.Many(); n > 0; n--) _sights.Add((Node(r.ReadInt32()), r.Vec3(), r.Vec3(), r.ReadDouble()));
+            for (int n = r.Many(); n > 0; n--)
+            {
+                var (i, mark, seen, s) = (Node(r.ReadInt32()), r.Vec3(), r.Vec3(), r.ReadDouble());
+                if (s >= 0) _sights.Add((i, mark, seen, s));
+                else _ranges.Add((i, mark, seen, r.ReadDouble(), -s));
+            }
         }
     }
 

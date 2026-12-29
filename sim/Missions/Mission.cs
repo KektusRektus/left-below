@@ -277,7 +277,7 @@ public sealed partial class Mission
     {
         var on = new List<bool>();
         foreach (Switch s in Switches) on.Add(s.On);
-        return new Play.MissionState { GoalMet = GoalMet, Handed = Handed, Result = Result, FailReason = FailReason, EndTime = EndTime, Switches = on, ArchiveRead = ArchiveRead, Traced = Traced, Step = _step };
+        return new Play.MissionState { GoalMet = GoalMet, Handed = Handed, Result = Result, FailReason = FailReason, EndTime = EndTime, Switches = on, ArchiveRead = ArchiveRead, Traced = Traced, Step = _step, Swept = _swept, SweptArchive = _sweptArchive, Mapped = _mapped };
     }
 
     internal void Load(Play.MissionState s)
@@ -285,6 +285,7 @@ public sealed partial class Mission
         (GoalMet, Handed, Result, FailReason, EndTime) = (s.GoalMet, s.Handed, s.Result, s.FailReason, s.EndTime);
         for (int i = 0; i < Switches.Count && i < s.Switches.Count; i++) Switches[i].Lever.Set(s.Switches[i], atOnce: true);
         (ArchiveRead, Traced, _step) = (s.ArchiveRead, s.Traced, s.Step);
+        (_swept, _sweptArchive, _mapped) = (s.Swept, s.SweptArchive, s.Mapped);
     }
 
     /// <summary>The objectives of the jobs that are not a cabinet, and whether they are done.</summary>
@@ -298,8 +299,9 @@ public sealed partial class Mission
         switch (Kind)
         {
             case JobKind.Survey:
-                double share = seen.MappedFloorArea / Math.Max(1, SurveyShare * Floor);
-                met = share >= 1;
+                double asked = Math.Max(1, SurveyShare * Floor);
+                met = Mapped(seen, asked);
+                double share = Shown(seen, asked) / asked;
                 l.Add(new Objective($"Map {SurveyShare * 100:F0} % of this level", met, Math.Min(1, share), $"{100 * SurveyShare * share:F0} % of {Floor:F0} m²"));
                 break;
             case JobKind.Recover:
@@ -454,7 +456,7 @@ public sealed partial class Mission
     public void Update(double time, IReadOnlyList<IRobot> units, IReadOnlyList<Thing> things, MissionEvidence seen, bool deeper = false)
     {
         if (Result != MissionResult.Running) return;
-        _drawings = LookAtArchive(seen);
+        _drawings = LookAtArchive(seen, units);
         if (Beyond)
         {
             Objectives = new[] { new Objective("Uncharted level. Mapping and salvage at premium rate. No return, no pay", false, 0, $"{seen.MappedFloorArea:F0} m² mapped") };
@@ -483,14 +485,14 @@ public sealed partial class Mission
             else Judge(time, units, things);
             return;
         }
-        (int pts, int goal) = Swept(seen, Cabinet);
-        bool scanned = pts >= goal, mapped = seen.MappedFloorArea >= AreaGoal;
+        (int pts, int goal) = Swept(seen, Cabinet, units, ref _swept);
+        bool scanned = pts >= goal, mapped = Mapped(seen, AreaGoal);
         Objectives = new[]
         {
             Laser
                 ? new Objective($"Scan cabinet with {_scanner}, {Hint}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
                 : new Objective($"Scan cabinet with dToF, {Hint}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
-            new Objective($"Map {AreaGoal:F0} m² around it", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
+            new Objective($"Map {AreaGoal:F0} m² around it", mapped, mapped ? 1 : seen.MappedFloorArea / AreaGoal, $"{Shown(seen, AreaGoal):F0}/{AreaGoal:F0} m²"),
         };
         GoalMet |= scanned && mapped;
         if (_back) Objectives = new[] { Objectives[0], Objectives[1], Home };

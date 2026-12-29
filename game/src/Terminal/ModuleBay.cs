@@ -20,7 +20,7 @@ namespace LeftBelow.Game.Terminal;
 public partial class ModuleBay : PanelContainer
 {
     private enum Module { Hop, Tof, Camera, Led, Laser, Lidar, Sonar, Rangefinder, Radar, Microphone, Geiger, Environment, Thermal, Magnetometer, WallRadar, Turret, Siren, Sounder }
-    private enum Page { Sensors, Instruments, Payload }
+    private enum Page { Sensors, Instruments, Payload, Map }
 
     private HopperDebugView? _session;
     private IRobot? _robot;
@@ -235,6 +235,26 @@ public partial class ModuleBay : PanelContainer
                 new[] { "50 % points, 2 s recharge", "4 s recharge", "200 % points, 8 s recharge" });
             SendKey(g, Module.Sounder);
         }
+
+        // what the base does with all that: for every unit, at once, nothing goes over the radio
+        _building = Page.Map;
+        VBoxContainer map = Group("Map matching ?", out Label mapNote);
+        ((Control)map.GetParent()).TooltipText = Tip.Of("Map matching", Primer.Matching);
+        mapNote.Text = "BASE STATION · ALL UNITS";
+        LocalRow(map, "Piece", new[] { "Small", "Norm", "Large" }, () => Tuning.Piece < 5 ? 0 : Tuning.Piece < 9 ? 1 : 2, i => Tuning = Tuning with { Piece = i == 0 ? 3 : i == 1 ? 6 : 12 },
+            new[] { "0.2 s per piece. Follows slips and sharp turns, weak in bare corridors", "0.4 s per piece", "0.8 s per piece. Steady in bare corridors, late after a slip" });
+        LocalRow(map, "Pull", new[] { "Soft", "Norm", "Firm" }, () => Tuning.Pull < 0.45 ? 0 : Tuning.Pull < 0.75 ? 1 : 2, i => Tuning = Tuning with { Pull = i == 0 ? 0.3 : i == 1 ? 0.6 : 0.9 },
+            new[] { "30 % of the misfit corrected at once. Smooth, slow", "60 % of the misfit corrected at once", "90 % of the misfit corrected at once. Fast, jumpy" });
+        LocalRow(map, "Trust", new[] { "Sensor", "Equal" }, () => Tuning.Weigh ? 0 : 1, i => Tuning = Tuning with { Weigh = i == 0 },
+            new[] { "Points weighted by precision. A standing unit outweighs a flying one", "All points equal" });
+        VBoxContainer refs = Group("References", out Label refNote);
+        refNote.Text = "BASE STATION · ALL UNITS";
+        LocalRow(refs, "Laser", new[] { "Ref", "Off" }, () => Tuning.Laser ? 0 : 1, i => Tuning = Tuning with { Laser = i == 0 },
+            new[] { "Map tied to line laser sweeps", "Line laser drawn only" });
+        LocalRow(refs, "Relays", new[] { "Far", "Near" }, () => Tuning.Ranging ? 0 : 1, i => Tuning = Tuning with { Ranging = i == 0 },
+            new[] { "Distance to relays in line of sight, 30 m max. 3 relays give a position fix", "Relays within 6 m only" });
+        LocalRow(refs, "Shift", new[] { "Auto", "Hand" }, () => Tuning.Shift ? 0 : 1, i => Tuning = Tuning with { Shift = i == 0 },
+            new[] { "Misplaced map sections moved automatically", "Map sections moved by hand only: top view, CTRL + drag" });
         BuildPages();
 
         _building = (Page)(-1); // on every page
@@ -285,9 +305,9 @@ public partial class ModuleBay : PanelContainer
         ((Control)_tabs.GetParent()).Visible = used.Count > 1;
         foreach (Page p in used)
         {
-            var key = new RibbonKey(p switch { Page.Sensors => "Sensors", Page.Instruments => "Instr", _ => "Payload" })
+            var key = new RibbonKey(p switch { Page.Sensors => "Sensors", Page.Instruments => "Instr", Page.Map => "Map", _ => "Payload" })
             {
-                TooltipText = p switch { Page.Sensors => "Mapping and vision", Page.Instruments => "Instruments", _ => "Weapons and deployables" },
+                TooltipText = p switch { Page.Sensors => "Mapping and vision", Page.Instruments => "Instruments", Page.Map => "Map matching", _ => "Weapons and deployables" },
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
             };
             key.Pressed += () => { _page = p; ShowPage(); };
@@ -514,6 +534,10 @@ public partial class ModuleBay : PanelContainer
             if ((only is null || m == only) && get(_staged) != get(applied)) n++;
         return n;
     }
+
+    /// <summary>How maps are put together.</summary>
+    public MapMatching? Matching { get; set; }
+    private LeftBelow.Base.MapTuning Tuning { get => Matching?.Now ?? new(); set { if (Matching is { } m) m.Now = value; } }
 
     /// <summary>While it works nothing is read.</summary>
     public Debug.SimThread? Runner { get; set; }
