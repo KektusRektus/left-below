@@ -278,14 +278,16 @@ public partial class Depot : Control
         RibbonKey back = Key(actions, "main menu", false, () => Leave?.Invoke());
         back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (_career.Notes.Count > 0) Key(actions, "notes", false, Read, $"Notes read: {_career.Notes.Count}").SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        Key(actions, "handbook", false, Learn, "How things work together, and how to get the most out of them").SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (!course) Key(actions, "stores", false, () => Pick(() => _store = true), "Modules, ammunition, batteries: buy, sell").SizeFlagsVertical = SizeFlags.ShrinkCenter;
         Key(actions, "saves", false, () => OpenSaves?.Invoke(), "Save, load").SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · I stores · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
+        Label said = TerminalStyle.Text(_said.Length > 0 ? "> " + _said : "> ENTER deploy · ARROWS site · T tech tree · I stores · H handbook · S saves · ESC menu", TerminalStyle.Type.Body, TerminalStyle.MutedStrong);
         said.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         actions.AddChild(said);
         column.AddChild(actions);
     }
 
+    private void Learn() => AddChild(new NoteReader { Name = "Handbook", Book = Handbook.All, Sounds = _sounds });
     private void Read() => AddChild(new NoteReader { Name = "Notes", Read = _career.Notes, Career = _career, Sounds = _sounds });
 
     /// <summary>All there is to do: the bunkers on the map, and the training ground.</summary>
@@ -696,6 +698,7 @@ public partial class Depot : Control
             case Godot.Key.Enter or Godot.Key.KpEnter: Go(); break;
             case Godot.Key.Right or Godot.Key.Down: Pick(() => _contract = (_contract + 1) % offers); break;
             case Godot.Key.Left or Godot.Key.Up: Pick(() => _contract = (_contract + offers - 1) % offers); break;
+            case Godot.Key.H: Learn(); break;
             case Godot.Key.S: OpenSaves?.Invoke(); break;
             case Godot.Key.Escape: Leave?.Invoke(); break;
             default: return;

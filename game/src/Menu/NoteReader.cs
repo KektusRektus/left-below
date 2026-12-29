@@ -9,7 +9,7 @@ using LeftBelow.Sim.Play;
 namespace LeftBelow.Game.Menu;
 
 /// <summary>What was read of what the dead wrote: the list on the left, one of them on the right. Opened by itself when a unit has
-/// scanned a new one, and from the pause menu and the depot for the older ones.</summary>
+/// scanned a new one, and from the pause menu and the depot for the older ones. The depot's handbook is read in it too (<see cref="Book"/>).</summary>
 public partial class NoteReader : Control
 {
     /// <summary>The operator closed it.</summary>
@@ -18,9 +18,13 @@ public partial class NoteReader : Control
     public IReadOnlyList<string> Read { get; init; } = Array.Empty<string>();
     /// <summary>Whose figures the last page of all asks for.</summary>
     public Career? Career { get; init; }
+    /// <summary>The handbook's chapters, instead of notes.</summary>
+    public IReadOnlyList<Chapter>? Book { get; init; }
     public SoundBank? Sounds { get; init; }
 
-    private readonly List<Note> _notes = new();
+    /// <summary>What is on one page; the handbook's title is in the player's language already.</summary>
+    private sealed record Sheet(string Title, string By, string Text);
+    private readonly List<Sheet> _notes = new();
     private readonly List<RibbonKey> _keys = new();
     private int _at;
     private Label _form = null!, _by = null!, _text = null!;
@@ -30,19 +34,22 @@ public partial class NoteReader : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
-        foreach (string id in Read) if (NoteBook.Find(id) is { } n) _notes.Add(n);
+        bool czech = Language.Now == Language.Czech;
+        foreach (string id in Read) if (NoteBook.Find(id) is { } n) _notes.Add(new(n.Form, n.By, n.Text(czech, Career)));
+        // (the last one is on top of the list: a book is put in from its end)
+        if (Book is { } book) for (int i = book.Count - 1; i >= 0; i--) _notes.Add(new(book[i].Title(czech), "", book[i].Text(czech).Replace("\n- ", "\n\n— ")));
         var shade = new ColorRect { Color = TerminalStyle.Bg with { A = 0.86f }, MouseFilter = MouseFilterEnum.Ignore };
         shade.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(shade);
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var panel = new TerminalPanel("Notes") { CustomMinimumSize = new Vector2(940, 0) };
+        var panel = new TerminalPanel(Book is null ? "Notes" : "Handbook") { CustomMinimumSize = new Vector2(Book is null ? 940 : 1080, 0) };
         center.AddChild(panel);
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 12);
         panel.Content.AddChild(column);
-        var two = new HBoxContainer { CustomMinimumSize = new Vector2(0, 420) };
+        var two = new HBoxContainer { CustomMinimumSize = new Vector2(0, Book is null ? 420 : 610) };
         two.AddThemeConstantOverride("separation", 22);
         column.AddChild(two);
 
@@ -54,7 +61,7 @@ public partial class NoteReader : Control
         for (int i = _notes.Count - 1; i >= 0; i--)
         {
             int k = i;
-            var key = new RibbonKey(_notes[i].Form) { Alignment = HorizontalAlignment.Left, ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            var key = new RibbonKey(_notes[i].Title) { AutoTranslateMode = Book is null ? AutoTranslateModeEnum.Inherit : AutoTranslateModeEnum.Disabled, Alignment = HorizontalAlignment.Left, ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             key.Pressed += () => Show(k);
             rows.AddChild(key);
             _keys.Insert(0, key);
@@ -71,23 +78,24 @@ public partial class NoteReader : Control
         _text.AddThemeFontSizeOverride("font_size", 16);
         _text.AddThemeConstantOverride("line_spacing", 6);
         _form.AutowrapMode = _text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        if (Book is not null) (_form.AutoTranslateMode, _by.Visible) = (AutoTranslateModeEnum.Disabled, false);
         _text.AutoTranslateMode = AutoTranslateModeEnum.Disabled; // (it has both languages itself)
         sheet.AddChild(_text);
 
         var close = new MainButton("Close ▸");
         close.Pressed += Close;
         column.AddChild(close);
-        column.AddChild(TerminalStyle.Text(_notes.Count > 1 ? "> ESC close · ARROWS older, newer" : "> ESC close", TerminalStyle.Type.Control, TerminalStyle.Muted));
+        column.AddChild(TerminalStyle.Text(Book is not null ? "> ESC close · ARROWS chapter" : _notes.Count > 1 ? "> ESC close · ARROWS older, newer" : "> ESC close", TerminalStyle.Type.Control, TerminalStyle.Muted));
         if (_notes.Count > 0) Show(_notes.Count - 1);
     }
 
     private void Show(int i)
     {
         _at = Math.Clamp(i, 0, _notes.Count - 1);
-        Note n = _notes[_at];
-        _form.Text = n.Form;
+        Sheet n = _notes[_at];
+        _form.Text = n.Title;
         _by.Text = n.By;
-        _text.Text = n.Text(Language.Now == Language.Czech, Career);
+        _text.Text = n.Text;
         _page.ScrollVertical = 0;
         for (int k = 0; k < _keys.Count; k++) _keys[k].Shown = k == _at ? RibbonKey.State.On : RibbonKey.State.Off;
         CallDeferred(MethodName.Follow);
