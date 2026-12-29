@@ -281,6 +281,9 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
     /// the target is done.</summary>
     public int? Target { get; init; }
     public int TargetFloor => Math.Min(Target ?? Floors - 1, Floors - 1);
+    /// <summary>The floor of the job, and one had to go down to it. (Bunkers have a floor more than the job says, so their number tells
+    /// nothing.)</summary>
+    public bool DownAt(int floor) => TargetFloor > 0 && floor == TargetFloor;
     /// <summary>What earlier runs left behind there (null: a bunker for one run only).</summary>
     public PlaceState? Before { get; init; }
     /// <summary>Every kind of unit there is, with those of the workshop: what a wreck once was is looked up here.</summary>

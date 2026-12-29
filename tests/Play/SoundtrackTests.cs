@@ -119,6 +119,17 @@ public class SoundtrackTests
         Assert.Equal((first, true), Go(m, 100, new Scene { ByHand = true }).Select(c => (c.To.Piece!, c.To.Resume)).Single());
     }
 
+    /// <summary>A bunker always has one floor more than the job says: with one planned level there is nowhere to go down to.</summary>
+    [Fact]
+    public void A_job_on_the_first_floor_is_no_lower_level()
+    {
+        PlaySetup s = PlaySetup.Default(1);
+        Assert.False((s with { Floors = 2, Target = 0 }).DownAt(0));
+        Assert.False((s with { Floors = 1 }).DownAt(0));
+        Assert.True((s with { Floors = 3, Target = 1 }).DownAt(1));
+        Assert.False((s with { Floors = 3, Target = 1 }).DownAt(0));
+    }
+
     [Fact]
     public void The_lowest_floor_and_the_way_back_come_when_their_time_comes()
     {
