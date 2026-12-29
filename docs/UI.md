@@ -72,6 +72,13 @@ it makes sense, a second way to work: ultrasonic narrow and far, radar and micro
 reports, thermal with four times the pixels and twice the noise. dToF has an integration time, the lidar a window (full,
 flat, up) that packs the same points closer. Parts have generic names (CAM, dToF), not those of a product.
 
+The page MAP (F6) is the player's, not the unit's: it needs no link and is kept with the settings of the game (`MapMatching`). Piece, pull and trust say how the map is put
+together, laser, relays and shift what it may lean on. See docs/LOCALIZATION.md.
+
+## The handbook (depot, H)
+`game/lang/handbook.md`, read by `sim/Play/Handbook.cs`, shown by `NoteReader`: thirteen chapters on how the systems work together. Whoever changes a rule of the game
+looks whether a line there is still true.
+
 ## Alarms
 `AlertBoard` (base) decides from what the terminal received what is wrong, `AlertStrip` shows it at the top of the map
 (four at most, the worst first) and each has its own sound (`alarm_*`). Three levels:

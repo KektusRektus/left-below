@@ -273,3 +273,44 @@ For what the automatic search does not find: the operator draws a line along som
 `HandFitTests`, a jump of 60 to 100 degrees and 64 cm, lines drawn 10 cm off: four of six cases end within 10 cm and 0.5 degrees with a map as good as before
 the hit. A drone that saw little but one plain wall ends at 24 cm and 11 degrees in one case (map 29 % off, then 4 %), and at 78 cm along the wall
 in the other, where the map had been poor before. A second pair of lines helps there.
+
+Since 2026-12-29 the lines may also follow what the line laser drew. Such points lie along plain walls, where the fit used to slide up to 80 cm; it
+now pays for every step away from the drawing (`Keep`, `Slide`, `Twist`), and points with nothing near them count half. Along a laser line: 0 to 4 cm
+and up to 6 degrees off afterwards. The hard case with one plain wall: 78 -> 14 cm.
+
+## Looks by what they are worth (2026-12-29, `base/Mapping/Certainty.cs`)
+Patrik's idea: put the map together by how far the points of each look scatter. Measured (`CabinetTripTests.Spread`): a unit that stands 4 mm, a hopper in
+the air 22 mm and 8 mm more for every rad/s it turns. A look counts `1 / (1 + (spread / 1 cm)^2)`: on the map, in what it clears away, and in the
+matching. A certain wall holds, an uncertain copy of it beside it belongs to it and is no second wall.
+
+## The line laser as the gauge (2026-12-29, `base/LaserGauge.cs`)
+A unit stands for a sweep, so each piece of one is true to some millimetres. A finished sweep is cut into pieces of 24 frames (its heading wanders on the way
+round), later sweeps are laid on earlier ones, and every piece of record that saw something of a sweep from within 3 m is tied to it in the
+pose graph, the firmer the more certain its looks are.
+
+**The gyro's zero while standing** (`WalkerRobot.LearnGyro`). After 3 s of standing the unit takes what its gyro says for the gyro's error. A zero that is
+0.4 deg/s wrong is known to 0.03 deg/s after 10 s. With 0.6 s instead of 3 every stop on the way counted as standing. That changed every drive a little and five
+navigation tests ended elsewhere; on twelve other bunkers 64 of 67 goals were reached with it and 86 of 88 without, which chance explains. Only long looks need it, so
+drives are left as they were.
+
+## A fix from three relays (2026-12-29, `World.LookForMarks`, `BaseStation.Trilaterate`)
+Up to 6 m a relay gives distance and direction (section 8). With a clear line the distance alone is measured up to 30 m (4 cm noise, 3 cm per pair of radios).
+Three or more give x and y; the height is not solved for, as all relays lie on the floor. Two solutions that are about as good (relays in a row) give no fix.
+
+**One or two distances are left out of the pose graph.** They leave a way to give in, and the heading gives in first: tracks in a corridor went from -3 to +13
+degrees. Points more than 10 cm off over 20 trips, hopper / ground units: no distances 12.0 / 11.4 %, all of them 15.5 / 12.5 %, only as a fix 13.0 / 11.5 %.
+So the fix does not make an undisturbed trip better, it catches a unit that is lost.
+
+## Metres and the cabinet that went away (2026-12-29)
+Both were counted from the map as it was at the moment, and the map moves with every correction. Now:
+- floor is counted for each part of the map at the height it has there (a hopper loses height on a long way out);
+- a scan counts where the unit thought the cabinet was, and what was scanned once stays scanned, in a save too;
+- metres asked for by the job stay reached once they were.
+`Metres_and_cabinet_are_still_there_on_the_way_back`, four trips: the metres fall back by 0 to 4 %, 90 to 100 % of the cabinet's points stay.
+
+## The player's settings (2026-12-29, `MapTuning`, page MAP of F6)
+Size of a piece (3, 6, 12 frames), pull (0.3, 0.6, 0.9), weighing, laser, distances to relays, moving pieces by itself. A change makes the map anew where it has to.
+Points more than 10 cm off over 20 trips, hopper / ground units: small 13.9 / 9.5 %, normal 13.0 / 11.5 %, large 20.7 / 13.2 %. Large pieces are worse
+everywhere, as Patrik suspected; small ones help on the ground only, so normal stays the default.
+
+How all of it would be done on a real drone: [SLAM.md](SLAM.md).
