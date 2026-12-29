@@ -99,7 +99,7 @@ CS:
 Jednotka svou polohu jen odhaduje. Základna ji opravuje podle toho, co je na mapě. Čím klidnější pohled, tím přesnější.
 - Začni otočkou na místě (C). Je to opěrný bod pro celou misi. Po návratu ji zopakuj a mapa se dorovná zpětně.
 - Stojící jednotka měří několikrát přesněji než letící hopper. Důležitá místa skenuj vestoje.
-- Čárový laser (Z) je etalon. Jeden sken u vstupu a jeden v každé větší místnosti drží zbytek mapy pohromadě.
+- Čárový laser (Z) je etalon. Jeden sken u vstupu a jeden v každé větší místnosti drží zbytek mapy pohromadě. Platí jen pro stěny, které pak jednotka vidí znovu.
 - Tři relé na přímou viditelnost do 30 m dají jednotce přesnou polohu. Polož je do trojúhelníku, ne do řady.
 - Dlouhá holá chodba je past, senzory v ní nepoznají, jak daleko jsi. Polož v ní relé: do 6 m od něj jednotka ví přesně, kde je.
 - Jednotka s lidarem ať je hlavní (HOME). Mapy ostatních se srovnají k ní.
@@ -107,7 +107,7 @@ EN:
 A unit only guesses where it is. The base station corrects it by what is on the map. The calmer the look, the truer it is.
 - Begin with a spin in place (C). It is the fixed point of the whole run. Do it again when you are back and the map straightens backwards.
 - A standing unit measures several times better than a hopper in the air. Scan what matters standing.
-- The line laser (Z) is the reference. One sweep at the entry and one in every larger room hold the rest of the map together.
+- The line laser (Z) is the reference. One sweep at the entry and one in every larger room hold the rest of the map together. That goes only for walls the unit sees again.
 - Three relays in a clear line within 30 m give a unit its exact position. Put them in a triangle, not in a row.
 - A long bare corridor is a trap, sensors in it cannot tell how far you are. Drop a relay in it: within 6 m of one a unit knows exactly where it is.
 - Let a unit with a lidar be the master (HOME). The maps of the others are fitted to it.

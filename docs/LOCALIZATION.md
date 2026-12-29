@@ -286,7 +286,8 @@ matching. A certain wall holds, an uncertain copy of it beside it belongs to it 
 ## The line laser as the gauge (2026-12-29, `base/LaserGauge.cs`)
 A unit stands for a sweep, so each piece of one is true to some millimetres. A finished sweep is cut into pieces of 24 frames (its heading wanders on the way
 round), later sweeps are laid on earlier ones, and every piece of record that saw something of a sweep from within 3 m is tied to it in the
-pose graph, the firmer the more certain its looks are.
+pose graph, the firmer the more certain its looks are. Floor alone ties nothing. Six trips with one sweep each: walker 13 ties, tracks 0 / 1 / 21, rover 0 / 0. A low
+unit rarely sees the walls that were swept, so there the sweep helps least; sweeps from several places help more.
 
 **The gyro's zero while standing** (`WalkerRobot.LearnGyro`). After 3 s of standing the unit takes what its gyro says for the gyro's error. A zero that is
 0.4 deg/s wrong is known to 0.03 deg/s after 10 s. With 0.6 s instead of 3 every stop on the way counted as standing. That changed every drive a little and five
