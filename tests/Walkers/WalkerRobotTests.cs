@@ -50,6 +50,26 @@ public class WalkerRobotTests
         Assert.True(w.Estimator.LegUpdates > 1000);
     }
 
+    /// <summary>The gyro's zero wanders with temperature. A unit that stands knows it does not turn, so it learns the zero; one that turns does not.</summary>
+    [Fact]
+    public void Standing_it_learns_the_gyros_zero()
+    {
+        var w = new WalkerRobot(new WalkerParams(), Flat(), new Rng(11), new Vec2(0, 0));
+        var wrong = new Vec3(0, 0, 0.4 * MathUtil.Deg);
+        Vec3 right = w.Estimator.GyroBias;
+        w.Estimator.Reset(w.Position, w.Attitude, right + wrong);
+        double t = Run(w, 10);
+        double yaw = YawError(w) / MathUtil.Deg, left = Math.Abs(w.Estimator.GyroBias.Z - right.Z) / MathUtil.Deg;
+        int learned = w.Estimator.TurnlessUpdates;
+        _out.WriteLine($"> zero off by 0.4 deg/s, after 10 s by {left:F3}, heading {yaw:F2} deg off, {learned} looks");
+        Assert.True(learned > 30); // (it stands for three seconds before it takes the gyro at its word)
+        Assert.InRange(left, 0, 0.1);
+        Assert.InRange(yaw, 0, 1.5); // (4 without)
+        w.Input.TurnRate = 0.3;
+        Run(w, 5, t);
+        Assert.Equal(learned, w.Estimator.TurnlessUpdates);
+    }
+
     [Theory]
     [InlineData(WalkerGait.Crawl, 0.12)]
     [InlineData(WalkerGait.Trot, 0.35)]

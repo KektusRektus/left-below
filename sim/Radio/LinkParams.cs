@@ -40,4 +40,6 @@ public sealed record LinkParams
     public double RestartTime { get; init; } = 15;
     /// <summary>Relays know their own place and units measure where they are from them. Not in the reference.</summary>
     public bool Marks { get; init; }
+    /// <summary>With <see cref="Marks"/>: the distance to relays in a clear line is measured far beyond where they are made out.</summary>
+    public bool Ranging { get; init; } = true;
 }

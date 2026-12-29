@@ -59,6 +59,7 @@ public sealed class WalkerEstimator
     /// <summary>Measurement updates so far (leg odometry, standstill, SLAM).</summary>
     public int LegUpdates { get; private set; }
     public int StillUpdates { get; private set; }
+    public int TurnlessUpdates { get; private set; }
     public int SlamUpdates { get; private set; }
 
     /// <summary>Starts at a known pose, standing still (the bench calibration measured the gyro bias).</summary>
@@ -178,6 +179,17 @@ public sealed class WalkerEstimator
         Believe(Velocity.Length, sigma);
         Update(idx, res, sigma * sigma);
         StillUpdates++;
+    }
+
+    /// <summary>It stands and does not turn, so what the gyro says is its own error (zero angular rate update). Without this the heading
+    /// runs away by some degrees in the forty seconds of a laser sweep.</summary>
+    /// <param name="mean">The gyro's raw reading, averaged [rad/s].</param>
+    public void UpdateTurnless(Vec3 mean, double sigma)
+    {
+        Span<int> idx = stackalloc int[] { Ibg, Ibg + 1, Ibg + 2 };
+        Span<double> res = stackalloc double[] { mean.X - GyroBias.X, mean.Y - GyroBias.Y, mean.Z - GyroBias.Z };
+        Update(idx, res, sigma * sigma);
+        TurnlessUpdates++;
     }
 
     /// <summary>Wheels that stand while the unit slides, feet that slip or hang in the air: what they say is far from what the inertial

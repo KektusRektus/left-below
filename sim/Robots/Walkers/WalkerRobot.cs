@@ -467,6 +467,7 @@ public sealed partial class WalkerRobot : IRobot
         Drive.Step();
         Imu.Sample(Drive.AngularVelocity, Drive.Attitude, (Drive.Velocity - v0) * (1 / Dt));
         Estimator.Predict(Dt, Imu.Gyro, Imu.Acc, Imu.Clipped);
+        LearnGyro();
         _legClock += Dt;
         if (_legClock >= Params.LegOdometryPeriod - 1e-9) LegOdometry();
         if (PendingCorrection is { } pc && !Drive.Fallen)
@@ -479,6 +480,26 @@ public sealed partial class WalkerRobot : IRobot
         }
         Listen();
         Draw(time);
+    }
+
+    /// <summary>So long nothing has moved it and nothing was asked of it, before it takes the gyro at its word [s]; over what time that is
+    /// averaged [s]; faster than this it turns [rad/s]. Three seconds: a stop on the way still rocks on its springs, and only long looks need it.</summary>
+    private const double StandsFor = 3, TurnlessPeriod = 0.1, Turnless = 0.03;
+    private double _stands;
+    private Vec3 _gyroSum;
+    private int _gyroCount;
+
+    /// <summary>Whenever it stands it measures the error of its gyro anew. What hovers never stands.</summary>
+    private void LearnGyro()
+    {
+        bool still = Input.Velocity is { X: 0, Y: 0 } && Input.TurnRate == 0 && Drive is not Scout && !Drive.Fallen && !Drive.HeldBack && !Estimator.Adrift && Limp is null
+            && Estimator.Gyro.Length < Turnless && Math.Abs(Imu.Acc.Length - Params.Electronics.G) < 0.5 && MathUtil.Hypot(Estimator.Velocity.X, Estimator.Velocity.Y) < 0.03;
+        if (!still) { (_stands, _gyroSum, _gyroCount) = (0, Vec3.Zero, 0); return; }
+        if ((_stands += Dt) < StandsFor) return;
+        _gyroSum += Imu.Gyro;
+        if (++_gyroCount * Dt < TurnlessPeriod - 1e-9) return;
+        Estimator.UpdateTurnless(_gyroSum * (1.0 / _gyroCount), 0.0005 + Params.Electronics.GyroNoise / Math.Sqrt(_gyroCount));
+        (_gyroSum, _gyroCount) = (Vec3.Zero, 0);
     }
 
     /// <summary>Standing feet do not move: their displacement in the body frame over the period is the body's
