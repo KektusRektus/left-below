@@ -1297,6 +1297,74 @@ def riser():
     save("riser", {"riser": b})
 
 
+
+def wound(b, mat, half, core, full, thread, n=24):
+    """What is wound on a spool with its axle along x: a turn of thread beside the other."""
+    turns = max(2, round(2 * half / thread))
+    step, p = 2 * half / turns, [(0, core)]
+    for k in range(turns): p += [(k * step + .12 * step, full - .45 * step), (k * step + .5 * step, full), (k * step + .88 * step, full - .45 * step)]
+    b.turned(mat, (-half, 0, 0), (1, 0, 0), p + [(2 * half, core)], n)
+    return b
+
+
+@part
+def fibre():
+    """The spool of fibre, 50 wide, 70 long and high: an open reel in a bent frame, the front along -y, the thread runs out behind."""
+    b, r = Body(), Body()
+    wound(r, "fibre", 14, 11, 25, 2.6, 28)
+    for s in (-1, 1):
+        r.turned("black", (s * 14.2, 0, 0), (s, 0, 0), [(0, 8), (0, 31), (.8, 32), (1.8, 32), (2.4, 31), (2.4, 8)], 28)
+        for k in range(5): r.rod("dark", (s * 17.2, 17 * math.cos(1.257 * k), 17 * math.sin(1.257 * k)), (s * 16.4, 17 * math.cos(1.257 * k), 17 * math.sin(1.257 * k)), 5.2, 12)
+    r.rod("steel", (-23, 0, 0), (23, 0, 0), 3, 12, .6)
+    b.put(r, (0, 0, 37.5))
+    b.box("alu", (0, 0, 1.5), (44, 62, 3), .8)
+    for s in (-1, 1):
+        b.slab("alu", [(-9, 0), (9, 0), (5, 42), (-5, 42)], (s * 21, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), 1.8)
+        b.bolt((s * 22.6, 0, 37.5), (s, 0, 0), 2.8, "steel", washer=False)
+        b.bolt((s * 15, -25, 3), (0, 0, 1), 3, "steel", washer=False)
+    # the brake, and the eye it runs out through
+    b.box("red", (0, -30, 9), (12, 5, 12), 1)
+    b.rod("steel", (0, 30, 3), (0, 30, 12), 1.4, 8)
+    b.turned("steel", (0, 28.8, 15), (0, 1, 0), [(0, 2), (0, 4), (2.4, 4), (2.4, 2), (0, 2)], 14)
+    b.pipe("fibre", [(3, 21, 24), (1, 27, 17), (0, 31, 15), (0, 34.5, 8)], .8, 6)
+    b.box("white", (0, 4.5, 71 - 3), (18, 8, .8))
+    save("fibre", {"fibre": b})
+
+
+@part
+def cable():
+    """The spool of power cable, 100 wide, 140 long and high: thick orange cable with a light in it each metre, in a tube frame."""
+    b, r = Body(), Body()
+    wound(r, "cable", 29, 24, 49, 8.5, 28)
+    for k, (x, a) in enumerate([(-20, .4), (-4, 2.3), (12, 4.1), (21, 5.6), (-12, 5.2)]):
+        r.rod("lamp_orange", (x - 2.6, 47 * math.cos(a), 47 * math.sin(a)), (x + 2.6, 47 * math.cos(a), 47 * math.sin(a)), 3.2, 8)
+    for s in (-1, 1):
+        r.turned("greydark", (s * 29.5, 0, 0), (s, 0, 0), [(0, 14), (0, 57), (1.4, 59), (3.4, 59), (4.2, 57), (4.2, 14)], 30)
+        for k in range(6):
+            a = math.pi * k / 3
+            r.rod("black", (s * 32, 36 * math.cos(a), 36 * math.sin(a)), (s * 34.4, 36 * math.cos(a), 36 * math.sin(a)), 9.5, 14)
+        r.turned("steel", (s * 33, 0, 0), (s, 0, 0), [(0, 15), (3, 15), (4, 13), (4, 5)], 18)
+    r.rod("steel", (-44, 0, 0), (44, 0, 0), 5, 14, 1)
+    b.put(r, (0, 0, 70))
+    for s in (-1, 1):
+        x = s * 44
+        b.pipe("hazard", [(x, -56, 5), (x, 56, 5), (x, 63, 12), (x, 40, 120), (x, 30, 134), (x, -30, 134), (x, -40, 120), (x, -63, 12), (x, -56, 5)], 4.2, 10, 4)
+        b.box("dark", (x, 0, 66), (7, 14, 22), 1.5)
+        b.rod("hazard", (x, 0, 9), (x, 0, 58), 3.4, 10)
+    for y, z in ((-57, 6), (57, 6), (29, 134.5), (-29, 134.5)): b.rod("hazard", (-44, y, z), (44, y, z), 4, 10)
+    # the crank, the plug in its clip and the rollers the cable runs out between
+    b.rod("steel", (44, 0, 70), (47.5, 0, 70), 6, 12)
+    b.box("steel", (48, 0, 58), (3, 8, 30), .8)
+    b.rod("black", (40, 0, 46), (49.5, 0, 46), 4.5, 12, .8)
+    b.rod("blue", (-16, -62, 24), (16, -62, 24), 7.5, 16, 1)
+    b.rod("black", (16, -62, 24), (24, -62, 24), 5.5, 14, 1)
+    b.pipe("cable", [(24, -62, 24), (33, -60, 28), (30, -48, 44), (24, -40, 50)], 3.4, 8)
+    for z in (12, 22): b.rod("steel", (-14, 63, z), (14, 63, z), 3.4, 12)
+    b.pipe("cable", [(8, 42, 46), (4, 54, 26), (0, 62, 17), (0, 68, 6)], 3.4, 8)
+    b.box("lamp_amber", (-30, -29, 139), (8, 5, 2), .5)
+    save("cable", {"cable": b})
+
+
 if __name__ == "__main__":
     for n, fn in PARTS.items():
         if len(sys.argv) < 2 or n in sys.argv[1:]: fn()

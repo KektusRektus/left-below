@@ -178,7 +178,7 @@ public sealed class UnitShape
         {
             var feet = new Vec3[w.Drive.Feet.Count];
             for (int i = 0; i < feet.Length; i++) feet[i] = r.TransposeMultiply(w.Drive.Feet[i].World - w.Position);
-            _parts.AddRange(w.Params.Chassis.Parts(feet));
+            _parts.AddRange(w.Params.Chassis.Parts(feet, w.Drive.Spine));
         }
         else if (_unit is Hopper h)
         {
@@ -263,6 +263,7 @@ public sealed partial class World
         for (int i = _putLooks.Count; i < _put.Count; i++) _putLooks.Add(Lies(_put[i].Find, _put[i].Prim, _put[i].At));
         for (int i = 0; i < _findLooks.Count; i++) if (!_taken[i] && _findLooks[i] is { } s) l.Add(s);
         for (int i = 0; i < _putLooks.Count && i < _put.Count; i++) if (!_put[i].Gone && _putLooks[i] is { } s) l.Add(s);
+        SeeLines(l);
         foreach (WalkerRobot r in _walkers)
             if (r.Hand is { Cutting: > 0 } h) l.Add(Looks.WorkLook.Sparks(h.CutAt, (r.Position + new Vec3(0, 0, 0.1) - h.CutAt).Normalized(), h.Cutting, h.Tool is Work.HandTool.Saw or Work.HandTool.Hammer, Steps));
         return _sights = l;

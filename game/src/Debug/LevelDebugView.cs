@@ -806,9 +806,9 @@ public partial class LevelDebugView : Node3D
                      "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
                      (_follow
                          ? (Setup.Unit.Walker
-                               ? "Walker: W/S forward/back   A/D sideways   Q/E: turn   Shift: slow   G: gait (auto/crawl/trot)   H: sit up   Space held: rear up   T: reset\n" +
+                               ? "Walker: W/S forward/back   A/D sideways   Q/E: turn   Shift: run   Ctrl: crawl   G: gait (auto/crawl/trot)   H: sit up   Space+W: climb, with Shift leap   T: reset\n" +
                                  "P: pause   M: slow motion   V: dToF points (placed with the robot's own Kalman estimate)\n"
-                               : "Robot: WASD/arrows hop (the way it faces)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
+                               : "Robot: WASD/arrows hop (the way it faces)   Space: hop in place   Q/E: turn   Shift: full stride   Ctrl: gentle   T: reset   P: pause   M: slow motion\n" +
                                  "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)\n") +
                            "B: base station map (points / surface / both / off): built only from radio packets, drift corrected by scan matching"
                          : "Robot keys work only while the camera follows it (F)");
@@ -873,7 +873,7 @@ public partial class LevelDebugView : Node3D
     }
 
     /// <summary>A broken lump: each of its faces as a fan of the corners that lie on it.</summary>
-    private static ArrayMesh ChunkMesh(Prim p)
+    internal static ArrayMesh ChunkMesh(Prim p)
     {
         var verts = new List<Vector3>();
         var normals = new List<Vector3>();

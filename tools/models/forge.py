@@ -14,7 +14,7 @@ COLOURS = {
     "hazard": "c08a18", "yellow": "d2a319", "orange": "c4611a", "red": "b01c14", "blue": "2c4f86", "green": "2e6b3c", "gold": "c9a24a",
     "copper": "b5683a", "brass": "b08d48", "white": "d9d8d0", "paper": "e4dcc0", "manila": "c7a86a", "concrete": "a39f96", "mortar": "8b8780",
     "brick": "8c4a36", "brickdark": "743c2c", "brickpale": "a05c42", "rust": "6b3e26", "glass": "22424f", "cream": "cfc7ae", "grey": "7d8288",
-    "greydark": "4a4e53", "ink": "2a2a35", "stamp": "7a2a2a", "soot": "1a1512", "bluegrey": "56636e", "lamp_red": "e0301c", "lamp_green": "38c85a", "lamp_amber": "e09a20",
+    "greydark": "4a4e53", "ink": "2a2a35", "stamp": "7a2a2a", "soot": "1a1512", "bluegrey": "56636e", "lamp_red": "e0301c", "lamp_green": "38c85a", "lamp_amber": "e09a20", "lamp_orange": "ff8a1e", "fibre": "9ad8ff", "cable": "d8661c",
 }
 
 

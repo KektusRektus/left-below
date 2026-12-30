@@ -141,13 +141,39 @@ public sealed partial class World
         return new Vec3(w.Estimator.Position.X + c * dx - s * dy, w.Estimator.Position.Y + s * dx + c * dy, 0.01);
     }
 
+    private readonly List<Looks.StrandLook> _strands = new();
+    private readonly Dictionary<Line, (Vec3 At, Looks.Sight Look)> _reels = new();
+
+    /// <summary>What cameras see of the lines: how they lie, and the spools that stand on the floor.</summary>
+    private void SeeLines(List<Looks.Sight> l)
+    {
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            Line o = _lines[i];
+            if (i >= _strands.Count) _strands.Add(new(o));
+            else if (!ReferenceEquals(_strands[i].Of, o)) _strands[i] = new(o);
+            _strands[i].AddTo(l);
+            if (o.By is not null || o.Next is not null || o.Down || !o.Whole || o.Prim < 0) continue;
+            if (!_reels.TryGetValue(o, out var reel) || (reel.At - o.End).Length > 1e-6)
+            {
+                Vec3 way = o.Path.Count > 1 ? o.End - o.Path[^2] : Vec3.UnitX;
+                Looks.PartModel m = Looks.PartModel.Of(o.Kind == LineKind.Fibre ? Design.PartCatalogue.Fibre : Design.PartCatalogue.Cable)!;
+                Mat3 turn = Looks.PartModel.Turn(Math.Atan2(way.Y, way.X));
+                reel = (o.End, new Looks.Sight());
+                reel.Look.Add(m.Mesh, m.On(o.End - new Vec3(0, 0, 0.01), turn), turn);
+                _reels[o] = reel;
+            }
+            l.Add(reel.Look);
+        }
+    }
+
     private static Vec3 ReelOf(LineKind k) => k == LineKind.Fibre ? new Vec3(0.07, 0.05, 0.07) : new Vec3(0.14, 0.1, 0.14);
 
     private void Stand(Line l)
     {
         if (Terrain is not Terrain t || !l.Whole || l.Down) return;
         Vec3 at = l.End + new Vec3(0, 0, 0.5 * ReelOf(l.Kind).Z);
-        if (l.Prim < 0) l.Prim = t.AddGhost(at, ReelOf(l.Kind), Mat3.Identity, l.Kind == LineKind.Fibre ? Materials.BlueHdpe : Materials.PaintedSteel, "salvage");
+        if (l.Prim < 0) l.Prim = t.AddDrawn(at, ReelOf(l.Kind), Mat3.Identity, l.Kind == LineKind.Fibre ? Materials.BlueHdpe : Materials.PaintedSteel, "salvage", ghost: true);
         else t.MovePrim(l.Prim, at);
     }
 

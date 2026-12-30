@@ -26,7 +26,7 @@ public sealed class PartModel
     private PartModel(string file)
     {
         File = file;
-        foreach (MeshLook m in MeshLook.Load(file, file == "wallscan" ? Paints.Named : Paints.Cad).Values) Mesh = m;
+        foreach (MeshLook m in MeshLook.Load(file, file is "wallscan" or PartCatalogue.Fibre or PartCatalogue.Cable ? Paints.Named : Paints.Cad).Values) Mesh = m;
         if (Mesh is null) throw new InvalidOperationException($"{file}: no body in it");
         Vec3 s = Mesh.High - Mesh.Low;
         Size = new Vec3(s.Y, s.X, s.Z);
@@ -36,7 +36,7 @@ public sealed class PartModel
     private static Dictionary<string, PartModel> Make()
     {
         var d = new Dictionary<string, PartModel>();
-        foreach (string id in new[] { PartCatalogue.Head, PartCatalogue.Relay, PartCatalogue.Decoy, PartCatalogue.Mine, PartCatalogue.Charge, PartCatalogue.Siren }) d[id] = new(id);
+        foreach (string id in new[] { PartCatalogue.Head, PartCatalogue.Relay, PartCatalogue.Decoy, PartCatalogue.Mine, PartCatalogue.Charge, PartCatalogue.Siren, PartCatalogue.Fibre, PartCatalogue.Cable }) d[id] = new(id);
         var instrument = new PartModel("instrument");
         foreach (InstrumentParams p in InstrumentParams.All) d[p.Kind.ToString().ToLowerInvariant()] = p.Kind == InstrumentKind.WallRadar ? new PartModel("wallscan") : instrument;
         return d;
@@ -109,6 +109,8 @@ public sealed record MountedPart(string Part, PartModel Model, Vec3 At, Mat3 Tur
             x -= 0.02;
         }
         if (p.Loadout.Siren is not null) Stand(PartCatalogue.Siren, new Vec3(-Math.Max(0, s.X / 2 - 0.03), Math.Max(0, s.Y / 2 - 0.03), s.Z / 2));
+        if (p.Loadout.Fibre is not null) Stand(PartCatalogue.Fibre, new Vec3(-Math.Max(0, s.X / 2 - 0.04), 0, s.Z / 2));
+        if (p.Loadout.Cable is not null) Stand(PartCatalogue.Cable, new Vec3(-Math.Max(0, s.X / 2 - 0.10), 0, s.Z / 2));
         return l;
     }
 
@@ -119,6 +121,8 @@ public sealed record MountedPart(string Part, PartModel Model, Vec3 At, Mat3 Tur
         PartCatalogue.Mine => Nth < w.MinesLeft,
         PartCatalogue.Charge => Nth < w.ChargesLeft,
         PartCatalogue.Relay => Nth < (w.Radio?.RelaysLeft ?? int.MaxValue),
+        PartCatalogue.Fibre => w.Fibre is not null,
+        PartCatalogue.Cable => w.Cable is not null,
         _ => true,
     };
 }

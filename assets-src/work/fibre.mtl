@@ -1,0 +1,14 @@
+newmtl alu#b7bbbf
+Kd 0.718 0.733 0.749
+newmtl black#151517
+Kd 0.082 0.082 0.090
+newmtl dark#2b2d30
+Kd 0.169 0.176 0.188
+newmtl fibre#9ad8ff
+Kd 0.604 0.847 1.000
+newmtl red#b01c14
+Kd 0.690 0.110 0.078
+newmtl steel#8e9296
+Kd 0.557 0.573 0.588
+newmtl white#d9d8d0
+Kd 0.851 0.847 0.816
