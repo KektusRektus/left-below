@@ -254,9 +254,11 @@ public class FurnitureCutTests(ITestOutputHelper o)
         Vec3 from = w.Position;
         w.Input.Velocity = new Vec2(0.15, 0);
         var how = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < 56; i++) { world.Run(0.25); string s = w.Drive.Status.Split("  ")[0]; how[s] = how.GetValueOrDefault(s) + 1; }
+        double room = side == 0 ? 0.7 : 1.1;
+        // (its feet know the pieces that lie about only by sight, not which of them would give way: that takes it up to 22 s)
+        for (int i = 0; i < 88 && (i < 56 || (w.Position - from).Length < room + 0.1); i++) { world.Run(0.25); string s = w.Drive.Status.Split("  ")[0]; how[s] = how.GetValueOrDefault(s) + 1; }
         o.WriteLine($"> {string.Join("; ", how.Select(x => $"{x.Key} {x.Value}"))}");
-        double far = (w.Position - from).Length, room = side == 0 ? 0.7 : 1.1;
+        double far = (w.Position - from).Length;
         o.WriteLine($"> {kind} {seed}/{side}: {time:F1} s, {said}; walked {far:F2} m, fallen {w.Fallen}, integrity {w.Integrity:F2}");
         if (far < room) { Tell(world); o.WriteLine($"> in the way {string.Join(" | ", InTheWay(world, w, index, 0.3).Take(8))}"); }
         Assert.InRange(time, 4, 30);

@@ -145,6 +145,9 @@ public sealed class CameraSensor
     /// <summary>How long the rows of one still take to come in when it is taken with <see cref="Begin"/> and
     /// <see cref="Continue"/> [s]: shorter than the shortest grab with the LED.</summary>
     public const double RowsTime = 0.048;
+    /// <summary>The same for the small moving picture: the sensor skips rows and runs at 30 a second.</summary>
+    public const double LiveRowsTime = 0.033;
+    private static double RowsOf(CameraParams p) => p.Resolution == CameraResolution.Live ? LiveRowsTime : RowsTime;
     private const int Slices = 8;
 
     private sealed record Shot(double Time, TofPose Truth, bool InFlight, double Height, CameraParams P, double Exposure, bool Led);
@@ -160,9 +163,10 @@ public sealed class CameraSensor
 
     /// <summary>Starts a still from this pose, with these settings. Its rows come in over the next
     /// <see cref="RowsTime"/> (<see cref="Continue"/>): casting them all in one go would stop the game for a moment.</summary>
-    public void Begin(double time, TofPose truth, bool inFlight, double heightAboveFoot)
+    /// <param name="with">Settings for this one only (null: <see cref="Params"/>).</param>
+    public void Begin(double time, TofPose truth, bool inFlight, double heightAboveFoot, CameraParams? with = null)
     {
-        CameraParams p = _p;
+        CameraParams p = with ?? _p;
         _shot = new Shot(time, truth, inFlight, heightAboveFoot, p, _exposure ?? 0.004, p.Led == CameraLed.On || (p.Led == CameraLed.Auto && p.Ambient < 0.3));
         _rows = 0;
         Urgent = false;
@@ -183,7 +187,7 @@ public sealed class CameraSensor
     public CameraStill? Continue(double time)
     {
         if (_shot is not { } shot) return null;
-        int h = shot.P.Height, slice = (int)Math.Min(Slices, Math.Floor((time - shot.Time) / RowsTime * Slices + 1e-6));
+        int h = shot.P.Height, slice = (int)Math.Min(Slices, Math.Floor((time - shot.Time) / RowsOf(shot.P) * Slices + 1e-6));
         int to = _drawn ? h * slice / Slices : h; // (with vegetation all at once: its rays draw from the same stream)
         if (to > _rows) { Expose(shot, _rows, to); _rows = to; }
         if (_rows < h) return null;
@@ -210,7 +214,7 @@ public sealed class CameraSensor
         double te = shot.Exposure, ro = _p.Readout;
         Vec3 wb = truth.AngularVelocity, vw = truth.Velocity;
         IRayBatch? batch = _drawn ? _terrain.Batch() : null;
-        Fire? fire = Fires?.Invoke(shot.Time + (_drawn ? RowsTime * y0 / h : 0));
+        Fire? fire = Fires?.Invoke(shot.Time + (_drawn ? RowsOf(_p) * y0 / h : 0));
         var targets = _targets;
         Recognised[] found = _found;
         void Row(int y, RayNotes? notes, System.Collections.Generic.List<Vec3>? seen)
@@ -335,7 +339,8 @@ public sealed class CameraSensor
             }
         });
 
-        Detection[] detections = Recognise(w, h);
+        bool live = _p.Resolution == CameraResolution.Live;
+        Detection[] detections = Recognise(w, h, live ? shot.Time : null);
 
         // on-board features on a tile grid over the whole picture (20x15 by default)
         int gx = _p.TilesX, gy = (int)MathUtil.JsRound(_p.TilesX * 0.75);
@@ -398,11 +403,12 @@ public sealed class CameraSensor
                 }
 
         // time on the ESP32 (estimates): grab with flash (2 frames to settle exposure), features, JPEG
-        double tGrab = (w > 200 ? 0.05 : 0.03) * (shot.Led ? 2 : 1.3) + teNew;
-        double tFeat = px * _p.CyclesPerPixel / 240e6 + w * h * 2 / 40e6;
+        // (a moving picture has its exposure from the one before, and no features)
+        double tGrab = live ? LiveRowsTime : (w > 200 ? 0.05 : 0.03) * (shot.Led ? 2 : 1.3) + teNew;
+        double tFeat = (live ? 0 : px * _p.CyclesPerPixel / 240e6) + w * h * 2 / 40e6;
         double tJpeg = tw * thh * 150 / 240e6;
         double tTot = tGrab + tFeat + tJpeg;
-        Captures++;
+        if (!live) Captures++;
         BusyUntil = shot.Time + tTot;
         double pxAngle = _p.HorizontalFov / w;
         var full = new byte[img.Length];
@@ -419,7 +425,9 @@ public sealed class CameraSensor
 
     /// <summary>Boxes around what shows. The bigger and the brighter it is, the surer; the less sure, the more often it takes
     /// one thing for another.</summary>
-    private Detection[] Recognise(int w, int h)
+    /// <param name="live">When a moving picture was taken: what it made of a thing it keeps for a second, or the boxes would
+    /// flicker (null: a still).</param>
+    private Detection[] Recognise(int w, int h, double? live)
     {
         if (_targets.Count == 0 || Recogniser is not { } rng) return Array.Empty<Detection>();
         var all = new System.Collections.Generic.List<Detection>();
@@ -437,9 +445,18 @@ public sealed class CameraSensor
             }
             double size = n * (160.0 * 120) / (w * h);
             if (size < 8) continue;
-            double sure = Math.Min(1, 0.30 + 0.12 * Math.Log2(size / 8)) * MathUtil.Clamp(0.45 + 2.2 * light / n, 0, 1) + 0.05 * rng.NextGaussian();
-            double slip = rng.NextDouble();
-            int other = 1 + (int)(3 * rng.NextDouble());
+            double sure = Math.Min(1, 0.30 + 0.12 * Math.Log2(size / 8)) * MathUtil.Clamp(0.45 + 2.2 * light / n, 0, 1);
+            Vec3 at = _targets[i].Centre;
+            int held = live is null ? -1 : _held.FindIndex(k => (k.At - at).Length < 0.5 && k.Truly == _targets[i].What);
+            if (held >= 0 && live - _held[held].Since > HoldsFor) { _held.RemoveAt(held); held = -1; }
+            var (noise, slip, other) = held >= 0 ? _held[held].Drawn : (rng.NextGaussian(), rng.NextDouble(), 1 + (int)(3 * rng.NextDouble()));
+            if (live is { } now)
+            {
+                if (held >= 0) _held[held] = _held[held] with { At = at };
+                else _held.Add((at, _targets[i].What, now, (noise, slip, other)));
+                if (_held.Count > 32) _held.RemoveAt(0);
+            }
+            sure += 0.05 * noise;
             if (sure < 0.25) continue;
             sure = Math.Min(sure, 0.99);
             Sighting what = _targets[i].What;
@@ -450,6 +467,9 @@ public sealed class CameraSensor
         if (all.Count > 8) all.RemoveRange(8, all.Count - 8);
         return all.ToArray();
     }
+
+    private const double HoldsFor = 1;
+    private readonly System.Collections.Generic.List<(Vec3 At, Sighting Truly, double Since, (double Noise, double Slip, int Other) Drawn)> _held = new();
 
     private static double L(float[] img, int k) => (double)img[k] + img[k + 1] + img[k + 2];
 

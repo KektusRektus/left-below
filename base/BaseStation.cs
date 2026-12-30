@@ -641,6 +641,9 @@ public sealed partial class BaseStation
         if (_erased.Count > 0 && packet.Time <= _erased[^1].To && packet.Time > _erased[^1].From && packet is not CameraPacket) return; // (it was still on its way)
         if (packet is HandPacket h) { Hand = (h, time); return; }
         SeeMovables(packet);
+        if (packet is TofPacket a) Track.Add(a.Time, a.EstimatedPosition, a.EstimatedAttitude, a.AppliedCorrection, a.ResetCount, a.Feet, a.FeetStance);
+        else if (packet is LidarPacket b) Track.Add(b.Time, b.EstimatedPosition, b.EstimatedAttitude, b.AppliedCorrection, b.ResetCount);
+        else if (packet is CameraPacket { Live: true } e) Track.Add(e.Time, e.EstimatedPosition, e.EstimatedAttitude, e.AppliedCorrection, e.ResetCount, e.Feet, e.FeetStance);
         if (Others.Count > 0) packet = WithoutUnits(packet, time);
         if (packet is TofPacket f)
         {
@@ -658,6 +661,11 @@ public sealed partial class BaseStation
             Instruments.Add(i, p, q, time, x => Ours(x, 0.4, flat: true));
         }
     }
+
+    /// <summary>How the unit moves, from every packet that says where it is.</summary>
+    public UnitTrack Track { get; } = new();
+    /// <summary>Where the unit is at <paramref name="time"/> on the map, between and a moment after the packets (null: nothing heard yet).</summary>
+    public (Vec3 Position, Quat Attitude)? WhereAt(double time) => Track.At(time) is not { } t ? null : _p.ScanMatch ? Matcher.Apply(Correction.Translation, Correction.Theta, t.P, t.Q, null) : t;
 
     /// <summary>The newest picture from the arm's camera with what the arm says of itself, and when it came in (null: none yet).</summary>
     public (HandPacket Packet, double At)? Hand { get; private set; }
@@ -983,10 +991,24 @@ public sealed partial class BaseStation
         return all;
     }
 
+    /// <summary>The newest of the moving picture (null: none yet), and how many came in.</summary>
+    public Photo? Live { get; private set; }
+    public int LivePictures { get; private set; }
+    private const double KeepEvery = 2;
+    private double _kept = -9;
+
     private void ReceivePhoto(CameraPacket c, double time)
     {
         var (p, q) = _p.ScanMatch ? Matcher.Correct(c) : (c.EstimatedPosition, c.EstimatedAttitude);
         var photo = new Photo(c, p, q, time);
+        if (c.Live)
+        {
+            Live = photo;
+            LivePictures++;
+            // something is on it: now and then one is kept
+            if (c.Detections.Length == 0 || c.Time - _kept < KeepEvery) return;
+            _kept = c.Time;
+        }
         _photos.Add(photo);
         PhotoReceived?.Invoke(photo);
     }

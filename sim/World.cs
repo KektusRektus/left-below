@@ -599,6 +599,7 @@ public sealed partial class World
         }
         CameraParams p = cam.Params;
         WalkerEstimator est = w.Estimator;
+        if (Film(w, cam)) return;
         bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period && w.Laser is not { Busy: true };
         if (!due || w.Tof?.Last is null || (w.Fallen && w.Limp is not { Watches: true } && !cam.Urgent)) return;
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur && !cam.Urgent) return;
@@ -616,6 +617,45 @@ public sealed partial class World
             EstimatedAttitude = attitude, Gyro = gyro, ResetCount = resets, AppliedCorrection = correction, Detections = s.Detections,
         });
     }
+
+    /// <summary>A walker on the move sends a moving picture: small ones, up to <see cref="CameraParams.Live"/> a second, each only when the
+    /// last is through and the channel has room, so a weak link shows fewer of them and not late ones. Once it stands, a sharp
+    /// still comes at once.</summary>
+    /// <returns>Whether it does now (then there are no stills but the urgent ones).</returns>
+    private bool Film(WalkerRobot w, CameraSensor cam)
+    {
+        CameraParams p = cam.Params;
+        WalkerEstimator est = w.Estimator;
+        if (w.Input.Velocity.Length > 0.02 || Math.Abs(w.Input.TurnRate) > 0.05 || w.Fallen && est.Gyro.Length > 0.5) w.MovedAt = Time;
+        bool films = w.Watched && p.Live > 0 && w.Hand is null && w.Limp is null && w.Tof?.Last is not null && w.Radio is { Down: false } && Time - w.MovedAt < StillAfter;
+        if (w.Films && !films) cam.Rush();
+        w.Films = films;
+        if (!films || cam.Urgent) return false;
+        if (Time < cam.BusyUntil || Time - cam.LastTime < 1 / p.Live - 1e-6 || w.Laser is { Busy: true } || w.CameraOut.Count > 0) return true;
+        if (w.Radio!.Carries<CameraPacket>() || !w.Radio.Wired && w.Radio.Load > FilmLoad) return true;
+        double taken = Time;
+        cam.Begin(taken, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false, w.HeightAboveFeet ?? w.Params.Chassis.RideHeight, p with { Resolution = CameraResolution.Live });
+        // (what hunts by light sees the unit as often as it did by its stills)
+        if (cam.Lit(taken) && taken - w.LitAt >= p.Period)
+        {
+            w.LitAt = taken;
+            foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(p).SeenRange, Time);
+        }
+        var (at, attitude, gyro, resets, correction, feet, stance) = (est.Position, est.Attitude, est.Gyro, w.ResetCount, w.AppliedCorrection, System.Linq.Enumerable.ToArray(w.EncoderFeet), w.StanceMask);
+        w.StillDone = s => Queue(w.CameraOut, taken + s.Timing.Total, new CameraPacket
+        {
+            Live = true, Time = taken, Sequence = Math.Max(1, cam.Captures), ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight, Thumb = s.Thumb,
+            TilesX = 0, TilesY = 0, Labels = [], Confidence = [], Gain = s.Gain, Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = false,
+            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression - p.Tilt, EstimatedPosition = at, EstimatedAttitude = attitude, Gyro = gyro,
+            ResetCount = resets, AppliedCorrection = correction, Detections = s.Detections, Feet = feet, FeetStance = stance,
+        });
+        return true;
+    }
+
+    /// <summary>So long after it stopped the unit takes stills again [s].</summary>
+    private const double StillAfter = 0.4;
+    /// <summary>The moving picture leaves this share of the channel alone.</summary>
+    private const double FilmLoad = 0.88;
 
     /// <summary>The ESP32 times its stills itself (checked every firmware tick): one per period, at the top of a hop
     /// (nearly still for a moment and ~1 m up, looking down) or standing, never while it would blur. While a still is

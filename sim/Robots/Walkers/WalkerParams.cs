@@ -71,6 +71,9 @@ public sealed record WalkerParams
     public double InternalResistance { get; init; } = 0.05;
 
 
+    /// <summary>The four-legged ones put their feet by what they have seen and felt themselves (<see cref="Firmware.FeltFootholds"/>);
+    /// without it they know the ground (tests that want to see the difference).</summary>
+    public bool FeelsGround { get; init; } = true;
     /// <summary>Joint encoders: noise of a foot position worked out from the joint angles [m].</summary>
     public double EncoderNoise { get; init; } = 0.0005;
     /// <summary>Leg odometry runs at this period [s] (foot displacement over the period gives the body velocity).</summary>

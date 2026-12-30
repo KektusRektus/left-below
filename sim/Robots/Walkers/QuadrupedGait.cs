@@ -49,16 +49,20 @@ public sealed partial class Quadruped
     }
 
     private double _runDown;
+    /// <summary>Faster than this it hardly turns while it brakes [m/s].</summary>
+    private const double BrakeFirst = 3;
 
     private void GallopOn()
     {
         QuadrupedParams P = Params;
         bool on = WantsGallop();
         double want = on ? Math.Min(Input.Velocity.X, _runMost) : 0.9 * P.TrotMaxSpeed;
-        double dv = want - _vCmd.X, acc = (dv < 0 ? P.GallopBrake : P.GallopAccel) * Dt;
+        double dv = want - _vCmd.X, acc = Hold(dv < 0 ? P.GallopBrake : P.GallopAccel) * Dt;
         _vCmd = new Vec2(_vCmd.X + MathUtil.Clamp(dv, -acc, acc), 0);
         // (a sharp turn at full speed would throw it over: the more it turns, the slower it runs, and the other way round)
-        double most = Math.Min(P.TrotMaxTurn, P.GallopTurn / Math.Max(0.1, _vCmd.X)), wz = MathUtil.Clamp(Input.TurnRate, -most, most);
+        // (and what it holds the floor with goes either into the brakes or into the bend: from full speed it brakes first)
+        double pull = Hold(P.GallopTurn) * (dv < -0.2 && _vCmd.X > BrakeFirst ? 0.25 : 1);
+        double most = Math.Min(P.TrotMaxTurn, pull / Math.Max(0.1, _vCmd.X)), wz = MathUtil.Clamp(Input.TurnRate, -most, most);
         _targetYaw += wz * Dt;
         double yaw = Attitude.Yaw, dyaw = Math.Atan2(Math.Sin(_targetYaw - yaw), Math.Cos(_targetYaw - yaw));
         if (Math.Abs(dyaw) > 0.15) _targetYaw = yaw + Math.Sign(dyaw) * 0.15;
@@ -116,12 +120,10 @@ public sealed partial class Quadruped
             _vCmd = new Vec2(0, 0);
             return;
         }
-        // (the mixer lets the trot use less of its extra speed and turn as the ground or the footing worsens)
-        double share = MixedTrotShare;
-        double vMax = Gait == WalkerGait.Trot ? P.MaxSpeed + (P.TrotMaxSpeed - P.MaxSpeed) * share : P.MaxSpeed;
+        double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
         if (Gait == WalkerGait.Trot && (Climbing || Input.Force || Rear || Input.Gait == WalkerGait.Crawl)) vMax = P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
-        double wMax = Gait == WalkerGait.Trot ? P.MaxTurn + (P.TrotMaxTurn - P.MaxTurn) * share : P.MaxTurn;
+        double wMax = Gait == WalkerGait.Trot ? P.TrotMaxTurn : P.MaxTurn;
         double wz = MathUtil.Clamp(Input.TurnRate, -wMax, wMax);
         bool walking = Walking;
         if (_climbWaits) (vx, vy, wz, walking) = (0, 0, 0, false);
@@ -143,9 +145,10 @@ public sealed partial class Quadruped
         // trotting, it looks ahead as far as it needs to stop: a drop or a rise more than a step high there (or no
         // foothold at all) and it brakes now, rather than run over the edge with no foot to stop on
         if (Gait == WalkerGait.Trot && !_rearing && (vx != 0 || vy != 0) && EdgeAhead(new Vec2(vx, vy))) vx = vy = 0;
+        if (!_rearing && !Climbing && !Input.Force) Halt(ref vx, ref vy);
         // speed changes are eased in (the feet are placed for the speed the body is about to have)
         Vec2 dv = new Vec2(vx, vy) - _vCmd;
-        double acc = Accel * Dt;
+        double acc = Hold(Accel) * Dt;
         if (dv.Length > acc) dv *= acc / dv.Length;
         _vCmd += dv;
         vx = _vCmd.X;
@@ -185,6 +188,29 @@ public sealed partial class Quadruped
         Crawl(vx, vy, wz, walking);
     }
 
+    /// <summary>Before a brink it knows of it comes to a stand with its front feet still on the ground. Backwards and sideways, where it sees nothing,
+    /// a foot that has just reached down and found nothing stops it for a moment: what comes next it goes by what that foot felt.</summary>
+    private void Halt(ref double vx, ref double vy)
+    {
+        if (vx > 0 && Input.Ahead is { Hole: true } way)
+        {
+            double room = way.End - Params.Hip.X - (Gait == WalkerGait.Trot ? BeforeBrink : 2 * BeforeBrink) - vx * Params.SwingTime;
+            double most = room <= 0 ? 0 : Math.Sqrt(2 * Accel * room);
+            if (_vCmd.X > most) _vCmd = _vCmd with { X = Math.Max(most, _vCmd.X - Hold(BrinkBrake) * Dt) };
+            vx = Math.Min(vx, most);
+        }
+        if (_time - _voidT > VoidFor || vx > 0.02 || vx == 0 && vy == 0) return;
+        double c = Math.Cos(Attitude.Yaw), s = Math.Sin(Attitude.Yaw);
+        if ((c * vx - s * vy) * (_voidAt.X - Position.X) + (s * vx + c * vy) * (_voidAt.Y - Position.Y) <= 0) return;
+        vx = vy = 0;
+        double v = _vCmd.Length;
+        if (v > 0) _vCmd *= Math.Max(0, v - Hold(BrinkBrake) * Dt) / v;
+    }
+
+    private const double BeforeBrink = 0.07, VoidFor = 1.0, BrinkBrake = 1.5;
+    private Vec2 _voidAt;
+    private double _voidT = double.NegativeInfinity;
+
     /// <summary>Whether the ground in the direction of <paramref name="vWant"/> (body frame), within the distance the
     /// trot needs to stop plus a step, has no foothold a trotting foot can take.</summary>
     private bool EdgeAhead(Vec2 vWant)
@@ -193,7 +219,7 @@ public sealed partial class Quadruped
         double c = Math.Cos(Attitude.Yaw), s = Math.Sin(Attitude.Yaw);
         Vec2 dir = new Vec2(c * vWant.X - s * vWant.Y, s * vWant.X + c * vWant.Y);
         dir *= 1 / dir.Length;
-        double v = _vCmd.Length, look = v * v / (2 * Accel) + v * Params.SwingTime + P.StepAhead;
+        double v = _vCmd.Length, look = v * v / (2 * Hold(Accel)) + v * Params.SwingTime + P.StepAhead;
         foreach (QuadrupedLeg l in Legs)
         {
             // the feet leading that way
@@ -410,6 +436,7 @@ public sealed partial class Quadruped
         L.Face = L.SwingFace;
         L.On = -1;
         L.Phase = LegPhase.Swing;
+        (L.Raise, L.Tripped, L.Groping) = (0, false, double.NaN);
     }
 
     /// <summary>Holds the body target back where a foot that stays down would end up too far from where it should
@@ -526,7 +553,12 @@ public sealed partial class Quadruped
             SwingArc(L, ts);
         }
         int next = 1 - _trotPair;
-        if (_trotT >= ts)
+        // a foot that has not come down yet (it ran into something, or the ground is lower than it thought): the other pair
+        // goes on standing until it does
+        bool late = false;
+        foreach (int i in Pairs[_trotPair]) late |= Legs[i].Phase == LegPhase.Swing && !Legs[i].Replacing;
+        if (_trotT >= ts && late && (_late += Dt) < LateMost) _trotT = ts - Dt;
+        else if (_trotT >= ts)
         {
             double e = PairError(next, vx, vy, wz, lead);
             bool go = Walking || e >= SettleError || PairError(_trotPair, vx, vy, wz, lead) >= SettleError;
@@ -534,9 +566,9 @@ public sealed partial class Quadruped
             if (_trotT >= ts + td)
             {
                 foreach (int i in Pairs[next]) Legs[i].Unloading = false;
-                // a foot of the swinging pair that has not landed yet (it was held up) lands now
+                // a foot of the swinging pair that has not landed by now has nothing to stand on
                 foreach (int i in Pairs[_trotPair])
-                    if (Legs[i].Phase == LegPhase.Swing && !Legs[i].Replacing) Touchdown(Legs[i], Legs[i].SwingTo);
+                    if (Legs[i].Phase == LegPhase.Swing && !Legs[i].Replacing) Drop(Legs[i]);
                 _trotPair = -1;
                 // (all four down: the crawl may take over here (a gap to line up with, the operator, the mixer), so the next pair stays down)
                 // (but not while it still runs: a crawl with that much way on tips over its own feet; the trot slows down first)
@@ -578,8 +610,18 @@ public sealed partial class Quadruped
             Lift(L);
         }
         _trotPair = pair;
-        _trotT = 0;
+        _trotT = _late = 0;
         return true;
+    }
+
+    private double _late;
+    /// <summary>So long the trot waits for a foot that is late [s].</summary>
+    private const double LateMost = 0.2;
+
+    private void Drop(QuadrupedLeg l)
+    {
+        Mat3 r = Mat3.FromQuat(Attitude);
+        LetGo(l, r.TransposeMultiply(l.Foot - (Position + r * l.Hip)));
     }
 
     // ---------------------------------------------------------------- swing and touchdown
@@ -590,15 +632,18 @@ public sealed partial class Quadruped
     private void SwingArc(QuadrupedLeg L, double tSwing)
     {
         double u = MathUtil.Clamp((_time - L.SwingStart) / tSwing, 0, 1);
-        Vec3 a = L.SwingFrom, b = L.SwingTo;
+        Vec3 a = L.SwingFrom, b = L.SwingTo, to;
         if (L.Face is Vec3 face)
         {
             // onto a face: forward low to its foot, then up along it (a curve through a point just off its base)
             double k = Smooth(u);
             Vec3 c = new Vec3(b.X, b.Y, a.Z + 0.03) + face * 0.04;
             L.Foot = a * ((1 - k) * (1 - k)) + c * (2 * k * (1 - k)) + b * (k * k);
+            if (u >= 1) Touchdown(L, b);
+            return;
         }
-        else if (Math.Abs(b.Z - a.Z) > 0.03 || L.SwingOver > Math.Max(a.Z, b.Z) + 0.015)
+        if (!double.IsNaN(L.Groping)) { Grope(L); return; }
+        if (Math.Abs(b.Z - a.Z) > 0.03 || L.SwingOver > Math.Max(a.Z, b.Z) + 0.015)
         {
             // (up a step: high enough over its edge; down one: no higher than it started; over what lies between: clear of
             // it, as far as the leg folds)
@@ -607,23 +652,26 @@ public sealed partial class Quadruped
             if (u < 0.35)
             {
                 double k = Smooth(u / 0.35), m = 0.3 * k;
-                L.Foot = new Vec3(a.X + (b.X - a.X) * m, a.Y + (b.Y - a.Y) * m, a.Z + (peak - a.Z) * k);
+                to = new Vec3(a.X + (b.X - a.X) * m, a.Y + (b.Y - a.Y) * m, a.Z + (peak - a.Z) * k);
             }
             else if (u < 0.7)
             {
                 double k = 0.3 + 0.7 * Smooth((u - 0.35) / 0.35);
-                L.Foot = new Vec3(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k, peak);
+                to = new Vec3(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k, peak);
             }
-            else L.Foot = new Vec3(b.X, b.Y, peak + (b.Z - peak) * Smooth((u - 0.7) / 0.3));
+            else to = new Vec3(b.X, b.Y, peak + (b.Z - peak) * Smooth((u - 0.7) / 0.3));
         }
         else
         {
             double lift = StepUp + Math.Max(0, b.Z - a.Z);
-            L.Foot = a + (b - a) * Smooth(u) + new Vec3(0, 0, lift * Math.Sin(Math.PI * u));
+            to = a + (b - a) * Smooth(u) + new Vec3(0, 0, lift * Math.Sin(Math.PI * u));
         }
-        if (u > 0.5 && L.Face is null)
+        if (L.Raise > 0) to += new Vec3(0, 0, L.Raise * (u < 0.7 ? 1 : 1 - Smooth((u - 0.7) / 0.3)));
+        if (Trips(L, ref to, tSwing)) return;
+        L.Foot = to;
+        if (u > 0.5)
         {
-            // met the top of something on the way down (a stone that rolled in): stand on it
+            // met the top of something on the way down (a stone that rolled in, a floor higher than it thought): stand on it
             Probe(L.Foot, out double depth, out Vec3 n);
             if (depth > 0 && n.Z > 0.5)
             {
@@ -631,8 +679,98 @@ public sealed partial class Quadruped
                 return;
             }
         }
-        if (u >= 1) Touchdown(L, b);
+        if (u >= 1) Grope(L);
     }
+
+    /// <summary>Times a foot ran into something on its way, and times it found no ground where it thought there was some.</summary>
+    public int Stumbles { get; private set; }
+    public int Missteps { get; private set; }
+
+    /// <summary>How fast a foot that ran into something is pulled up [m/s], and how long its step may wait for that [s].</summary>
+    private const double PullUp = 1.6, TripWait = 0.12;
+
+    /// <summary>The reflex of a foot that hits something from the side: up along it and over, and its step waits for it that
+    /// long (in a gallop it does not: the clock goes on). Returns true while it does not follow its path.</summary>
+    /// <param name="to">Where the path takes it now; a foot that hung behind catches up with it at a pace.</param>
+    private bool Trips(QuadrupedLeg L, ref Vec3 to, double tSwing)
+    {
+        Vec3 step = to - L.Foot;
+        if (L.Tripped)
+        {
+            double most = Math.Max(2.5, 3 * (L.SwingTo - L.SwingFrom).Length / tSwing) * Dt;
+            if (step.Length > most) to = L.Foot + (step *= most / step.Length);
+        }
+        var along = new Vec3(step.X, step.Y, 0);
+        if (along.Length < 1e-7) return false;
+        Probe(to, out double depth, out Vec3 n);
+        if (depth <= 0 || n.Z > 0.5 || Vec3.Dot(along, n) >= 0) return false;
+        along = along.Normalized();
+        if (!L.Tripped)
+        {
+            L.Tripped = true;
+            Stumbles++;
+            if (Gait != WalkerGait.Gallop) _tripLeft = TripWait;
+        }
+        Footholds.Bumped(L.Foot, along);
+        // (not as high as the leg can: with one foot up there it hangs on it and goes over)
+        double top = Math.Min(Position.Z + Params.Hip.Z - 1.05 * Params.MinReach, GroundUnder() + Params.CrawlClimb);
+        if (L.Foot.Z < top && L.Raise < 0.12)
+        {
+            L.Raise += PullUp * Dt;
+            // (up along its face: a hair off it)
+            L.Foot += new Vec3(n.X, n.Y, 0) * Math.Min(depth, 0.002) + new Vec3(0, 0, PullUp * Dt);
+            if (_tripLeft > 0) { _tripLeft -= Dt; L.SwingStart += Dt; }
+            return true;
+        }
+        // it cannot get over that: down again on this side of it
+        L.SwingTo = new Vec3(L.Foot.X - 0.02 * along.X, L.Foot.Y - 0.02 * along.Y, L.SwingFrom.Z);
+        L.SwingFrom = L.Foot;
+        L.SwingOver = Math.Max(L.Foot.Z, L.SwingTo.Z);
+        L.SwingStart = Math.Min(L.SwingStart, _time - 0.7 * tSwing);
+        L.Raise = 0;
+        return false;
+    }
+
+    private double _tripLeft;
+
+    /// <summary>How fast a foot feels down for ground that was not where it thought [m/s].</summary>
+    private const double GropeSpeed = 0.9;
+
+    /// <summary>The end of a step: the foot stands if there is ground under it. If not, it goes on down until it meets some, and
+    /// the body, which stands its legs' height over where the feet are, comes down after it. When the leg is out and the body
+    /// low, nothing is there: it notes that and takes another place.</summary>
+    private void Grope(QuadrupedLeg L)
+    {
+        double pace = Gait == WalkerGait.Gallop ? 2.5 * GropeSpeed : GropeSpeed;
+        bool first = double.IsNaN(L.Groping);
+        Vec3 down = L.Foot - new Vec3(0, 0, first ? 0.002 : pace * Dt);
+        Probe(down, out double depth, out Vec3 n);
+        if (depth > 0) { Touchdown(L, !first ? down + n * Math.Min(depth, 0.02) : depth < 0.0025 ? L.Foot : L.Foot + n * Math.Min(depth - 0.002, 0.05)); return; }
+        if (first) (L.Groping, L.Thought) = (_time, L.SwingTo.Z);
+        Mat3 r = Mat3.FromQuat(Attitude);
+        Vec3 hip = Position + r * L.Hip, rel = r.TransposeMultiply(down - hip);
+        double deep = L.Thought - down.Z;
+        // (backwards and sideways it goes blind: there it stops while a foot is still looking for the ground)
+        if (deep > 0.04 && _vCmd.X <= 0.02 && _time - _voidT > VoidFor) (_voidAt, _voidT) = (new Vec2(down.X, down.Y), _time - 0.6 * VoidFor);
+        // (it may have thought it steps up onto something that it ran into, and that was a wall: no hole before it is as low as the other feet and more)
+        double high = Math.Max(0, L.Thought - GroundUnder());
+        if (_time - L.Groping > GropeLong + high / pace || deep > GropeMost + high)
+        {
+            Missteps++;
+            Footholds.Missed(down);
+            (_voidAt, _voidT) = (new Vec2(down.X, down.Y), _time);
+            L.Groping = double.NaN;
+            L.Replacing = false;
+            LetGo(L, r.TransposeMultiply(L.Foot - hip));
+            return;
+        }
+        // (as far as the leg goes; the body follows)
+        L.Foot = LegKinematics.InLimits(Params, rel, L.Side) ? down : hip + r * LegKinematics.Clamp(Params, rel, L.Side);
+        L.SwingTo = L.Foot - new Vec3(0, 0, Math.Min(0.02, (_time - L.Groping) * 0.3));
+    }
+
+    /// <summary>So much lower than it thought a foot still looks for the ground [m], and for so long [s].</summary>
+    private const double GropeMost = 0.13, GropeLong = 0.3;
 
     private static double Smooth(double u) => u * u * (3 - 2 * u);
 
@@ -642,8 +780,10 @@ public sealed partial class Quadruped
         L.Phase = LegPhase.Stance;
         L.Load = 0;
         L.Unloading = false;
+        (L.Raise, L.Tripped, L.Groping) = (0, false, double.NaN);
         Steps++;
         Plant(L);
+        if (L.Face is null) Footholds.Touched(Array.IndexOf(Legs, L), L.Foot);
     }
 
     /// <summary>Notes what a foot that just came down stands on.</summary>
@@ -715,6 +855,7 @@ public sealed partial class Quadruped
             case LegPhase.Swing:
                 double dur = l.Replacing || Gait != WalkerGait.Trot ? Params.SwingTime : Params.TrotSwing;
                 double land = l.SwingStart + dur - _time;
+                if (!double.IsNaN(l.Groping)) land = 0.02; // (any moment now)
                 return ahead <= land ? 0 : Math.Min(1, (ahead - land) / ramp);
             default:
                 return 0;
@@ -806,7 +947,9 @@ public sealed partial class Quadruped
         Vec2 fromHip = want - new Vec2(hipNow.X, hipNow.Y);
         if (fromHip.Length > reach) want = new Vec2(hipNow.X, hipNow.Y) + fromHip * (reach / fromHip.Length);
         Vec3 from = L.Foot;
-        bool Good(Vec3 h) => Reachable(leg, h, null);
+        double level = GroundUnder();
+        // (a leg reaches higher than the body can follow: with one foot far over the others it goes over)
+        bool Good(Vec3 h) => Reachable(leg, h, null) && (Input.Force || Narrow || Math.Abs(h.Z - level) < HighestStep);
         // (in a crawl a step too long for what is there is made shorter first: that keeps the feet apart)
         bool trot = Dynamic;
         if (!Narrow && !Input.Force && (trot || ChooseFoothold(want, from) is Vec3 mid && Good(mid)) && Around(want, from, trot ? P.TrotClimb : P.CrawlClimb, 0.075, reach, leg) is Vec3 best) return best;
@@ -827,6 +970,9 @@ public sealed partial class Quadruped
                 if (Footholds.ChooseAny(back + (want - back) * f, from) is Vec3 any && Reachable(leg, any, null)) return any;
         return null;
     }
+
+    /// <summary>So much higher or lower than the feet that stand it sets a foot at most, unless told to force it [m].</summary>
+    private const double HighestStep = 0.16;
 
     /// <summary>With a foot at <paramref name="spot"/> the crawl still stands on a wide base. (At a brink, or between lumps,
     /// each foot by itself found a place near the others, until all four stood on a spot hardly bigger than a hand and it
@@ -861,12 +1007,12 @@ public sealed partial class Quadruped
     {
         double level = GroundUnder();
         bool Can(Vec3 h) => Math.Abs(h.Z - level) <= climb && (leg < 0 || Reachable(leg, h, null) && Spread(leg, h));
-        double Cost(Vec3 h, double off) => off + 1.2 * Math.Abs(h.Z - level) + 0.12 * (1 - GroundNormal(h).Z) / 0.13;
+        double Cost(Vec3 h, double off) => off + 1.2 * Math.Abs(h.Z - level) + 0.12 * (1 - Facing(h).Z) / 0.13;
         Vec3? best = null;
         double least = double.MaxValue;
         if (Footholds.Choose(want, from) is Vec3 there && Can(there))
         {
-            least = Cost(there, 0);
+            least = Cost(there, 0) - WorthMoving;
             if (least < 0.02) return there;
             best = there;
         }
@@ -882,6 +1028,12 @@ public sealed partial class Quadruped
             }
         return best;
     }
+
+    /// <summary>So much better another place has to be before the foot leaves its rhythm for it [m].</summary>
+    private const double WorthMoving = 0.05;
+
+    /// <summary>Which way the ground at a foothold it thinks of faces, as far as it knows.</summary>
+    private Vec3 Facing(Vec3 h) => Footholds.Normal(h) ?? GroundNormal(h);
 
     /// <summary>What a foot has to be lifted over on its way from <paramref name="a"/> to <paramref name="b"/> [m].</summary>
     private double OnTheWay(Vec3 a, Vec3 b)
@@ -1024,10 +1176,22 @@ public sealed partial class Quadruped
             Vec3 f;
             bool fc;
             if (j == leg) { f = spot; fc = face; }
-            else if (l.Phase == LegPhase.Free) continue;
+            else if (l.Phase == LegPhase.Free)
+            {
+                // (one that lost its hold comes down again about where it stood: left out, the body stood up straight over the
+                // other one, high on a lump, and went over backwards)
+                QuadrupedLeg other = Legs[j ^ 1];
+                if (other.Phase != LegPhase.Stance || other.Face is not null || (j ^ 1) == leg) continue;
+                sum += Math.Min(other.Foot.Z, Math.Max(l.Stood, other.Foot.Z - 0.2)) + _stand;
+                n++;
+                continue;
+            }
             else { f = l.Phase == LegPhase.Swing ? l.SwingTo : l.Foot; fc = l.Face is not null; }
             // (a foot against a face may be a little above its hip: the leg reaches forward and up)
-            sum += f.Z + (fc ? FaceClear : _stand);
+            // (a foot on its way to something higher: the body goes up once it stands there, not on the word of a sensor)
+            QuadrupedLeg mate = Legs[j ^ 1];
+            double on = !fc && l.Phase == LegPhase.Swing && mate.Phase == LegPhase.Stance && mate.Face is null && (j ^ 1) != leg ? Math.Min(f.Z, mate.Foot.Z) : f.Z;
+            sum += on + (fc ? FaceClear : _stand);
             hi = Math.Max(hi, f.Z + (fc ? -0.12 : 0.08));
             // (no higher than the leg reaches from where the hip is now: a foot far behind or aside, on a slope say,
             // lets that end of the body sink rather than pull the foot off)
@@ -1037,7 +1201,7 @@ public sealed partial class Quadruped
             lo = Math.Min(lo, f.Z + top);
             n++;
         }
-        if (n == 0) return double.NaN;
+        if (lo == double.MaxValue) return double.NaN;
         return hi > lo ? (hi + lo) / 2 : MathUtil.Clamp(sum / n, hi, lo);
     }
 

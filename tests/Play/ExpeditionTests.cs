@@ -141,7 +141,9 @@ public class ExpeditionTests
         Put(a, far.Center);
         w.Run(0.3);
         double alone = a.Link.Rssi;
-        Put(b, far.Center + new Vec2(0.6, 0));
+        // (beside it on the floor, not up on a wardrobe: there the two links are about as good and it takes either)
+        Put(b, Enumerable.Range(0, 24).Select(k => far.Center + new Vec2(Math.Cos(k * Math.PI / 12), Math.Sin(k * Math.PI / 12)) * 0.6)
+            .First(p => a.Site.Level.IsOpen(p.X, p.Y) && Enumerable.Range(0, 9).All(k => w.Terrain.TopAt(p.X + 0.15 * (k % 3 - 1), p.Y + 0.15 * (k / 3 - 1)) < 0.05)));
         w.Run(0.3);
         double with = a.Link.Rssi;
         _out.WriteLine($"> alone {alone:F0} dBm, next to the tied unit {with:F0} dBm via {a.Link.Via}, fibre left {tied.Fibre!.Left:F1} m of {tied.Params.Loadout.Fibre!.Length}, tied link {b.Link.Rssi:F0} dBm");

@@ -129,7 +129,7 @@ public sealed record QuadrupedParams : ChassisParams
 
     /// <summary>Gallop: fastest [m/s], how hard it pulls into a bend, how fast it speeds up and slows down [m/s²], and the
     /// tightest bend it takes without slowing down [m].</summary>
-    public double GallopSpeed { get; init; } = 3.6;
+    public double GallopSpeed { get; init; } = 4.5;
     /// <summary>How far the body rocks with every stride of the gallop [rad], and from when in the stride its nose goes up.</summary>
     public double Rock { get; init; } = 0.08788;
     public double RockAt { get; init; } = 0;

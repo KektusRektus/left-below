@@ -207,6 +207,7 @@ public sealed partial class Quadruped : ILocomotion
         _lastTarget = new Vec3(spawn.X, spawn.Y, Position.Z);
         _lastYaw = yaw;
         _wTarget = 0;
+        Grip = Params.Friction;
         Fallen = Trapped = Stalled = false;
         _fallT = 0;
         Steps = 0;
@@ -249,6 +250,7 @@ public sealed partial class Quadruped : ILocomotion
         else if (!Trapped && (Clambering || Leaping || ClimbBegins())) { if (Leaping) LeapOn(); else Climb(); }
         else if (!Trapped) Walk();
         Physics();
+        Grip += (Params.Friction - Grip) * (Dt / GripBack);
         _time += Dt;
     }
 
@@ -312,6 +314,7 @@ public sealed partial class Quadruped : ILocomotion
             {
                 FollowProp(l);
                 Vec3 rb = R.TransposeMultiply(l.Foot - hip);
+                l.Stood = l.Foot.Z;
                 // (stretched out a little past its reach it only stops pushing and the body sinks onto it; the gait
                 // steps it soon)
                 if (!LegKinematics.InLimits(P, rb.Length > P.MaxReach ? rb * (P.MaxReach / rb.Length) : rb, l.Side, 0.04)
@@ -472,6 +475,7 @@ public sealed partial class Quadruped : ILocomotion
                 if (ft.Length - lim > 0.005 * P.BodyMass * G)
                 {
                     l.Slipping = true;
+                    if (active) FeelSlip(lim / fn);
                     // the foot slides with the hip a little
                     Vec3 slide = vHip - n * Vec3.Dot(vHip, n);
                     l.Foot += slide * Dt;
@@ -487,6 +491,23 @@ public sealed partial class Quadruped : ILocomotion
         // as if it acted at the foot (a force at the hip alone would need a free ball joint there)
         torque += Vec3.Cross(l.Foot - Position, f);
     }
+
+    /// <summary>What its feet can hold sideways for what presses them down, as far as it has felt: less than usual after one slid
+    /// away under it.</summary>
+    public double Grip { get; private set; }
+
+    /// <summary>The reflex of a sliding foot: what it still held while it slid is what this floor gives. From now on no foot
+    /// pushes harder sideways, and it speeds up, brakes and turns no harder than that allows.</summary>
+    private void FeelSlip(double held)
+    {
+        if (held < SlipShare * Params.Friction) Grip = Math.Min(Grip, 0.9 * held);
+    }
+
+    /// <summary>A foot that slides on the usual floor is no news [share]; so long until it trusts a floor again [s].</summary>
+    private const double SlipShare = 0.75, GripBack = 3;
+
+    /// <summary>The hardest it may speed up, brake or turn on this floor, of what it otherwise would [m/s²].</summary>
+    private double Hold(double most) => Grip > SlipShare * Params.Friction ? most : Math.Min(most, 0.5 * Grip * G);
 
     /// <summary>How deep into its hard stop a folded leg pushes back at most [m]: about twice the weight.</summary>
     private const double FoldedMost = 0.004;
@@ -516,9 +537,9 @@ public sealed partial class Quadruped : ILocomotion
             if (c.FMax is null || c.FMax.Length != mpc.Horizon) c.FMax = new double[mpc.Horizon];
             c.On = run ? c.On is { } o && o.Length == mpc.Horizon ? o : new Vec3[mpc.Horizon] : null;
             c.Foot = l.Phase == LegPhase.Swing ? l.SwingTo : l.Foot;
-            c.Normal = l.Phase == LegPhase.Swing ? l.SwingFace ?? GroundNormal(l.SwingTo)
+            c.Normal = l.Phase == LegPhase.Swing ? l.SwingFace ?? Facing(l.SwingTo)
                 : l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : GroundNormal(l.Foot));
-            c.Mu = 0.6 * P.Friction; // a pyramid: along its diagonal it allows √2 times this, still inside the cone
+            c.Mu = 0.6 * Grip; // a pyramid: along its diagonal it allows √2 times this, still inside the cone
             bool reach = (l.Foot - (Position + r * l.Hip)).Length <= 1.04 * P.MaxReach;
             for (int k = 0; k < mpc.Horizon; k++)
             {

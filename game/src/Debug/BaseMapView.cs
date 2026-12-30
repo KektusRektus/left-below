@@ -10,7 +10,7 @@ namespace LeftBelow.Game.Debug;
 /// One unit on the map as the operator would see it: built only from received packets. The surface triangles from its
 /// 8x8 zone grids (<see cref="BaseStation.TakeChunkUpdates"/>; the points of all units together are drawn by
 /// <see cref="SiteMapView"/>), and the robot
-/// where the base station believes it is (the pose of the last received frame, corrected by scan matching). That
+/// where the base station believes it is (from the last packets, run on to now and corrected by scan matching, so it moves smoothly). That
 /// pose and the map share one frame; the true robot does not (reference: <c>robotM</c> at <c>sim.lastRx</c>).
 /// </summary>
 public partial class BaseMapView : Node3D
@@ -80,6 +80,7 @@ public partial class BaseMapView : Node3D
         Name = "BaseMap";
         _surfaceRoot = new Node3D { Name = "Surface" };
         _pending = new MeshInstance3D { Name = "PendingSpin", MaterialOverride = cloud.Dots, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _fresh = new MeshInstance3D { Name = "Fresh", MaterialOverride = cloud.Dots, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _ghost = BuildGhost();
     }
 
@@ -129,7 +130,7 @@ public partial class BaseMapView : Node3D
     }
 
     /// <summary>The unit's model posed from the packet: the feet its joints report, wheels and rotors at rest.</summary>
-    private void DrawFill(PlacedFrame f)
+    private void DrawFill(PlacedFrame f, Vec3[]? now)
     {
         if (_fill is null)
         {
@@ -139,23 +140,23 @@ public partial class BaseMapView : Node3D
         }
         _fillRoot!.Visible = Filled;
         if (!Filled) return;
-        IReadOnlyList<Vec3> feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
+        IReadOnlyList<Vec3> feet = now ?? System.Array.Empty<Vec3>();
         if (Design is null) feet = new[] { f.Packet.StanceFoot is Vec3 sf ? Mat3.FromQuat(f.Packet.EstimatedAttitude).TransposeMultiply(sf) : new Vec3(0, 0, -HopperDesign.LegExtended) };
         _model!.Pose(feet, default, _fill.At, _fill.Turn);
         _fill.Place(lit: true);
     }
 
     /// <summary>
-    /// Lines at the unit where it is not filled in, and what goes with it: its nose, a cross at every standing foot. At the base station's pose, from the last dToF packet only: a hopper's hub, prop arms
+    /// Lines at the unit where it is not filled in, and what goes with it: its nose, a cross at every standing foot. In the body frame, from packets only: a hopper's hub, prop arms
     /// and leg (to its believed stance foot, or hanging straight in flight); a walker's body box and legs (hip, knee
     /// from the leg's own inverse kinematics, foot from the joint encoders). Standing feet get a cross.
     /// </summary>
-    private void DrawWire(PlacedFrame f)
+    private void DrawWire(PlacedFrame f, Vec3[]? now, byte stance)
     {
         _wireMesh.ClearSurfaces();
         _wireMesh.SurfaceBegin(Mesh.PrimitiveType.Lines, _ghostMaterial);
-        Mat3 r = Mat3.FromQuat(f.Attitude);
-        Vec3 o = f.Position;
+        Mat3 r = Mat3.Identity;
+        Vec3 o = Vec3.Zero;
         void Line(Vec3 a, Vec3 b) { _wireMesh.SurfaceAddVertex(SimConvert.ToGodot(a)); _wireMesh.SurfaceAddVertex(SimConvert.ToGodot(b)); }
         void BodyLine(Vec3 a, Vec3 b) => Line(o + r * a, o + r * b);
         void Cross(Vec3 at, double s)
@@ -177,7 +178,7 @@ public partial class BaseMapView : Node3D
 
         if (Design is { } design)
         {
-            Vec3[] feet = f.Packet.Feet ?? System.Array.Empty<Vec3>();
+            Vec3[] feet = now ?? System.Array.Empty<Vec3>();
             foreach (LeftBelow.Sim.Robots.Locomotion.BodyPart part in Filled ? design.Fittings : design.Parts(feet))
             {
                 if (part.Shape == LeftBelow.Sim.Robots.Locomotion.PartShape.Cylinder)
@@ -202,7 +203,7 @@ public partial class BaseMapView : Node3D
             double front = design.BodySize.X / 2;
             BodyLine(new Vec3(front, 0, 0), new Vec3(front + 0.06, 0, 0)); // nose
             for (int i = 0; i < feet.Length; i++)
-                if ((f.Packet.FeetStance & (1 << i)) != 0) Cross(o + r * feet[i], 0.02);
+                if ((stance & (1 << i)) != 0) Cross(o + r * feet[i], 0.02);
         }
         else
         {
@@ -241,13 +242,18 @@ public partial class BaseMapView : Node3D
         AddChild(_pending);
         AddChild(_ghost);
         _wire.Mesh = _wireMesh;
-        AddChild(_wire);
+        _ghost.AddChild(_wire);
+        AddChild(_fresh);
+        Hear(_station);
         ApplyMode();
     }
 
     /// <summary>A new base station (robot reset): forget what was drawn.</summary>
     public void Attach(BaseStation station)
     {
+        Hear(station);
+        _placed = false;
+        _feet = null;
         _station = station;
         _serial = -1;
         foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
@@ -285,13 +291,17 @@ public partial class BaseMapView : Node3D
 
     public override void _Process(double delta)
     {
-        if (_station is null || Cloud.Runner is { Busy: true }) return;
+        bool busy = Cloud.Runner is { Busy: true };
+        if (_station is not null) Glide(delta, busy);
+        if (_station is null || busy) return;
         ApplyMode(); // another unit's keys may have changed it
+        ShowFresh();
         if (_station.LastFrame is PlacedFrame f)
         {
             _ghost.Visible = _wire.Visible = Afoot;
-            _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
-            if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); DrawFill(f); }
+            if (!_placed) _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
+            bool stepping = Step(delta);
+            if (stepping || !ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f, _feet, _station.Track.FeetStance); DrawFill(f, _feet); }
         }
         if (Shown is Mode.Surface or Mode.Both)
         {
@@ -302,6 +312,128 @@ public partial class BaseMapView : Node3D
         _serial = _station.DisplaySerial;
         using var _ = Perf.Of("surface");
         UpdatePending();
+    }
+
+    /// <summary>Time of the simulation [s]; without it the unit is where the last packet had it.</summary>
+    public System.Func<double>? Clock { get; set; }
+    /// <summary>Between two packets the unit is drawn on along its way; what a new one says otherwise it takes up over about so long [s].</summary>
+    private const double Settle = 0.10, Level = 0.06, TooFar = 1.5;
+    private bool _placed;
+    private double _clock;
+    private Vec3 _at, _goal, _speed;
+    private double _turn;
+    private Quat _aim;
+    private Quaternion _look = Quaternion.Identity;
+
+    /// <summary>Moves the unit for this picture. While the simulation works on another thread it goes on as it went.</summary>
+    private void Glide(double delta, bool busy)
+    {
+        double went = delta;
+        if (!busy)
+        {
+            double now = Clock?.Invoke() ?? _station.Track.Time;
+            if (_station.WhereAt(now) is not { } here || _station.WhereAt(now + 0.02) is not { } soon) { _placed = false; return; }
+            went = System.Math.Max(0, now - _clock);
+            _clock = now;
+            (_goal, _aim) = here;
+            Vec3 way = (soon.Position - here.Position) * 50;
+            _speed = new Vec3(way.X, way.Y, 0);
+            _turn = 50 * System.Math.IEEERemainder(soon.Attitude.Yaw - here.Attitude.Yaw, 2 * System.Math.PI);
+        }
+        else if (_placed && delta < 0.1)
+        {
+            _clock += delta;
+            _goal += _speed * delta;
+            _aim = Quat.FromAxisAngle(Vec3.UnitZ, _turn * delta) * _aim;
+        }
+        if (!_placed || (_goal - _at).Length > TooFar) (_at, _look, _placed) = (_goal, Turned(_aim), true);
+        else
+        {
+            _at = _goal + (_at + _speed * went - _goal) * System.Math.Exp(-delta / Settle);
+            _look = new Quaternion(Vector3.Up, (float)(_turn * went)) * _look;
+        }
+        _look = _look.Slerp(Turned(_aim), (float)(1 - System.Math.Exp(-delta / Level))).Normalized();
+        _ghost.Transform = new Transform3D(new Basis(_look), SimConvert.ToGodot(_at));
+    }
+
+    private static Quaternion Turned(Quat q) => SimConvert.ToGodot(Mat3.FromQuat(q)).GetRotationQuaternion();
+
+    private Vec3[]? _feet;
+    private int _steps = -1;
+    private double _stepped;
+
+    /// <summary>The legs go from where they were heard to be to where they are heard to be now.</summary>
+    /// <returns>They are still on their way.</returns>
+    private bool Step(double delta)
+    {
+        UnitTrack t = _station.Track;
+        if (t.Feet is not { } feet) { _feet = null; return false; }
+        if (t.Steps != _steps) (_steps, _stepped) = (t.Steps, 0);
+        else _stepped += delta;
+        if (_feet is null || _feet.Length != feet.Length) { _feet = (Vec3[])feet.Clone(); return true; }
+        if (_stepped > 0.4) return false;
+        double k = 1 - System.Math.Exp(-delta / 0.04);
+        for (int i = 0; i < feet.Length; i++) _feet[i] += (feet[i] - _feet[i]) * k;
+        return true;
+    }
+
+    /// <summary>What was seen in the last moment while the unit is quick, shown at once: the site's cloud is only made anew every half second,
+    /// and a run is metres further by then.</summary>
+    private readonly List<(double Time, float[] Points)> _news = new();
+    private readonly MeshInstance3D _fresh;
+    private const double NewsFor = 1.2, Quick = 0.6;
+    private bool _newsCame;
+    private BaseStation? _heard;
+
+    private void Hear(BaseStation? station)
+    {
+        if (ReferenceEquals(station, _heard)) return;
+        if (_heard is not null) _heard.Looked -= Take;
+        _heard = station;
+        if (station is not null) station.Looked += Take;
+        _news.Clear();
+        _newsCame = true;
+    }
+
+    public override void _ExitTree() => Hear(null);
+
+    /// <summary>(On the simulation's thread, while the views keep their hands off.)</summary>
+    private void Take(Vec3 from, IReadOnlyList<Vec3> points)
+    {
+        if (_heard is not { } s || s.Track.Velocity.Length < Quick || points.Count == 0) return;
+        var p = new float[3 * points.Count];
+        for (int i = 0; i < points.Count; i++) (p[3 * i], p[3 * i + 1], p[3 * i + 2]) = ((float)points[i].X, (float)points[i].Y, (float)points[i].Z);
+        _news.Add((s.Track.Time, p));
+        _newsCame = true;
+    }
+
+    private void ShowFresh()
+    {
+        _fresh.Visible = Shown is Mode.Points or Mode.Both;
+        if (_news.RemoveAll(n => n.Time < _clock - NewsFor) == 0 && !_newsCame) return;
+        _newsCame = false;
+        int count = 0;
+        foreach (var (_, p) in _news) count += p.Length;
+        if (count == 0) { _fresh.Mesh = null; return; }
+        var all = new float[count];
+        int k = 0;
+        foreach (var (_, p) in _news) { p.CopyTo(all, k); k += p.Length; }
+        float floor = (float)(Cloud.Map.FloorZ ?? 0);
+        if (Cloud.Raster > 0) all = CloudRaster.Snap(all, Cloud.Raster, floor);
+        var verts = new Vector3[all.Length / 3];
+        var colours = new Color[verts.Length];
+        for (int i = 0; i < verts.Length; i++)
+        {
+            verts[i] = new Vector3(all[3 * i], all[3 * i + 2], -all[3 * i + 1]);
+            colours[i] = ColourOf(all[3 * i + 2], floor);
+        }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+        arrays[(int)Mesh.ArrayType.Color] = colours;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Points, arrays);
+        _fresh.Mesh = mesh;
     }
 
     /// <summary>A spin scan in progress (not in the map until the whole turn is registered): orange points.</summary>

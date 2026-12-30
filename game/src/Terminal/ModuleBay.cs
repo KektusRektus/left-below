@@ -120,6 +120,10 @@ public partial class ModuleBay : PanelContainer
             Row(cam, Module.Camera, "Every", new[] { "0.5 s", "1 s", "2 s" }, c => c.Camera!.Period < 0.75 ? 0 : c.Camera!.Period < 1.5 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { Period = i == 0 ? 0.5 : i == 1 ? 1 : 2 } },
                 new[] { "2 Hz. High data load", "1 Hz", "0.5 Hz" });
+            if (!hopper)
+                Row(cam, Module.Camera, "Moving", new[] { "Stills", "10 fps", "20 fps" }, c => c.Camera!.Live < 5 ? 0 : c.Camera!.Live < 15 ? 1 : 2,
+                    (c, i) => c with { Camera = c.Camera! with { Live = i == 0 ? 0 : i == 1 ? 10 : 20 } },
+                    new[] { "Sharp stills at the interval above", "Small live picture. Uses free channel capacity only", "Smooth live picture. Uses free channel capacity only" });
             Row(cam, Module.Camera, "Max exp", new[] { "15 ms", "30 ms", "60 ms" }, c => c.Camera!.MaxExposure < 0.02 ? 0 : c.Camera!.MaxExposure < 0.045 ? 1 : 2,
                 (c, i) => c with { Camera = c.Camera! with { MaxExposure = i == 0 ? 0.015 : i == 1 ? 0.03 : 0.06 } },
                 new[] { "Sharp in motion, dark", "Balanced", "Bright, motion blur" });

@@ -85,7 +85,7 @@ namespace LeftBelow.Sim.Robots.Walkers
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
-                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp, Raised = Drive.Raised,
+                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp, Raised = Limp is null ? Drive.Raised : 0,
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,

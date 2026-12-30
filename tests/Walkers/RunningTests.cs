@@ -102,7 +102,8 @@ public class RunningTests
             Run(d, 4 + 0.037 * k);
             double yaw = d.Attitude.Yaw;
             d.Input.TurnRate = (k % 2 == 0 ? 1 : -1) * d.Chassis.TopTurn;
-            Run(d, 1.6, () => { if (d.Fallen) falls[k] = 1; });
+            // (at 4.5 m/s it brakes before it turns in; from 3.6 it did both at once and needed 1.6 s)
+            Run(d, 3, () => { if (d.Fallen) falls[k] = 1; });
             Assert.True(Math.Abs(Math.IEEERemainder(d.Attitude.Yaw - yaw, 2 * Math.PI)) > 0.8);
         });
         Assert.Equal(0, falls.Sum());

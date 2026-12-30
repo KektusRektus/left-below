@@ -208,17 +208,23 @@ forces a step the unit refuses, G keeps one gait, H raises it. All others: **Ctr
 All of it is physics: feet push on the floor, joints have their limits, and who comes down badly tumbles and gets up again.
 
 - **Ground.** What the depth sensors saw round the unit is kept for a while (`GroundMemory`). Feet look for a level spot in it, the steps get
-  higher and the body rises before the rubble comes. Without a view it goes by what its feet find.
+  higher and the body rises before the rubble comes. What a foot found counts for more than what was seen, and where nothing is known the ground
+  goes on as the last four feet found it (`FeltFootholds`). A ray that goes on down past an edge says that there is a hole, though the bottom of it is
+  in the shadow. Nothing of this is the truth of the level: what a walker neither saw nor felt, it does not know.
+- **Reflexes.** A foot that runs into something is pulled up along it, one that finds nothing reaches down up to 13 cm and the body follows. A foot
+  that slides tells how slippery it is here, and the unit speeds up, turns and brakes no harder than that lets it. Three seconds later it has forgotten.
 - **Gaits.** Crawl, walk, trot and, for the four-legged, a gallop. The small walker has a joint in its back with three axes, like the Cheetah of
   Boston Dynamics: it tucks and stretches in the gallop, bends in corners and twists on uneven ground. All knees point back.
-- **Speed.** Walking, a unit is careful about what lies ahead. Running it slows down only for what it cannot get over; low things are its risk.
+- **Speed.** Nothing on the ground slows it down, only a wall or a hole it knows of. Walking it stops at any edge it can see. At a run it often sees an edge
+  too late, and backwards it sees nothing: that is the operator's risk. An edge it has been to it keeps for two minutes. Sharp bends, a heavy load and a
+  slippery floor still cost speed, that is physics.
 - **Climbing.** Up on the hind legs, forelegs on the edge, pull, hind legs after. The movements were learned by trial for each height (`ClimbSchool`).
 - **Leaping.** A plan says how hard each leg pushes and for how long (`LeapPlan`), from the weight of the unit and what the legs can do.
 - **Learning.** The gallop and the climbing were learned in the simulation (`sim/Learning`, `tools/LearnGait`) and are fixed numbers in the game. Nothing is
   learned while playing, so a seed gives the same run every time.
 - **Wall feet** (tech tree) are the one exception to being an ordinary machine: a hexapod that has them walks on walls, for 2.6 times the power.
 
-Labs to look at all this, scenes of their own, F6 in Godot: `RunLab` (a course), `ClimbLab` (obstacles), `LearnLab` (a class at school), `LineLab` (spools).
+Labs to look at all this, scenes of their own, F6 in Godot: `RunLab` (a course), `ClimbLab` (obstacles), `LearnLab` (a class at school), `ReflexLab` (blind over steps, holes, oil; running at a wall and a hole), `LineLab` (spools).
 
 ## The signal
 On a signal job every unit has a direction finder: a bar and a beep that grow with the strength. The transmitter sends on long

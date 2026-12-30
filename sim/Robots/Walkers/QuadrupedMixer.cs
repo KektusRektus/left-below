@@ -5,10 +5,9 @@ namespace LeftBelow.Sim.Robots.Walkers;
 
 /// <summary>
 /// Firmware: the gait mixer (<see cref="WalkerGait.Auto"/>). One number, <see cref="GaitMix"/>, says how much the
-/// moment calls for the trot (1) rather than the crawl (0): the speed asked for, times how even the ground ahead is,
-/// times how steady the body stands. The mix moves smoothly (up slowly, down quickly: caution wins); the trot's
-/// speed and turn limits shrink with it, so on worsening ground it slows down first, and below a threshold it
-/// changes to the crawl (between steps, with hysteresis so it does not flicker).
+/// moment calls for the trot (1) rather than the crawl (0): the speed asked for, whether a trot gets over the ground ahead
+/// at all, and how steady the body stands. The mix moves smoothly; below a threshold it changes to the crawl (between
+/// steps, with hysteresis so it does not flicker). Broken ground by itself is no reason to go slower.
 /// </summary>
 public sealed partial class Quadruped
 {
@@ -63,8 +62,9 @@ public sealed partial class Quadruped
         double tilt = Math.Acos(MathUtil.Clamp(up.Z, -1, 1)), rock = new Vec2(AngularVelocity.X, AngularVelocity.Y).Length;
         _slipped = FootSlips != _slipsSeen;
         _slipsSeen = FootSlips;
-        MixSteady = _slipped || Fallen || Trapped ? 0 : 1 - MathUtil.Clamp(Math.Max((tilt - 0.12) / 0.4, (rock - 0.8) / 3), 0, 1);
-        double want = MixDemand * MixGround * MixSteady;
+        MixSteady = _slipped || Fallen || Trapped ? 0 : 1 - MathUtil.Clamp(Math.Max((tilt - 0.2) / 0.5, (rock - 0.8) / 3), 0, 1);
+        // (it trots over broken ground at full speed; only what no trot gets over makes it crawl)
+        double want = MixDemand * (MixGround > 0 ? 1 : 0) * MixSteady;
         _mix += (want - _mix) * Math.Min(1, Dt / (want > _mix ? MixRise : MixFall));
     }
 
@@ -72,11 +72,6 @@ public sealed partial class Quadruped
     private WalkerGait MixedGait() =>
         Gait == WalkerGait.Trot ? (_mix < MixToCrawl ? WalkerGait.Crawl : WalkerGait.Trot)
             : (_mix > MixToTrot ? WalkerGait.Trot : WalkerGait.Crawl);
-
-    /// <summary>The share (0..1) of the trot's extra speed over the crawl's it may use now: all of it on good ground,
-    /// less and less as the mix falls toward the crawl.</summary>
-    private double MixedTrotShare => Input.Bold ? 1 : Input.Gait == WalkerGait.Auto
-        ? MathUtil.Clamp((_mix - MixToCrawl) / (MixToTrot - MixToCrawl), 0, 1) * (1 - 0.45 * Roughness) : 1;
 
     /// <summary>How broken the ground is that it trots over, 0 (level) to 1 (as rough as a trot takes).</summary>
     private double Roughness => MathUtil.Clamp((1 - MixGround) / RoughCost, 0, 1);
@@ -111,14 +106,13 @@ public sealed partial class Quadruped
                 Vec2 at = new Vec2(Position.X, Position.Y) + dir * d + side * off;
                 if (Footholds.Choose(at, from) is not Vec3 h || Math.Abs(h.Z - from.Z) > P.TrotClimb)
                 {
-                    // (a heap's worst lumps matter when it gets to them; a whole floor higher or lower, from afar)
-                    if (++missing * 0.05 > (d - missing * 0.05 < look - LumpLater && !Input.Bold ? MostMissing : WholeStep)) return 0;
+                    if (++missing * 0.05 > WholeStep) return 0;
                     worst = Math.Max(worst, 0.6);
                     continue;
                 }
                 missing = 0;
                 worst = Math.Max(worst, MathUtil.Clamp((Math.Abs(h.Z - from.Z) - 0.02) / (P.TrotClimb - 0.02), 0, 1));
-                double slope = Math.Acos(MathUtil.Clamp(GroundNormal(h).Z, -1, 1));
+                double slope = Math.Acos(MathUtil.Clamp(Facing(h).Z, -1, 1));
                 worst = Math.Max(worst, MathUtil.Clamp((slope - 8 * MathUtil.Deg) / (22 * MathUtil.Deg), 0, 1));
                 from = h;
             }
@@ -126,10 +120,9 @@ public sealed partial class Quadruped
         return 1 - RoughCost * worst;
     }
 
-    /// <summary>A stretch without a foothold longer than this ends the trot [m].</summary>
-    private const double MostMissing = 0.2;
-    /// <summary>One longer than this is no lump but a step, a wall or a pit [m]; it looks this much less far for lumps [m].</summary>
-    private const double WholeStep = 0.4, LumpLater = 0.17;
+    /// <summary>A stretch without a foothold longer than this is no lump but a step, a wall or a pit, and ends the trot [m]. (What
+    /// is shorter is left to the feet: they pull up where they hit something and reach down where there is nothing.)</summary>
+    private const double WholeStep = 0.4;
     /// <summary>How much of the mix the most broken ground a trot still crosses takes away.</summary>
-    private const double RoughCost = 0.35;
+    private const double RoughCost = 0.2;
 }

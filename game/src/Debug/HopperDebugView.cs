@@ -243,7 +243,7 @@ public partial class HopperDebugView : Node3D
         AddChild(_bodyView);
         ShowBody();
         BuildOverlays();
-        _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis, Filled = !_truthShown };
+        _mapView = new BaseMapView(_station, _host.CloudOf(Site)) { Design = _walker?.Params.Chassis, Filled = !_truthShown, Clock = () => _world.Time };
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
@@ -1099,6 +1099,7 @@ public partial class HopperDebugView : Node3D
         if (w.Laser is { Busy: true }) return; // the sweep turns it; Z stops it
         WalkerInput input = w.Input;
         input.Force = input.Bold = false;
+        w.Watched = Controlled || Directed is not null;
         ChassisParams p = w.Params.Chassis;
         if (w.Pilot is not { Steering: true }) { input.Gait = _walkerGait; input.SitUp = _sitUp; }
         if (_world.Time < _spinUntil)
@@ -1131,6 +1132,15 @@ public partial class HopperDebugView : Node3D
             input.Velocity = new Vec2(0, 0);
             input.TurnRate = 0;
             input.RearUp = false;
+            return;
+        }
+        // `godot -- --demo-run`: runs about as fast as it can and turns off before what it sees coming (looks at the live picture and the map)
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-run") >= 0)
+        {
+            double end = input.Ahead?.End ?? 9;
+            input.Bold = end > 1.6;
+            input.Velocity = new Vec2(_world.Time < 2 ? 0 : input.Bold ? p.RunSpeed : 0.5 * p.TopSpeed, 0);
+            input.TurnRate = end < 1.6 ? 0.8 * p.TopTurn : 0;
             return;
         }
         // `godot -- --demo-drive`: forward without a keyboard (screenshots, smoke runs)

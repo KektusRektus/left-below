@@ -191,7 +191,7 @@ public sealed class HeavyWalker : ILocomotion
         _q.Input.RearUp = Input.RearUp;
         _q.Input.Force = Input.Force;
         _q.Input.Bold = Input.Bold;
-        _q.Input.Ahead = Input.Ahead is { } a ? new(a.Seen / _r, a.Lump / _r) : null;
+        _q.Input.Ahead = Input.Ahead is { } a ? new(a.Seen / _r, a.Lump / _r, a.End / _r, a.Hole) : null;
         _q.Input.Low = Input.Low;
         Keep();
         _q.Step();

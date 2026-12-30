@@ -68,7 +68,7 @@ internal sealed class LabUnit
     public void Show(ILocomotion d)
     {
         Mat3 turn = Mat3.FromQuat(d.Attitude);
-        Box.GlobalTransform = new Transform3D(SimConvert.ToGodot(turn), SimConvert.ToGodot(d.Position));
+        Box.Transform = new Transform3D(SimConvert.ToGodot(turn), SimConvert.ToGodot(d.Position));
         var feet = new List<Vec3>();
         foreach (FootState f in d.Feet) feet.Add(turn.TransposeMultiply(f.World - d.Position));
         _model.Pose(feet, new ChassisMotion { Spine = d.Spine }, _nodes.At, _nodes.Turn);

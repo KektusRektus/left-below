@@ -83,6 +83,7 @@ CS:
 Každá jednotka má svůj kanál a dá se přeplnit. Šest vteřin přes hranici a síť spadne na patnáct vteřin. Jednotka mezitím stojí a měření jsou pryč.
 - Vytížení kanálu je vpravo dole v F6. Drž ho pod třemi čtvrtinami, slabý signál si vezme zbytek.
 - Nejvíc bere lidar a kamera. V dlouhé chodbě kameru zpomal, v místnosti ji zrychli.
+- Za jízdy posílá kamera malý živý obraz, jen když se díváš a kanál má místo. Ostrý snímek přijde, jakmile stroj stojí.
 - Obraz z ramene jde stejným kanálem. Před ruční prací u slabého signálu polož relé.
 - Na vlákně stojí data zlomek. Jednotka s vláknem může mít všechno naplno.
 - Přístroj, na který se nedíváš, vypni. Bere proud i vysílání.
@@ -90,6 +91,7 @@ EN:
 Every unit has a channel of its own, and it can be overfilled. Six seconds over the limit and the network is down for fifteen. The unit stands meanwhile and the measurements are lost.
 - The load of the channel is on the right of F6. Keep it under three quarters, a weak signal takes the rest.
 - Lidar and camera take the most. Slow the camera down in a long corridor, speed it up in a room.
+- On the move the camera sends a small live picture, only while you watch and the channel has room. A sharp still comes once the machine stands.
 - The picture from an arm uses the same channel. Before working by hand on a weak signal drop a relay.
 - On a fibre data costs a fraction. A unit on one can run everything at full rate.
 - Switch off an instrument nobody looks at. It takes power and air time.
@@ -172,7 +174,7 @@ The battery decides how deep you get. The way back costs as much as the way ther
 CS:
 Kráčející stroj si pamatuje zem, kterou viděl, a nohy klade podle ní. Čím lepší výhled, tím jistější krok.
 - SHIFT je běh. Na metr stojí robopsa asi polovinu proudu co klus, takže prázdnou chodbu přeběhni.
-- Při běhu kvůli nízkým věcem nezpomaluje. Zakopnout může, ale sám vstane.
+- Zpomalí jen před stěnou a dírou, o které ví. Za běhu ji často uvidí pozdě a pozpátku nevidí nic. Kde už u hrany byl, tam zastaví.
 - CTRL je plížení: ticho, vysoké kroky, nejjistější cesta přes suť.
 - MEZERNÍK + W vyleze i na bednu vysokou jako stroj sám. Se SHIFT na ni vyskočí, rychleji a hlučněji. Dojdi k ní kolmo.
 - Biped sprintuje nejrychleji ze všech. Zatáčet v běhu neumí tak dobře, před rohem zpomal.
@@ -180,7 +182,7 @@ Kráčející stroj si pamatuje zem, kterou viděl, a nohy klade podle ní. Čí
 EN:
 A walking machine remembers the ground it has seen and puts its feet down by that. The better the view, the surer the step.
 - SHIFT runs. A metre costs a walker about half the power of a trot, so run down an empty corridor.
-- Running, it does not slow down for low things. It may trip, but it gets up by itself.
+- It slows down only for a wall or a hole it knows of. At a run it often sees one too late, and backwards it sees nothing. Where it has been to the edge it stops.
 - CTRL crawls: quiet, with high steps, the surest way over rubble.
 - SPACE + W climbs even a crate as high as the machine itself. With SHIFT it leaps up, faster and louder. Go at it squarely.
 - The biped sprints faster than anything. It turns badly at a run, slow down before a corner.

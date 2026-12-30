@@ -8,6 +8,8 @@ public enum CameraResolution
     Qqvga, Qvga,
     /// <summary>The small moving picture from the arm.</summary>
     Video,
+    /// <summary>The moving picture while a walker goes: few pixels, many pictures.</summary>
+    Live,
 }
 
 /// <summary>The white LED next to the lens: always, never, or only when it is dark.</summary>
@@ -37,6 +39,9 @@ public sealed record CameraParams
     public double MaxGain { get; init; } = 16;
     /// <summary>Time between stills [s].</summary>
     public double Period { get; init; } = 1.0;
+    /// <summary>While a walker is on the move and somebody watches: this many small pictures a second in place of the stills
+    /// (0: stills only). On a link that carries less there are fewer of them. Not in the reference.</summary>
+    public double Live { get; init; } = 20;
     /// <summary>Feature tiles across the picture (rows: 3/4 of that).</summary>
     public int TilesX { get; init; } = 20;
     public CameraWhen When { get; init; } = CameraWhen.Both;
@@ -54,6 +59,6 @@ public sealed record CameraParams
     /// <c>ambientOf(P, ter)</c>, which is 0 in the bunker.</summary>
     public double Ambient { get; init; } = 0;
 
-    public int Width => Resolution switch { CameraResolution.Qvga => 320, CameraResolution.Video => 128, _ => 160 };
-    public int Height => Resolution switch { CameraResolution.Qvga => 240, CameraResolution.Video => 96, _ => 120 };
+    public int Width => Resolution switch { CameraResolution.Qvga => 320, CameraResolution.Video => 128, CameraResolution.Live => 80, _ => 160 };
+    public int Height => Resolution switch { CameraResolution.Qvga => 240, CameraResolution.Video => 96, CameraResolution.Live => 60, _ => 120 };
 }

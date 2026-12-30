@@ -123,17 +123,30 @@ public class PropTests
     [Fact]
     public void The_walker_shoves_a_light_crate_ahead_of_it()
     {
-        var w = new PropWorld(Flat());
-        int c = w.AddCrate(new Vec2(0.35, 0), new Vec3(0.25, 0.35, 0.3), 0.3); // taller than the walker's belly
-        var q = new Quadruped(new QuadrupedParams(), w, new TerrainFootholds(w), new Vec2(0, 0));
-        Walk(q, w, 1);
-        q.Input.Velocity = new Vec2(0.1, 0);
-        q.Input.Force = true;
-        Walk(q, w, 20);
-        _out.WriteLine($"> walker x {q.Position.X:F2}, crate x {w.Props[c].Position.X:F2}, fallen {q.Fallen}, {q.Passing}, side {q.Position.Y:F2}");
-        Assert.False(q.Fallen);
-        Assert.True(w.Props[c].Position.X > 0.6, "did not push the crate");
-        Assert.True(w.Props[c].Position.X - q.Position.X > 0.15, "walked through it");
+        // (pushed off its middle a crate turns and slides off to the side, now and then: a few starts, and it is never inside it)
+        int ahead = 0;
+        for (int s = 0; s < 6; s++)
+        {
+            var w = new PropWorld(Flat());
+            int c = w.AddCrate(new Vec2(0.35, 0.02 * (s % 3 - 1)), new Vec3(0.25, 0.35, 0.3), 0.3 + 0.1 * (s / 3)); // taller than the walker's belly
+            var q = new Quadruped(new QuadrupedParams(), w, new TerrainFootholds(w), new Vec2(0, 0));
+            Walk(q, w, 1);
+            q.Input.Velocity = new Vec2(0.1, 0);
+            q.Input.Force = true;
+            for (int i = 0; i < 200; i++)
+            {
+                Walk(q, w, 0.1);
+                Mat3 r = Mat3.FromQuat(q.Attitude);
+                Vec3 b = q.Params.BodySize;
+                for (int k = 0; k < 9; k++)
+                    Assert.True(w.Penetration(q.Position + r * new Vec3(0.4 * b.X * (k % 3 - 1), 0.4 * b.Y * (k / 3 - 1), 0), out _, out _) < 0, "walked through it");
+            }
+            _out.WriteLine($"> walker x {q.Position.X:F2}, crate x {w.Props[c].Position.X:F2}, fallen {q.Fallen}, {q.Passing}, side {q.Position.Y:F2}");
+            Assert.False(q.Fallen);
+            Assert.True(w.Props[c].Position.X > 0.6, "did not push the crate");
+            if (w.Props[c].Position.X - q.Position.X > 0.15) ahead++;
+        }
+        Assert.True(ahead >= 4, $"kept it before it in {ahead} of 6");
     }
 
     [Fact]

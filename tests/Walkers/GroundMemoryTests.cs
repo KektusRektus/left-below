@@ -70,4 +70,25 @@ public class GroundMemoryTests
         Assert.InRange(lump, 0.02, 0.07);
         Assert.True(close < 1.5 && u.Position.X < 8.9);
     }
+
+    /// <summary>What was cut away or pushed aside it forgets as soon as its rays go through there; a wall it still sees it keeps.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void It_forgets_what_rays_go_through(bool taken)
+    {
+        var t = new Terrain(20, 0.05);
+        if (!taken) t.AddAabb(1.0, -0.6, 0, 1.3, 0.6, 0.25, Materials.Concrete, "block");
+        t.BuildGrid();
+        var w = new World(t);
+        WalkerRobot u = w.AddWalker(new WalkerParams(), new Rng(4), new Vec2(0, 0), 0, tofRng: new Rng(5));
+        w.Run(1);
+        double level = u.Estimator!.Position.Z - u.Position.Z;
+        for (int k = -8; k <= 8; k++) u.Ground.Add(new Vec3(1.03, 0.06 * k, level + 0.2), w.Time);
+        Assert.InRange(u.Ground.Height(1.03, 0, w.Time)!.Value - level, 0.1, 0.25);
+        w.Run(2);
+        double? now = u.Ground.Height(1.03, 0, w.Time) - level;
+        _out.WriteLine($"> {(taken ? "taken away" : "still there")}: remembers {now * 100:F0} cm there");
+        if (taken) Assert.True(now is null or < 0.05); else Assert.True(now > 0.06);
+    }
 }

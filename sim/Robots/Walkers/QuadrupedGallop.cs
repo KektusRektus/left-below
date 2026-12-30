@@ -70,12 +70,12 @@ public sealed partial class Quadruped
     /// <summary>The fastest it may run with that much clear way ahead: it has to be back in a trot before the end [m/s].</summary>
     private double SpeedFor(double way)
     {
-        double a = BrakeSure * Params.GallopBrake, late = 0.25, left = way - 0.42;
+        double a = BrakeSure * Hold(Params.GallopBrake), late = 0.25, left = way - 0.42;
         return left <= 0 ? 0 : Math.Min(Params.GallopSpeed, a * (Math.Sqrt(late * late + 2 * left / a) - late));
     }
 
-    /// <summary>How far ahead the ground stays even, without anything on it, as wide as it stands [m]; no further than it
-    /// needs to know.</summary>
+    /// <summary>How far ahead the ground stays even, without anything on it, as wide as it stands [m], as far as it knows; no
+    /// further than it needs to know. What it has not seen counts as even.</summary>
     private double Runway()
     {
         QuadrupedParams P = Params;
@@ -84,7 +84,7 @@ public sealed partial class Quadruped
         var dir = new Vec2(c, s);
         var side = new Vec2(-s, c);
         var at = new Vec2(Position.X, Position.Y);
-        double way = _finder!.Blocked(at, level, dir, P.Hip.Y + P.Splay + 0.02, TopAtStand(P.StandHeight), look) is { } hit ? hit : look;
+        double way = Math.Min(look, Footholds.BySight ? Input.Ahead?.End ?? look : _finder!.Blocked(at, level, dir, P.Hip.Y + P.Splay + 0.02, TopAtStand(P.StandHeight), look) ?? look);
         // (a low lump it steps on or over at a run; one bigger than that it slows down for, unless it is told to dare it)
         double rise = Input.Bold ? P.BoldRise : P.GallopRise, gap = Input.Bold ? 0.3 : 0.1;
         foreach (double off in new[] { -P.Hip.Y - P.Splay, P.Hip.Y + P.Splay })
@@ -161,7 +161,20 @@ public sealed partial class Quadruped
                 continue;
             }
             double rest = (1 - u) * P.Stride;
-            if (down) { Touchdown(l, l.SwingTo); continue; }
+            if (down)
+            {
+                // (it should stand by now: down to the ground, wherever that is)
+                if (double.IsNaN(l.Groping) && l.Raise == 0) l.Foot = l.SwingTo;
+                Grope(l);
+                continue;
+            }
+            if (!double.IsNaN(l.Groping))
+            {
+                // it found nothing the whole stance long: on with the next step from where it is
+                Lift(l);
+                l.SwingStart = _time - Math.Max(0, swing - rest);
+                _aimT[i] = double.NegativeInfinity;
+            }
             if (rest > 0.3 * swing && _time - _aimT[i] >= 0.02)
             {
                 _aimT[i] = _time;

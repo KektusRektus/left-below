@@ -140,8 +140,15 @@ public sealed class CameraPacket : Packet
     public required int ResetCount { get; init; }
     public required MapCorrection? AppliedCorrection { get; init; }
 
-    /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>.</summary>
-    public override int Bytes => 16 + TilesX * TilesY * 2 + 2500 + 6 * Detections.Length;
+    /// <summary>One of the moving picture: only what changed since the one before is sent (a quarter of a bit per pixel), no tiles.</summary>
+    public bool Live { get; init; }
+    /// <summary>With a moving picture: a walker's feet and which of them stand (<see cref="TofPacket.Feet"/>).</summary>
+    public Vec3[]? Feet { get; init; }
+    public byte FeetStance { get; init; }
+
+    /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>. A moving picture: header
+    /// with pose, the change, feet as in <see cref="TofPacket"/>.</summary>
+    public override int Bytes => (Live ? 36 + ThumbWidth * ThumbHeight / 32 + (Feet is null ? 0 : 1 + 6 * Feet.Length) : 16 + TilesX * TilesY * 2 + 2500) + 6 * Detections.Length;
 
     /// <summary>Where a point of the body frame is in the picture: 0..1 to the right and down, more or less when it is outside of it;
     /// null behind the camera.</summary>

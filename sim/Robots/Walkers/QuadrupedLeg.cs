@@ -7,6 +7,10 @@ namespace LeftBelow.Sim.Robots.Walkers;
 /// footing, or the robot fell); the leg drives its foot to where it is told and pushes on whatever it meets.</summary>
 public enum LegPhase { Stance, Swing, Free }
 
+/// <summary>What a foot does about a surprise: it ran into something and is pulled up over it; there was no ground where it
+/// thought, and it reaches farther down; it slides, and the unit goes easy on the floor.</summary>
+public enum LegReflex { None, Trips, Gropes, Slides }
+
 /// <summary>One leg: where its foot is and what it pushes with.</summary>
 public sealed class QuadrupedLeg
 {
@@ -35,12 +39,23 @@ public sealed class QuadrupedLeg
     public bool OnProp => On >= 0;
     internal bool Unloading;
     internal Vec3 SwingFrom, SwingTo;
+    /// <summary>How high it stood when it last stood [m].</summary>
+    internal double Stood;
     internal double SwingStart;
-    /// <summary>The highest point of what lies under the step's path [m].</summary>
     /// <summary>Which way its knee bends now: -1 back, 1 forward. Hind legs change over in the air, for a gap too low for a
     /// knee behind the hip.</summary>
     internal double Bend = -1;
+    /// <summary>The highest point of what lies under the step's path [m].</summary>
     internal double SwingOver;
+    /// <summary>The reflex of a foot that ran into something: so much higher than its path [m], and whether it has just done so.</summary>
+    internal double Raise;
+    internal bool Tripped;
+    /// <summary>Since when it feels for the ground it did not find at the end of its step (NaN: it does not) [s].</summary>
+    internal double Groping = double.NaN;
+    /// <summary>The height where it thought the ground was [m].</summary>
+    internal double Thought;
+    /// <summary>What it is just doing by itself, without waiting for a plan.</summary>
+    public LegReflex Reflex => !double.IsNaN(Groping) ? LegReflex.Gropes : Tripped && Phase == LegPhase.Swing ? LegReflex.Trips : Slipping && Phase == LegPhase.Stance ? LegReflex.Slides : LegReflex.None;
     /// <summary>The loose object the foot stands on (-1: the ground) and the foot's point on it, in its frame.</summary>
     internal int On = -1;
     internal Vec3 OnLocal;

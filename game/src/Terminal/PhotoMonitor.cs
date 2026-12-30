@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using LeftBelow.Base;
+using LeftBelow.Sim.Protocol;
 
 namespace LeftBelow.Game.Terminal;
 
@@ -23,6 +24,10 @@ public partial class PhotoMonitor : VBoxContainer
     private BaseStation? _station;
     private int _seen;
     private int? _held;
+    private readonly ImageTexture _moving = new();
+    private Photo? _live;
+    private int _livePictures;
+    private double _rate;
 
     /// <summary>Raised when a new still arrives (the terminal blinks its lamp).</summary>
     public event System.Action? NewPhoto;
@@ -91,13 +96,16 @@ public partial class PhotoMonitor : VBoxContainer
         _station = station;
         _seen = System.Math.Max(0, station.Photos.Count - StripLength); // (the older ones are not shown)
         _held = null;
+        (_live, _livePictures, _rate) = (null, station.LivePictures, 0);
         _shown.Clear();
         Refresh();
     }
 
     public override void _Process(double delta)
     {
-        if (_station is null || Runner is { Busy: true } || _station.Photos.Count == _seen) return;
+        if (_station is null || Runner is { Busy: true }) return;
+        if (_station.LivePictures != _livePictures && _station.Live is { } live) ShowLive(live);
+        if (_station.Photos.Count == _seen) return;
         for (; _seen < _station.Photos.Count; _seen++)
         {
             Photo p = _station.Photos[_seen];
@@ -109,6 +117,21 @@ public partial class PhotoMonitor : VBoxContainer
         }
         NewPhoto?.Invoke();
         Refresh();
+    }
+
+    /// <summary>The next of the moving picture.</summary>
+    private void ShowLive(Photo now)
+    {
+        CameraPacket p = now.Packet;
+        if (_live is { } before)
+        {
+            double each = (p.Time - before.Packet.Time) / System.Math.Max(1, _station!.LivePictures - _livePictures);
+            _rate = each <= 0 || each > 0.7 ? 0 : _rate == 0 ? 1 / each : _rate + 0.1 * (1 / each - _rate);
+        }
+        (_live, _livePictures) = (now, _station!.LivePictures);
+        var img = Image.CreateFromData(p.ThumbWidth, p.ThumbHeight, false, Image.Format.Rgb8, p.Thumb);
+        if (_moving.GetSize() == new Vector2(p.ThumbWidth, p.ThumbHeight)) _moving.Update(img); else _moving.SetImage(img);
+        if (_held is null) Big();
     }
 
     private void Hold(int slot)
@@ -135,6 +158,21 @@ public partial class PhotoMonitor : VBoxContainer
             _stripSlots[s].Modulate = on ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
             var box = (StyleBoxFlat)((PanelContainer)_stripSlots[s].GetParent()).GetThemeStylebox("panel");
             box.BorderColor = on ? TerminalStyle.Acc : TerminalStyle.Line2;
+        }
+        Big();
+    }
+
+    /// <summary>The big picture: the still that is held, else the newest of what came in.</summary>
+    private void Big()
+    {
+        bool moves = _held is null && _live is { } l && (_shown.Count == 0 || l.Packet.Time >= _shown[^1].Photo.Packet.Time);
+        if (moves)
+        {
+            _wait.Visible = false;
+            _big.Texture = _moving;
+            _boxes.Show(_live!.Packet);
+            _caption.Text = $"> LIVE · {_rate:F0} FPS · GAIN {_live.Packet.Gain:F2}" + (_live.Packet.Led ? " · LED" : "") + $" · BLUR {_live.Packet.BlurPx:F1} PX";
+            return;
         }
         if (_shown.Count == 0)
         {

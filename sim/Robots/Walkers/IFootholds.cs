@@ -15,12 +15,23 @@ public interface IFootholds
     Vec3? ChooseAny(Vec2 wanted, Vec3 from) => Choose(wanted, from);
     /// <summary>How high what lies there reaches, for a foot swung over it from <paramref name="fromZ"/> [m].</summary>
     double Over(Vec2 at, double fromZ);
+    /// <summary>Which way the ground there faces (null: ask the ground itself).</summary>
+    Vec3? Normal(Vec3 at) => null;
+    /// <summary>It knows only what the unit does (else the truth): whether something is in the way is then a question for its
+    /// memory, not for the world.</summary>
+    bool BySight => false;
+    /// <summary>Foot <paramref name="leg"/> came down there and stands.</summary>
+    void Touched(int leg, Vec3 at) { }
+    /// <summary>It ran into something there on its way <paramref name="along"/>.</summary>
+    void Bumped(Vec3 at, Vec3 along) { }
+    /// <summary>It reached down as far as that and found nothing.</summary>
+    void Missed(Vec3 at) { }
 }
 
 /// <summary>
 /// Simulation-only footholds from the true terrain: any spot is fine, its height is the true ground height. With
-/// <paramref name="forbidden"/> it refuses spots (tests: a planner that knows where the pits are). The game will use
-/// footholds planned by the base station from its map instead.
+/// <paramref name="forbidden"/> it refuses spots (tests: a planner that knows where the pits are). For a body by itself,
+/// in tests and labs; a unit with sensors goes by <see cref="Firmware.FeltFootholds"/>.
 /// </summary>
 public sealed class TerrainFootholds : IFootholds
 {

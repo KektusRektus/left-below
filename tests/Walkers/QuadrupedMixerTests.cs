@@ -62,31 +62,24 @@ public class QuadrupedMixerTests
     }
 
     [Fact]
-    public void Hurrying_toward_a_step_it_slows_and_crawls_before_it()
+    public void Hurrying_toward_a_step_it_gets_onto_it_without_a_fall()
     {
         // a 10 cm step up across the way at x = 0.5 (more than a trot step)
         var t = Flat(t => t.AddBox(new Vec3(1.5, 0, 0.05), new Vec3(2, 3, 0.1), 0, "step"));
         var q = Auto(t, new Vec2(-2.5, 0), 0.4);
         bool trotted = false;
-        double crawlAt = double.NaN, speedAtEdge = double.NaN;
-        var x = new System.Collections.Generic.Queue<double>();
-        for (int i = 0; i < 15000 && q.Position.X < 0.3; i++)
+        double up = double.NaN;
+        for (int i = 0; i < 30000 && double.IsNaN(up); i++)
         {
             q.Step();
-            if (q.Gait == WalkerGait.Trot) trotted = true;
-            else if (trotted && double.IsNaN(crawlAt)) crawlAt = q.Position.X;
-            // (over the last half second: a crawl goes by fits and starts, with every lean)
-            x.Enqueue(q.Position.X);
-            if (x.Count > 500) x.Dequeue();
-            if (double.IsNaN(speedAtEdge) && q.Position.X > 0.1) speedAtEdge = (q.Position.X - x.Peek()) / 0.5;
+            trotted |= q.Gait == WalkerGait.Trot;
+            if (q.Position.X > 1.0) up = i * Quadruped.Dt;
         }
-        _out.WriteLine($"trotted {trotted}, crawling from x {crawlAt:F2}, speed near the step {speedAtEdge:F2} m/s, " +
-                       $"at x {q.Position.X:F2} gait {q.Gait} mix {q.GaitMix:F2} ground {q.MixGround:F2}");
+        _out.WriteLine($"> trotted {trotted}, on the step after {up:F1} s, at x {q.Position.X:F2} z {q.Position.Z:F2} gait {q.Gait}");
+        // (it does not slow down before it, the operator wants it that way: what it cannot trot over it crawls over)
         Assert.True(trotted, "it never trotted");
-        Assert.True(crawlAt < 0.1, "it did not change to the crawl well before the step");
-        Assert.True(speedAtEdge < 0.2, $"still {speedAtEdge:F2} m/s near the step");
-        Assert.Equal(WalkerGait.Crawl, q.Gait);
         Assert.False(q.Fallen);
+        Assert.True(up < 20, "it did not get onto the step");
     }
 
     [Fact]

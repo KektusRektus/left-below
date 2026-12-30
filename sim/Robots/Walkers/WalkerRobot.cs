@@ -39,6 +39,11 @@ public sealed partial class WalkerRobot : IRobot
         _terrain = terrain;
         _rng = rng;
         Drive = p.Chassis.Create(terrain, spawn, yaw);
+        if (p.FeelsGround && (Drive as Quadruped ?? (Drive as HeavyWalker)?.Model) is { } legs)
+        {
+            double size = (p.Chassis as HeavyParams)?.Scale ?? 1;
+            legs.Footholds = Feet = new Firmware.FeltFootholds(Ground, () => (legs.Position * size, legs.Attitude.Yaw), () => (Estimator!.Position, Estimator.Attitude.Yaw), () => _now, size);
+        }
         _legPrev = new Vec3[Drive.Feet.Count];
         _standPrev = new bool[_legPrev.Length];
         Imu = new Imu(p.Electronics, rng);
@@ -329,10 +334,20 @@ public sealed partial class WalkerRobot : IRobot
     internal double TofLastTime { get; set; }
     /// <summary>What it remembers of the ground round it, from its own dToF and lidar.</summary>
     public Firmware.GroundMemory Ground { get; } = new();
+    /// <summary>What its feet go by (null: not one of the four-legged).</summary>
+    public Firmware.FeltFootholds? Feet { get; }
+    private double _now;
     private int _lookClock;
     internal double ChannelLastTime { get; set; }
     internal double CorrectionLastTime { get; set; }
     internal List<(double Ready, Packet Packet)> CameraOut { get; } = new();
+    /// <summary>The operator looks through its camera: while it goes it sends a moving picture (<see cref="Sensors.CameraParams.Live"/>).</summary>
+    public bool Watched { get; set; }
+    /// <summary>It sends one now.</summary>
+    public bool Films { get; internal set; }
+    /// <summary>When it last was on the move, and when somebody last could see its light [s].</summary>
+    internal double MovedAt { get; set; } = -9;
+    internal double LitAt { get; set; } = -9;
     /// <summary>What becomes of the still being taken.</summary>
     internal Action<Sensors.CameraStill>? StillDone { get; set; }
 
@@ -353,6 +368,7 @@ public sealed partial class WalkerRobot : IRobot
         _attPrev = Drive.Attitude;
         Array.Clear(_standPrev);
         Ground.Clear();
+        Feet?.StartOver(Drive.Feet);
         _legClock = _blind = 0;
         _legWay = Vec3.Zero;
         _stepsHeard = Drive.Steps;
@@ -368,6 +384,8 @@ public sealed partial class WalkerRobot : IRobot
         Integrity = whole;
         Estimator.Reset(believed, Quat.FromAxisAngle(Vec3.UnitZ, believedYaw), Estimator.GyroBias);
         _attPrev = Estimator.Attitude;
+        Ground.Clear();
+        Feet?.StartOver(Drive.Feet);
         Pilot?.StartOver();
     }
 
@@ -444,8 +462,8 @@ public sealed partial class WalkerRobot : IRobot
     public double Pace => PaceWith(Burden);
     public static double PaceWith(double burden) => 1 - 0.35 * Math.Min(1.6, Math.Max(0, burden));
 
-    /// <summary>Asks its memory of the ground what comes next: the legs step higher before a lump, and faster than it trots it goes
-    /// only as far as it has seen the way, unless the operator takes the risk.</summary>
+    /// <summary>Asks its memory of the ground what comes next: the legs step higher before a lump, and a run ends before
+    /// a wall or a hole it knows of. It slows down for nothing else: what it has not seen is the operator's risk.</summary>
     private void LookAhead(double time)
     {
         if (Tof is null && Lidar is not { Params.On: true }) { Input.Ahead = null; return; }
@@ -456,18 +474,20 @@ public sealed partial class WalkerRobot : IRobot
             ChassisParams c = Params.Chassis;
             Input.Ahead = Ground.Look(new Vec2(at.X, at.Y), Estimator.Attitude.Yaw, at.Z - c.RideHeight, 0.45 * c.BodySize.Y, c.BodySize.X, time);
         }
-        if (Input.Bold || Input.Ahead is not { } way || Input.Velocity.X <= Params.Chassis.TopSpeed) return;
-        double most = Math.Max(Params.Chassis.TopSpeed, Math.Sqrt(2 * SightBrake * Math.Max(0, way.Seen - 0.5)));
+        // (a gallop looks for itself, see Quadruped)
+        if (Feet is not null || Input.Ahead is not { } way || Input.Velocity.X <= Params.Chassis.TopSpeed) return;
+        double most = Math.Max(Params.Chassis.TopSpeed, Math.Sqrt(2 * SightBrake * Math.Max(0, way.End - 0.5)));
         if (Input.Velocity.X > most) Input.Velocity = new Vec2(most, Input.Velocity.Y);
     }
 
-    /// <summary>Firmware ticks between two looks, and how hard it counts on braking at the end of what it has seen [m/s2].</summary>
+    /// <summary>Firmware ticks between two looks, and how hard it counts on braking before a wall [m/s2].</summary>
     private const int LookEvery = 50;
     private const double SightBrake = 1.8;
 
     /// <summary>One firmware tick of <see cref="Dt"/> at world time <paramref name="time"/>: body, IMU, filter, power.</summary>
     public void Step(double time)
     {
+        _now = time;
         if (!Armed) { Input.Velocity = new Vec2(0, 0); Input.TurnRate = 0; }
         if (Limp is not null) { Draw(time); return; } // the world moves it
         if (Pace < 1)
@@ -506,8 +526,8 @@ public sealed partial class WalkerRobot : IRobot
             Quat before = Estimator.Attitude;
             Vec3 there = Estimator.Position;
             AppliedCorrection = Estimator.FuseCorrection(AppliedCorrection ?? MapCorrection.Zero, pc, Params.SlamPositionSigma, Params.SlamYawSigma);
-            // (what it remembers lies where it thought it was)
-            if ((Estimator.Position - there).Length > Firmware.GroundMemory.Cell || Math.Abs((Estimator.Attitude * before.Conjugate()).Yaw) > 0.04) Ground.Clear();
+            // (what it remembers lies round it as before)
+            Ground.Moved(there, before.Yaw, Estimator.Position, Estimator.Attitude.Yaw);
             _attPrev = Estimator.Attitude * before.Conjugate() * _attPrev; // (a correction is no motion either)
             PendingCorrection = null;
             CorrectionsApplied++;
