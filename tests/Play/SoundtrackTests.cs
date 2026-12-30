@@ -55,10 +55,10 @@ public class SoundtrackTests
     }
 
     [Fact]
-    public void A_letter_brings_its_music_at_once_and_another_one_soon_after_brings_silence()
+    public void The_first_letter_brings_its_music_at_once_and_another_one_brings_silence()
     {
         var m = new Soundtrack(2);
-        m.Begin();
+        m.Begin(first: true);
         Go(m, 100, new Scene());
         Assert.Equal((0, Soundtrack.Letter), Go(m, 5, new Scene { Letters = 1, Hushed = true }).Select(x => (x.At, x.To.Piece)).Single());
         // nothing takes it away while the units are left alone, not even a lost link
@@ -67,6 +67,29 @@ public class SoundtrackTests
         var next = Go(m, 70, new Scene { Letters = 2, Hushed = true });
         Assert.Null(m.Now);
         Assert.All(next, c => Assert.Null(c.To.Piece));
+    }
+
+    /// <summary>Two letters a run: the music box stays something rare, and it is there when a story ends.</summary>
+    [Fact]
+    public void The_music_of_the_letters_is_rare_but_for_the_end_of_a_story()
+    {
+        var m = new Soundtrack(5);
+        int heard = 0;
+        for (int run = 0; run < 200; run++)
+        {
+            m.Begin();
+            Go(m, 2, new Scene());
+            int here = 0;
+            for (int n = 1; n <= 3; n++) here += Go(m, 2, new Scene { Letters = n, Hushed = true }).Count(c => c.To.Piece == Soundtrack.Letter);
+            Assert.InRange(here, 0, 1);
+            heard += here;
+        }
+        Assert.InRange(heard, 60, 130);
+        m.Begin();
+        Go(m, 2, new Scene());
+        Go(m, 2, new Scene { Letters = 1, Hushed = true });
+        Go(m, 2, new Scene { Letters = 2, LastPage = true, Hushed = true });
+        Assert.Equal(Soundtrack.Letter, m.Now);
     }
 
     [Fact]

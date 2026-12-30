@@ -1146,8 +1146,15 @@ public partial class TerminalView : Control
             // (before the training lets it go nothing of it runs yet)
             Linked = h.Mission.Held || h.World.Time - h.Link.LastAckTime < 0.5, ByHand = h.HandOut,
             Machines = h.Site.Level.Uses.Contains(LeftBelow.Sim.Levels.RoomUse.Plant), Lowest = setup.DownAt(h.Site.Floor),
-            Home = _level.Run.GoalMet, Hushed = h.World.Hushed, Letters = _level.Run.Noted.Count, Dead = h.World.DeadPassed,
+            Home = _level.Run.GoalMet, Hushed = h.World.Hushed, Letters = _level.Run.Noted.Count, LastPage = Ended(_level.Run.Noted), Dead = h.World.DeadPassed,
         });
+    }
+
+    /// <summary>The last page of a story is among them.</summary>
+    private static bool Ended(System.Collections.Generic.IReadOnlyList<string> notes)
+    {
+        foreach (string id in notes) if (LeftBelow.Sim.Play.NoteBook.Find(id) is { Last: true }) return true;
+        return false;
     }
 
     private void ReadArgs()

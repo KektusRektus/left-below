@@ -158,7 +158,7 @@ public sealed partial class Mission
         new("spin", "To start a map, a good strategy is to first rotate on the spot. This goes for any type of drone. It also builds a picture of the entrance, which the map will use as a reference.",
             "Turn once around (C)", "C: one full turn. Q and E: turn by hand."),
         new("drive", "Now drive it. W is always forward for the drone, where its front points, no matter how you have turned the view. This goes for every drone you will ever have. As you move and scan more surfaces, they are added to the map.",
-            "Drive 1 m by hand (W A S D)", "W: forward. S: back. A and D: turn. SHIFT: slowly. SHIFT + F: the view turns with the drone."),
+            "Drive 1 m by hand (W A S D)", "W: forward. S: back. A and D: turn. CTRL: slowly. SHIFT + F: the view turns with the drone."),
         new("camera", "Below the training drone is the picture from your own camera. It has a small lamp and sees a few metres. Use the map to find your way, and the camera to see what a thing is.",
             null, "PAGE UP and PAGE DOWN: tilt the camera, sensors and weapons. F10: larger picture."),
         new("send", "You do not have to drive all the time. Click a place on the map with the right mouse button: the drone finds its own way there, round everything it has scanned so far. Any movement key gives it back to you.",

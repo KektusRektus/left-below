@@ -24,18 +24,18 @@ public class CareerTests
         // the bunker stays, the job in it is another one
         Assert.Equal(c.Offers()[0].Where.Seed, (c with { Runs = 1 }).Offers()[0].Where.Seed);
         Assert.NotEqual(c.Offers()[0].Where.Job, (c with { Runs = 1 }).Offers()[0].Where.Job);
-        Assert.Equal(3, c.Offers().Count);
-        Assert.All(c.Offers(), o => Assert.True(o.Pay > 0));
+        Assert.Equal(3 + Region.PostsAhead, c.Offers().Count);
+        Assert.Equal(4, c.Offers().Count(o => o.Pay > 0)); // (of the two posts one)
         // with more of them known some have no client
         Career all = c with { Known = Enumerable.Range(0, Region.Count).ToArray() };
         IReadOnlyList<Contract> many = all.Offers();
-        Assert.Equal(Region.Count, many.Count);
-        Assert.Equal(Career.Clientele, many.Count(o => o.Kind != JobKind.Own));
+        Assert.Equal(Region.Count + Region.PostsAhead, many.Count);
+        Assert.Equal(Career.Clientele + 1, many.Count(o => o.Kind != JobKind.Own));
         double[] sum = new double[3];
         int[] n = new int[3];
         for (int r = 0; r < 40; r++)
             foreach (Contract o in (all with { Runs = r }).Offers())
-                if (o.Kind != JobKind.Own) { int k = o.Place.Id < 2 ? 0 : o.Place.Id < 8 ? 1 : 2; sum[k] += o.Pay; n[k]++; }
+                if (o.Kind != JobKind.Own && o.Place.Id < Region.Count) { int k = o.Place.Id < 2 ? 0 : o.Place.Id < 8 ? 1 : 2; sum[k] += o.Pay; n[k]++; }
         for (int k = 0; k < 3; k++) sum[k] /= n[k];
         _out.WriteLine($"> pay near by {sum[0]:F0}, further {sum[1]:F0}, far off {sum[2]:F0}");
         Assert.True(sum[0] < sum[1] && sum[1] < sum[2]);

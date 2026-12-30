@@ -66,7 +66,8 @@ public sealed record Upgrade(string Id, string Name, int[] Prices, string Note)
     public static readonly Upgrade Relays = new("relays", "More relays", new[] { 60, 120, 220 }, "+2 per unit");
     public static readonly Upgrade Ammo = new("ammo", "Spare ammunition", new[] { 90 }, "to take along in the basket");
     public static readonly Upgrade Reconnector = new("reconnector", "Reconnector", new[] { 900 }, "spools connect to one another");
-    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays, Ammo, Reconnector };
+    public static readonly Upgrade WallFeet = new("wallfeet", "Wall feet", new[] { 380 }, "hexapods climb walls, much more power there");
+    public static readonly Upgrade[] All = { Basket, Hands, Spool, Relays, Ammo, Reconnector, WallFeet };
 }
 
 /// <summary>A unit in the depot: which kind, and how whole it is (1 = as new).</summary>
@@ -309,7 +310,7 @@ public sealed record Career
     /// go on one's own account. They stay the same until the next run.</summary>
     public IReadOnlyList<Contract> Offers()
     {
-        IReadOnlyList<Place> all = Region.Of(Seed);
+        IReadOnlyList<Place> all = Region.All(Seed);
         var l = new List<Contract>();
         // somebody always wants something from the first three; of the rest whoever comes up
         var asked = new HashSet<int>();
@@ -321,7 +322,18 @@ public sealed record Career
             asked.Add(left[k]);
             left.RemoveAt(k);
         }
-        foreach (int id in Known)
+        var laid = new HashSet<string>();
+        foreach (PlaceState p in Places) if (p.Letters is { } known) laid.UnionWith(known);
+        // the posts somebody has been in and the next ones; somebody wants something from the nearest new one
+        var ids = new List<int>(Known);
+        int ahead = 0;
+        for (int id = Region.Count; id < all.Count && ahead < Region.PostsAhead; id++)
+        {
+            ids.Add(id);
+            if (StateOf(id).Runs == 0 && ahead++ == 0) asked.Add(id);
+        }
+        if (ahead == 0) asked.Add(Region.Count + (int)(draw.NextDouble() * Region.Posts));
+        foreach (int id in ids)
         {
             if (id < 0 || id >= all.Count) continue;
             Place p = all[id];
@@ -329,7 +341,7 @@ public sealed record Career
             var rng = new Rng(unchecked(Seed * 3571 + Runs * 1009 + 31 * id));
             Tech? archive = TechTree.ArchiveAt(Seed, id) is { } a && !Has(a.Id) && !Found(a) ? a : null;
             Fate fate = FateOf(p, was);
-            PlaySetup where = p.Where with { Fate = fate, Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed, fate) };
+            PlaySetup where = p.Where with { Fate = fate, Before = was, Job = 1 + Runs, Bare = true, Depot = Equipment, Practice = Practice, Taught = Taught, Archive = archive?.Id, Notes = Plot.Next(Seed, Runs, id, Notes, !p.Where.Fauna.Mixed, fate, was, p.Planned, laid) };
             if (!asked.Contains(id)) { l.Add(new Contract(p, "Nobody", 0, where with { Kind = JobKind.Own })); continue; }
             int hard = Array.IndexOf(Difficulty.All, where.Difficulty), traps = Array.IndexOf(HazardLevel.All, where.Hazards);
             double pay = (70 + 75 * p.Planned) * (1 + 0.25 * hard + 0.12 * (traps - 1)) * (where.Size.Rooms / 5.0) * (0.9 + 0.2 * rng.NextDouble());

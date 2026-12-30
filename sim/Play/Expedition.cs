@@ -725,7 +725,8 @@ public sealed partial class Expedition
             else if (!body.Out) Leave(body, w.Unit, false);
         }
         foreach (TeamUnit u in _team) if (!u.Out) Leave(u, owned(u), false);
-        return was with { Fate = was.Runs > 0 ? was.Fate : Setup.Fate, Runs = was.Runs + 1, Reached = Math.Max(was.Reached, Deepest + 1), Done = was.Done + (GoalMet ? 1 : 0), Floors = floors, Wrecks = wrecks };
+        return was with { Fate = was.Runs > 0 ? was.Fate : Setup.Fate, Runs = was.Runs + 1, Reached = Math.Max(was.Reached, Deepest + 1), Done = was.Done + (GoalMet ? 1 : 0), Floors = floors, Wrecks = wrecks,
+            Letters = Plot.After(was, Setup.Notes, _noted, Setup.TargetFloor) };
     }
 
     private double _outAsked = -99;

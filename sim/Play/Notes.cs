@@ -34,6 +34,9 @@ public sealed record Note(string Id, Cause Cause, int Level, int Number, string 
         ("observation", new[] { RoomUse.Observation, RoomUse.Control }), ("gas lock", new[] { RoomUse.GasLock, RoomUse.Filter }), ("archive", new[] { RoomUse.Archive, RoomUse.Office }), ("entrance", new[] { RoomUse.Guard, RoomUse.Office }),
     };
 
+    /// <summary>It takes up one of a bunker's places for letters (<see cref="Plot.PlacesIn"/>).</summary>
+    public bool Plain => !Own && Level < 3;
+
     /// <summary>The rooms it may lie in, the likeliest first.</summary>
     internal IEnumerable<RoomUse> Rooms { get { foreach (var (word, uses) in Places) if (Found.Contains(word)) foreach (RoomUse u in uses) yield return u; } }
 
@@ -107,6 +110,7 @@ public static class NoteBook
 /// <summary>
 /// Which notes lie in the next bunker. First only what came before it, from every branch, so that nothing is given away; then
 /// mostly the branch that is true in this career, with a wrong lead now and then; then what was left of it, in order.
+/// A bunker has only so many letters (<see cref="PlacesIn"/>): what was not found stays where it lies, what was read is not made up for.
 /// </summary>
 public static class Plot
 {
@@ -116,8 +120,55 @@ public static class Plot
     public const double Bias = 0.8;
     /// <summary>How many careers have the one that explains nothing.</summary>
     public const double Rare = 0.1;
-    /// <summary>So many lie in a bunker each run.</summary>
+    /// <summary>So many unread ones lie in a bunker at a time.</summary>
     public const int PerRun = 2;
+
+    /// <summary>How many letters a bunker has in all: one for each planned floor, and one more on the first.</summary>
+    public static int PlacesIn(int planned) => planned + 1;
+
+    /// <summary>What was laid out in a bunker. In a save of before this was kept: nobody knows what, but so many as there were runs ("").</summary>
+    public static IReadOnlyList<string> Laid(PlaceState? was, int places)
+    {
+        if (was is null) return Array.Empty<string>();
+        if (was.Letters is { } l) return l;
+        var gone = new string[Math.Min(places, PerRun * was.Runs)];
+        Array.Fill(gone, "");
+        return gone;
+    }
+
+    /// <summary>The floor a letter lies on, the same on every run: they are spread over the planned ones in the order they were laid out.
+    /// The last page lies where the job is, the operator's own story on the first floor.</summary>
+    internal static int FloorOf(Note n, IReadOnlyList<string> notes, PlaceState? was, int target)
+    {
+        if (n.Last) return target;
+        if (n.Own) return 0;
+        int i = 0;
+        foreach (string id in Laid(was, PlacesIn(target + 1)))
+        {
+            if (id == n.Id) return i % (target + 1);
+            if (NoteBook.Find(id) is not { Plain: false }) i++;
+        }
+        foreach (string id in notes)
+        {
+            if (id == n.Id) break;
+            if (NoteBook.Find(id) is { Plain: true } && !Has(Laid(was, 0), id)) i++;
+        }
+        return i % (target + 1);
+    }
+
+    /// <summary>What a bunker's list looks like after a run: with what lay there new, and what was read of the two stories that go on anywhere.</summary>
+    internal static IReadOnlyList<string> After(PlaceState was, IReadOnlyList<string> notes, IReadOnlyList<string> read, int target)
+    {
+        var l = new List<string>(Laid(was, PlacesIn(target + 1)));
+        foreach (string id in notes) if (!l.Contains(id) && (NoteBook.Find(id) is { Plain: true } || Has(read, id))) l.Add(id);
+        return l;
+    }
+
+    private static bool Has(IReadOnlyList<string> l, string id)
+    {
+        foreach (string s in l) if (s == id) return true;
+        return false;
+    }
 
     public static Cause CauseOf(int seed)
     {
@@ -152,21 +203,38 @@ public static class Plot
         return null;
     }
 
-    /// <summary>The notes of the next run: the first lies on the way, the last where the job is. One of the operator's own story
-    /// comes on top, when it is its turn and it is no mail.</summary>
+    /// <summary>The notes of the next run: what still lies there unread, and new ones as long as the bunker has places for them. The end of
+    /// the story and the operator's own go on in whatever bunker comes next, one page of each in a bunker.</summary>
     /// <param name="stalkersOnly">Nothing else lives there.</param>
     /// <param name="fate">What the rooms there tell of: the notes tell of the same, as far as they may.</param>
-    public static IReadOnlyList<string> Next(int seed, int run, int place, IReadOnlyList<string> read, bool stalkersOnly, Fate fate = Fate.None)
+    /// <param name="was">What was laid out there before (null: nothing).</param>
+    /// <param name="planned">How many planned floors it has (0: as many letters as one likes).</param>
+    /// <param name="elsewhere">What was laid out anywhere: it is not found a second time.</param>
+    public static IReadOnlyList<string> Next(int seed, int run, int place, IReadOnlyList<string> read, bool stalkersOnly, Fate fate = Fate.None, PlaceState? was = null, int planned = 0, IEnumerable<string>? elsewhere = null)
     {
-        HashSet<string> known = new(read);
+        HashSet<string> known = new(read), laid = new(elsewhere ?? Array.Empty<string>());
+        int places = planned > 0 ? PlacesIn(planned) : int.MaxValue, taken = 0;
+        bool ended = false, own = false;
         Cause truth = CauseOf(seed);
         int level = Level(seed, read);
         Rng rng = new(unchecked(seed * 4591 + run * 1301 + place * 37 + 19));
         List<string> l = new();
+        foreach (string id in Laid(was, places))
+        {
+            Note? n = NoteBook.Find(id);
+            if (n is { Own: true }) own = true;
+            else if (n is { Level: 3 }) ended = true;
+            else
+            {
+                taken++;
+                if (n is not null && !known.Contains(id)) l.Add(id);
+            }
+        }
+        laid.UnionWith(l);
         Note? Draw(Predicate<Note> what)
         {
             var can = new List<Note>();
-            foreach (Note n in NoteBook.All) if (!n.Own && !known.Contains(n.Id) && !l.Contains(n.Id) && !(stalkersOnly && (n.Needs is "ticks" or "turret")) && what(n)) can.Add(n);
+            foreach (Note n in NoteBook.All) if (!n.Own && !known.Contains(n.Id) && !laid.Contains(n.Id) && !(stalkersOnly && (n.Needs is "ticks" or "turret")) && what(n)) can.Add(n);
             return can.Count == 0 ? null : can[(int)(rng.NextDouble() * can.Count)];
         }
         Note? One() => level switch
@@ -178,10 +246,15 @@ public static class Plot
             // (what is left of the truth)
             _ => Draw(n => n.Level < 3 && n.Cause == truth),
         };
-        for (int i = level == 3 ? 1 : 0; i < PerRun; i++) if (One() is { } n) l.Add(n.Id);
-        if (level == 3)
+        while (l.Count < PerRun - (level == 3 && !ended ? 1 : 0) && taken < places && One() is { } n)
+        {
+            l.Add(n.Id);
+            laid.Add(n.Id);
+            taken++;
+        }
+        if (level == 3 && !ended)
             foreach (Note n in NoteBook.All) if (n.Cause == truth && n.Level == 3 && !known.Contains(n.Id)) { l.Add(n.Id); break; }
-        if (Own(read) is { Mail: false } own) l.Insert(Math.Max(0, l.Count - 1), own.Id);
+        if (!own && Own(read) is { Mail: false } mine) l.Insert(Math.Max(0, l.Count - 1), mine.Id);
         return l;
     }
 }
@@ -210,15 +283,16 @@ public sealed partial class Site
     /// <summary>A sheet on a clipboard [m].</summary>
     private static readonly Vec3 Sheet = new(0.22, 0.31, 0.012);
 
-    /// <summary>Lays out this floor's share of the run's notes: the last one where the job is, the others on the way there.
+    /// <summary>Lays out this floor's share of the notes (<see cref="Plot.FloorOf"/>), each where it lay on the run before.
     /// Comes after everything else, so that nothing else moves.</summary>
     internal void LayNotes()
     {
-        for (int k = 0; k < Setup.Notes.Count; k++)
+        foreach (string id in Setup.Notes)
         {
-            int floor = k == Setup.Notes.Count - 1 ? Setup.TargetFloor : k % (Setup.TargetFloor + 1);
-            if (floor != Floor || NoteBook.Find(Setup.Notes[k]) is not { } n) continue;
-            var rng = new Rng(unchecked(Level.Seed * 89 + 6007 * Setup.Job + 31 * k + 7));
+            if (NoteBook.Find(id) is not { } n || Plot.FloorOf(n, Setup.Notes, Setup.Before, Setup.TargetFloor) != Floor) continue;
+            int mark = 7;
+            foreach (char c in id) mark = unchecked(mark * 31 + c);
+            var rng = new Rng(unchecked(Level.Seed * 89 + mark));
             if (n.Carried && Bearer(n, rng) is { } body) { body.Keeps = true; _notes.Add(new LaidNote(n, default, body)); continue; }
             if (RoomFor(n, rng) is not { } room) continue;
             Vec2 at = Mission.FreeSpot(Level, new Vec2(room.Center.X + 0.5 * room.Width * (rng.NextDouble() - 0.5), room.Center.Y + 0.5 * room.Depth * (rng.NextDouble() - 0.5)));

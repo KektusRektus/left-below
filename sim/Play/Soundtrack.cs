@@ -22,6 +22,8 @@ public readonly record struct Scene
     public bool Hushed { get; init; }
     /// <summary>How many letters were found on this run, and how many of the dead were passed on this floor.</summary>
     public int Letters { get; init; }
+    /// <summary>One of them was the last page of its story.</summary>
+    public bool LastPage { get; init; }
     public int Dead { get; init; }
 }
 
@@ -51,15 +53,16 @@ public sealed class Soundtrack
     /// <summary>The whistler comes once a run, and not before so long below [s]; the roll call once, after so many of the dead.</summary>
     public const double WhistlerFrom = 2400;
     public const int RollCallFrom = 3;
-    /// <summary>The music box of the letters is not heard again so soon; another letter then gets silence [s].</summary>
-    public const double LetterAgain = 600;
+    /// <summary>The music box of the letters is heard once a run at most, and only with so many of the letters; the others get silence. It is sure to
+    /// come with somebody's first letter and with the end of a story.</summary>
+    public const double LetterChance = 0.2;
 
     private readonly Rng _rng;
     private readonly List<string> _rooms = new(), _works = new();
     private int _round;
     private string? _lastRoom, _base, _aside, _told;
-    private bool _begun, _seen, _home, _lowest, _whistled, _called, _worked, _spent, _back;
-    private double _clock, _rest, _below, _letterAt = double.NegativeInfinity, _lost, _linked, _hands, _off;
+    private bool _begun, _seen, _home, _lowest, _whistled, _called, _worked, _spent, _back, _boxed, _new, _ended;
+    private double _rest, _below, _lost, _linked, _hands, _off;
     private int _letters;
 
     public Soundtrack(int seed) => _rng = new Rng(seed);
@@ -73,7 +76,7 @@ public sealed class Soundtrack
     {
         (_seen, _home, _lowest, _whistled, _called, _worked, _spent) = (false, false, false, false, false, false, false);
         (_rest, _below, _lost, _linked, _hands, _off, _aside) = (0, 0, 0, 0, 0, 0, null);
-        _letterAt = double.NegativeInfinity;
+        (_boxed, _new, _ended) = (false, _new || first, false);
         _base = first || !_begun ? Room(Opening) : Room(null);
         _begun = true;
         _told = Now;
@@ -91,20 +94,20 @@ public sealed class Soundtrack
     /// <summary>Null: it goes on as it is.</summary>
     public Change? Step(double dt, Scene s)
     {
-        _clock += dt;
         _below += dt;
         double fade = 3;
-        if (!_seen) { _seen = true; _letters = s.Letters; } // (a run that goes on: those were read before)
+        if (!_seen) { _seen = true; (_letters, _ended) = (s.Letters, s.LastPage); } // (a run that goes on: those were read before)
 
         if (s.Letters > _letters)
         {
             // it stands alone: with its music, or with none
             _aside = null;
-            if (_clock - _letterAt >= LetterAgain) { _base = Letter; _letterAt = _clock; }
+            bool ends = s.LastPage && !_ended;
+            if (ends || !_boxed && (_new || _rng.NextDouble() < LetterChance)) { _base = Letter; (_boxed, _new) = (true, false); }
             else if (_base != Letter) { _base = null; _rest = World.HushTime; }
             fade = 5;
         }
-        _letters = s.Letters;
+        (_letters, _ended) = (s.Letters, s.LastPage);
         if (!s.Hushed)
         {
             if (s.Lowest && !_lowest) { _lowest = true; if (!s.Home) { _base = Depths; fade = 6; } }

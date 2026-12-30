@@ -61,6 +61,40 @@ public static class Region
         return l;
     }
 
+    /// <summary>So many small observation posts lie round the depot besides the bunkers. No papers tell of them: the operator always knows of
+    /// the next <see cref="PostsAhead"/> nobody has been in.</summary>
+    public const int Posts = 10, PostsAhead = 2;
+
+    /// <summary>The bunkers and after them the posts: one planned floor, few rooms, near by, so that there is always somewhere new to go
+    /// without any line laid. They have numbers of their own after the last bunker's.</summary>
+    public static IReadOnlyList<Place> All(int seed)
+    {
+        var l = new List<Place>(Of(seed));
+        var rng = new Rng(unchecked(seed * 6833 + 29));
+        Fate truth = Plot.FateOf(Plot.CauseOf(seed));
+        var fates = new[] { Fate.Fire, Fate.Gas, Fate.Fever, Fate.Machines };
+        int number = 2 + (int)(4 * rng.NextDouble());
+        for (int i = 0; i < Posts; i++)
+        {
+            Vec2 at = Depot;
+            for (double apart = 1.3; apart > 0; apart *= 0.97)
+            {
+                double a = 2 * Math.PI * rng.NextDouble(), r = 1.2 + (2 + 0.25 * i) * rng.NextDouble();
+                at = Depot + new Vec2(r * Math.Cos(a), r * Math.Sin(a));
+                if (at.X > 0.6 && at.Y > 0.6 && at.Y < Height - 0.6 && l.TrueForAll(o => (o.At - at).Length > apart)) break;
+            }
+            // each is a little different from the one before it: what lies about, holes, traps, who is there
+            var where = new PlaySetup((int)(rng.NextDouble() * 1000000), Difficulty.All[i < 3 ? 0 : (int)(2 * rng.NextDouble())], DebrisLevel.All[(i + (int)(2 * rng.NextDouble())) % 3], BunkerSize.All[i % 3 == 2 ? 1 : 0])
+            {
+                Floors = 2, Target = 0, Return = true, Salvage = 5 + (int)(3 * rng.NextDouble()), Hazards = HazardLevel.All[1 + (i > 5 ? (int)(2 * rng.NextDouble()) : 0)],
+                Pits = PitLevel.All[(int)(3 * rng.NextDouble())], Fate = rng.NextDouble() < (truth == Fate.Count ? 0.25 : 0.5) ? truth : fates[(int)(4 * rng.NextDouble())],
+            };
+            l.Add(new Place(Count + i, $"OP {number:00}", at, where));
+            number += 1 + (int)(5 * rng.NextDouble());
+        }
+        return l;
+    }
+
     /// <summary>What each bunker looks like inside. Most of them tell of what really happened in this career (<see cref="Plot.CauseOf"/>), the others of
     /// something else; the first three of three different things, so that nothing is given away. Where the count never came out right all four
     /// stories are told, as if somebody were trying out which one holds.</summary>

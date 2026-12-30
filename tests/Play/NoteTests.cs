@@ -75,10 +75,12 @@ public class NoteTests
         int runs = 0, lay = 0;
         while (Plot.Own(c.Notes) is { } due && runs++ < 40)
         {
-            Contract job = c.Offers()[0];
+            // (one page of it in a bunker: each time somewhere nobody has been)
+            Contract job = c.Offers().First(o => c.StateOf(o.Place.Id).Runs == 0);
             Assert.Equal(!due.Mail, job.Where.Notes.Contains(due.Id));
             Assert.True(job.Where.Notes.Count(id => NoteBook.Find(id)!.Own) == (due.Mail ? 0 : 1) && job.Where.Notes.Count <= Plot.PerRun + 1);
-            Assert.False(NoteBook.Find(job.Where.Notes[^1])!.Own);
+            // (who reads none of the others has them all lying somewhere in the end: nothing is laid twice)
+            if (runs == 1) Assert.False(NoteBook.Find(job.Where.Notes[^1])!.Own);
             var run = new Expedition(c.Go(job, new Crew(UnitKind.Hopper, Pack.Empty)));
             if (!due.Mail)
             {
@@ -186,5 +188,50 @@ public class NoteTests
         Assert.DoesNotContain(n.Note.Id, next.Offers().SelectMany(o => o.Where.Notes));
         Note last = NoteBook.All.Single(o => o.Cause == Cause.Count && o.Last);
         Assert.Contains("IN: 1. OUT: 0. LEFT BELOW: 1", last.Text(false, next));
+    }
+
+    /// <summary>The same bunker again and again: what was not found lies where it lay, what was read does not grow back, and one day all is read.</summary>
+    [Fact]
+    public void A_bunker_has_only_so_many_letters_and_they_stay_where_they_are()
+    {
+        foreach (int which in new[] { 0, 2 })
+        {
+            Career c = new Career { Seed = 5 }.Christened();
+            Career home = c;
+            int planned = c.Offers()[which].Place.Planned, plain = 0, empty = 0;
+            var lay = new Dictionary<string, (int Floor, Vec3 At)>();
+            for (int k = 0; k < 9; k++)
+            {
+                Contract job = c.Offers()[which];
+                var run = new Expedition(c.Go(job, new Crew(UnitKind.Hopper, Pack.Empty)));
+                var here = new List<(int Floor, LaidNote Note)>();
+                for (int floor = 0; floor <= job.Where.TargetFloor; floor++) foreach (LaidNote n in run.At(floor).Notes) here.Add((floor, n));
+                Assert.Equal(job.Where.Notes.OrderBy(x => x), here.Select(h => h.Note.Note.Id).OrderBy(x => x));
+                foreach (var (floor, n) in here)
+                {
+                    if (lay.TryGetValue(n.Note.Id, out var was)) Assert.True(was.Floor == floor && (was.At - n.At).Length < 0.5, $"{n.Note.Id} moved");
+                    lay[n.Note.Id] = (floor, n.At);
+                }
+                // every other run somebody finds one, on the first floor
+                if (k % 2 == 1 && here.FirstOrDefault(h => h.Floor == 0 && h.Note.Note.Plain) is { Note: not null } one)
+                {
+                    run.At(0).World.Place(run.Team[0].Robot, run.At(0).Level.NearestWalked(new Vec2(one.Note.At.X, one.Note.At.Y)), 0);
+                    Assert.Equal("Note scanned", run.ScanNote(run.Team[0]));
+                    plain++;
+                }
+                if (!here.Any(h => h.Floor == 0 && h.Note.Note.Plain)) empty++;
+                c = Career.Read(c.Settle(job, run, new[] { 0 }, _ => 0).Next.Write())!;
+                Assert.True(c.StateOf(job.Place.Id).Letters!.Count(id => NoteBook.Find(id)!.Plain) <= Plot.PlacesIn(planned));
+            }
+            _out.WriteLine($"> {planned} floors: {plain} read on the first, {empty} runs with none left there");
+            Assert.Equal(2, plain); // (two of a bunker's letters lie on the first floor)
+            Assert.True(empty >= 3);
+            // nothing lies in two places
+            var all = c.Offers().Where(o => c.StateOf(o.Place.Id).Runs == 0).SelectMany(o => o.Where.Notes).Where(id => NoteBook.Find(id)!.Plain);
+            Assert.DoesNotContain(all, id => c.Places.Any(p => p.Letters!.Contains(id)));
+            // a save of before this was kept: a bunker somebody was in often has nothing more to tell
+            Career old = home with { Places = new[] { new PlaceState(home.Offers()[which].Place.Id) { Runs = 5, Reached = 1 } } };
+            Assert.DoesNotContain(old.Offers()[which].Where.Notes, id => NoteBook.Find(id)!.Plain);
+        }
     }
 }

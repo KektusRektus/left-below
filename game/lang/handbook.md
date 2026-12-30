@@ -8,7 +8,7 @@ hinted at, never explained.
 CS:
 Každé patro má svou náladu. Zvyšuje ji hluk, čas a hotová práce. Ticho ji pomalu vrací zpátky.
 - Rány se sčítají a výbuch váží víc než výstřel. Mezi hlasitými věcmi stůj a čekej, ticho je zase ubere.
-- Robopes v kroku (G) je nejtišší ze všech, v klusu je stejně hlasitý jako pásy. Kola a hexapod jsou tiché vždycky. Hopper je slyšet při každém dopadu.
+- Robopes v plížení (CTRL) je nejtišší ze všech, v klusu je stejně hlasitý jako pásy a cval je slyšet nejdál. Kola a hexapod jsou tiché vždycky. Hopper je slyšet při každém dopadu.
 - Splněný úkol patro probudí a už neusne. Nejdřív posbírej nálezy, úkol dokonči nakonec.
 - Páka jističe puštěná za polovinou práskne. Doveď ji rukou až na doraz a je tichá.
 - Rameno samo pracuje hlasitěji než zkušená ruka. Vedle spícího stroje dělej ručně.
@@ -16,7 +16,7 @@ Každé patro má svou náladu. Zvyšuje ji hluk, čas a hotová práce. Ticho j
 EN:
 Every level has a mood. Noise, time and finished work raise it. Quiet slowly brings it down again.
 - Bangs add up, and a blast weighs more than a shot. Between loud things stand and wait, quiet takes them off again.
-- A walker at a crawl (G) is the quietest of all, at a trot as loud as tracks. Wheels and a hexapod are always quiet. A hopper is heard at every landing.
+- A walker at a crawl (CTRL) is the quietest of all, at a trot as loud as tracks, and a gallop is heard furthest. Wheels and a hexapod are always quiet. A hopper is heard at every landing.
 - A finished job wakes the level, and it does not go back to sleep. Collect finds first, finish the job last.
 - A breaker lever let go past the middle slams. Lead it by hand all the way and it is silent.
 - An arm by itself is louder than a practised hand. Beside a sleeping machine work by hand.
@@ -168,6 +168,24 @@ The battery decides how deep you get. The way back costs as much as the way ther
 - What an arm puts down stays in the bunker for next time. A store of batteries half way pays in large bunkers.
 - A large machine carries small ones on its back and charges them on the way (O). Let them go only on the spot.
 
+## legs | Nohy a překážky | Legs and obstacles
+CS:
+Kráčející stroj si pamatuje zem, kterou viděl, a nohy klade podle ní. Čím lepší výhled, tím jistější krok.
+- SHIFT je běh. Na metr stojí robopsa asi polovinu proudu co klus, takže prázdnou chodbu přeběhni.
+- Při běhu kvůli nízkým věcem nezpomaluje. Zakopnout může, ale sám vstane.
+- CTRL je plížení: ticho, vysoké kroky, nejjistější cesta přes suť.
+- MEZERNÍK + W vyleze i na bednu vysokou jako stroj sám. Se SHIFT na ni vyskočí, rychleji a hlučněji. Dojdi k ní kolmo.
+- Biped sprintuje nejrychleji ze všech. Zatáčet v běhu neumí tak dobře, před rohem zpomal.
+- Hexapod s nohama na stěny vyleze kamkoli, ale nahoře žere víc než dvojnásobek. Nenechávej ho viset.
+EN:
+A walking machine remembers the ground it has seen and puts its feet down by that. The better the view, the surer the step.
+- SHIFT runs. A metre costs a walker about half the power of a trot, so run down an empty corridor.
+- Running, it does not slow down for low things. It may trip, but it gets up by itself.
+- CTRL crawls: quiet, with high steps, the surest way over rubble.
+- SPACE + W climbs even a crate as high as the machine itself. With SHIFT it leaps up, faster and louder. Go at it squarely.
+- The biped sprints faster than anything. It turns badly at a run, slow down before a corner.
+- A hexapod with wall feet gets up anywhere, but uses more than twice the power there. Do not leave it hanging.
+
 ## team | Víc strojů naráz | Several machines at once
 CS:
 Řídíš jeden stroj, ostatní pracují taky. Dobrá četa má jednoho, kdo vidí, jednoho, kdo nese, a jednoho, kdo drží signál.
@@ -235,8 +253,9 @@ Peníze jsou i v misi, která se nepovedla.
 - Nálezy platí, až když je předáš u vstupu. Plný koš v ztracené jednotce má cenu nula. Vyjeď vyložit dřív.
 - Vrátí-li se všichni z více pater, je k odměně desetina navíc. Nevrátí-li se nikdo, je z ní polovina.
 - Archivní skříně ukrývají výkresy, které si nejde koupit. Stojí za cestu i mimo úkol.
-- Krabice s papíry otevírají další bunkry na mapě. Čti je (R).
+- Krabice s papíry (R) otevírají další bunkry na mapě. Pozorovatelny OP blízko depa zvládneš na jednu baterii.
 - Bunkr si pamatuje všechno: dveře, díry, relé, vlákna, baterie. Druhá návštěva bývá levnější a hlubší.
+- Dopis leží jen na jednom místě. Co máš přečtené, se nevrací, za novými jeď jinam.
 - Nejdražší chyba je poslední místnost. Když si nejsi jistý, jeď domů.
 EN:
 There is money even in a run that failed.
@@ -244,6 +263,7 @@ There is money even in a run that failed.
 - Finds pay once they are handed over at the entry. A full basket in a lost unit is worth nothing. Go up and unload sooner.
 - If everybody comes back from several levels, there is a tenth on top. If nobody does, half the pay is gone.
 - Archive cabinets hold drawings nobody sells. They are worth the trip off the job's way.
-- Boxes of papers open more bunkers on the map. Read them (R).
+- Boxes of papers (R) open more bunkers on the map. Observation posts (OP) near the depot can be done on one battery.
 - A bunker remembers everything: doors, holes, relays, fibres, batteries. The second visit is cheaper and goes deeper.
+- A letter lies in one place only. What you have read does not come again; for new ones go somewhere new.
 - The most expensive mistake is one more room. When in doubt, go home.

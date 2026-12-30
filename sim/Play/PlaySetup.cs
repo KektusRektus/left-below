@@ -233,6 +233,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
         // (a quick run has everything)
         if ((l.Fibre is not null || l.Cable is not null) && (!Bare || StepOf(Upgrade.Reconnector) > 0)) l = l with { Reconnector = true };
         if (!ReferenceEquals(l, p.Loadout)) p = p with { Loadout = l };
+        // (what somebody built stays as it was built)
+        if (p.Drive is Robots.Locomotion.StepperParams { MostRise: > 0 } legs && (!Bare && Array.IndexOf(UnitKind.All, Unit) >= 0 || StepOf(Upgrade.WallFeet) > 0)) p = p with { Drive = legs with { WallFeet = true } };
         return Improve?.Invoke(p) ?? p;
     }
     /// <summary>Relays are fixed points for the map.</summary>

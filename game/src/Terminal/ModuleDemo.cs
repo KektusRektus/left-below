@@ -377,6 +377,26 @@ public partial class ModuleDemo : Control
         }, 5.6f),
         ["fibre"] = (d => d.Spool(Data, false), 5),
         ["cable"] = (d => d.Spool(Unit, true), 5),
+        ["wallfeet"] = (d =>
+        {
+            d.Ground();
+            d.Box(300, 8, 14, Floor - 8, Wall);
+            // along the floor, round the corner and up
+            float s = 330 * d.K(0, 5), up = Mathf.Max(0, s - 238), bend = Mathf.Clamp((s - 206) / 64, 0, 1) * Mathf.Pi / 2;
+            var at = P(30 + Mathf.Min(s, 238), Floor - 16 - up);
+            Vector2 f = Vector2.FromAngle(-bend), n = Vector2.FromAngle(-bend - Mathf.Pi / 2);
+            for (int i = 0; i < 3; i++)
+                foreach (float half in new[] { 0, .5f })
+                {
+                    float swing = Mathf.PosMod(s / 26 + half + i * .5f, 1) - .5f;
+                    Vector2 hip = at + f * (i - 1) * 13, foot = hip + f * ((i - 1) * 8 - swing * 12) - n * (half > 0 ? 16 : 14);
+                    Vector2 knee = (hip + foot) / 2 + f * (i - 1) * 6 + n * 9;
+                    d.Line(hip, knee, half > 0 ? Unit : Dim);
+                    d.Line(knee, foot, half > 0 ? Unit : Dim);
+                }
+            d.DrawColoredPolygon(new[] { at - f * 20 - n * 4, at + f * 20 - n * 4, at + f * 20 + n * 5, at - f * 20 + n * 5 }, Unit);
+            d.Battery(340, 60, 1 - .3f * d.K(0, 3) - .6f * d.K(3, 5));
+        }, 5.6f),
         ["reconnector"] = (d =>
         {
             d.Ground();

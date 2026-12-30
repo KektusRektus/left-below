@@ -43,9 +43,9 @@ public sealed record Tuning(string Id, string Name, string Note)
     private static ChassisParams Faster(ChassisParams c, double k) => c switch
     {
         RoverParams r => r with { Speed = r.Speed * k, PowerMove = r.PowerMove * k },
-        StepperParams s => s with { Speed = s.Speed * k, PowerMove = s.PowerMove * k },
+        StepperParams s => s with { Speed = s.Speed * k, Run = s.Run * Math.Sqrt(k), PowerMove = s.PowerMove * k },
         ScoutParams s => s with { Speed = s.Speed * k },
-        QuadrupedParams q => q with { MaxSpeed = q.MaxSpeed * k, TrotMaxSpeed = q.TrotMaxSpeed * k, PowerMove = q.PowerMove * k },
+        QuadrupedParams q => q with { MaxSpeed = q.MaxSpeed * k, TrotMaxSpeed = q.TrotMaxSpeed * k, GallopSpeed = q.GallopSpeed * Math.Sqrt(k), PowerMove = q.PowerMove * k },
         HeavyParams h => h with { Small = (QuadrupedParams)Faster(h.Small, k), PowerMove = h.PowerMove * k },
         _ => c,
     };

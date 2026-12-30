@@ -26,8 +26,8 @@ public sealed record Primer(string What, string Good, string Bad)
         ["rover"] = new("A small car with a flat back for equipment.", "Fast, quiet, carries half a kilo", "A step of 3 cm stops it"),
         ["scout"] = new("A small helicopter with four propellers.", "Sees a whole level quickly, does not care about the floor", "Ten minutes of battery, loud, carries nearly nothing"),
         ["tracks"] = new("A small tank.", "Crosses rubble, a steady base for weapons", "Slow and loud"),
-        ["walker"] = new("A robot dog.", "Steps, narrow gaps, gets up by itself", "Slower than wheels, carries less"),
-        ["biped"] = new("Walks on two legs, like a person.", "Looks over furniture, fits any door", "Falls when somebody pushes it"),
+        ["walker"] = new("A robot dog.", "Steps, narrow gaps, gets up by itself", "Wheels are cheaper and carry more"),
+        ["biped"] = new("Walks on two legs, like a person.", "Outruns everything, looks over furniture", "Falls when somebody pushes it"),
         ["heavy"] = new("A big robot dog that carries other robots on its back.", "Takes the most and lasts the longest", "Expensive, does not fit everywhere"),
         ["hexapod"] = new("Walks like an insect: three of its six legs are always on the floor.", "Very steady and strong", "Wide and slow"),
 
@@ -51,6 +51,7 @@ public sealed record Primer(string What, string Good, string Bad)
         [PartCatalogue.Fibre] = new("A glass thread from the entry to the unit. Data runs through it as light.", "Perfect link behind any wall", "Doors and machines cut it, every run needs a new one"),
         ["spool"] = new("More on every spool, thread or cable.", "Reaches further", "Can be cut like the short one"),
         [PartCatalogue.Cable] = new("An extension lead from the entry. At its end is a wireless charger, like the one for a phone.", "No battery used, and a place to charge deep inside", "Only the biggest pull it, every run needs a new one"),
+        ["wallfeet"] = new("Sticky feet, like a gecko.", "Goes where nothing else gets", "Hanging on a wall drains the battery"),
         ["reconnector"] = new("A plug that joins one extension lead to another.", "Lines grow from run to run, as deep as you like", "The most expensive thing in the depot"),
         [PartCatalogue.Arm] = new("A small robot arm with a gripper, and a basket for what it finds.", "Doors, finds, towing, repairs", "Reaches half a metre, and works slowly"),
         [PartCatalogue.Rig] = new("A strong arm with a whole toolbox at its end.", "Valuable parts out of machines, also of those you stopped", "Heavy, noisy, and no good for doors"),

@@ -87,6 +87,9 @@ public sealed record PlaceState(int Id)
     public Levels.Fate? Fate { get; init; }
     /// <summary>Contracts done there.</summary>
     public int Done { get; init; }
+    /// <summary>What was written there and laid out so far, read or not, in that order (<see cref="Note.Id"/>); of the operator's own story and of
+    /// the last pages only what was read there. Null: from a save of before this was kept.</summary>
+    public IReadOnlyList<string>? Letters { get; init; }
     public IReadOnlyList<FloorState> Floors { get; init; } = Array.Empty<FloorState>();
     public IReadOnlyList<Wreck> Wrecks { get; init; } = Array.Empty<Wreck>();
 

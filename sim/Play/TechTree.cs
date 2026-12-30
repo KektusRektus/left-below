@@ -129,6 +129,8 @@ public static class TechTree
         int[] tuning = { 40, 90, 160 };
         for (int i = 0; i < Tuning.All.Length; i++) Steps(TechKind.Tuning, Tuning.All[i].Id, Machines, 0, i, tuning, Tuning.All[i] == Tuning.Cells || Tuning.All[i] == Tuning.Plating);
 
+        Steps(TechKind.Upgrade, Upgrade.WallFeet.Id, Machines, 0, Tuning.All.Length, Upgrade.WallFeet.Prices, false, "hexapod");
+
         int[] slots = { 120, 260, 480 };
         for (int i = 0; i < slots.Length; i++) l.Add(new($"team-{i + 2}", TechKind.Slot, "", i + 2, Depot, i, 0, slots[i], new[] { i == 0 ? "rover" : $"team-{i + 1}" }));
         // (what the arm in question is, is said by the box itself: it is in another branch)

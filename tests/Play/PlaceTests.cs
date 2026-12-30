@@ -25,6 +25,35 @@ public class PlaceTests
     private static readonly Career Start = new Career { Seed = 9, Units = new[] { new Owned("Tracks"), new Owned("Rover") }, Techs = new[] { "hopper", "rover", "tracks", "arm" }, Stock = Stock.Empty.With("arm", 3) }.Christened();
     private static readonly Crew Tracks = new(UnitKind.Tracks, Pack.Of("arm")), Rover = new(UnitKind.Rover, Pack.Empty);
 
+    /// <summary>Small ones near by, two of them new at any time, and somebody pays for the nearer.</summary>
+    [Fact]
+    public void There_is_always_a_small_post_near_by_where_nobody_has_been()
+    {
+        for (int seed = 0; seed < 40; seed++)
+        {
+            IReadOnlyList<Place> all = Region.All(seed);
+            Assert.Equal(Region.Of(seed).Select(p => p.Name), all.Take(Region.Count).Select(p => p.Name));
+            List<Place> posts = all.Skip(Region.Count).ToList();
+            Assert.Equal(Region.Posts, posts.Select(p => p.Name).Distinct().Count());
+            Assert.Equal(Region.Posts, posts.Select(p => p.Where.Seed).Distinct().Count());
+            foreach (Place p in posts)
+            {
+                Assert.True(p.Id == all.ToList().IndexOf(p) && p.Planned == 1 && (p.At - Region.Depot).Length < 6 && p.At.X > 0.5 && p.At.Y > 0.5);
+                Assert.True(all.Where(o => o.Id != p.Id).Min(o => (o.At - p.At).Length) > 0.45, $"{seed} {p.Name}");
+            }
+        }
+        var c = new Career { Seed = 9 };
+        for (int k = 0; k < Region.Posts; k++)
+        {
+            List<Contract> posts = c.Offers().Where(o => o.Place.Id >= Region.Count).ToList();
+            Assert.Equal(Math.Min(Region.Posts, k + Region.PostsAhead), posts.Count);
+            Contract job = posts.Single(o => o.Pay > 0);
+            Assert.Equal(Region.Count + k, job.Place.Id);
+            c = c with { Runs = c.Runs + 1, Places = new List<PlaceState>(c.Places) { new(job.Place.Id) { Runs = 1, Reached = 1 } } };
+        }
+        Assert.Single(c.Offers(), o => o.Place.Id >= Region.Count && o.Pay > 0);
+    }
+
     [Fact]
     public void The_country_is_the_same_every_time_and_gets_worse_far_off()
     {
