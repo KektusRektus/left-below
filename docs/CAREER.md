@@ -94,6 +94,10 @@ story level 3 on. The notes found in a bunker lean towards what its rooms show. 
 The depot shows the country round it (`Region`, 14 bunkers, made from the career's seed). At first three of them are known. The
 way to the others is in boxes of papers that lie in the bunkers, on the target's level or below it: R reads them.
 
+Besides them ten small **observation posts** (OP and a number, `Region.Posts`) lie near the depot: one level, short ways, for units that have
+neither a fibre nor a cable yet. The operator always knows of the next two nobody has been in, and the nearer one has a client, so an early
+career is not the same three bunkers over and over. They are drawn from the same seed after the fourteen, which stay as they were in older careers.
+
 Four known bunkers at most have a client at a time; the others can be visited too, for finds, plans and papers. What was done
 in a bunker stays done: doors, holes, wires, what was taken, relays left standing, units left behind, and the map, which is
 shown dimmed until somebody sees better. The machines have moved. Lost units lie where they were lost and can be towed home.
@@ -186,6 +190,8 @@ Both work the same way (`Line`, `sim/WorldLines.cs`). A spool unrolls behind its
 - **7** (cable: **Shift+7**, both also under **R**) puts the end down, or takes one that lies within 0.9 m. When the spool is empty that happens by itself.
 - A ride **down** takes 8 m off the spool; with less than that the end stays above. Going **up**, the end stays below.
 - Blasts, shutting doors and creatures cut both, a cable less easily. Everything beyond the cut is dead, on lower floors too.
+- On the floor both can be seen, by cameras too: the fibre as a thin pale thread, the cable orange with a light every metre as long as it
+  carries power (`StrandLook`). On the map they lie where the unit believed it was.
 - After the run the lines stay in the bunker and go on working, but the spools are used up: the next run needs new ones. They
   are paid for at Deploy (`Career.Provide`); the training ground gives them.
 - The **reconnector** (900 scrap, the dearest box of the tree) connects a spool to an end that lies there, or to a cut. With it, a
@@ -194,6 +200,25 @@ Both work the same way (`Line`, `sim/WorldLines.cs`). A spool unrolls behind its
 ## Keys that came with it
 U lift, way in · Tab other unit · R arm (with several things in reach: Insert, Home, Page Up, Delete, End, Page Down choose, R or Esc closes) · B basket · 6 breaching charge · 7 fibre end, Shift+7 power cable end · 8 sounder · 9 flashbang ·
 0 0 grenade · J utility pack · N back along its own track · I scout explores by itself · O big unit picks up or sets down a small one. The LOAD row of the telemetry shows what the unit has.
+
+Walking machines: **Shift** runs, **Ctrl** crawls, **Space + W** climbs, **Shift + Space + W** leaps up, both jump down at an edge, **Ctrl + Shift**
+forces a step the unit refuses, G keeps one gait, H raises it. All others: **Ctrl** drives slowly. The hopper: Shift full stride, Ctrl small hops.
+
+## How they walk
+All of it is physics: feet push on the floor, joints have their limits, and who comes down badly tumbles and gets up again.
+
+- **Ground.** What the depth sensors saw round the unit is kept for a while (`GroundMemory`). Feet look for a level spot in it, the steps get
+  higher and the body rises before the rubble comes. Without a view it goes by what its feet find.
+- **Gaits.** Crawl, walk, trot and, for the four-legged, a gallop. The small walker has a joint in its back with three axes, like the Cheetah of
+  Boston Dynamics: it tucks and stretches in the gallop, bends in corners and twists on uneven ground. All knees point back.
+- **Speed.** Walking, a unit is careful about what lies ahead. Running it slows down only for what it cannot get over; low things are its risk.
+- **Climbing.** Up on the hind legs, forelegs on the edge, pull, hind legs after. The movements were learned by trial for each height (`ClimbSchool`).
+- **Leaping.** A plan says how hard each leg pushes and for how long (`LeapPlan`), from the weight of the unit and what the legs can do.
+- **Learning.** The gallop and the climbing were learned in the simulation (`sim/Learning`, `tools/LearnGait`) and are fixed numbers in the game. Nothing is
+  learned while playing, so a seed gives the same run every time.
+- **Wall feet** (tech tree) are the one exception to being an ordinary machine: a hexapod that has them walks on walls, for 2.6 times the power.
+
+Labs to look at all this, scenes of their own, F6 in Godot: `RunLab` (a course), `ClimbLab` (obstacles), `LearnLab` (a class at school), `LineLab` (spools).
 
 ## The signal
 On a signal job every unit has a direction finder: a bar and a beep that grow with the strength. The transmitter sends on long

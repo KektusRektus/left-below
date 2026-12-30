@@ -13,8 +13,10 @@ part of any job and pay nothing.
 | 2 while it happens | 80 % the true branch, else a wrong lead (`Plot.Bias`) | 4 read of the true branch (`Plot.Proofs`) |
 | 3 after | the true branch only, one a run, in order; the last on whoever got furthest in | the end |
 
-`Plot.PerRun` notes lie in a bunker each run: the first on the way, the last on the floor of the job. One that is not read comes
-again later. The odd branch, *the count*, is true in about one career in ten (`Plot.Rare`) and never appears as a wrong lead.
+A bunker has one letter for each planned floor and one more (`Plot.PlacesIn`), and never gets others. At most `Plot.PerRun` unread ones lie
+there at a time. Each has one place, which follows from the bunker's seed and the letter alone, so an unread one lies there again next time,
+and one that was read is gone for good. No letter lies in two bunkers. Which ones a bunker had is kept in `PlaceState.Letters`; who wants more
+of the story goes somewhere new. The last page of a story lies on the floor of the job. The odd branch, *the count*, is true in about one career in ten (`Plot.Rare`) and never appears as a wrong lead.
 
 ## The operator's own story
 Beside the five there is a sixth file, `6-operator.md` (`Cause.Operator`), the same in every career and read in its order, one
@@ -22,7 +24,7 @@ after the other (`Plot.Own`). It says why every bunker on the map had the same g
 sends machines down. What has `found: depot` is mail: it lies in the depot after the next run and opens by itself. The others lie
 below, one a run, on top of the two of the story. It opens nothing of the other story and waits for nothing in it.
 
-The short of it, for whoever writes more: the bunkers are fourteen posts of one Line. Names are kit, the same fifty-seven at every
+The short of it, for whoever writes more: the bunkers are fourteen posts of one Line (the small observation posts, OP, belong to them). Names are kit, the same fifty-seven at every
 post, so that whoever listens hears one garrison. So the dead of all bunkers may have the same names and are not the same people.
 
 The truth is for the player alone. No client asks for it, and there is no report to fill in.

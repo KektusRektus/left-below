@@ -74,6 +74,12 @@ Measurement updates:
    while a difference that stays the same is the filter's own old error, and is then taken out.
 2. After a blow at the accelerometer's limit the speed is uncertain (raise its covariance), because the clipped part was never measured.
 
+**Legs and encoders tell the mean speed, not the speed now.** The feet are read every 10 ms or so, and what comes out is the mean over that time. While a leg
+throws the body into the air the speed changes by tenths of a metre a second in one such period, always the same way as long as a foot stands, so
+the error does not average out: it is a bias. Cure: add the difference between the filter's speed now and its own mean over the period to the
+measurement. [measured in sim] A biped at 6 m/s thought it had sunk by 24 to 36 cm in 13 m, and by 1 to 2 cm with it. The same holds for wheel encoders in a
+hard braking and for optical flow with a long exposure.
+
 **Say how lost you are.** Every packet carries `Wander`, the integral of the speed's standard deviation. It only grows, so the base takes the
 difference between any two packets and knows how far to search. Costs 2 bytes.
 
@@ -235,6 +241,17 @@ ratio to reject, and keep the Cauchy loss for what slips through.
 
 What the operator sees must not flicker. Floor area counts squares of floor within a height band, taken per 2 m part of the map, not for the whole level: a part of the map 12 cm too high is still floor.
 Things once reached (area, a scanned object) stay reached.
+
+## A12. A height map for the feet
+
+Walking needs another map than finding the way: small, new and true close by, wrong further off without harm. `GroundMemory` keeps the last height
+seen in cells of 6 cm for 20 s, in the frame of the robot's own estimate (not the corrected one, or a correction would tear steps into the floor;
+after a jump of the estimate it is emptied). Three uses, in the order of what they gave:
+1. **Look ahead along the way:** the highest lump and the clear distance. Legs lift and the body rises before the obstacle, and the speed follows the clear way.
+2. **Where to put a foot:** a level cell near the planned spot instead of an edge. Unknown cells count as no reason to slow down.
+3. **Nothing seen there:** the feet decide by touch, as if there were no map. That keeps a robot going whose sensors are dirty.
+
+A cell takes over a third of every new point, so one bad return does not become a step, and a real step is there after a few looks.
 
 ---
 

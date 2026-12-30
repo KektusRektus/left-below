@@ -75,7 +75,7 @@ without Godot, so it is tested: `Soundtrack` chooses the calm pieces and the sil
 | the same with `_bare` | the second time round: without the melody |
 | `gears`, `conveyor` | among them on a floor with machines, never two in a row |
 | `lower_level` | on reaching the last of several floors |
-| `what_they_left` | a letter was read; another one within ten minutes gets silence instead |
+| `what_they_left` | at most once a run: the first letter a new operator reads and the last page of a story surely, any other one time in five (`Soundtrack.LetterChance`). Otherwise reading is silent |
 | `no_carrier` | the link has been gone for 10 s, until it holds for 15 s |
 | `roll_call` | once a run, after three of the dead on the floor were passed |
 | `whistler` | once a run, after 40 minutes |

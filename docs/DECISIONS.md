@@ -347,3 +347,19 @@
 | 2026-12-30 | Stance of the four-legged ones | Feet 3 cm outside the hips / **5 cm** | Patrik's idea. No fall in 390 m of wild steering on an even floor, before 7 per 100 m |
 | 2026-12-30 | Crawl | Shift 0.3 s, step 0.25 s / **0.15 and 0.17 s** | Half as fast again, and the body leans less: 2 instead of 4 degrees |
 | 2026-12-30 | Something in the way that it fits past | Squeeze through the gap / **walk round it first, over it second, through the gap last** | Lining up with a gap and drawing the legs in takes half a minute |
+| 2026-12-30 | Ground ahead of a walker | Slows down at any lump it touches / **keeps what the depth sensors saw round it (`GroundMemory`), places feet by it, lifts legs and body in time** | One point 5 cm higher used to nearly stop it. Blind walking stays for what no sensor saw |
+| 2026-12-30 | Fast gait of the four-legged | Faster trot, bound / **gallop, 3.8 and 3.4 m/s, learned (`GaitSchool`)** | The trot ends at 0.4 m/s. By hand the numbers never gave more than half of it; a metre costs less than half of the trot's |
+| 2026-12-30 | Learning | Nothing, a neural network / **evolution of about twenty numbers of the existing controller, offline** | Stays deterministic, needs no new dependency, and every number can be read. Nothing is learned while playing |
+| 2026-12-30 | Back of the small walker | Rigid / **a joint with three axes, hind part and fore part weighed apart** | Patrik's wish, after the Cheetah: each walker is to be different. It lengthens the stride and lets it bend in corners |
+| 2026-12-30 | Knees of the four-legged | Fore and hind ones facing each other / **all of them back** | Patrik's idea. The feet do not meet in the gallop, and a shin slides up an edge instead of hooking on it |
+| 2026-12-30 | Holding a slower speed in the gallop | The same push always / **a firmer one the more it is too fast (`GallopStop` 10)** | It ran into walls. With 20 one lap in 24 got stuck |
+| 2026-12-30 | Keys for speed | Shift slow, Ctrl force / **Shift runs, Ctrl crawls, both force; for every unit** | Patrik's wish; what most games do. The risk of a run over low things is the operator's |
+| 2026-12-30 | Biped | As fast as the rest / **sprints at over 6 m/s** | A reason to take it. It turns badly at that speed and falls when shoved |
+| 2026-12-30 | Getting on something high | Lifted along a path / **climbs or leaps by its own legs, may fall** | Patrik: physics, not magic. The first version moved the body along a line and was thrown away |
+| 2026-12-30 | Wall feet | For all / **hexapod only, 2.6 times the power** | The one allowed exception, for fun |
+| 2026-12-30 | A gap that will not let it through | Keeps squeezing / **after 6 s without 2 cm of progress it goes over it** | It stood for minutes at rubble |
+| 2026-12-30 | Letters | Two each run / **one for each planned floor and one more in a bunker, each once, each in one place** | The same bunker gave new ones for ever, and the music with them was worn out |
+| 2026-12-30 | Near targets early on | Three bunkers / **ten small observation posts besides, two unvisited always known** | Without a fibre or a cable the batteries reach only the nearest, so it was always the same ones. The fourteen keep their seeds, so old careers stay whole |
+| 2026-12-30 | Laid fibre and cable | Only a line on the map / **strands in the world too (`StrandLook`), drawn thicker than they are, a light a metre on the cable** | At its true 0.9 mm no camera would see a fibre. They are not in the way of any sensor but the camera |
+| 2026-12-30 | Speed from the feet | Mean over the period taken for the speed now / **brought forward by what the filter saw change in the period** | A sprinting biped thought it was sinking, 30 cm in 13 m, which bends a map |
+| 2026-12-30 | Hanging roots | Drag of 5 % each / **12 % for what walks or drives, drones as before** | The new gait pulled through them as if they were not there |
