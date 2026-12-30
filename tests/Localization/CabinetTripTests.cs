@@ -27,6 +27,11 @@ public class CabinetTripTests(ITestOutputHelper o)
         public Look Last => Looks[^1];
         public required BaseStation Station { get; init; }
         public int MostPoints => Looks.Max(l => l.Points);
+        /// <summary>The points the sweep would have on the cabinet if the unit had known exactly where it was. (Swept from a little beside, some
+        /// of the wall behind counts as cabinet until the map is put right, so the most there ever was says nothing.)</summary>
+        public required int TruePoints { get; init; }
+        /// <summary>So often a part of the record was moved to where it seemed to fit better.</summary>
+        public required int Moves { get; init; }
         /// <summary>The most the area fell back from what it had been [share].</summary>
         public double AreaLost { get { double most = 0, lost = 0; foreach (Look l in Looks) { most = Math.Max(most, l.Area); if (most > 5) lost = Math.Max(lost, 1 - l.Area / most); } return lost; } }
     }
@@ -97,6 +102,7 @@ public class CabinetTripTests(ITestOutputHelper o)
         else (b.Reach, b.Stands) = (0.1, 0.1);
         // where each frame was really taken from: the map as it ought to be
         var right = new Mapper(new MapBounds(t.Origin, t.Size), 0.05);
+        var swept = new LaserMap(b.Laser.Resolution);
         var poses = new List<(double Time, Vec3 P, Quat Q)>();
         u.Link.Ideal = true;
         u.Link.Delivered = (p, time) =>
@@ -107,10 +113,13 @@ public class CabinetTripTests(ITestOutputHelper o)
             for (int i = poses.Count - 1; i >= 0 && poses[i].Time >= p.Time - 1e-9; i--) at = poses[i];
             heard?.Invoke(p, at.P, at.Q, t);
             if (p is LeftBelow.Sim.Protocol.TofPacket f) right.Insert(f, at.P, at.Q);
+            if (p is LeftBelow.Sim.Protocol.LaserPacket s) foreach (Vec3 v in LaserMap.Triangulate(s, at.P, at.Q)) swept.Add(v);
         };
         u.Link.CorrectionSource = () => b.Correction;
         var map = new SiteMap();
         map.Join(b);
+        int moves = 0;
+        map.Fitted += (_, _) => moves++;
         var hopper = u.Robot as Hopper;
         var walker = u.Robot as WalkerRobot;
         if (walker is not null) walker.Input.SitUp = false;
@@ -242,12 +251,12 @@ public class CabinetTripTests(ITestOutputHelper o)
         double[] errs = Enumerable.Range(0, b.Map.Count).Where(b.Map.Occupied).Select(i => TeamMapScenario.ToSurface(t, b.Map.Position(i))).OrderBy(e => e).ToArray();
         double[] drawn = Enumerable.Range(0, b.Laser.Count).Where(i => i % 7 == 0).Select(i => TeamMapScenario.ToSurface(t, b.Laser[i])).OrderBy(e => e).DefaultIfEmpty(0).ToArray();
         return new Trip($"{unit} {seed}", looks, right.FloorArea(), Down(),
-            $"{far:F0} m, {b.Matcher.Loops} loops of {b.Matcher.LoopTries}, spins {b.AnchorScans}, solves {b.Matcher.GraphSolves}, aside {b.MadeAside}, {b.LaserFramesReceived} laser frames ({b.SweepsLaid} laid, {b.Tied} tied), {b.RangesSeen} ranges, {b.Fixes} fixes, relays {u.Link.Relays.Count}, drawn {drawn[drawn.Length / 2] * 100:F1}/{drawn[(int)(0.9 * drawn.Length)] * 100:F0} cm", errs[errs.Length / 2], errs[(int)(0.9 * errs.Length)], errs.Count(e => e > 0.1) / (double)errs.Length) { Station = b };
+            $"{far:F0} m, {b.Matcher.Loops} loops of {b.Matcher.LoopTries}, spins {b.AnchorScans}, solves {b.Matcher.GraphSolves}, aside {b.MadeAside}, {b.LaserFramesReceived} laser frames ({b.SweepsLaid} laid, {b.Tied} tied), {b.RangesSeen} ranges, {b.Fixes} fixes, relays {u.Link.Relays.Count}, drawn {drawn[drawn.Length / 2] * 100:F1}/{drawn[(int)(0.9 * drawn.Length)] * 100:F0} cm", errs[errs.Length / 2], errs[(int)(0.9 * errs.Length)], errs.Count(e => e > 0.1) / (double)errs.Length) { Station = b, Moves = moves, TruePoints = swept.CountIn(new Vec3(c.X0, c.Y0, c.Z0) - margin, new Vec3(c.X1, c.Y1, c.Z1) + margin) };
     }
 
     internal static string Say(Trip r)
     {
-        var s = new System.Text.StringBuilder($"> {r.Name}: {r.Note}{(r.Fell ? ", FELL" : "")}; area at most {r.Looks.Max(l => l.Area):F0}, last {r.Last.Area:F0}, right {r.Right:F0} m², fell back by {100 * r.AreaLost:F0} %; cabinet at most {r.MostPoints}, last {r.Last.Points}; map {r.Median * 100:F0}/{r.P90 * 100:F0} cm, {r.Far * 100:F0} % far; off");
+        var s = new System.Text.StringBuilder($"> {r.Name}: {r.Note}{(r.Fell ? ", FELL" : "")}; area at most {r.Looks.Max(l => l.Area):F0}, last {r.Last.Area:F0}, right {r.Right:F0} m², fell back by {100 * r.AreaLost:F0} %; cabinet at most {r.MostPoints}, last {r.Last.Points}, right {r.TruePoints}; map {r.Median * 100:F0}/{r.P90 * 100:F0} cm, {r.Far * 100:F0} % far; off");
         foreach (var g in r.Looks.GroupBy(l => l.Doing)) s.Append($" {g.Key} {g.Last().Off * 100:F0} cm {g.Last().Turn:F1}° z {g.Last().High * 100:F0}");
         return s.ToString();
     }
@@ -359,9 +368,10 @@ public class CabinetTripTests(ITestOutputHelper o)
         foreach (Trip r in all)
         {
             Assert.False(r.Fell, r.Name);
+            Assert.True(r.Moves == 0, $"{r.Name}: on its feet all the way, and its map was moved {r.Moves} times"); // (rooms look alike)
             Assert.True(r.AreaLost < 0.08, $"{r.Name} lost {r.AreaLost:P0}");
             Assert.InRange(r.Last.Area, 0.85 * r.Right, 1.15 * r.Right);
-            Assert.True(r.Last.Points > 0.85 * r.MostPoints, $"{r.Name}: {r.Last.Points} of {r.MostPoints} points on the cabinet");
+            Assert.True(r.TruePoints > 600 && r.Last.Points > 0.85 * r.TruePoints, $"{r.Name}: {r.Last.Points} of {r.TruePoints} points on the cabinet");
         }
     }
 }

@@ -113,7 +113,7 @@ public sealed partial class SiteMap
     private const int Every = 8, Piece = 18;
     /// <summary>So many of a unit's last batches are held against its own map from before them.</summary>
     private const int Fresh = 36;
-    private readonly Dictionary<BaseStation, (int Count, int Round, MapMove? Pending, int Stop)> _found = new();
+    private readonly Dictionary<BaseStation, (int Count, int Round, MapMove? Pending, int Stop, int Agreed)> _found = new();
     /// <summary>Less than this the batch by batch matching mends by itself.</summary>
     private const double Slight = 0.14, SlightTurn = 5 * MathUtil.Deg;
     /// <summary>Raised when a unit's map was moved to fit.</summary>
@@ -163,8 +163,10 @@ public sealed partial class SiteMap
         {
             var (agree, known) = reference.Agree(pts, default);
             if (to == last && from == 0) s.Fit = known > 0.3 ? MathUtil.Clamp(agree / known, 0, 1) : null;
-            // (where nearly all it sees is new nothing says that it is wrong, and rooms look alike)
-            if (agree < 0.55 && (known > KnownGround || Fell(s, last)))
+            if (to == last && agree >= 0.55) f.Agreed = last;
+            // against its own map only what tipped over since it last lay right there: on its feet a unit drifts by little, which relays,
+            // loops and sweeps mend, and rooms look alike, so a place that fits better is nearly always the wrong one
+            if (agree < 0.55 && (from == 0 ? known > KnownGround || Fell(s, last - Fresh, last) : Fell(s, f.Agreed, last)))
             {
                 FitResult r = reference.Find(pts, 1.2, 60 * MathUtil.Deg);
                 if (!Good(r)) r = reference.Find(pts, 3, Math.PI);
@@ -216,10 +218,10 @@ public sealed partial class SiteMap
     /// <summary>With less than this share of what a unit sees on any map it has come somewhere new.</summary>
     private const double KnownGround = 0.2;
 
-    /// <summary>It tipped over since the piece its own map is held against ends: it may be anywhere.</summary>
-    private static bool Fell(BaseStation s, int last)
+    /// <summary>It tipped over between two nodes of its record: it may be anywhere.</summary>
+    private static bool Fell(BaseStation s, int first, int last)
     {
-        for (int n = Math.Max(0, last - Fresh); n <= last; n++) if (s.Lean(n) > 0.3) return true;
+        for (int n = Math.Max(0, first); n <= last; n++) if (s.Lean(n) > 0.3) return true;
         return false;
     }
 
