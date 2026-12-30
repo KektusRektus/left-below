@@ -10,8 +10,9 @@ public enum LegPhase { Stance, Swing, Free }
 /// <summary>One leg: where its foot is and what it pushes with.</summary>
 public sealed class QuadrupedLeg
 {
-    /// <summary>Hip in the body frame.</summary>
-    public Vec3 Hip { get; init; }
+    /// <summary>Hip in the body frame, now (behind a joint in the back it moves), and how fast it moves there [m/s].</summary>
+    public Vec3 Hip { get; internal set; }
+    internal Vec3 HipRate;
     /// <summary>+1 left, -1 right.</summary>
     public int Side => Hip.Y >= 0 ? 1 : -1;
     public bool Front => Hip.X > 0;
@@ -36,6 +37,9 @@ public sealed class QuadrupedLeg
     internal Vec3 SwingFrom, SwingTo;
     internal double SwingStart;
     /// <summary>The highest point of what lies under the step's path [m].</summary>
+    /// <summary>Which way its knee bends now: -1 back, 1 forward. Hind legs change over in the air, for a gap too low for a
+    /// knee behind the hip.</summary>
+    internal double Bend = -1;
     internal double SwingOver;
     /// <summary>The loose object the foot stands on (-1: the ground) and the foot's point on it, in its frame.</summary>
     internal int On = -1;
@@ -102,13 +106,14 @@ public static class LegKinematics
     }
 
     /// <summary>The knee for a foot at <paramref name="r"/> (both from the hip, body frame).</summary>
-    public static Vec3 Knee(QuadrupedParams p, Vec3 r, int side, bool front)
+    /// <param name="bend">Which way it bends: -1 back, 1 forward (between them the leg is changing over).</param>
+    public static Vec3 Knee(QuadrupedParams p, Vec3 r, int side, double bend)
     {
         r = Clamp(p, r, side);
         var (a, s, d) = Joints(p, r, side);
         var down = new Vec3(0, side * Math.Sin(a), -Math.Cos(a));
         Vec3 perp = Vec3.UnitX * Math.Cos(s) - down * Math.Sin(s); // in the leg plane, square to hip-foot
         double half = d / 2;
-        return r * 0.5 + perp * ((front ? -1 : 1) * Math.Sqrt(Math.Max(0, p.Segment * p.Segment - half * half)));
+        return r * 0.5 + perp * (bend * Math.Sqrt(Math.Max(0, p.Segment * p.Segment - half * half)));
     }
 }

@@ -61,6 +61,7 @@ public class TuneTests(ITestOutputHelper o)
     {
         CabinetTripTests.Trip r = CabinetTripTests.Go("Walker", 7, with: p => new MapTuning().On(p)); // (a low unit may have seen nothing but floor there, and floor ties nothing)
         BaseStation b = r.Station;
+        o.WriteLine($"> {b.Tied} ties, {b.Fixes} fixes");
         Assert.True(b.Tied > 0 && b.Fixes > 0, $"{b.Tied} ties, {b.Fixes} fixes");
         var now = new BaseStation(b.Params, b.Bounds) { Reach = b.Reach, Stands = b.Stands, Rolls = b.Rolls };
         byte[] first = b.Save();

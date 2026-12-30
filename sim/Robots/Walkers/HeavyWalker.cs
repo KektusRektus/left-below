@@ -22,7 +22,13 @@ public sealed record HeavyParams : ChassisParams
 
     public static HeavyParams Of(double s, QuadrupedParams? small = null)
     {
-        QuadrupedParams q = small ?? new QuadrupedParams();
+        // (a hauler: its body is one stiff piece, only the small one has a joint in its back)
+        QuadrupedParams q = (small ?? new QuadrupedParams() with
+        {
+            // (it has learned to run by itself)
+            GallopSpeed = 2.6, Stride = 0.14, StrideDuty = 0.511, GallopApart = 0.291, Rock = 0.157, RockAt = 0.918, Sway = 0.0765,
+            GallopPlacement = 0.0925, GallopLevel = new(71.5, 26.5, 0.03), GallopHeight = 22.7, GallopHold = 3.52,
+        }) with { SpineMost = 0 };
         double k = s * s * s;
         return new HeavyParams
         {
@@ -35,6 +41,7 @@ public sealed record HeavyParams : ChassisParams
     public override double RideHeight => Small.RideHeight * Scale;
     public override double Kneel => Small.Kneel * Scale;
     public override double TopSpeed => Small.TopSpeed * Quick;
+    public override double RunSpeed => Small.RunSpeed * Quick;
     public override double CarefulSpeed => Small.CarefulSpeed * Quick;
     public override double TopTurn => Small.TopTurn / Quick;
     public override double CarefulTurn => Small.CarefulTurn / Quick;
@@ -51,14 +58,14 @@ public sealed record HeavyParams : ChassisParams
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new HeavyWalker(this, terrain, spawn, yaw);
 
-    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet, SpineBend spine)
     {
         var small = new List<Vec3>();
         foreach (Vec3 f in feet) small.Add(f * (1 / Scale));
         foreach (BodyPart p in (Small with { Fittings = Array.Empty<BodyPart>() }).Parts(small)) yield return Sized(p, Scale);
     }
 
-    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet, SpineBend spine = default)
     {
         var small = new List<Vec3>();
         foreach (Vec3 f in feet) small.Add(f * (1 / Scale));
@@ -110,6 +117,7 @@ public sealed class HeavyWalker : ILocomotion
     private double Part => Math.Clamp(_clock / Quadruped.Dt, 0, 1);
 
     public bool Fallen => _q.Fallen;
+    public double Raised { get => _q.Raised * _s; set { double was = _q.Position.Z; _q.Raised = value / _s; _p0 += new Vec3(0, 0, _q.Position.Z - was); } }
     public bool Trapped => _q.Trapped;
     public bool Stalled => _q.Stalled;
     public int Recoveries => _q.Recoveries;
@@ -117,6 +125,7 @@ public sealed class HeavyWalker : ILocomotion
     /// <summary>Four times the weight comes down with every step.</summary>
     public double StepLoudness => 1.5 * ((ILocomotion)_q).StepLoudness;
     public bool Resting => false;
+    public double Strain => _q.Strain;
     public string Status => ((ILocomotion)_q).Status;
     public (Vec3 Velocity, double Sigma)? MeasureVelocity(Rng rng) => null;
 
@@ -181,6 +190,8 @@ public sealed class HeavyWalker : ILocomotion
         _q.Input.SitUp = Input.SitUp;
         _q.Input.RearUp = Input.RearUp;
         _q.Input.Force = Input.Force;
+        _q.Input.Bold = Input.Bold;
+        _q.Input.Ahead = Input.Ahead is { } a ? new(a.Seen / _r, a.Lump / _r) : null;
         _q.Input.Low = Input.Low;
         Keep();
         _q.Step();

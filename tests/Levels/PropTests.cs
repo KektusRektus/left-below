@@ -119,6 +119,7 @@ public class PropTests
         }
     }
 
+    /// <summary>Where there is room it walks round a crate; told to force its way it shoves it.</summary>
     [Fact]
     public void The_walker_shoves_a_light_crate_ahead_of_it()
     {
@@ -127,8 +128,9 @@ public class PropTests
         var q = new Quadruped(new QuadrupedParams(), w, new TerrainFootholds(w), new Vec2(0, 0));
         Walk(q, w, 1);
         q.Input.Velocity = new Vec2(0.1, 0);
+        q.Input.Force = true;
         Walk(q, w, 20);
-        _out.WriteLine($"walker x {q.Position.X:F2}, crate x {w.Props[c].Position.X:F2}, fallen {q.Fallen}");
+        _out.WriteLine($"> walker x {q.Position.X:F2}, crate x {w.Props[c].Position.X:F2}, fallen {q.Fallen}, {q.Passing}, side {q.Position.Y:F2}");
         Assert.False(q.Fallen);
         Assert.True(w.Props[c].Position.X > 0.6, "did not push the crate");
         Assert.True(w.Props[c].Position.X - q.Position.X > 0.15, "walked through it");

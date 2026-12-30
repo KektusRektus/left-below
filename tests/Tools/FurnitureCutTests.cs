@@ -20,13 +20,13 @@ public class FurnitureCutTests(ITestOutputHelper o)
 {
     private static readonly FurnitureKind[] All = typeof(Furniture).GetFields().Where(f => f.FieldType == typeof(FurnitureKind)).Select(f => (FurnitureKind)f.GetValue(null)!).ToArray();
 
-    private static Expedition Run(int seed, double dressing) => new(PlaySetup.Default(seed).With(new[] { new Crew(UnitKind.Heavy, Pack.Of("saw")) }) with
+    private static Expedition Run(int seed, double dressing, UnitKind? unit = null) => new(PlaySetup.Default(seed).With(new[] { new Crew(unit ?? UnitKind.Heavy, Pack.Of("saw")) }) with
         { Hazards = HazardLevel.None, Difficulty = Difficulty.Empty, Fauna = Fauna.Stalkers, Unrest = false, Haunted = false, Falls = false, Dressing = dressing });
 
     /// <summary>A bare bunker with one thing in the middle of its largest room, and the unit before one of its sides (0: its front).</summary>
-    private static (Expedition Run, WalkerRobot Unit, int Index) Before(string kind, int seed, int side = 0, double aside = 0, double gap = 0.24)
+    private static (Expedition Run, WalkerRobot Unit, int Index) Before(string kind, int seed, int side = 0, double aside = 0, double gap = 0.24, UnitKind? unit = null)
     {
-        Expedition run = Run(4, 0);
+        Expedition run = Run(4, 0, unit);
         Site site = run.Team[0].Site;
         Terrain t = site.Level.Terrain;
         Room room = site.Level.Rooms.Where(r => r.Big).MaxBy(r => Math.Min(r.Width, r.Depth))!;
@@ -549,14 +549,14 @@ public class FurnitureCutTests(ITestOutputHelper o)
     {
         List<(string, Vec3, double, bool, bool, int)> Once()
         {
-            var (run, w, index) = Before("bookcase", 3, 2, gap: 0.5);
+            var (run, w, index) = Before("bookcase", 3, 2, gap: 0.5, unit: UnitKind.Tracks); // (the heavy strides over all of it)
             World world = run.Team[0].Site.World;
             Furnishing f = ((Terrain)world.Terrain).Furnishings[index];
             world.CutThrough(f.At + new Vec3(0, -1, 0.9), new Vec3(1, 0, 0.6), new Vec3(0, 1, 0), 2, 2.4);
             world.Run(4);
             var was = world.Pieces().ToList();
             w.Input.Velocity = new Vec2(0.25, 0);
-            world.Run(4);
+            world.Run(8);
             var now = world.Pieces().ToList();
             Assert.True(!w.Fallen);
             Assert.Contains(now, p => !was.Exists(q => (q.At - p.At).Length < 0.03));

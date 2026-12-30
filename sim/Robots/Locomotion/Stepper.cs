@@ -33,6 +33,9 @@ public sealed record StepperParams : ChassisParams
     public double StepHeight { get; init; } = 0.05;
     /// <summary>Highest step up and deepest step down it dares [m].</summary>
     public double Climb { get; init; } = 0.08;
+    /// <summary>The highest obstacle it clambers over [m] (0: none), and feet that hold on to walls.</summary>
+    public double MostRise { get; init; }
+    public bool WallFeet { get; init; }
     public double Friction { get; init; } = 0.7;
     /// <summary>Most force per leg [N].</summary>
     public double Strength { get; init; } = 25;
@@ -40,7 +43,22 @@ public sealed record StepperParams : ChassisParams
     public double Turn { get; init; } = 0.9;
     public double Acceleration { get; init; } = 0.6;
 
+    /// <summary>The run (0: it does not): fastest [m/s], how fast it speeds up and slows down [m/s²], how hard it pulls into a
+    /// bend [m/s²], the most a leg pushes [N], how far the body goes over a standing foot [m], how long it flies [s], and
+    /// how much further ahead it steps for every m/s too fast [s].</summary>
+    public double Run { get; init; }
+    public double RunAcceleration { get; init; } = 3;
+    public double RunBrake { get; init; } = 3.5;
+    public double RunBend { get; init; } = 4;
+    public double RunStrength { get; init; } = 150;
+    public double RunSweep { get; init; } = 0.24;
+    public double RunFlight { get; init; } = 0.12;
+    public double RunPlacement { get; init; } = 0.05;
+    /// <summary>How far a leg folds on its way to the front [m].</summary>
+    public double RunFold { get; init; } = 0.11;
+
     public override double RideHeight => Stand;
+    public override double RunSpeed => Math.Max(Run, Speed);
     public override double TopSpeed => Speed;
     public override double CarefulSpeed => 0.4 * Speed;
     /// <summary>On two legs a step sideways, narrow as it stands, tips it over: it turns and walks instead.</summary>
@@ -58,7 +76,7 @@ public sealed record StepperParams : ChassisParams
             new(new Vec3(0, 0.07, 0), new Vec2(0, 0.21), 1), new(new Vec3(0, -0.07, 0), new Vec2(0, -0.21), 0),
             new(new Vec3(-0.14, 0.07, 0), new Vec2(-0.19, 0.19), 0), new(new Vec3(-0.14, -0.07, 0), new Vec2(-0.19, -0.19), 1),
         },
-        PowerHold = 3.0, PowerMove = 8, PowerRecover = 14,
+        PowerHold = 3.0, PowerMove = 8, PowerRecover = 14, MostRise = 0.32,
     };
 
     /// <summary>Two bird legs: tall, narrow, quick on its feet, easily knocked over.</summary>
@@ -67,12 +85,12 @@ public sealed record StepperParams : ChassisParams
         Name = "Biped", BodyMass = 1.4, Payload = 0.3, BodySize = new Vec3(0.14, 0.13, 0.13), Stand = 0.30, Reach = 0.34, Balancing = true, BirdKnee = true,
         Legs = new StepLeg[] { new(new Vec3(0, 0.05, -0.05), new Vec2(0, 0.055), 0), new(new Vec3(0, -0.05, -0.05), new Vec2(0, -0.055), 1) },
         Sole = new Vec2(0.04, 0.018), SwingTime = 0.24, DoubleTime = 0.03, StepHeight = 0.06, Climb = 0.09, Strength = 40,
-        Speed = 0.45, Turn = 1.2, Acceleration = 0.5, PowerHold = 2.5, PowerMove = 5, PowerRecover = 9,
+        Speed = 0.45, Turn = 1.2, Acceleration = 0.5, Run = 6.5, PowerHold = 2.5, PowerMove = 5, PowerRecover = 9,
     };
 
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) => new Stepper(this, terrain, spawn, yaw);
 
-    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet, SpineBend spine)
     {
         yield return BodyPart.Box(-CentreOfMass, BodySize);
         foreach (LegLine l in LegLines(feet))
@@ -83,7 +101,7 @@ public sealed record StepperParams : ChassisParams
         }
     }
 
-    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet, SpineBend spine = default)
     {
         var legs = new LegLine[Legs.Count];
         for (int i = 0; i < legs.Length; i++)
@@ -111,7 +129,7 @@ public sealed record StepperParams : ChassisParams
 }
 
 /// <summary>The stepping unit's body and firmware (gait, foot placement, balance; on board).</summary>
-public sealed class Stepper : ChassisBody
+public sealed partial class Stepper : ChassisBody
 {
     private sealed class Leg
     {
@@ -165,7 +183,7 @@ public sealed class Stepper : ChassisBody
 
     protected override double RightingTorque => 1.1 * _p.BodyMass * G * Math.Max(_p.BodySize.Y, _p.BodySize.X) * 0.6;
     public override double StepLoudness => _p.Balancing ? 0.7 : 0.35;
-    public override string Status => Stalled ? "no way ahead" : _swinging < 0 ? "standing" : $"walking {_vel.Length * 100:F0} cm/s";
+    public override string Status => _clamber is { Active: true } ? _clamber.OnWall ? "on the wall" : "clambering" : Stalled ? "no way ahead" : _swinging < 0 && !_running ? "standing" : _running ? $"running {_quick:F1} m/s" : $"walking {_vel.Length * 100:F0} cm/s";
     /// <summary>Times a foot lost its place (out of reach).</summary>
     public int Slips { get; private set; }
 
@@ -174,6 +192,8 @@ public sealed class Stepper : ChassisBody
 
     protected override void OnReset()
     {
+        _clamber?.Stop();
+        _running = _flying = false;
         _vel = new Vec2(0, 0);
         _turn = 0;
         _swinging = -1;
@@ -242,7 +262,13 @@ public sealed class Stepper : ChassisBody
                 _legs[i].Stands = false;
                 _feet[i] = new FootState(_legs[i].Foot, false);
             }
+            Stalled = _running = _flying = false;
+            return;
+        }
+        if (Run(r, wW))
+        {
             Stalled = false;
+            for (int i = 0; i < _legs.Length; i++) _feet[i] = new FootState(_legs[i].Foot, _legs[i].Stands);
             return;
         }
         Command();
@@ -282,23 +308,25 @@ public sealed class Stepper : ChassisBody
         if (lead.Length > max) _goal = here + lead * (max / lead.Length);
     }
 
-    /// <summary>Something at body height ahead, or a step up or down beyond what it climbs.</summary>
+    /// <summary>Something its body would run into ahead, or nowhere to put a foot: all of it higher or deeper than it climbs.
+    /// Lower lumps are no reason to stop: the body goes over them and the feet beside or onto them.</summary>
     private bool Blocked(Vec2 dir)
     {
         double half = 0.5 * MathUtil.Hypot(_p.BodySize.X, _p.BodySize.Y), g0 = _ground;
+        double belly = Math.Max(g0 + _p.Climb, Position.Z - _p.CentreOfMass.Z - 0.5 * _p.BodySize.Z - 0.02);
         var side = new Vec2(-dir.Y, dir.X);
-        int drops = 0;
+        int bad = 0;
         for (int k = -1; k <= 1; k++)
         {
             for (int j = 1; j <= 2; j++)
             {
                 Vec2 p = new Vec2(Position.X, Position.Y) + dir * (half + 0.05 * j) + side * (k * 0.5 * _p.BodySize.Y);
-                if (GroundBelow(p.X, p.Y, Position.Z) is not double z || z - g0 > _p.Climb) return true;
+                if (GroundBelow(p.X, p.Y, Position.Z) is not double z || z > belly) return true;
                 if (Terrain.SolidAt(new Vec3(p.X, p.Y, Position.Z + _p.BodySize.Z / 2))) return true;
-                if (g0 - z > 1.5 * _p.Climb) drops++;
+                if (z - g0 > _p.Climb || g0 - z > 1.5 * _p.Climb) bad++;
             }
         }
-        return drops >= 4;
+        return bad >= 4;
     }
 
     private void Gait(Mat3 r)
@@ -314,7 +342,7 @@ public sealed class Stepper : ChassisBody
                 Leg l = _legs[i];
                 if (_p.Legs[i].Group != _swinging) continue;
                 double u = MathUtil.Clamp(k, 0, 1), e = u * u * (3 - 2 * u);
-                double lift = _p.StepHeight + Math.Max(0, l.To.Z - l.From.Z);
+                double lift = _p.StepHeight + (Input.Ahead is { } a ? MathUtil.Clamp(a.Lump - 0.02, 0, 0.03) : 0) + Math.Max(0, l.To.Z - l.From.Z);
                 l.Foot = new Vec3(l.From.X + (l.To.X - l.From.X) * e, l.From.Y + (l.To.Y - l.From.Y) * e,
                     l.From.Z + (l.To.Z - l.From.Z) * e + lift * 4 * u * (1 - u) * (1 - 0.3 * u));
                 if (!down) continue;

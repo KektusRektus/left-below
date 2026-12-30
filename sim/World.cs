@@ -538,6 +538,7 @@ public sealed partial class World
             w.TofLastTime = Time;
             TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
                 est.Position, est.Attitude, est.Gyro.Length, w.Tilt);
+            w.Ground.Add(f, est.Position.Z);
             w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null, System.Linq.Enumerable.ToArray(w.EncoderFeet), w.StanceMask, est.Wander));
         }
         if (tick && w.Lidar is { } lidar && w.Armed && w.Limp is null && lidar.Tick(Time, w.Position, w.Attitude))
@@ -551,6 +552,7 @@ public sealed partial class World
                 AppliedCorrection = w.AppliedCorrection, Wander = est.Wander,
             };
             scan.Movables = lidar.MovablesOf(scan);
+            w.Ground.Add(scan, est.Position.Z);
             w.Radio?.Push(scan);
         }
         if (tick && awake && w.Instruments?.Tick(Time, w, this) is { } readings) w.Radio?.Push(readings);

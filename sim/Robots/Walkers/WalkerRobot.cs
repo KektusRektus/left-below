@@ -25,6 +25,8 @@ public sealed partial class WalkerRobot : IRobot
     private readonly bool[] _standPrev;
     private Quat _attPrev;
     private double _legClock;
+    /// <summary>How far the filter thinks it went since the feet were last read [m].</summary>
+    private Vec3 _legWay;
     /// <summary>Time without a foot to go by [s].</summary>
     private double _blind;
     private int _stepsHeard;
@@ -294,7 +296,7 @@ public sealed partial class WalkerRobot : IRobot
         Vec3 la = r.TransposeMultiply(a - Position), lb = r.TransposeMultiply(b - Position);
         var feet = new Vec3[Drive.Feet.Count];
         for (int i = 0; i < feet.Length; i++) feet[i] = r.TransposeMultiply(Drive.Feet[i].World - Position);
-        foreach (BodyPart p in Params.Chassis.Parts(feet))
+        foreach (BodyPart p in Params.Chassis.Parts(feet, Drive.Spine))
         {
             if (p.Shape == PartShape.Cylinder ? Geometry.Distance(la, lb, p.A, p.B) < p.Radius + margin
                 : Geometry.CrossesBox(la, lb, p.A, p.Size * 0.5 + new Vec3(margin, margin, margin))) return true;
@@ -325,6 +327,9 @@ public sealed partial class WalkerRobot : IRobot
 
     // world bookkeeping (sensor and radio schedules), as on the hopper
     internal double TofLastTime { get; set; }
+    /// <summary>What it remembers of the ground round it, from its own dToF and lidar.</summary>
+    public Firmware.GroundMemory Ground { get; } = new();
+    private int _lookClock;
     internal double ChannelLastTime { get; set; }
     internal double CorrectionLastTime { get; set; }
     internal List<(double Ready, Packet Packet)> CameraOut { get; } = new();
@@ -347,7 +352,9 @@ public sealed partial class WalkerRobot : IRobot
         Estimator.Reset(Drive.Position, Drive.Attitude, Imu.CalibrateGyro());
         _attPrev = Drive.Attitude;
         Array.Clear(_standPrev);
+        Ground.Clear();
         _legClock = _blind = 0;
+        _legWay = Vec3.Zero;
         _stepsHeard = Drive.Steps;
         _noise = 0;
     }
@@ -437,6 +444,27 @@ public sealed partial class WalkerRobot : IRobot
     public double Pace => PaceWith(Burden);
     public static double PaceWith(double burden) => 1 - 0.35 * Math.Min(1.6, Math.Max(0, burden));
 
+    /// <summary>Asks its memory of the ground what comes next: the legs step higher before a lump, and faster than it trots it goes
+    /// only as far as it has seen the way, unless the operator takes the risk.</summary>
+    private void LookAhead(double time)
+    {
+        if (Tof is null && Lidar is not { Params.On: true }) { Input.Ahead = null; return; }
+        if (++_lookClock >= LookEvery)
+        {
+            _lookClock = 0;
+            Vec3 at = Estimator.Position;
+            ChassisParams c = Params.Chassis;
+            Input.Ahead = Ground.Look(new Vec2(at.X, at.Y), Estimator.Attitude.Yaw, at.Z - c.RideHeight, 0.45 * c.BodySize.Y, c.BodySize.X, time);
+        }
+        if (Input.Bold || Input.Ahead is not { } way || Input.Velocity.X <= Params.Chassis.TopSpeed) return;
+        double most = Math.Max(Params.Chassis.TopSpeed, Math.Sqrt(2 * SightBrake * Math.Max(0, way.Seen - 0.5)));
+        if (Input.Velocity.X > most) Input.Velocity = new Vec2(most, Input.Velocity.Y);
+    }
+
+    /// <summary>Firmware ticks between two looks, and how hard it counts on braking at the end of what it has seen [m/s2].</summary>
+    private const int LookEvery = 50;
+    private const double SightBrake = 1.8;
+
     /// <summary>One firmware tick of <see cref="Dt"/> at world time <paramref name="time"/>: body, IMU, filter, power.</summary>
     public void Step(double time)
     {
@@ -444,7 +472,8 @@ public sealed partial class WalkerRobot : IRobot
         if (Limp is not null) { Draw(time); return; } // the world moves it
         if (Pace < 1)
         {
-            double most = Pace * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
+            // (with a heavy load on it, it does not run)
+            double most = Pace * (Burden < 0.6 ? Params.Chassis.RunSpeed : Params.Chassis.TopSpeed), v = Input.Velocity.Length;
             if (v > most) Input.Velocity *= most / v;
         }
         if (Towing is { } behind)
@@ -458,6 +487,7 @@ public sealed partial class WalkerRobot : IRobot
             double most = _hinderedTo * Params.Chassis.TopSpeed, v = Input.Velocity.Length;
             if (v > most) Input.Velocity *= most / v;
         }
+        LookAhead(time);
         Vec3 v0 = Drive.Velocity;
         if (_kickLeft > 0)
         {
@@ -469,11 +499,15 @@ public sealed partial class WalkerRobot : IRobot
         Estimator.Predict(Dt, Imu.Gyro, Imu.Acc, Imu.Clipped);
         LearnGyro();
         _legClock += Dt;
+        _legWay += Estimator.Velocity * Dt;
         if (_legClock >= Params.LegOdometryPeriod - 1e-9) LegOdometry();
         if (PendingCorrection is { } pc && !Drive.Fallen)
         {
             Quat before = Estimator.Attitude;
+            Vec3 there = Estimator.Position;
             AppliedCorrection = Estimator.FuseCorrection(AppliedCorrection ?? MapCorrection.Zero, pc, Params.SlamPositionSigma, Params.SlamYawSigma);
+            // (what it remembers lies where it thought it was)
+            if ((Estimator.Position - there).Length > Firmware.GroundMemory.Cell || Math.Abs((Estimator.Attitude * before.Conjugate()).Yaw) > 0.04) Ground.Clear();
             _attPrev = Estimator.Attitude * before.Conjugate() * _attPrev; // (a correction is no motion either)
             PendingCorrection = null;
             CorrectionsApplied++;
@@ -507,7 +541,10 @@ public sealed partial class WalkerRobot : IRobot
     private void LegOdometry()
     {
         double dt = _legClock;
-        _legClock = 0;
+        // the feet tell the mean speed over the period, the filter wants the speed now: a leg that throws the body into the air
+        // changes it by a lot in that time (taken for the same, a sprinting biped thought it was sinking)
+        Vec3 since = Estimator.Velocity - _legWay * (1 / dt);
+        (_legClock, _legWay) = (0, Vec3.Zero);
         Mat3 r = Mat3.FromQuat(Drive.Attitude);
         // the body's turn over the period from the filter's attitude (gyro): feet then give the displacement in the
         // body frame of now
@@ -549,7 +586,7 @@ public sealed partial class WalkerRobot : IRobot
         StanceMask = mask;
         HeightAboveFeet = standing > 0 ? height / standing : null;
         _blind = n > 0 ? 0 : _blind + dt;
-        if (n > 0) Estimator.UpdateBodyVelocity(re.TransposeMultiply(sum * (1.0 / n)), Params.LegVelocitySigma / Math.Sqrt(n));
+        if (n > 0) Estimator.UpdateBodyVelocity(re.TransposeMultiply(sum * (1.0 / n) + since), Params.LegVelocitySigma / Math.Sqrt(n));
         else if (standing == 0 && Estimator.Gyro.Length < 0.05 && Math.Abs(Imu.Acc.Length - Params.Electronics.G) < 0.3)
             Estimator.UpdateStill(0.02);
         // no foot to go by for longer than any fall takes: it hangs on something or lies there rocking, going nowhere fast
@@ -570,6 +607,9 @@ public sealed partial class WalkerRobot : IRobot
         while (_noise >= 1) { _noise -= 1; Noises++; }
     }
 
+    /// <summary>What moving takes, of what it takes at top speed: running is harder work, but far less for every metre.</summary>
+    private static double Effort(double share) => share <= 1 ? share : 1 + 0.35 * (share - 1);
+
     private void Draw(double time)
     {
         HopperParams e = Params.Electronics;
@@ -580,7 +620,7 @@ public sealed partial class WalkerRobot : IRobot
         {
             double speed = MathUtil.Hypot(Drive.Velocity.X, Drive.Velocity.Y);
             ChassisParams c0 = Params.Chassis;
-            legs = Limp is not null ? 0 : Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : c0.PowerHold * (1 + 0.3 * Burden) + c0.PowerMove * (1 + 0.6 * Burden) * Math.Min(1, speed / c0.TopSpeed);
+            legs = Limp is not null ? 0 : Drive.Fallen ? c0.PowerRecover : Drive.Resting ? 0 : Drive.Strain * (c0.PowerHold * (1 + 0.3 * Burden) + c0.PowerMove * (1 + 0.6 * Burden) * Effort(speed / c0.TopSpeed));
         }
         double el = Armed ? e.PowerEsp : 0;
         double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;

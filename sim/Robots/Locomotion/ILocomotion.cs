@@ -9,6 +9,16 @@ namespace LeftBelow.Sim.Robots.Locomotion;
 /// <summary>A foot as the odometry needs it: where it is (world) and whether it stands.</summary>
 public readonly record struct FootState(Vec3 World, bool Stands);
 
+/// <summary>How the back of a unit with a joint in it is bent: the rear half tucked under (stretched back: less than nothing)
+/// and turned to the left, and twisted to the right (its left side up), against the front half [rad].</summary>
+public readonly record struct SpineBend(double Tuck, double Turn, double Twist = 0)
+{
+    public bool Straight => Tuck == 0 && Turn == 0 && Twist == 0;
+    public Mat3 Turned => Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, Turn) * Quat.FromAxisAngle(Vec3.UnitY, -Tuck) * Quat.FromAxisAngle(Vec3.UnitX, Twist));
+    /// <summary>Where a point of the straight body is now: behind the joint at <paramref name="joint"/> it moves with the rear half.</summary>
+    public Vec3 Bent(Vec3 p, Vec3 joint) => Straight || p.X >= joint.X ? p : joint + Turned * (p - joint);
+}
+
 /// <summary>
 /// How a unit moves: legs, wheels, tracks, rotors. The unit (<see cref="WalkerRobot"/>) carries the electronics, the
 /// sensors, the filter and the battery and does not care what is underneath. Steps at 1 kHz.
@@ -48,12 +58,18 @@ public interface ILocomotion
     /// <summary>What its motors push with (their current tells) is much more than what the accelerometer feels of it:
     /// something holds it. Wheels that turn all the same turn on the spot.</summary>
     bool HeldBack => false;
+    /// <summary>How much higher than usual it stands, for rough ground [m] (set: as it was when the game was saved).</summary>
+    double Raised { get => 0; set { } }
     /// <summary>Footfalls, metres rolled, seconds flown: whatever makes the noise; counts up.</summary>
     int Steps { get; }
     /// <summary>How much of a noise a creature hears one of those is (1 = every one).</summary>
     double StepLoudness { get; }
     /// <summary>The drive needs no power to hold (parked wheels, a landed drone).</summary>
     bool Resting { get; }
+    /// <summary>How its back is bent (a body in one piece: never).</summary>
+    SpineBend Spine => default;
+    /// <summary>How many times more than usual holding on costs it now (on a wall).</summary>
+    double Strain => 1;
     /// <summary>One line for the terminal: what it is doing.</summary>
     string Status { get; }
 }
@@ -92,6 +108,8 @@ public abstract record ChassisParams
     public double BlastShare { get; init; } = 1;
     /// <summary>Centre of mass over the middle of the body box [m] (a heavy payload on top raises it).</summary>
     public Vec3 CentreOfMass { get; init; } = Vec3.Zero;
+    /// <summary>The joint in its back, in the body frame (null: a body in one piece).</summary>
+    public virtual Vec3? SpineJoint => null;
     /// <summary>Body middle over the ground when standing [m].</summary>
     public abstract double RideHeight { get; }
     /// <summary>How far down it can go on its legs to work on something low [m].</summary>
@@ -100,6 +118,8 @@ public abstract record ChassisParams
     /// <summary>Quick and careful speed [m/s], quick and careful turn [rad/s].</summary>
     public abstract double TopSpeed { get; }
     public abstract double CarefulSpeed { get; }
+    /// <summary>Fastest on a long even stretch, by itself, when that much is asked for [m/s].</summary>
+    public virtual double RunSpeed => TopSpeed;
     public abstract double TopTurn { get; }
     public abstract double CarefulTurn { get; }
     /// <summary>It can move sideways.</summary>
@@ -126,14 +146,15 @@ public abstract record ChassisParams
     public IReadOnlyList<BodyPart> Fittings { get; init; } = Array.Empty<BodyPart>();
     /// <summary>Its shapes with the feet at <paramref name="feet"/> (body frame; empty: as it stands), then what is
     /// bolted on.</summary>
-    public IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet)
+    /// <param name="spine">How its back is bent.</param>
+    public IEnumerable<BodyPart> Parts(IReadOnlyList<Vec3> feet, SpineBend spine = default)
     {
-        foreach (BodyPart p in OwnParts(feet)) yield return p;
+        foreach (BodyPart p in OwnParts(feet, spine)) yield return p;
         foreach (BodyPart p in Fittings) yield return p;
     }
     /// <summary>Its legs with the feet at <paramref name="feet"/> (body frame; empty: as it stands).</summary>
-    public virtual IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet) => Array.Empty<LegLine>();
-    protected abstract IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet);
+    public virtual IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet, SpineBend spine = default) => Array.Empty<LegLine>();
+    protected abstract IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet, SpineBend spine);
 
     /// <summary>Points of the fittings that bump into things: corners of boxes, both ends of rods.</summary>
     public IEnumerable<Vec3> FittingPoints()

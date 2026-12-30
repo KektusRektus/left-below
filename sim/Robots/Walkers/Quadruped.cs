@@ -21,6 +21,12 @@ public sealed class WalkerInput
     /// <summary>Force the way: the firmware's checks of what is ahead (gaps, steps, drops, footholds) are off and it
     /// pushes on where it is told. It can fall or get stuck doing it.</summary>
     public bool Force;
+    /// <summary>Run, and take the risk: low things in the way are no reason to slow down, only walls and drops are.</summary>
+    public bool Bold;
+    /// <summary>What the unit's own sensors say about the ground ahead (null: it has none, or they are off).</summary>
+    public Firmware.GroundAhead? Ahead;
+    /// <summary>How to hold the back while it stands (null: as the gait has it).</summary>
+    public Locomotion.SpineBend? Spine;
     /// <summary>Stand low, with the hips as near to the feet as in a low gap.</summary>
     public bool Low;
 }
@@ -29,7 +35,7 @@ public sealed class WalkerInput
 /// rough ground and chosen footholds). Trot: the diagonal pairs step in turn (dynamically balanced, smooth and quick,
 /// for even ground). Auto: the gait mixer chooses (and limits the trot) by the speed asked for, the ground ahead and
 /// how steady the body is; <see cref="Quadruped.Gait"/> says which it walks.</summary>
-public enum WalkerGait { Crawl, Trot, Auto }
+public enum WalkerGait { Crawl, Trot, Auto, Gallop }
 
 /// <summary>
 /// A four-legged walker (new, not in the reference). The body is a rigid body with all six degrees of freedom. A leg
@@ -53,8 +59,10 @@ public sealed partial class Quadruped : ILocomotion
     private double _time, _fallT;
     // the body MPC: its last plan of the standing feet's forces, when it was made and for which feet
     private readonly BodyMpc _mpc = new();
+    /// <summary>The same in a gallop: finer in time, as each foot stands only a tenth of a second.</summary>
+    private readonly BodyMpc _run;
     /// <summary>The body MPC (for its statistics).</summary>
-    public BodyMpc Mpc => _mpc;
+    public BodyMpc Mpc => Gait == WalkerGait.Gallop ? _run : _mpc;
     private readonly Vec3[] _mpcForce = new Vec3[4];
     private readonly MpcContact[] _mpcContacts = new MpcContact[4];
     private readonly Vec3[] _fittings;
@@ -68,6 +76,7 @@ public sealed partial class Quadruped : ILocomotion
     public Quadruped(QuadrupedParams p, ITerrain terrain, IFootholds footholds, Vec2 spawn, double yaw = 0)
     {
         Params = p;
+        _run = new BodyMpc { Horizon = 8, Step = 0.025, WeightForce = p.GallopEven, WeightAttitude = new Vec3(p.GallopLevel.X, p.GallopLevel.Y, 400), WeightRate = new Vec3(0.3, p.GallopLevel.Z, 0.3), WeightPosition = new Vec3(0, 0, p.GallopHeight), WeightVelocity = new Vec3(p.GallopHold, p.GallopHold, 3) };
         _terrain = terrain;
         _props = terrain as IPropSupport;
         Footholds = footholds;
@@ -89,6 +98,7 @@ public sealed partial class Quadruped : ILocomotion
             new QuadrupedLeg { Hip = new(h.X, h.Y, h.Z) }, new QuadrupedLeg { Hip = new(h.X, -h.Y, h.Z) },
             new QuadrupedLeg { Hip = new(-h.X, h.Y, h.Z) }, new QuadrupedLeg { Hip = new(-h.X, -h.Y, h.Z) },
         };
+        _hipsHome = Array.ConvertAll(Legs, l => l.Hip);
         Reset(spawn, yaw);
     }
 
@@ -104,9 +114,9 @@ public sealed partial class Quadruped : ILocomotion
         }
     }
     (Vec3 Velocity, double Sigma)? ILocomotion.MeasureVelocity(Rng rng) => null; // its feet tell
-    double ILocomotion.StepLoudness => Gait == WalkerGait.Trot ? 1.0 : 0.25;
+    double ILocomotion.StepLoudness => Gait switch { WalkerGait.Gallop => 1.6, WalkerGait.Trot => 1.0, _ => 0.25 };
     bool ILocomotion.Resting => false;
-    string ILocomotion.Status => Passing switch
+    string ILocomotion.Status => Setting ? "setting its feet" : Leaping ? "leaping" : Clambering ? "climbing up" : Passing switch
     {
         PassageState.Aligning => "lining up with a gap",
         PassageState.Tucking => "tucking in",
@@ -173,6 +183,7 @@ public sealed partial class Quadruped : ILocomotion
     public void Reset(Vec2 spawn, double yaw, double? below = null)
     {
         double z0 = _terrain.TopAt(spawn.X, spawn.Y, below);
+        ResetSpine();
         Attitude = Quat.FromAxisAngle(Vec3.UnitZ, yaw);
         Position = new Vec3(spawn.X, spawn.Y, z0 + Params.StandHeight - Params.Hip.Z);
         Velocity = AngularVelocity = Vec3.Zero;
@@ -182,6 +193,7 @@ public sealed partial class Quadruped : ILocomotion
             Vec3 hw = Position + r * (l.Hip + new Vec3(0, l.Side * Params.Splay, 0));
             l.Foot = new Vec3(hw.X, hw.Y, _terrain.TopAt(hw.X, hw.Y, below));
             l.Phase = LegPhase.Stance;
+            l.Bend = l.Front || Params.KneesBack ? -1 : 1;
             l.Force = Vec3.Zero;
             l.Load = 1;
             l.Unloading = false;
@@ -232,7 +244,9 @@ public sealed partial class Quadruped : ILocomotion
 
     public void Step()
     {
+        if (Fallen || Trapped) (_climb, _leap) = (null, LeapStage.None);
         if (Fallen && !Trapped) Righting();
+        else if (!Trapped && (Clambering || Leaping || ClimbBegins())) { if (Leaping) LeapOn(); else Climb(); }
         else if (!Trapped) Walk();
         Physics();
         _time += Dt;
@@ -243,6 +257,7 @@ public sealed partial class Quadruped : ILocomotion
     private void Physics()
     {
         QuadrupedParams P = Params;
+        BendSpine();
         Mat3 R = Mat3.FromQuat(Attitude);
         Vec3 wWorld = R * AngularVelocity;
         BodyTarget(out Vec3 target, out Quat qt);
@@ -254,18 +269,18 @@ public sealed partial class Quadruped : ILocomotion
         Quat qe = qt * new Quat(Attitude.W, -Attitude.X, -Attitude.Y, -Attitude.Z);
         Vec3 err = new Vec3(qe.X, qe.Y, qe.Z) * (qe.W < 0 ? -2 : 2);
         err = new Vec3(err.X, err.Y, err.Z * 0.3);
-        Vec3 tauAtt = (err * P.AttitudeStiff - wWorld * P.AttitudeDamp) * (Gait == WalkerGait.Trot ? 1 : P.CrawlAttitude);
+        Vec3 tauAtt = (err * P.AttitudeStiff - wWorld * P.AttitudeDamp) * (Dynamic ? 1 : P.CrawlAttitude);
         double rr = 0;
         foreach (QuadrupedLeg l in Legs) if (l.Phase == LegPhase.Stance) { Vec3 rv = l.Foot - Position; rr += l.Load * Vec3.Dot(rv, rv); }
         foreach (QuadrupedLeg l in Legs)
             l.Load = l.Phase != LegPhase.Stance ? 0
-                : MathUtil.Clamp(l.Load + (l.Unloading ? -Dt : Dt) / (Gait == WalkerGait.Trot ? P.TrotDouble : LoadTime), 0, 1);
+                : MathUtil.Clamp(l.Load + (l.Unloading ? -Dt : Dt) / LoadRamp, 0, 1);
         Vec3 force = new(0, 0, -P.BodyMass * G), torque = Vec3.Zero;
         bool active = !Fallen && !Trapped;
         // how fast the target moves (the MPC tracks the motion, not just the spot)
         _vTarget += ((target - _lastTarget) * (1 / Dt) - _vTarget) * (Dt / 0.05);
         _lastTarget = target;
-        if (Gait == WalkerGait.Trot && !_rearing)
+        if (Dynamic && !_rearing)
         {
             // (the spot it steers for is kept near the body, so it moves along with one that is running away: the plan
             // holds the speed that was asked for instead)
@@ -278,7 +293,13 @@ public sealed partial class Quadruped : ILocomotion
         // the MPC carries the trot (a dynamic gait: two feet down, the body falling between them); the crawl is
         // quasi-static and its lean expects each foot to carry its geometric share, which the springs give and the
         // MPC (free to load any foot) does not
-        _mpcOk = active && P.UseMpc && Gait == WalkerGait.Trot && !_rearing && PlanForces(R, wWorld, target, qt);
+        _mpcOk = active && (Clambering || Leaping ? ClimbForces(wWorld, target, qt) : P.UseMpc && Dynamic && !_rearing && PlanForces(R, wWorld, target, qt));
+        foreach (QuadrupedLeg l in Legs)
+        {
+            // (a leg changes its knee over only while it is in the air)
+            double bend = l.Front || P.KneesBack && !Narrow ? -1 : 1;
+            if (l.Phase != LegPhase.Stance) l.Bend += MathUtil.Clamp(bend - l.Bend, -2 * Dt / 0.1, 2 * Dt / 0.1);
+        }
         double[] share = WeightShares(new Vec2(Position.X, Position.Y));
         for (int li = 0; li < 4; li++)
         {
@@ -286,7 +307,7 @@ public sealed partial class Quadruped : ILocomotion
             l.Force = Vec3.Zero;
             l.Slipping = l.OutOfReach = l.Touching = false;
             Vec3 arm = R * l.Hip, hip = Position + arm;
-            Vec3 vHip = Velocity + Vec3.Cross(wWorld, arm);
+            Vec3 vHip = Velocity + Vec3.Cross(wWorld, arm) + R * l.HipRate;
             if (l.Phase == LegPhase.Stance)
             {
                 FollowProp(l);
@@ -319,7 +340,7 @@ public sealed partial class Quadruped : ILocomotion
                 if (!LegKinematics.InLimits(P, rs, l.Side))
                 {
                     Vec3 rc = LegKinematics.Clamp(P, rs, l.Side);
-                    if ((rc - rs).Length > 0.05)
+                    if ((rc - rs).Length > 0.05 && !Clambering && !Leaping)
                     {
                         l.Replacing = false;
                         LetGo(l, rs);
@@ -330,7 +351,7 @@ public sealed partial class Quadruped : ILocomotion
             }
             if (l.Phase == LegPhase.Free) FreeLeg(l, R, hip, vHip, ref force, ref torque);
             // the knee bumps into things too
-            Vec3 knee = hip + R * LegKinematics.Knee(P, R.TransposeMultiply(l.Foot - hip), l.Side, l.Front);
+            Vec3 knee = hip + R * LegKinematics.Knee(P, R.TransposeMultiply(l.Foot - hip), l.Side, l.Bend);
             // (getting up, the legs are folded about in odd ways; their knees are left out)
             if (!Fallen) Bump(knee, Velocity + Vec3.Cross(wWorld, knee - Position), ref force, ref torque, floor: true);
         }
@@ -338,7 +359,7 @@ public sealed partial class Quadruped : ILocomotion
         Vec3 s = P.BodySize * 0.5;
         for (int c = 0; c < 8; c++)
         {
-            Vec3 arm = R * new Vec3((c & 1) == 0 ? s.X : -s.X, (c & 2) == 0 ? s.Y : -s.Y, (c & 4) == 0 ? s.Z : -s.Z);
+            Vec3 arm = R * Bent(new Vec3((c & 1) == 0 ? s.X : -s.X, (c & 2) == 0 ? s.Y : -s.Y, (c & 4) == 0 ? s.Z : -s.Z));
             Vec3 p = Position + arm;
             double pen = _terrain.Height(p.X, p.Y) - p.Z;
             if (pen <= 0) continue;
@@ -351,7 +372,7 @@ public sealed partial class Quadruped : ILocomotion
         // the ridge on top against the ground too
         for (int k = -1; k <= 1; k++)
         {
-            Vec3 arm = R * new Vec3(k * s.X, 0, s.Z + P.ShellRidge);
+            Vec3 arm = R * Bent(new Vec3(k * s.X, 0, s.Z + P.ShellRidge));
             Vec3 p = Position + arm;
             double pen = _terrain.Height(p.X, p.Y) - p.Z;
             if (pen <= 0) continue;
@@ -362,18 +383,18 @@ public sealed partial class Quadruped : ILocomotion
         // ... and against fixed things and loose objects: points over its whole surface
         for (int k = 0; k < ShellPoints.Length; k++)
         {
-            Vec3 arm = R * new Vec3(ShellPoints[k].X * s.X, ShellPoints[k].Y * s.Y, ShellPoints[k].Z * s.Z);
+            Vec3 arm = R * Bent(new Vec3(ShellPoints[k].X * s.X, ShellPoints[k].Y * s.Y, ShellPoints[k].Z * s.Z));
             Bump(Position + arm, Velocity + Vec3.Cross(wWorld, arm), ref force, ref torque);
         }
         foreach (Vec3 f in _fittings)
         {
-            Vec3 arm = R * f;
+            Vec3 arm = R * Bent(f);
             Bump(Position + arm, Velocity + Vec3.Cross(wWorld, arm), ref force, ref torque);
         }
         // integrate (semi-implicit Euler; Euler's equations in the body frame)
         Velocity += force * (Dt / P.BodyMass);
         Position += Velocity * Dt;
-        Vec3 tb = R.TransposeMultiply(torque), w = AngularVelocity, I = _inertia;
+        Vec3 tb = R.TransposeMultiply(torque) + SpineKick, w = AngularVelocity, I = _inertia;
         Vec3 Iw = new(I.X * w.X, I.Y * w.Y, I.Z * w.Z), gyro = Vec3.Cross(w, Iw);
         w += new Vec3((tb.X - gyro.X) / I.X, (tb.Y - gyro.Y) / I.Y, (tb.Z - gyro.Z) / I.Z) * Dt;
         // the explicit gyroscopic term blows up past this; a tumbling 1.5 kg box never spins faster anyway
@@ -430,7 +451,7 @@ public sealed partial class Quadruped : ILocomotion
         if (f.Length > P.Strength) f *= P.Strength / f.Length;
         // (a foot or two found again under a body that lies on its belly: they wait for the others, one alone would
         // only throw it over)
-        if (active && Gait != WalkerGait.Trot && !_rearing && Standing < 3)
+        if (active && !Dynamic && !_rearing && !Clambering && !Leaping && Standing < 3)
         {
             double most = 0.3 * P.BodyMass * G;
             if (f.Length > most) f *= most / f.Length;
@@ -482,7 +503,9 @@ public sealed partial class Quadruped : ILocomotion
         int feet = 0;
         for (int i = 0; i < 4; i++) if (Legs[i].Phase == LegPhase.Stance) feet |= 1 << i;
         if (feet == 0) return false;
-        if (feet == _mpcFeet && _time - _mpcT < P.MpcPeriod - 1e-9) return _mpcOk;
+        bool run = Gait == WalkerGait.Gallop;
+        BodyMpc mpc = run ? _run : _mpc;
+        if (feet == _mpcFeet && _time - _mpcT < (run ? 0.5 : 1) * P.MpcPeriod - 1e-9) return _mpcOk;
         _mpcFeet = feet;
         double since = _time - _mpcT;
         _mpcT = _time;
@@ -490,21 +513,31 @@ public sealed partial class Quadruped : ILocomotion
         {
             QuadrupedLeg l = Legs[i];
             ref MpcContact c = ref _mpcContacts[i];
-            if (c.FMax is null || c.FMax.Length != _mpc.Horizon) c.FMax = new double[_mpc.Horizon];
+            if (c.FMax is null || c.FMax.Length != mpc.Horizon) c.FMax = new double[mpc.Horizon];
+            c.On = run ? c.On is { } o && o.Length == mpc.Horizon ? o : new Vec3[mpc.Horizon] : null;
             c.Foot = l.Phase == LegPhase.Swing ? l.SwingTo : l.Foot;
             c.Normal = l.Phase == LegPhase.Swing ? l.SwingFace ?? GroundNormal(l.SwingTo)
                 : l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : GroundNormal(l.Foot));
             c.Mu = 0.6 * P.Friction; // a pyramid: along its diagonal it allows √2 times this, still inside the cone
             bool reach = (l.Foot - (Position + r * l.Hip)).Length <= 1.04 * P.MaxReach;
-            for (int k = 0; k < _mpc.Horizon; k++)
-                c.FMax[k] = l.Phase == LegPhase.Stance && !reach ? 0 : P.Strength * PlannedLoad(l, k * _mpc.Step);
+            for (int k = 0; k < mpc.Horizon; k++)
+            {
+                if (run) (c.FMax[k], c.On![k]) = GallopLoad(i, k * mpc.Step, mpc.Step, reach);
+                else c.FMax[k] = l.Phase == LegPhase.Stance && !reach ? 0 : P.Strength * PlannedLoad(l, k * mpc.Step);
+            }
+        }
+        if (run)
+        {
+            // (the stride keeps its speed nearly by itself; to brake it has to be told so)
+            double over = Dot(new Vec2(Velocity.X, Velocity.Y), new Vec2(Math.Cos(Attitude.Yaw), Math.Sin(Attitude.Yaw))) - _vCmd.X, hold = P.GallopHold + P.GallopStop * MathUtil.Clamp((over - 0.1) / 0.3, 0, 1);
+            mpc.WeightVelocity = new Vec3(hold, hold, 3);
         }
         // the attitude to reach, as a rotation vector from the current one (world frame)
         Quat qe = qt * new Quat(Attitude.W, -Attitude.X, -Attitude.Y, -Attitude.Z);
         Vec3 theta = new Vec3(qe.X, qe.Y, qe.Z) * (qe.W < 0 ? -2 : 2);
         // (a big turn, rearing up say, is made a bit at a time: the plan is linear about the current attitude)
         if (theta.Length > 0.3) theta *= 0.3 / theta.Length;
-        return _mpc.Solve(P.BodyMass, _inertia, r, Position, Velocity, wWorld, target, _vTarget, theta, new Vec3(0, 0, _wTarget), _mpcContacts, _mpcForce, since);
+        return mpc.Solve(P.BodyMass, _inertia, r, Position, Velocity, wWorld, target, _vTarget, theta, new Vec3(0, 0, _wTarget), _mpcContacts, _mpcForce, since);
     }
 
     /// <summary>A free leg drives its foot toward its command (at <see cref="QuadrupedParams.FreeSpeed"/>); where
@@ -703,6 +736,6 @@ public sealed partial class Quadruped : ILocomotion
         QuadrupedLeg l = Legs[leg];
         Mat3 R = Mat3.FromQuat(Attitude);
         Vec3 hip = Position + R * l.Hip;
-        return hip + R * LegKinematics.Knee(Params, R.TransposeMultiply(l.Foot - hip), l.Side, l.Front);
+        return hip + R * LegKinematics.Knee(Params, R.TransposeMultiply(l.Foot - hip), l.Side, l.Bend);
     }
 }

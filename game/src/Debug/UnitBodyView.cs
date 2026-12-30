@@ -18,6 +18,8 @@ public partial class UnitBodyView : Node3D
     private readonly ChassisModel? _model;
     private readonly ModelNodes? _nodes;
     private readonly Node3D _body = new() { Name = "Body" };
+    /// <summary>What sits behind the joint in the back hangs on this, which goes with the rear half.</summary>
+    private readonly Node3D _rear = new() { Name = "Rear" };
     private readonly StandardMaterial3D _footMaterial = new() { AlbedoColor = new Color(0.1f, 0.1f, 0.11f), Roughness = 0.9f };
     private readonly StandardMaterial3D[] _propMaterials = new StandardMaterial3D[4];
     private double _time;
@@ -100,10 +102,12 @@ public partial class UnitBodyView : Node3D
 
     private void BuildWalker(WalkerRobot w)
     {
+        _body.AddChild(_rear);
+        Node3D On(double x) => w.Params.Chassis.SpineJoint is { } j && x < j.X ? _rear : _body;
         foreach (MountedPart m in MountedPart.On(w))
         {
             Node3D n = PartLook.Solid(m.Model, m.At, m.Turn);
-            _body.AddChild(n);
+            On(m.At.X).AddChild(n);
             _mounted.Add((n, m));
         }
         if (w.Gun is { } gun)
@@ -121,19 +125,19 @@ public partial class UnitBodyView : Node3D
         }
         if (w.Turret is not null) _body.AddChild(_turret = new TurretLook { Position = SimConvert.ToGodot(TurretModel.Mount(w.Params.Chassis.BodySize)) });
         if (w.Lidar is not null)
-            _body.AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight)) });
+            On(w.Params.Lidar.Position.X).AddChild(_lidar = new LidarLook { Position = SimConvert.ToGodot(w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight)) });
         if (w.Lidar is not null && w.Params.Chassis.Fittings.Count == 0 && LidarModel.Post(w.Params) is { } post)
         {
             var mast = new MeshInstance3D { Mesh = PartMesh(post), MaterialOverride = ModelNodes.Paint(Paints.Limb) };
             PlacePart(mast, post);
-            _body.AddChild(mast);
+            On(post.A.X).AddChild(mast);
         }
         foreach (BodyPart part in w.Params.Chassis.Fittings)
         {
             if (PartModel.Draws(part.Of)) continue;
             var m = new MeshInstance3D { Mesh = PartMesh(part), MaterialOverride = ModelNodes.Paint(part.Shape == PartShape.Box ? Paints.Shell : Paints.Limb) };
             PlacePart(m, part);
-            _body.AddChild(m);
+            On(part.A.X).AddChild(m);
             if (part.Shape == PartShape.Box && LeftBelow.Sim.Robots.Payloads.Gimbal.Tilts(part.Of)) _tilting.Add(m);
         }
     }
@@ -180,6 +184,11 @@ public partial class UnitBodyView : Node3D
         if (w.Armed && w.Limp is null && w.Lidar is { Params.On: true }) _lidar?.Turn(_time);
         if (_turret is not null && w.Turret is { } tu) _turret.Point(tu.Bearing, tu.Elevation);
         _body.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(w.Attitude)), SimConvert.ToGodot(w.Position));
+        if (w.Params.Chassis.SpineJoint is { } joint)
+        {
+            Mat3 bend = w.Drive.Spine.Turned;
+            _rear.Transform = new Transform3D(SimConvert.ToGodot(bend), SimConvert.ToGodot(joint - bend * joint));
+        }
         foreach (var (n, m) in _mounted) n.Visible = m.StillOn(w);
         if (w.Tilt != _tilt)
         {

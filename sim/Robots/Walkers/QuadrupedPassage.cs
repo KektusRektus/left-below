@@ -44,7 +44,11 @@ public sealed partial class Quadruped
     /// <summary>Feet drawn in: the stance is as narrow as the body.</summary>
     private bool Narrow => Passing is PassageState.Tucking or PassageState.Through;
     /// <summary>A swinging foot rises no higher than the crouched leg can fold.</summary>
-    private double StepUp => Math.Min(Params.StepHeight, Math.Max(0.02, _stand - Params.MinReach - 0.008));
+    private double StepUp => Math.Min(Params.StepHeight + _brace, Math.Max(0.02, _stand - Params.MinReach - 0.008));
+    /// <summary>So much higher it steps now for what it has seen ahead [m].</summary>
+    private double _brace;
+    /// <summary>How much of a lump its sensors have seen where it steps next, 0..1.</summary>
+    private double Seen => Input.Ahead is { } a ? MathUtil.Clamp((a.Lump - 0.02) / 0.05, 0, 1) : 0;
 
     private void ResetPassage()
     {
@@ -57,6 +61,20 @@ public sealed partial class Quadruped
         _passT = _time;
         _tightT = -1;
         _aside = 0;
+        _gapNear = _noGapT = double.NegativeInfinity;
+    }
+
+    /// <summary>How much higher than usual it stands [m].</summary>
+    public double Raised
+    {
+        get => Math.Max(0, _stand - Params.StandHeight);
+        set
+        {
+            double up = value - Raised;
+            _stand += up;
+            Position += new Vec3(0, 0, up);
+            _lastTarget += new Vec3(0, 0, up);
+        }
     }
 
     private double GroundUnder()
@@ -73,7 +91,8 @@ public sealed partial class Quadruped
         QuadrupedParams P = Params;
         double tuckSplay = P.PassSplay, rate = 0.08 * Dt;
         double wantSplay = Narrow ? tuckSplay : P.Splay;
-        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : Input.Low ? P.PassCrouch : P.StandHeight + P.RoughStand * (Climbing ? 1.25 : Roughness);
+        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : Input.Low ? P.PassCrouch : P.StandHeight + P.RoughStand * (Climbing ? 1.25 : Math.Max(Roughness, Seen));
+        _brace += ((Narrow ? 0 : 0.03 * Seen) - _brace) * Math.Min(1, Dt / 0.1);
         _splay += MathUtil.Clamp(wantSplay - _splay, -rate, rate);
         _stand += MathUtil.Clamp(wantStand - _stand, -rate, rate);
         if (!P.Squeeze || _rearing || Input.SitUp || Input.Force) { Passing = PassageState.Clear; _aside = 0; return false; }
@@ -95,6 +114,8 @@ public sealed partial class Quadruped
                 bool own = Input.Velocity.Y == 0;
                 _aside = own ? Sidestep(dir, normalWidth / 2, heights[0], look, 0, MaxAside, out _asideNear) : 0;
                 Passage? g = _aside != 0 ? null : _finder!.Find(at, GroundUnder(), dir, _wide, P.PassMargin, normalWidth, heights, look);
+                // (that gap was none: over it, not through)
+                if (g is not null && _time < _noGapT) { g = null; _climbT = _time; }
                 if (g is { Fits: false })
                 {
                     // no way past it: slowly over it, if it is no higher than a careful foot gets, or a long way round
@@ -135,6 +156,15 @@ public sealed partial class Quadruped
         double err = Math.Atan2(Math.Sin(axisYaw - _targetYaw), Math.Cos(axisYaw - _targetYaw));
         double lat = Dot(_targetXY - _gap.Mouth, left), along = Dot(_targetXY - _gap.Mouth, axis);
         double vMax = P.MaxSpeed, va = 0;
+        // no further into it for a long while: among rubble that was no way through
+        if (Passing == PassageState.Aligning && _gapState == PassageState.Clear || along > _gapNear + 0.02 || !forward || _gapState != Passing) (_gapNear, _gapT) = (along, _time);
+        _gapState = Passing;
+        if (_time - _gapT > GapPatience)
+        {
+            _noGapT = _time + 5;
+            Passing = _gapState = PassageState.Clear;
+            return false;
+        }
         if (Passing == PassageState.Aligning)
         {
             if (!forward) { Passing = PassageState.Clear; return false; }
@@ -194,6 +224,10 @@ public sealed partial class Quadruped
     }
 
     private bool _wedged;
+    /// <summary>How long it tries without getting any further [s].</summary>
+    private const double GapPatience = 6;
+    private double _gapNear, _gapT, _noGapT;
+    private PassageState _gapState;
     private double _climbT, _turnT;
     /// <summary>On its way over something too high for a trot: in the crawl, stood up tall.</summary>
     public bool Climbing => _time - _climbT < 1.2;

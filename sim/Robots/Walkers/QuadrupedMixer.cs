@@ -75,7 +75,7 @@ public sealed partial class Quadruped
 
     /// <summary>The share (0..1) of the trot's extra speed over the crawl's it may use now: all of it on good ground,
     /// less and less as the mix falls toward the crawl.</summary>
-    private double MixedTrotShare => Input.Gait == WalkerGait.Auto
+    private double MixedTrotShare => Input.Bold ? 1 : Input.Gait == WalkerGait.Auto
         ? MathUtil.Clamp((_mix - MixToCrawl) / (MixToTrot - MixToCrawl), 0, 1) * (1 - 0.45 * Roughness) : 1;
 
     /// <summary>How broken the ground is that it trots over, 0 (level) to 1 (as rough as a trot takes).</summary>
@@ -112,7 +112,7 @@ public sealed partial class Quadruped
                 if (Footholds.Choose(at, from) is not Vec3 h || Math.Abs(h.Z - from.Z) > P.TrotClimb)
                 {
                     // (a heap's worst lumps matter when it gets to them; a whole floor higher or lower, from afar)
-                    if (++missing * 0.05 > (d - missing * 0.05 < look - LumpLater ? MostMissing : WholeStep)) return 0;
+                    if (++missing * 0.05 > (d - missing * 0.05 < look - LumpLater && !Input.Bold ? MostMissing : WholeStep)) return 0;
                     worst = Math.Max(worst, 0.6);
                     continue;
                 }

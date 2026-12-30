@@ -21,6 +21,9 @@ public sealed record QuadrupedParams : ChassisParams
     public Vec3 Hip { get; init; } = new(0.12, 0.08, -0.03);
     /// <summary>Length of each of the two leg segments [m].</summary>
     public double Segment { get; init; } = 0.13;
+    /// <summary>The knees of all four legs point back (they catch less on what lies under the belly); off: those of the hind
+    /// ones forward, toward the front ones.</summary>
+    public bool KneesBack { get; init; } = true;
     /// <summary>Hip to foot with the knee at its straightest (152°) and most bent (30°) [m].</summary>
     public double MaxReach => 2 * Segment * 0.97;
     public double MinReach => 0.067;
@@ -41,6 +44,18 @@ public sealed record QuadrupedParams : ChassisParams
     public double TrotPlacement { get; init; } = 0.12;
     /// <summary>Standing height of the hips above the feet [m].</summary>
     public double StandHeight { get; init; } = 0.18;
+    /// <summary>The highest block it tries to climb up on [m], how near it goes to it first (the middle of the body from its
+    /// face) [m], and the moves it does it with, for a few heights.</summary>
+    public double MostRise { get; init; } = 0.38;
+    public double ClimbFrom { get; init; } = 0.21;
+    /// <summary>Leaping up: the highest block [m], from how far (the middle of the body from its face) [m], how fast the leg
+    /// drives can stretch a leg [m/s], and the hips over the feet in the crouch and as they leave the ground [m].</summary>
+    public double MostLeap { get; init; } = 0.42;
+    public double LeapFrom { get; init; } = 0.55;
+    public double LegQuick { get; init; } = 3.2;
+    public double LeapCrouch { get; init; } = 0.085;
+    public double LeapStretch { get; init; } = 0.21;
+    public IReadOnlyList<ClimbMoves> Climbs { get; init; } = ClimbMoves.Learned;
 
     /// <summary>Trotting, the standing feet's forces come from a convex MPC of the body (planned over a short
     /// horizon, inside each foot's friction pyramid); off (and in the crawl, rearing up or getting up) they are
@@ -112,10 +127,45 @@ public sealed record QuadrupedParams : ChassisParams
     /// <summary>Trot: fastest walk [m/s].</summary>
     public double TrotMaxSpeed { get; init; } = 0.4;
 
+    /// <summary>Gallop: fastest [m/s], how hard it pulls into a bend, how fast it speeds up and slows down [m/s²], and the
+    /// tightest bend it takes without slowing down [m].</summary>
+    public double GallopSpeed { get; init; } = 3.6;
+    /// <summary>How far the body rocks with every stride of the gallop [rad], and from when in the stride its nose goes up.</summary>
+    public double Rock { get; init; } = 0.08788;
+    public double RockAt { get; init; } = 0;
+    public double GallopTurn { get; init; } = 2.8;
+    public double TurnRadius { get; init; } = 1.0;
+    /// <summary>The highest thing it runs over without slowing down [m], and the highest one when it is told to dare it.</summary>
+    public double GallopRise { get; init; } = 0.035;
+    public double BoldRise { get; init; } = 0.09;
+    public double GallopAccel { get; init; } = 2;
+    public double GallopBrake { get; init; } = 2.5;
+    /// <summary>How much the body leans into its own speeding up, braking and turning (1 = as much as would balance it).</summary>
+    public double Sway { get; init; } = 0.4267;
+    /// <summary>Gallop: one stride [s], the share of it each foot stands, and the foot placement's gain on the speed that is
+    /// too much [s].</summary>
+    public double Stride { get; init; } = 0.1372;
+    public double StrideDuty { get; init; } = 0.5078;
+    /// <summary>Running is a trot up to the first speed and a gallop from the second one [m/s], where the feet of a pair come
+    /// down this share of the stride one after the other.</summary>
+    public double GallopFrom { get; init; } = 1.3;
+    public double GallopAll { get; init; } = 2.0;
+    public double GallopApart { get; init; } = 0.06;
+    /// <summary>Gallop, the body plan's weights: on tilting and nodding and how fast it nods, on the forces (per N², larger
+    /// spreads the push more evenly), on the height and on the speed.</summary>
+    public Vec3 GallopLevel { get; init; } = new(43.1, 81.4, 0.03);
+    public double GallopEven { get; init; } = 3e-4;
+    public double GallopHeight { get; init; } = 67.39;
+    public double GallopHold { get; init; } = 1;
+    /// <summary>So much harder while it is faster than it should be.</summary>
+    public double GallopStop { get; init; } = 10;
+    public double GallopPlacement { get; init; } = 0;
+
     // ---- as an undercarriage
     public override double RideHeight => StandHeight - Hip.Z;
     public override double Kneel => StandHeight - PassCrouch;
     public override double TopSpeed => TrotMaxSpeed;
+    public override double RunSpeed => GallopSpeed;
     public override double CarefulSpeed => MaxSpeed;
     public override double TopTurn => TrotMaxTurn;
     public override double CarefulTurn => MaxTurn;
@@ -124,25 +174,54 @@ public sealed record QuadrupedParams : ChassisParams
     public override ILocomotion Create(ITerrain terrain, Vec2 spawn, double yaw) =>
         new Quadruped(this, terrain, new TerrainFootholds(terrain), spawn, yaw) { Input = { Gait = WalkerGait.Auto } };
 
-    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet)
+    /// <summary>The joint in the back: how far it bends each way [rad] (0: the body is one piece), where it is, before the
+    /// middle or behind it [m], how fast it goes [rad/s], [rad/s²] and how stiff its drive is [1/s].</summary>
+    public double SpineMost { get; init; } = 0.5;
+    public double SpineAtX { get; init; } = -0.02;
+    public double SpineSpeed { get; init; } = 14;
+    public double SpineAcceleration { get; init; } = 900;
+    public double SpineDrive { get; init; } = 90;
+    /// <summary>How much of the body's moment of inertia swings with the rear half.</summary>
+    public double SpineShare { get; init; } = 0.25;
+    /// <summary>In the gallop: how far it folds and stretches with the stride [rad], when in the stride it is half folded and
+    /// folding, and how far it is folded in the middle of that [rad]. In a bend: how much of the curve the back takes.</summary>
+    public double SpineSwing { get; init; } = 0.3075;
+    public double SpineAt { get; init; } = 1;
+    public double SpineSet { get; init; } = 0.2364;
+    public double SpineTurn { get; init; } = 0.2406;
+    /// <summary>How far the halves twist against each other with the stride of the gallop [rad], and when in it.</summary>
+    public double SpineTwist { get; init; } = 0.01375;
+    public double SpineTwistAt { get; init; } = 0.5792;
+    internal Vec3 SpineAt3 => new(SpineAtX, 0, 0);
+    public override Vec3? SpineJoint => SpineMost > 0 ? SpineAt3 : null;
+
+    protected override IEnumerable<BodyPart> OwnParts(IReadOnlyList<Vec3> feet, SpineBend spine)
     {
-        yield return BodyPart.Box(Vec3.Zero, BodySize);
-        foreach (LegLine l in LegLines(feet))
+        if (spine.Straight) yield return BodyPart.Box(Vec3.Zero, BodySize);
+        else
+        {
+            // (the shapes have no turn of their own: the rear half as slices that follow the bend)
+            double x = BodySize.X / 2, front = x - SpineAtX, rear = x + SpineAtX;
+            yield return BodyPart.Box(new Vec3(SpineAtX + front / 2, 0, 0), new Vec3(front, BodySize.Y, BodySize.Z));
+            for (int k = 0; k < 4; k++)
+                yield return BodyPart.Box(spine.Bent(new Vec3(SpineAtX - (k + 0.5) * rear / 4, 0, 0), SpineAt3), new Vec3(rear / 4, BodySize.Y, BodySize.Z));
+        }
+        foreach (LegLine l in LegLines(feet, spine))
         {
             yield return BodyPart.Rod(l.Hip, l.Knee, 0.007);
             yield return BodyPart.Rod(l.Knee, l.Foot, 0.007);
         }
     }
 
-    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet)
+    public override IReadOnlyList<LegLine> LegLines(IReadOnlyList<Vec3> feet, SpineBend spine = default)
     {
         var legs = new LegLine[4];
         for (int i = 0; i < 4; i++)
         {
-            Vec3 hip = new(i < 2 ? Hip.X : -Hip.X, (i & 1) == 0 ? Hip.Y : -Hip.Y, Hip.Z);
+            Vec3 hip = spine.Bent(new(i < 2 ? Hip.X : -Hip.X, (i & 1) == 0 ? Hip.Y : -Hip.Y, Hip.Z), SpineAt3);
             int side = hip.Y >= 0 ? 1 : -1;
             Vec3 foot = i < feet.Count ? feet[i] : hip + new Vec3(0, side * Splay, -StandHeight);
-            Vec3 knee = hip + LegKinematics.Knee(this, foot - hip, side, hip.X > 0);
+            Vec3 knee = hip + LegKinematics.Knee(this, foot - hip, side, hip.X > 0 || KneesBack ? -1 : 1);
             legs[i] = new(hip, knee, foot);
         }
         return legs;

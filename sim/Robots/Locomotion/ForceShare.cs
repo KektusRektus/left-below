@@ -12,7 +12,8 @@ public sealed class ForceShare
 {
     public readonly Vec3[] At, Normal, Force;
     public readonly double[] Max;
-    private readonly double _mu;
+    private double _mu;
+    public double Friction { get => _mu; set => _mu = value; }
     public int Count;
 
     public ForceShare(int capacity, double friction)

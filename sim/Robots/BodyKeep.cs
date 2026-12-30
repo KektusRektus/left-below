@@ -85,7 +85,7 @@ namespace LeftBelow.Sim.Robots.Walkers
             return new BodyState
             {
                 At = Position, Attitude = Attitude, Believed = Estimator.Position, BelievedYaw = Estimator.Attitude.Yaw, Wander = Estimator.Wander, Correction = AppliedCorrection, Resets = ResetCount,
-                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp,
+                Fallen = Fallen || !World.CanRun(this), Limp = Limp is not null || !World.CanRun(this), Folds = Limp is { Folds: true }, Asleep = Limp is { Asleep: true }, Aloft = Airborne && World.CanRun(this), Sits = Input.SitUp, Raised = Drive.Raised,
                 Charge = Battery.Soc, Integrity = Integrity, Armed = Armed, Modules = Modules, StrobeReadyAt = StrobeReadyAt,
                 Decoys = DecoysLeft, Mines = MinesLeft, Charges = ChargesLeft, Flashbangs = FlashbangsLeft, Grenades = GrenadesLeft, Shells = Gun?.Shells ?? 0, Rounds = Turret?.Rounds ?? 0,
                 FlamerSpent = FlamerSpent, UtilitySpent = UtilitySpent, TurretOn = Turret is { On: true }, SirenOn = SirenOn, LauncherReadyAt = LauncherReadyAt, SounderReadyAt = SounderReadyAt,
@@ -99,6 +99,7 @@ namespace LeftBelow.Sim.Robots.Walkers
             Estimator.Reset(s.Believed, Quat.FromAxisAngle(Vec3.UnitZ, s.BelievedYaw), Estimator.GyroBias);
             Estimator.Recall(s.Wander);
             _attPrev = Estimator.Attitude;
+            if (Limp is null) Drive.Raised = s.Raised;
             if (s.Aloft && Limp is null) (Drive as Locomotion.Scout)?.Hover(s.At, s.Attitude.Yaw);
             (ResetCount, AppliedCorrection, Integrity, Armed, StrobeReadyAt) = (s.Resets, s.Correction, s.Integrity, s.Armed, s.StrobeReadyAt);
             Battery.Set(s.Charge);

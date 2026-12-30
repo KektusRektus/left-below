@@ -250,7 +250,8 @@ public sealed class HazardField
         int held = 0;
         for (int i = 0; i < h.Lines.Count; i++) if (Cut?.Invoke(h, i) != true && r.Touches(h.Lines[i].A, h.Lines[i].B, 0.004)) held++;
         if (held == 0) return;
-        double drag = Math.Min(0.25, 0.05 * held);
+        // (legs and wheels push on against it, a drone has nothing to push with)
+        double drag = r.Airborne ? Math.Min(0.25, 0.05 * held) : Math.Min(0.45, 0.12 * held);
         Vec3 dv = new(-r.Velocity.X * drag, -r.Velocity.Y * drag, r.Airborne ? -0.02 : 0);
         Vec3 dw = r.Airborne ? new Vec3((_rng.NextDouble() - 0.5) * 2.4, (_rng.NextDouble() - 0.5) * 2.4, (_rng.NextDouble() - 0.5)) : Vec3.Zero;
         r.Kick(dv, dw);

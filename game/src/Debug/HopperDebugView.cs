@@ -26,11 +26,11 @@ namespace LeftBelow.Game.Debug;
 /// ground), heading marker, the dToF points of the last seconds (placed with the robot's own pose estimate, coloured by
 /// range), and a telemetry line. The robot's radio carries the frames to a base station whose map (built from packets
 /// only, see <see cref="BaseMapView"/>) is drawn too, and whose pose correction goes back to the robot.
-/// Keyboard: WASD / arrows move the way the unit faces, Space hop in place, Q / E turn, Shift gentle, T reset, P pause,
+/// Keyboard: WASD / arrows move the way the unit faces, Space hop in place, Q / E turn, Shift full stride, Ctrl gentle, T reset, P pause,
 /// M slow motion, V dToF points, B base station map (points / surface / both / off). Right click on the floor: hop
 /// there (on-board assist). Not what the player sees.
-/// Walker: W / S forward and back, A / D sideways, Q / E turn, Shift slow (crawl speed), G gait (auto, crawl, trot),
-/// H sit up (looks over things), Space held: rear up against a wall or box, K twice: fire the shotgun.
+/// Walker: W / S forward and back, A / D sideways, Q / E turn, Shift run, Ctrl crawl, both force a step, G gait (auto, crawl, trot),
+/// H sit up (looks over things), Space held: rear up; with W climb, with Shift too leap, K twice: fire the shotgun.
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
@@ -1080,7 +1080,7 @@ public partial class HopperDebugView : Node3D
         float fwd = (Pressed(Key.W, Key.Up) ? 1 : 0) - (Pressed(Key.S, Key.Down) ? 1 : 0);
         float left = (Pressed(Key.A, Key.Left) ? 1 : 0) - (Pressed(Key.D, Key.Right) ? 1 : 0);
         // as with every other unit: forward is where it faces, whichever way the map is turned
-        float scale = (Input.IsKeyPressed(Key.Shift) ? 0.35f : 0.8f) / (fwd != 0 && left != 0 ? Mathf.Sqrt2 : 1);
+        float scale = (Input.IsKeyPressed(Key.Ctrl) ? 0.35f : Input.IsKeyPressed(Key.Shift) ? 1f : 0.8f) / (fwd != 0 && left != 0 ? Mathf.Sqrt2 : 1);
         input.StickWorld = null;
         input.Stick = new Vec2(fwd * scale, left * scale);
         input.Jump = Input.IsKeyPressed(Key.Space);
@@ -1098,7 +1098,7 @@ public partial class HopperDebugView : Node3D
         if (Member.Ride is not null) { if (w.Pilot is { Steering: true } onLift) onLift.Release(); w.Input.Velocity = new Vec2(0, 0); w.Input.TurnRate = 0; return; } // on the lift
         if (w.Laser is { Busy: true }) return; // the sweep turns it; Z stops it
         WalkerInput input = w.Input;
-        input.Force = false;
+        input.Force = input.Bold = false;
         ChassisParams p = w.Params.Chassis;
         if (w.Pilot is not { Steering: true }) { input.Gait = _walkerGait; input.SitUp = _sitUp; }
         if (_world.Time < _spinUntil)
@@ -1147,7 +1147,8 @@ public partial class HopperDebugView : Node3D
         if (!Seated) _keysFree = false;
         else if (!moved) _keysFree = true;
         else if (_keysFree && Heard) TakeOff();
-        bool slow = Input.IsKeyPressed(Key.Shift) || _walkerGait == WalkerGait.Crawl;
+        // Shift: run, whatever low lies in the way; Ctrl: creep; both: on over what it refuses
+        bool run = Input.IsKeyPressed(Key.Shift), creep = Input.IsKeyPressed(Key.Ctrl), slow = creep || !run && _walkerGait == WalkerGait.Crawl;
         double v = slow ? p.CarefulSpeed : p.TopSpeed;
         // what cannot step sideways steers with those keys
         if (!p.Strafes) { turn = System.Math.Clamp(turn + left, -1, 1); left = 0; }
@@ -1160,10 +1161,14 @@ public partial class HopperDebugView : Node3D
             StopExploring();
         }
         double k = fwd != 0 && left != 0 ? 1 / System.Math.Sqrt(2) : 1;
+        if (run && !slow && fwd > 0 && left == 0) v = p.RunSpeed;
         input.Velocity = new Vec2(fwd * v * k, left * v * k);
         input.TurnRate = turn * (slow ? p.CarefulTurn : p.TopTurn);
         input.RearUp = Input.IsKeyPressed(Key.Space);
-        input.Force = Input.IsKeyPressed(Key.Ctrl); // the operator insists
+        input.Bold = run && !creep;
+        input.Force = run && creep; // the operator insists
+        if (input.Bold) input.Gait = WalkerGait.Auto;
+        else if (creep) input.Gait = WalkerGait.Crawl;
     }
 
     private readonly List<MeshInstance3D> _flying = new();

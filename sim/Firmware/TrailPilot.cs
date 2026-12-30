@@ -242,6 +242,49 @@ public sealed class TrailPilot
 
     private enum Leg { Going, There, Stuck }
 
+    /// <summary>A long straight way that it has seen to be even: it runs, those that can. Not when it is told to go gently, and not
+    /// without eyes for the ground.</summary>
+    private bool Dash(Vec2 here, double yaw, double off, double left)
+    {
+        ChassisParams c = _unit.Params.Chassis;
+        bool was = _dashing;
+        _dashing = false;
+        if (c.RunSpeed < 1.5 * c.TopSpeed || (_order?.Pace ?? 1) < 0.9 || _unit.Input.Ahead is not { } seen || Math.Abs(off) > (was ? 0.35 : 0.12)) return false;
+        double way = Math.Max(left, Straight(here, yaw));
+        if (way < (was ? 1 : 2.5) || seen.Seen < (was ? 0.8 : 1.5)) return false;
+        _dashing = true;
+        double v = Math.Min(DashShare * c.RunSpeed, Math.Sqrt(2 * 1.2 * Math.Max(0, way - 0.5)));
+        _pace = Math.Min(Math.Max(v, c.TopSpeed), Math.Max(_pace, 0.5 * c.TopSpeed) + 1.5 * Period);
+        _turning = false;
+        _unit.Input.Gait = WalkerGait.Auto;
+        _unit.Input.TurnRate = Math.Clamp(1.5 * off, -0.6, 0.6);
+        _unit.Input.Velocity = new Vec2(_pace, 0);
+        return true;
+    }
+
+    /// <summary>How far its way goes on straight ahead from here [m].</summary>
+    private double Straight(Vec2 here, double yaw)
+    {
+        var dir = new Vec2(Math.Cos(yaw), Math.Sin(yaw));
+        double way = 0;
+        bool On(Vec2 p)
+        {
+            Vec2 to = p - here;
+            double along = to.X * dir.X + to.Y * dir.Y;
+            if (along < way - 0.1 || Math.Abs(to.Y * dir.X - to.X * dir.Y) > 0.12 + 0.06 * along) return false;
+            way = along;
+            return true;
+        }
+        if (_goal is not { } g || !On(g)) return 0;
+        if (State == PilotState.Order) { foreach (Vec2 p in _way) if (!On(p)) break; }
+        else for (int i = _track.Count - 1; i >= 0 && way < 12; i--) if (!On(_track[i])) break;
+        return way;
+    }
+
+    private bool _dashing;
+    /// <summary>It goes by itself, so not quite all out.</summary>
+    private const double DashShare = 0.8;
+
     private void Aim(Vec2 goal, double time, Vec2 here)
     {
         _goal = goal;
@@ -258,12 +301,15 @@ public sealed class TrailPilot
         // (a corner is passed, only the end is stopped at)
         bool corner = State == PilotState.Order && _order!.Through && _way.Count > 0;
         if (corner && d < Reach + 0.1) return Leg.There;
+        // (at a run it is past a point before it has come quite near)
+        if (_dashing && d < 0.6 && to.X * Math.Cos(yaw) + to.Y * Math.Sin(yaw) < 0) return Leg.There;
         if (d < Reach) { Halt(); return Leg.There; }
         if (d < _best - 0.04) { _best = d; _bestAt = time; }
         if (time - _bestAt > Patience) { Halt(); return Leg.Stuck; }
         double off = Math.IEEERemainder(Math.Atan2(to.Y, to.X) - yaw, 2 * Math.PI), sign = 1;
         if (backwards && Math.Abs(off) > Math.PI / 2) { sign = -1; off = Math.IEEERemainder(off + Math.PI, 2 * Math.PI); }
         ChassisParams c = _unit.Params.Chassis;
+        if (sign > 0 && Dash(here, yaw, off, d)) return Leg.Going;
         // (legs that turn fast between things step on them and fall)
         bool gentle = State == PilotState.Order && _order!.Through && c is QuadrupedParams or HeavyParams;
         double turn = gentle ? Math.Min(0.8 * c.TopTurn, 1.2 * c.CarefulTurn) : 0.8 * c.TopTurn;

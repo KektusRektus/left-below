@@ -12,6 +12,9 @@ public struct MpcContact
     public double Mu;
     /// <summary>Largest push along the normal at each step of the horizon [N]; 0 = not in contact then.</summary>
     public double[] FMax;
+    /// <summary>How far on from <see cref="Foot"/> it stands at each step of the horizon (it steps meanwhile); null =
+    /// it stays there.</summary>
+    public Vec3[]? On;
 }
 
 /// <summary>
@@ -33,7 +36,7 @@ public sealed class BodyMpc
     public Vec3 WeightAttitude { get; init; } = new(60, 60, 400);
     public Vec3 WeightPosition { get; init; } = new(40, 40, 100);
     public Vec3 WeightRate { get; init; } = new(0.3, 0.3, 0.3);
-    public Vec3 WeightVelocity { get; init; } = new(3, 3, 3);
+    public Vec3 WeightVelocity { get; set; } = new(3, 3, 3);
     public double WeightForce { get; init; } = 2e-5;
 
     private const double G = 9.81;
@@ -98,7 +101,7 @@ public sealed class BodyMpc
         for (int vi = 0; vi < nv; vi++)
         {
             int k = varStep[vi];
-            Vec3 arm = contacts[varContact[vi]].Foot - (p0 + v0 * (k * dt));
+            Vec3 arm = contacts[varContact[vi]].Foot + (contacts[varContact[vi]].On?[k] ?? Vec3.Zero) - (p0 + v0 * (k * dt));
             for (int ax = 0; ax < 3; ax++)
             {
                 Vec3 e = ax == 0 ? Vec3.UnitX : ax == 1 ? Vec3.UnitY : Vec3.UnitZ;
@@ -183,7 +186,7 @@ public sealed class BodyMpc
 
         // warm start: the last plan, moved on by the time since it was made; else the weight shared by the feet
         var x = new double[n];
-        int shift = (int)Math.Round(sinceLast / dt);
+        int shift = sinceLast < nStep * dt ? (int)Math.Round(sinceLast / dt) : nStep; // (an old plan, or none: from the start)
         bool warm = _plan.GetLength(0) == nStep && _plan.GetLength(1) == nc && shift < nStep;
         for (int k = 0; k < nStep; k++)
         {

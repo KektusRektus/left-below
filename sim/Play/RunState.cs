@@ -295,6 +295,8 @@ public sealed record BodyState
     /// <summary>A drone in the air; one told to stay down.</summary>
     public bool Aloft { get; init; }
     public bool Sits { get; init; }
+    /// <summary>How much higher than usual it stands, for rough ground [m].</summary>
+    public double Raised { get; init; }
 
     public double Charge { get; init; }
     public double Integrity { get; init; } = 1;

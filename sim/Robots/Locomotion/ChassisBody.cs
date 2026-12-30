@@ -59,6 +59,7 @@ public abstract class ChassisBody : ILocomotion
     public virtual bool HeldBack => false;
     public virtual double StepLoudness => 1;
     public virtual bool Resting => false;
+    public virtual double Strain => 1;
     public abstract string Status { get; }
 
     /// <summary>Carried: it is where the carrier has it.</summary>
@@ -111,8 +112,12 @@ public abstract class ChassisBody : ILocomotion
     protected void Twist(Vec3 tWorld) => _torque += tWorld;
     protected Vec3 PointVelocity(Vec3 at, Vec3 wWorld) => Velocity + Vec3.Cross(wWorld, at - Position);
 
+    /// <summary>It moves its body itself this step (it holds on to something), and no force counts.</summary>
+    protected virtual bool Moves() => false;
+
     public void Step()
     {
+        if (Moves()) { Time += Dt; return; }
         Mat3 r = Mat3.FromQuat(Attitude);
         Vec3 wW = r * AngularVelocity;
         _force = new Vec3(0, 0, -G * Chassis.BodyMass);

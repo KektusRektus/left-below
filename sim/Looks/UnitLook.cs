@@ -68,12 +68,16 @@ public sealed class UnitLook
         var feet = new Vec3[w.Drive.Feet.Count];
         for (int i = 0; i < feet.Length; i++) feet[i] = _attitude.TransposeMultiply(w.Drive.Feet[i].World - w.Position);
         _model!.Pose(feet, ChassisModel.Motion(w, _world.Time), _joints, _turns);
-        foreach (BodyPart p in c.Fittings) if (!PartModel.Draws(p.Of)) _parts.Add((p, p.Shape == PartShape.Box ? Paints.Shell : Paints.Limb, p.Shape == PartShape.Box && Gimbal.Tilts(p.Of)));
+        SpineBend spine = w.Drive.Spine;
+        // (what sits behind the joint in the back goes with the rear half)
+        (Vec3 At, Mat3 Turn) On(Vec3 at, Mat3 turn) => c.SpineJoint is { } j && !spine.Straight && at.X < j.X ? (spine.Bent(at, j), spine.Turned * turn) : (at, turn);
+        foreach (BodyPart p in c.Fittings) if (!PartModel.Draws(p.Of)) _parts.Add((p with { A = On(p.A, Mat3.Identity).At, B = On(p.B, Mat3.Identity).At }, p.Shape == PartShape.Box ? Paints.Shell : Paints.Limb, p.Shape == PartShape.Box && Gimbal.Tilts(p.Of)));
         _tilt = Gimbal.Turn(w.Tilt);
         foreach (MountedPart m in _mounted ??= MountedPart.On(w))
             if (m.StillOn(w))
             {
                 var (at, turn) = m.Placed(w.Tilt);
+                (at, turn) = On(at, turn);
                 _meshes.Add(new(m.Model.Mesh, at, turn));
             }
         if (w.Gun is { } gun) _parts.Add((Barrel(gun.Params), Paints.Tube, true));
@@ -83,7 +87,8 @@ public sealed class UnitLook
             double t = w.Armed && lidar.Params.On ? _world.Time : 0;
             if (c.Fittings.Count == 0 && LidarModel.Post(w.Params) is { } post) _parts.Add((post, Paints.Limb, false));
             Vec3 at = w.Params.Lidar.Position - new Vec3(0, 0, LidarModel.AxisHeight);
-            Mat3 tower = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, LidarModel.Tower(t)));
+            (at, Mat3 seat) = On(at, Mat3.Identity);
+            Mat3 tower = seat * Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, LidarModel.Tower(t)));
             var pivot = new Vec3(0, 0, LidarModel.AxisHeight);
             Mat3 head = Mat3.FromQuat(Quat.FromAxisAngle(LidarModel.Axis, LidarModel.Head(t)));
             _meshes.Add(new(LidarModel.Bodies["tower"], at, tower));

@@ -10,7 +10,11 @@ namespace LeftBelow.Sim.Looks;
 /// <summary>What of an undercarriage moves besides its feet.</summary>
 /// <param name="Left">How far the wheels or the belt of each side have rolled [m].</param>
 /// <param name="Rotor">Angle of the rotors [rad].</param>
-public readonly record struct ChassisMotion(double Left, double Right, double Rotor);
+public readonly record struct ChassisMotion(double Left, double Right, double Rotor)
+{
+    /// <summary>How its back is bent.</summary>
+    public SpineBend Spine { get; init; }
+}
 
 /// <summary>
 /// How the operator's own units are built: simple shapes on joints in the body frame (x ahead, y left, z up), sized after
@@ -21,7 +25,7 @@ public readonly record struct ChassisMotion(double Left, double Right, double Ro
 /// <remarks>The deck stays flat and free: modules stand on it, the head sits in the middle of the front.</remarks>
 public sealed class ChassisModel
 {
-    private enum Moves { Fixed, Thigh, Shank, Foot, Wheel, Belt, Rotor, Upper, Lower, Coil }
+    private enum Moves { Fixed, Thigh, Shank, Foot, Wheel, Belt, Rotor, Upper, Lower, Coil, Rear }
     private readonly record struct Joint(Moves How, Vec3 At, Mat3 Turn, int Index, double Phase);
 
     private readonly List<ModelPart> _parts = new();
@@ -42,8 +46,8 @@ public sealed class ChassisModel
         _chassis = c;
         switch (c)
         {
-            case HeavyParams h: Four(h.BodySize, h.LegLines(Array.Empty<Vec3>()), h.Small.Segment * h.Scale, heavy: true); break;
-            case QuadrupedParams q: Four(q.BodySize, q.LegLines(Array.Empty<Vec3>()), q.Segment, heavy: false); break;
+            case HeavyParams h: Four(h.BodySize, h.LegLines(Array.Empty<Vec3>()), h.Small.Segment * h.Scale, heavy: true, null); break;
+            case QuadrupedParams q: Four(q.BodySize, q.LegLines(Array.Empty<Vec3>()), q.Segment, heavy: false, q.SpineJoint); break;
             case RoverParams { Tracked: true } r: Tracks(r); break;
             case RoverParams r: Rover(r); break;
             case StepperParams { Balancing: true } s: Biped(s); break;
@@ -124,19 +128,78 @@ public sealed class ChassisModel
 
     // ---------------------------------------------------------------- the units
 
-    private void Four(Vec3 size, IReadOnlyList<LegLine> legs, double seg, bool heavy)
+    /// <summary>The small walker's hull: two halves with a joint between them. The rear one is on its own joint, which the
+    /// back bends.</summary>
+    private int SplitHull(Vec3 size, double joint, double u)
+    {
+        double x = size.X / 2, y = size.Y / 2, z = size.Z / 2, gap = 0.016 * u;
+        int rear = Add(Moves.Rear, new Vec3(joint, 0, 0), Mat3.Identity);
+        void Half(int on, double from, double to, bool front)
+        {
+            double mid = (from + to) / 2, l = to - from;
+            Box(on, new Vec3(mid, 0, -0.10 * z), l - 0.010 * u, size.Y - 0.034 * u, 1.62 * z, Dark);
+            Box(on, new Vec3(mid, 0, z - 0.006 * u), l - 0.012 * u, size.Y - 0.016 * u, 0.009 * u, Shell);
+            foreach (int s in Sides)
+            {
+                Box(on, new Vec3(mid, 0.62 * y * s, z - 0.003 * u), l - 0.024 * u, 0.007 * u, 0.006 * u, Frame); // rail
+                Box(on, new Vec3(front ? from + 0.028 * u : to - 0.028 * u, s * (y - 0.009 * u), 0), 0.050 * u, 0.007 * u, 1.50 * z, Shell);
+                Box(on, new Vec3(front ? from + 0.010 * u : to - 0.010 * u, s * (y - 0.0080 * u), 0), 0.008 * u, 0.0075 * u, 1.50 * z, Accent);
+                for (int i = 0; i < 2; i++) Box(on, new Vec3((front ? from + 0.030 * u : to - 0.030 * u) + (front ? 1 : -1) * 0.013 * u * i, s * (y - 0.0080 * u), 0.10 * z), 0.006 * u, 0.0080 * u, 0.75 * z, Dark);
+            }
+        }
+        Half(0, joint + gap, x, true);
+        Half(rear, -x - joint, -gap, false);
+        // the joint: ribs of a bellows, half of them on either side, the drive across it and two rods along the top
+        Drum(0, new Vec3(joint, 0, 0), y - 0.030 * u, 0.0135 * u, Steel);
+        Drum(0, new Vec3(joint, 0, 0), y - 0.024 * u, 0.0085 * u, Accent);
+        foreach (int s in Sides)
+        {
+            Rod(rear, new Vec3(-0.030 * u, s * 0.30 * y, 0.72 * z), new Vec3(0.014 * u, s * 0.30 * y, 0.80 * z), 0.0028 * u, Steel);
+            Rod(0, new Vec3(joint + 0.004 * u, s * 0.30 * y, 0.80 * z), new Vec3(joint + 0.034 * u, s * 0.30 * y, 0.74 * z), 0.0046 * u, Dark);
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            double d = (0.004 + 0.007 * i) * u, k = 0.80 - 0.05 * i;
+            Box(0, new Vec3(joint + d, 0, -0.06 * z), 0.0035 * u, size.Y * k, 1.50 * z * k, Rubber);
+            Box(rear, new Vec3(-d, 0, -0.06 * z), 0.0035 * u, size.Y * k, 1.50 * z * k, Rubber);
+        }
+        // the nose and its lamps, the tail with fins, handle and status light
+        foreach (int s in Sides)
+        {
+            Rod(0, new Vec3(x - 0.020 * u, s * (y - 0.024 * u), 0.10 * z), new Vec3(x - 0.001 * u, s * (y - 0.024 * u), 0.10 * z), 0.012 * u, Frame);
+            Rod(0, new Vec3(x - 0.004 * u, s * (y - 0.024 * u), 0.10 * z), new Vec3(x + 0.0005 * u, s * (y - 0.024 * u), 0.10 * z), 0.009 * u, Bright);
+            Rod(rear, new Vec3(-x - joint + 0.014 * u, 0.45 * y * s, 0.62 * z), new Vec3(-x - joint - 0.012 * u, 0.45 * y * s, 0.62 * z), 0.0035 * u, Steel);
+        }
+        double tail = -x - joint;
+        Rod(rear, new Vec3(tail - 0.012 * u, -0.45 * y, 0.62 * z), new Vec3(tail - 0.012 * u, 0.45 * y, 0.62 * z), 0.0045 * u, Accent);
+        int nose = Fixed(new Vec3(x - 0.014 * u, 0, -0.35 * z), 0, 0.42, 0), brow = Fixed(new Vec3(x - 0.016 * u, 0, 0.62 * z), 0, -0.62, 0);
+        Box(nose, Vec3.Zero, 0.008 * u, size.Y - 0.050 * u, 1.05 * z, Shell);
+        Box(brow, Vec3.Zero, 0.008 * u, size.Y - 0.022 * u, 0.60 * z, Shell);
+        for (int i = -3; i <= 3; i++) Box(rear, new Vec3(tail + 0.008 * u, 0.24 * y * i, -0.20 * z), 0.014 * u, 0.0035 * u, 1.15 * z, Frame);
+        Rod(rear, new Vec3(tail + 0.012 * u, -0.80 * y, 0.2 * z), new Vec3(tail + 0.012 * u, -0.80 * y, z + 0.055 * u), 0.0018 * u, Dark);
+        Rod(rear, new Vec3(tail + 0.012 * u, -0.80 * y, 0.2 * z), new Vec3(tail + 0.012 * u, -0.80 * y, z + 0.008 * u), 0.004 * u, Frame);
+        _parts.Add(new(rear, BodyPart.Rod(new Vec3(tail + 0.010 * u, 0.80 * y, 0.55 * z), new Vec3(tail - 0.001 * u, 0.80 * y, 0.55 * z), 0.004 * u), Green) { Lamp = true });
+        Box(0, new Vec3(joint + 0.045 * u, 0, -0.93 * z), 0.066 * u, 0.56 * size.Y, 0.14 * z, Frame); // battery
+        return rear;
+    }
+
+    private void Four(Vec3 size, IReadOnlyList<LegLine> legs, double seg, bool heavy, Vec3? spine)
     {
         double u = seg / 0.13, k = heavy ? 1.15 * u : u;
-        Hull(Vec3.Zero, size, size.X - 0.125 * u, u);
+        int rear = 0;
+        if (spine is { } back) rear = SplitHull(size, back.X, u);
+        else Hull(Vec3.Zero, size, size.X - 0.125 * u, u);
         for (int i = 0; i < legs.Count; i++)
         {
-            Vec3 hip = legs[i].Hip;
-            int e = hip.X > 0 ? 1 : -1, o = hip.Y > 0 ? 1 : -1, of = i + 1;
+            // (the hind hips are on the rear half)
+            int on = legs[i].Hip.X > 0 ? 0 : rear;
+            Vec3 hip = legs[i].Hip - (on > 0 ? spine!.Value : Vec3.Zero);
+            int e = legs[i].Hip.X > 0 ? 1 : -1, o = hip.Y > 0 ? 1 : -1, of = i + 1;
             // the motor that swings the leg out lies along the body, the other two sit on the thigh
-            Rod(0, hip + new Vec3(-0.020 * u * e, 0, 0), hip + new Vec3(0.016 * u * e, 0, 0), 0.0185 * u, Dark);
-            Rod(0, hip + new Vec3(0.016 * u * e, 0, 0), hip + new Vec3(0.021 * u * e, 0, 0), 0.013 * u, Steel);
-            Rod(0, hip + new Vec3(0.021 * u * e, 0, 0), hip + new Vec3(0.0225 * u * e, 0, 0), 0.005 * u, Accent);
-            Box(0, hip + new Vec3(-0.012 * u * e, -0.012 * u * o, 0.016 * u), 0.026 * u, 0.030 * u, 0.022 * u, Shell);
+            Rod(on, hip + new Vec3(-0.020 * u * e, 0, 0), hip + new Vec3(0.016 * u * e, 0, 0), 0.0185 * u, Dark);
+            Rod(on, hip + new Vec3(0.016 * u * e, 0, 0), hip + new Vec3(0.021 * u * e, 0, 0), 0.013 * u, Steel);
+            Rod(on, hip + new Vec3(0.021 * u * e, 0, 0), hip + new Vec3(0.0225 * u * e, 0, 0), 0.005 * u, Accent);
+            Box(on, hip + new Vec3(-0.012 * u * e, -0.012 * u * o, 0.016 * u), 0.026 * u, 0.030 * u, 0.022 * u, Shell);
             var (thigh, shank) = Limb(i);
             Drum(thigh, Vec3.Zero, 0.013 * k, 0.0205 * k, Dark);
             Drum(thigh, Vec3.Zero, 0.0155 * k, 0.0135 * k, Steel);
@@ -149,7 +212,7 @@ public sealed class ChassisModel
             Box(shank, new Vec3(0.24 * seg, 0, 0.001 * k), 0.40 * seg, 0.0095 * k, 0.0150 * k, Pale, of);
             Rod(shank, new Vec3(0.10 * seg, 0, 0), new Vec3(seg - 0.012 * k, 0, 0), 0.0056 * k, Pale, of);
             Drum(shank, new Vec3(0.47 * seg, 0, 0), 0.0060 * k, 0.0082 * k, Accent);
-            Drum(shank, new Vec3(seg - 0.0115 * k, 0, 0), 0.0075 * k, 0.0085 * k, Rubber);
+            Drum(shank, new Vec3(seg - 0.0115 * k, 0, 0), (heavy ? 0.0050 : 0.0075) * k, 0.0085 * k, Rubber); // (narrow: the leg leans out)
             if (!heavy) continue;
             // plates on the thigh and a damper beside the shank
             Box(thigh, new Vec3(0.50 * seg, 0, 0.0145 * k), 0.62 * seg, 0.024 * k, 0.005 * k, Shell);
@@ -510,7 +573,7 @@ public sealed class ChassisModel
     /// <param name="feet">The feet in the body frame (none: as it stands; a hopper: its one foot).</param>
     public void Pose(IReadOnlyList<Vec3> feet, in ChassisMotion motion, Vec3[] at, Mat3[] turn)
     {
-        IReadOnlyList<LegLine> legs = _chassis?.LegLines(feet) ?? Array.Empty<LegLine>();
+        IReadOnlyList<LegLine> legs = _chassis?.LegLines(feet, motion.Spine) ?? Array.Empty<LegLine>();
         Vec3 foot = feet.Count > 0 ? feet[0] : new Vec3(0, 0, -0.1);
         for (int i = 0; i < _joints.Count; i++)
         {
@@ -526,6 +589,8 @@ public sealed class ChassisModel
                     (at[i], turn[i]) = j.How == Moves.Thigh ? (l.Hip, Along(up, axis)) : (l.Knee, Along(down, axis));
                     break;
                 }
+                // (behind the joint in the back)
+                case Moves.Rear: (at[i], turn[i]) = (_chassis!.SpineJoint is { } b ? motion.Spine.Bent(j.At, b) : j.At, motion.Spine.Turned * j.Turn); break;
                 case Moves.Foot: at[i] = legs[j.Index].Foot; break;
                 case Moves.Wheel: turn[i] = Mat3.FromYawPitchRoll(0, (j.Index > 0 ? motion.Left : motion.Right) / j.Phase, 0); break;
                 case Moves.Belt:
@@ -553,6 +618,7 @@ public sealed class ChassisModel
     /// <summary>What moves on a unit now besides its feet.</summary>
     public static ChassisMotion Motion(IRobot unit, double time) => unit switch
     {
+        WalkerRobot { Drive: Quadruped q } => new(0, 0, 0) { Spine = q.Spine },
         WalkerRobot { Drive: Rover r } => new(r.Travelled.Left, r.Travelled.Right, 0),
         WalkerRobot { Drive: Scout { Resting: false } } => new(0, 0, time % 1000 * 160),
         Hopper { Contact: false } => new(0, 0, time % 1000 * 160),

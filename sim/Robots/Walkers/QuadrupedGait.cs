@@ -35,14 +35,45 @@ public sealed partial class Quadruped
     {
         _targetXY = spawn;
         _targetYaw = yaw;
+        _climb = null;
+        _leap = LeapStage.None;
         _gaitLeg = _skipLeg = _trotPair = -1;
         _lean = _leanRate = _vBody = _vCmd = new Vec2(0, 0);
         _speed = _pitch = _bodyPitch = 0;
+        if (Gait == WalkerGait.Gallop) Gait = WalkerGait.Crawl;
         _rearing = false;
         _rightT = _rightOkT = 0;
         foreach (QuadrupedLeg l in Legs) l.Replacing = false;
         ResetMixer();
         ResetPassage();
+    }
+
+    private double _runDown;
+
+    private void GallopOn()
+    {
+        QuadrupedParams P = Params;
+        bool on = WantsGallop();
+        double want = on ? Math.Min(Input.Velocity.X, _runMost) : 0.9 * P.TrotMaxSpeed;
+        double dv = want - _vCmd.X, acc = (dv < 0 ? P.GallopBrake : P.GallopAccel) * Dt;
+        _vCmd = new Vec2(_vCmd.X + MathUtil.Clamp(dv, -acc, acc), 0);
+        // (a sharp turn at full speed would throw it over: the more it turns, the slower it runs, and the other way round)
+        double most = Math.Min(P.TrotMaxTurn, P.GallopTurn / Math.Max(0.1, _vCmd.X)), wz = MathUtil.Clamp(Input.TurnRate, -most, most);
+        _targetYaw += wz * Dt;
+        double yaw = Attitude.Yaw, dyaw = Math.Atan2(Math.Sin(_targetYaw - yaw), Math.Cos(_targetYaw - yaw));
+        if (Math.Abs(dyaw) > 0.15) _targetYaw = yaw + Math.Sign(dyaw) * 0.15;
+        if (!on && _vBody.Length < 1.15 * P.TrotMaxSpeed)
+        {
+            // down with what is in the air, and on in a trot
+            foreach (QuadrupedLeg l in Legs) if (l.Phase == LegPhase.Swing && !l.Replacing) { SwingArc(l, 0.6 * (1 - P.StrideDuty) * P.Stride); }
+            if (Standing < 4 && (_runDown += Dt) < 0.6) return;
+            foreach (QuadrupedLeg l in Legs) l.Unloading = false;
+            // (a foot that has nothing to stand on yet is for the crawl to put down)
+            Gait = Standing < 4 ? WalkerGait.Crawl : WalkerGait.Trot;
+            return;
+        }
+        _runDown = 0;
+        Gallop(_vCmd.X, wz);
     }
 
     private bool Walking => Math.Abs(Input.Velocity.X) + Math.Abs(Input.Velocity.Y) > 1e-3 || Math.Abs(Input.TurnRate) > 1e-3;
@@ -52,6 +83,12 @@ public sealed partial class Quadruped
         QuadrupedParams P = Params;
         _vBody += (new Vec2(Velocity.X, Velocity.Y) - _vBody) * (Dt / 0.1);
         UpdateMixer();
+        if (Gait == WalkerGait.Gallop)
+        {
+            // (running, a foot that has lost its hold is not waited for: it goes on with the next step)
+            GallopOn();
+            return;
+        }
         // a lost foot is put back down first, one at a time, and the gait waits for it (after a step it has begun)
         if (ReplaceFreeLegs() && _gaitLeg < 0 && _trotPair < 0)
         {
@@ -62,12 +99,13 @@ public sealed partial class Quadruped
         }
         // the gait changes only between steps; rearing is done in the crawl
         bool between = _gaitLeg < 0 && _trotPair < 0;
-        if (between && !(Gait == WalkerGait.Trot && _vBody.Length > CrawlFrom && Standing == 4)) Gait = Input.RearUp || Input.Force || _rearing || Climbing || Passing is not PassageState.Clear ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
-        if (Input.RearUp && !_rearing && between && _pitch <= 0) StartRear();
-        if (!Input.RearUp) _rearing = false;
+        if (between && Gait == WalkerGait.Trot && Standing == 4 && WantsGallop()) { StartGallop(); GallopOn(); return; }
+        if (between && !(Gait == WalkerGait.Trot && _vBody.Length > CrawlFrom && Standing == 4)) Gait = Rear || Input.Force || _rearing || Climbing || Passing is not PassageState.Clear ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
+        if (Rear && !_rearing && between && _pitch <= 0) StartRear();
+        if (!Rear) _rearing = false;
         // sitting up: only between steps, and no walking until it is back on its feet (rearing with nothing ahead
         // to put the front feet on is sitting up)
-        bool sit = Input.SitUp || (Input.RearUp && !_rearing);
+        bool sit = Input.SitUp || (Rear && !_rearing);
         if ((sit && between) || _pitch > 0)
         {
             double want = sit ? P.SitPitch : 0;
@@ -81,11 +119,13 @@ public sealed partial class Quadruped
         // (the mixer lets the trot use less of its extra speed and turn as the ground or the footing worsens)
         double share = MixedTrotShare;
         double vMax = Gait == WalkerGait.Trot ? P.MaxSpeed + (P.TrotMaxSpeed - P.MaxSpeed) * share : P.MaxSpeed;
-        if (Gait == WalkerGait.Trot && (Climbing || Input.Force || Input.RearUp || Input.Gait == WalkerGait.Crawl)) vMax = P.MaxSpeed;
+        if (Gait == WalkerGait.Trot && (Climbing || Input.Force || Rear || Input.Gait == WalkerGait.Crawl)) vMax = P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
         double wMax = Gait == WalkerGait.Trot ? P.MaxTurn + (P.TrotMaxTurn - P.MaxTurn) * share : P.MaxTurn;
         double wz = MathUtil.Clamp(Input.TurnRate, -wMax, wMax);
         bool walking = Walking;
+        if (_climbWaits) (vx, vy, wz, walking) = (0, 0, 0, false);
+        if (_backOff) (vx, vy, wz) = (-0.7 * vMax, 0, 0);
         if (_rearing)
         {
             // walk up to what it rears against, then stand while the front feet go up
@@ -500,9 +540,9 @@ public sealed partial class Quadruped
                 _trotPair = -1;
                 // (all four down: the crawl may take over here (a gap to line up with, the operator, the mixer), so the next pair stays down)
                 // (but not while it still runs: a crawl with that much way on tips over its own feet; the trot slows down first)
-                bool toCrawl = _vBody.Length > CrawlFrom ? false : Passing is not PassageState.Clear || Climbing || Input.Force || Input.RearUp || Input.Gait == WalkerGait.Crawl
+                bool toCrawl = _vBody.Length > CrawlFrom ? false : Passing is not PassageState.Clear || Climbing || Input.Force || Rear || Input.Gait == WalkerGait.Crawl
                     || (Input.Gait == WalkerGait.Auto && MixedGait() == WalkerGait.Crawl);
-                if (go && !toCrawl) LiftPair(next, vx, vy, wz, lead);
+                if (go && !toCrawl && !WantsGallop()) LiftPair(next, vx, vy, wz, lead);
             }
         }
     }
@@ -659,7 +699,15 @@ public sealed partial class Quadruped
     /// one not at all (for the body MPC).</summary>
     private double PlannedLoad(QuadrupedLeg l, double ahead)
     {
-        double ramp = Gait == WalkerGait.Trot ? Params.TrotDouble : LoadTime;
+        double ramp = LoadRamp;
+        if (Gait == WalkerGait.Gallop && !l.Replacing && l.Phase != LegPhase.Free)
+        {
+            // by the clock
+            int i = Array.IndexOf(Legs, l);
+            double u = SinceDown(i, ahead);
+            if (u >= Params.StrideDuty) return 0;
+            return MathUtil.Clamp(Math.Min(u, Params.StrideDuty - u) * Params.Stride / ramp + 0.3, 0, 1);
+        }
         switch (l.Phase)
         {
             case LegPhase.Stance:
@@ -672,6 +720,10 @@ public sealed partial class Quadruped
                 return 0;
         }
     }
+
+    private double LoadRamp => Gait switch { WalkerGait.Gallop => GallopRamp, WalkerGait.Trot => Params.TrotDouble, _ => LoadTime };
+    /// <summary>A gait that balances by moving on: the body plan carries it.</summary>
+    private bool Dynamic => Gait is WalkerGait.Trot or WalkerGait.Gallop;
 
     /// <summary>How much a needed sideways lean counts against a leg when choosing which one steps [m/m].</summary>
     private const double LeanCost = 1.5;
@@ -756,7 +808,7 @@ public sealed partial class Quadruped
         Vec3 from = L.Foot;
         bool Good(Vec3 h) => Reachable(leg, h, null);
         // (in a crawl a step too long for what is there is made shorter first: that keeps the feet apart)
-        bool trot = Gait == WalkerGait.Trot;
+        bool trot = Dynamic;
         if (!Narrow && !Input.Force && (trot || ChooseFoothold(want, from) is Vec3 mid && Good(mid)) && Around(want, from, trot ? P.TrotClimb : P.CrawlClimb, 0.075, reach, leg) is Vec3 best) return best;
         if (ChooseFoothold(want, from) is Vec3 v && Good(v)) return v;
         var back = new Vec2(from.X, from.Y);
@@ -857,6 +909,7 @@ public sealed partial class Quadruped
     private bool Reachable(int leg, Vec3 spot, Vec3? face)
     {
         if (double.IsNaN(spot.Z) || spot.Z < -10) return false;
+        if (Gait == WalkerGait.Gallop) return Math.Abs(spot.Z - Position.Z + Params.StandHeight - Params.Hip.Z) < (Input.Bold ? 0.11 : 0.07);
         Pose(leg, spot, face is not null, false, out Vec3 target, out Quat qt);
         Mat3 Rt = Mat3.FromQuat(qt);
         for (int j = 0; j < 4; j++)
@@ -867,7 +920,7 @@ public sealed partial class Quadruped
             Vec3 r = Rt.TransposeMultiply(f - (target + Rt * l.Hip));
             // the stepping leg with a margin; the others must just still reach where they stand (trotting, for a moment
             // only: they lift next)
-            if (!LegKinematics.InLimits(Params, r, l.Side, j == leg ? -0.04 : Gait == WalkerGait.Trot ? 0.035 : 0)) return false;
+            if (!LegKinematics.InLimits(Params, r, l.Side, j == leg ? -0.04 : Dynamic ? 0.035 : 0)) return false;
         }
         return true;
     }
@@ -892,10 +945,30 @@ public sealed partial class Quadruped
             _rise = Position.Z;
             return;
         }
+        if (Leaping)
+        {
+            LeapTarget(out target, out qt);
+            return;
+        }
+        if (Clambering)
+        {
+            ClimbTarget(out target, out qt);
+            return;
+        }
+        if (Gait == WalkerGait.Gallop)
+        {
+            // (the feet that stand change all the time and now and then there are none: it keeps to the ground, not to them)
+            _rise = GroundUnder() + Params.StandHeight - Params.Hip.Z;
+            target = new Vec3(_targetXY.X, _targetXY.Y, _rise);
+            qt = Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw) * Sway();
+            return;
+        }
         Pose(-1, default, false, true, out target, out qt);
         // it stands up at a pace: asked for all at once, a body that has come down on its belly is thrown off its feet
         _rise = Math.Min(target.Z, Math.Max(Math.Min(_rise, Position.Z + 0.02), Position.Z - 0.02) + RiseRate * Dt);
         target = new Vec3(target.X, target.Y, _rise);
+        if (Gait == WalkerGait.Trot && !_rearing) qt *= Sway();
+        else (_nod, _bank, _vSway) = (0, 0, _vCmd.X);
     }
 
     private double _rise;
