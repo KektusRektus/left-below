@@ -13,6 +13,8 @@ public interface IFootholds
     Vec3? ChooseTight(Vec2 wanted, Vec3 from) => Choose(wanted, from);
     /// <summary>The operator forces the way: whatever ground is there, however poor.</summary>
     Vec3? ChooseAny(Vec2 wanted, Vec3 from) => Choose(wanted, from);
+    /// <summary>How high what lies there reaches, for a foot swung over it from <paramref name="fromZ"/> [m].</summary>
+    double Over(Vec2 at, double fromZ);
 }
 
 /// <summary>
@@ -52,6 +54,8 @@ public sealed class TerrainFootholds : IFootholds
     }
 
     public Vec3? ChooseAny(Vec2 wanted, Vec3 from) => new Vec3(wanted.X, wanted.Y, Top(wanted.X, wanted.Y, from.Z));
+
+    public double Over(Vec2 at, double fromZ) => Top(at.X, at.Y, fromZ);
 
     private Vec3? Choose(Vec2 wanted, Vec3 from, double margin, double step)
     {

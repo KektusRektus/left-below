@@ -35,6 +35,8 @@ public sealed class QuadrupedLeg
     internal bool Unloading;
     internal Vec3 SwingFrom, SwingTo;
     internal double SwingStart;
+    /// <summary>The highest point of what lies under the step's path [m].</summary>
+    internal double SwingOver;
     /// <summary>The loose object the foot stands on (-1: the ground) and the foot's point on it, in its frame.</summary>
     internal int On = -1;
     internal Vec3 OnLocal;

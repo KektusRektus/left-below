@@ -120,7 +120,7 @@ public class QuadrupedLimbTests
         var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(0, 0));
         q.Run(1);
         q.Input.Velocity = new Vec2(1, 0);
-        for (int i = 0; i < 2500 && q.Position.X < 0.6; i++) q.Run(0.01);
+        for (int i = 0; i < 2500 && q.Position.X < 0.65; i++) q.Run(0.01); // (it settles back a little)
         q.Input.Velocity = new Vec2(0, 0);
         q.Run(3);
         _out.WriteLine($"x {q.Position.X:F2} tilt {Tilt(q):F0}°");

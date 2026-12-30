@@ -265,6 +265,13 @@ public sealed partial class Quadruped : ILocomotion
         // how fast the target moves (the MPC tracks the motion, not just the spot)
         _vTarget += ((target - _lastTarget) * (1 / Dt) - _vTarget) * (Dt / 0.05);
         _lastTarget = target;
+        if (Gait == WalkerGait.Trot && !_rearing)
+        {
+            // (the spot it steers for is kept near the body, so it moves along with one that is running away: the plan
+            // holds the speed that was asked for instead)
+            Vec2 v = Commanded;
+            _vTarget = new Vec3(v.X, v.Y, _vTarget.Z);
+        }
         double yawT = qt.Yaw, dy = Math.Atan2(Math.Sin(yawT - _lastYaw), Math.Cos(yawT - _lastYaw));
         _wTarget += (dy / Dt - _wTarget) * (Dt / 0.05);
         _lastYaw = yawT;
@@ -377,6 +384,7 @@ public sealed partial class Quadruped : ILocomotion
         // falls (far off the attitude it wanted, not just tilted: rearing up is on purpose) and traps
         Vec3 up = Mat3.FromQuat(Attitude) * Vec3.UnitZ, upWant = Rt * Vec3.UnitZ;
         double off = Math.Acos(MathUtil.Clamp(Vec3.Dot(up, upWant), -1, 1));
+        _off = off;
         if (!Fallen && off > 45 * MathUtil.Deg) { _fallT += Dt; if (_fallT > 0.3) Fall(); }
         else if (!Fallen) _fallT = 0;
         if (!Trapped && Position.Z < 0 && _terrain.Height(Position.X, Position.Y) < -Hopper.TrapDepth) Trapped = true;
@@ -420,8 +428,16 @@ public sealed partial class Quadruped : ILocomotion
             if (fn0 < need) f += n * (need - fn0);
         }
         if (f.Length > P.Strength) f *= P.Strength / f.Length;
+        // (a foot or two found again under a body that lies on its belly: they wait for the others, one alone would
+        // only throw it over)
+        if (active && Gait != WalkerGait.Trot && !_rearing && Standing < 3)
+        {
+            double most = 0.3 * P.BodyMass * G;
+            if (f.Length > most) f *= most / f.Length;
+        }
         // a folded leg is a hard stop (the body sits on its knees), whatever the motors do
-        if (len < P.MinReach && len > 1e-6) f += leg * ((P.MinReach - len) * 6000 / len) - vHip * 30;
+        // (a body that came down on its feet folded far under it is lifted off them, not thrown into the air)
+        if (len < P.MinReach && len > 1e-6) f += leg * (Math.Min(P.MinReach - len, FoldedMost) * 6000 / len) - vHip * 30;
         double fn = Vec3.Dot(f, n);
         if (fn <= 0) f = Vec3.Zero;
         else
@@ -450,6 +466,9 @@ public sealed partial class Quadruped : ILocomotion
         // as if it acted at the foot (a force at the hip alone would need a free ball joint there)
         torque += Vec3.Cross(l.Foot - Position, f);
     }
+
+    /// <summary>How deep into its hard stop a folded leg pushes back at most [m]: about twice the weight.</summary>
+    private const double FoldedMost = 0.004;
 
     /// <summary>
     /// Plans the standing feet's forces with the body MPC, again every <see cref="QuadrupedParams.MpcPeriod"/> or as
@@ -525,7 +544,9 @@ public sealed partial class Quadruped : ILocomotion
         l.Foot = want + n * depth;
         depth = Math.Min(depth, 0.05);
         Vec3 v = prop >= 0 ? vHip - _props!.PointVelocity(prop, l.Foot) : vHip;
-        double vn = Vec3.Dot(v, n), fn = MathUtil.Clamp(P.FreeStiff * depth - 30 * vn, 0, Fallen && !_kick ? 0.5 * P.Strength : P.Strength) * l.PushGain;
+        // (on its feet it feels about with a lost leg, it does not shove: four of them at full strength throw the body in the air)
+        double most = !Fallen ? 0.6 * P.BodyMass * G : _kick ? P.Strength : 0.5 * P.Strength;
+        double vn = Vec3.Dot(v, n), fn = MathUtil.Clamp(P.FreeStiff * depth - 30 * vn, 0, most) * l.PushGain;
         Vec3 vt = v - n * vn;
         double vl = vt.Length;
         Vec3 f = n * fn + (vl > 1e-9 ? vt * (-Math.Min(P.Friction * fn, 40 * vl) / vl) : Vec3.Zero);

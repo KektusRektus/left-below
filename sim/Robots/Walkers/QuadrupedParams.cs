@@ -38,7 +38,7 @@ public sealed record QuadrupedParams : ChassisParams
     public double MaxPitch { get; init; } = 35 * System.Math.PI / 180;
     public double RearPitch { get; init; } = 55 * System.Math.PI / 180;
     /// <summary>Trot: gain of the foot placement on the velocity error (Raibert) [s].</summary>
-    public double TrotPlacement { get; init; } = 0.08;
+    public double TrotPlacement { get; init; } = 0.12;
     /// <summary>Standing height of the hips above the feet [m].</summary>
     public double StandHeight { get; init; } = 0.18;
 
@@ -64,14 +64,14 @@ public sealed record QuadrupedParams : ChassisParams
     public double Friction { get; init; } = 0.7;
 
     /// <summary>Crawl gait: before each step the body leans over the other three feet (shift), then the leg swings.</summary>
-    public double ShiftTime { get; init; } = 0.3;
-    public double SwingTime { get; init; } = 0.25;
+    public double ShiftTime { get; init; } = 0.15;
+    public double SwingTime { get; init; } = 0.17;
     /// <summary>Farthest a foot lands in front of its hip (half a step) [m].</summary>
     public double StepAhead { get; init; } = 0.08;
     /// <summary>Longest sideways reach of a step from under the hip [m] (the stance is narrow).</summary>
     public double StepAside { get; init; } = 0.035;
     /// <summary>The feet stand this much further out than the hips [m]: a wider support area.</summary>
-    public double Splay { get; init; } = 0.03;
+    public double Splay { get; init; } = 0.05;
     /// <summary>Squeeze through gaps hardly bigger than the body (see Quadruped's passage check): on or off, how much
     /// wider than the body a gap must be [m], the splay while in it (feet right under the hips) and the lowest crouch
     /// (hips over the feet) [m].</summary>
@@ -85,9 +85,17 @@ public sealed record QuadrupedParams : ChassisParams
     public double InchMargin { get; init; } = 0.035;
     /// <summary>Swing foot clearance over the higher of lift-off and touchdown [m].</summary>
     public double StepHeight { get; init; } = 0.06;
+    /// <summary>Highest step up or down it takes in a trot, slower the higher it is [m]; for more it changes to the crawl.</summary>
+    public double TrotClimb { get; init; } = 0.09;
+    /// <summary>The same in the crawl [m].</summary>
+    public double CrawlClimb { get; init; } = 0.13;
+    /// <summary>How much a swinging foot clears what lies under its path [m].</summary>
+    public double Clearance { get; init; } = 0.025;
+    /// <summary>How much higher it stands on broken ground, so that the belly and the feet have more room [m].</summary>
+    public double RoughStand { get; init; } = 0.02;
     /// <summary>How far inside the support triangle the body keeps its weight during a step (0 = anywhere in it,
     /// 1 = on its centroid).</summary>
-    public double Lean { get; init; } = 0.5;
+    public double Lean { get; init; } = 0.4;
     /// <summary>Fastest walk [m/s] and turn [rad/s].</summary>
     public double MaxSpeed { get; init; } = 0.12;
     public double MaxTurn { get; init; } = 0.4;

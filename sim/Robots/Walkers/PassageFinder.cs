@@ -17,17 +17,19 @@ public readonly record struct Passage(Vec2 Mouth, Vec2 Axis, double Width, doubl
 public sealed class PassageFinder
 {
     private readonly ITerrain _terrain;
-    public PassageFinder(ITerrain terrain) => _terrain = terrain;
+    /// <summary>A face that looks up as much as this is ground (39 degrees).</summary>
+    private const double Walkable = 0.777;
+    private readonly double _over;
+    /// <param name="over">What is lower than this is stepped over, not squeezed past [m].</param>
+    public PassageFinder(ITerrain terrain, double over = 0.06) => (_terrain, _over) = (terrain, over);
 
     /// <summary>How far to the side a gap may be [m], and the spacing of the rays.</summary>
     public const double Side = 0.46, Pitch = 0.02;
-    /// <summary>What is lower than this is stepped over, not squeezed past [m].</summary>
-    public const double StepOver = 0.06;
     /// <summary>Something this much behind the front of an obstacle counts as open [m].</summary>
     private const double Behind = 0.12;
 
     /// <summary>First thing hit going <paramref name="dir"/> by a box of half width <paramref name="half"/> reaching
-    /// from <see cref="StepOver"/> to <paramref name="top"/> over the ground: distance from <paramref name="at"/>, or
+    /// from what it steps over to <paramref name="top"/> over the ground: distance from <paramref name="at"/>, or
     /// null when clear up to <paramref name="look"/>.</summary>
     public double? Blocked(Vec2 at, double ground, Vec2 dir, double half, double top, double look)
     {
@@ -155,9 +157,9 @@ public sealed class PassageFinder
         return best;
     }
 
-    private static IEnumerable<double> Rows(double top)
+    private IEnumerable<double> Rows(double top)
     {
-        for (double z = StepOver; z < top - 0.02; z += 0.045) yield return z;
+        for (double z = _over; z < top - 0.02; z += 0.045) yield return z;
         yield return top;
     }
 
@@ -165,6 +167,7 @@ public sealed class PassageFinder
     {
         var o = new Vec3(at.X - dir.Y * y, at.Y + dir.X * y, ground + z);
         if (_terrain.SolidAt(o)) return 0;
-        return _terrain.RayFirm(o, new Vec3(dir.X, dir.Y, 0), look) is { Leaf: false } h ? h.T : null;
+        // (a face one can walk up is no obstacle: that is for the feet to decide)
+        return _terrain.RayFirm(o, new Vec3(dir.X, dir.Y, 0), look) is { Leaf: false } h && h.Normal.Z < Walkable ? h.T : null;
     }
 }

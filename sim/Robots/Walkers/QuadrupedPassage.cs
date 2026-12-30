@@ -28,7 +28,7 @@ public enum PassageState
 /// </summary>
 public sealed partial class Quadruped
 {
-    private PassageFinder? _finder;
+    private PassageFinder? _finder, _over;
     private Passage _gap;
     private double _splay, _stand, _passT, _tuckT, _tightT = -1;
     private double _gapTop, _along, _alongRate;
@@ -48,7 +48,9 @@ public sealed partial class Quadruped
 
     private void ResetPassage()
     {
-        _finder ??= new PassageFinder(_terrain);
+        _finder ??= new PassageFinder(_terrain, Params.TrotClimb);
+        _over ??= new PassageFinder(_terrain, Params.CrawlClimb);
+        _climbT = double.NegativeInfinity;
         Passing = PassageState.Clear;
         _splay = Params.Splay;
         _stand = Params.StandHeight;
@@ -71,7 +73,7 @@ public sealed partial class Quadruped
         QuadrupedParams P = Params;
         double tuckSplay = P.PassSplay, rate = 0.08 * Dt;
         double wantSplay = Narrow ? tuckSplay : P.Splay;
-        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : Input.Low ? P.PassCrouch : P.StandHeight;
+        double wantStand = Narrow ? Math.Min(P.StandHeight, _gapTop - TopAtStand(0) - 0.006) : Input.Low ? P.PassCrouch : P.StandHeight + P.RoughStand * (Climbing ? 1.25 : Roughness);
         _splay += MathUtil.Clamp(wantSplay - _splay, -rate, rate);
         _stand += MathUtil.Clamp(wantStand - _stand, -rate, rate);
         if (!P.Squeeze || _rearing || Input.SitUp || Input.Force) { Passing = PassageState.Clear; _aside = 0; return false; }
@@ -88,9 +90,17 @@ public sealed partial class Quadruped
                 double yaw = Attitude.Yaw;
                 var dir = new Vec2(Math.Cos(yaw), Math.Sin(yaw));
                 double[] heights = { TopAtStand(P.StandHeight) + 0.004, TopAtStand((P.StandHeight + P.PassCrouch) / 2) + 0.004, TopAtStand(P.PassCrouch) + 0.006 };
-                Passage? g = _finder!.Find(at, GroundUnder(), dir, _wide, P.PassMargin, normalWidth, heights, P.BodySize.X / 2 + 0.4);
-                _aside = 0;
-                if (g is not { Fits: true } && Input.Velocity.Y == 0) _aside = Sidestep(dir, normalWidth / 2, heights[0], P.BodySize.X / 2 + 0.4, out _asideNear);
+                // round it if there is room for that, else through it: walking round takes a moment, squeezing through half a minute
+                double look = P.BodySize.X / 2 + 0.4;
+                bool own = Input.Velocity.Y == 0;
+                _aside = own ? Sidestep(dir, normalWidth / 2, heights[0], look, 0, MaxAside, out _asideNear) : 0;
+                Passage? g = _aside != 0 ? null : _finder!.Find(at, GroundUnder(), dir, _wide, P.PassMargin, normalWidth, heights, look);
+                if (g is { Fits: false })
+                {
+                    // no way past it: slowly over it, if it is no higher than a careful foot gets, or a long way round
+                    if (_over!.Blocked(at, GroundUnder(), dir, _wide / 2, heights[0] + P.RoughStand, look) is null) { g = null; _climbT = _time; }
+                    else if (own && (_aside = Sidestep(dir, normalWidth / 2, heights[0], look, MaxAside, FarAside, out _asideNear)) != 0) g = null;
+                }
                 if (_aside != 0 || _time - _tightT > 0.8) Passing = PassageState.Clear;
                 if (g is { } gap && Math.Abs(Vec2Cross(dir, gap.Mouth - at)) < 0.35)
                 {
@@ -98,7 +108,7 @@ public sealed partial class Quadruped
                     if (!gap.Fits)
                     {
                         // stop in front of it (a nose length off), unless the operator only brushes past
-                        if (_aside == 0 && Dot(gap.Mouth - at, dir) < P.BodySize.X / 2 + 0.12) { Passing = PassageState.TooTight; _tightT = _time; }
+                        if (Dot(gap.Mouth - at, dir) < P.BodySize.X / 2 + 0.12) { Passing = PassageState.TooTight; _tightT = _time; }
                     }
                     else if (gap.Width < normalWidth || gap.Height < heights[0])
                     {
@@ -112,9 +122,10 @@ public sealed partial class Quadruped
             {
                 if (_aside != 0)
                 {
-                    // round it, and no nearer to it before there is room
-                    vy = MathUtil.Clamp(3 * _aside, -0.6 * P.MaxSpeed, 0.6 * P.MaxSpeed);
-                    vx = Math.Min(vx, _asideNear < P.BodySize.X / 2 + 0.08 ? 0 : P.MaxSpeed);
+                    // round it, and no nearer to it before there is room: as fast ahead as leaves the time for it
+                    double pace = Gait == WalkerGait.Trot ? AsidePace : 0.6 * P.MaxSpeed;
+                    vy = MathUtil.Clamp(4 * _aside, -pace, pace);
+                    vx = Math.Min(vx, Math.Max(0, _asideNear - P.BodySize.X / 2 - 0.08) * pace / Math.Abs(_aside));
                 }
                 return false;
             }
@@ -167,6 +178,9 @@ public sealed partial class Quadruped
             if (Math.Abs(_stand - wantStand) > 2e-3) va = 0;
             _inchDir = Math.Sign(va);
         }
+        // (whoever only turns, and goes neither on nor back, wants out of it: among rubble a gap is no wall)
+        _turnT = !forward && !back && Math.Abs(Input.TurnRate) > 0.05 ? _turnT + Dt : 0;
+        if (_turnT > 0.6 && Passing != PassageState.Aligning) Passing = PassageState.Clear;
         if (Passing == PassageState.Clear) return false;
         // along the gap's middle line, turned with it
         double vl = MathUtil.Clamp(-1.5 * lat, -0.5 * vMax, 0.5 * vMax);
@@ -180,26 +194,31 @@ public sealed partial class Quadruped
     }
 
     private bool _wedged;
+    private double _climbT, _turnT;
+    /// <summary>On its way over something too high for a trot: in the crawl, stood up tall.</summary>
+    public bool Climbing => _time - _climbT < 1.2;
     private double _aside, _asideNear;
 
     /// <summary>How far to the side (left +) the way is clear for the normal stance when it is not straight on: a table
     /// leg or a corner in the way is walked round. 0: straight on is clear, or there is no way round within
-    /// <see cref="MaxAside"/>.</summary>
-    private double Sidestep(Vec2 dir, double half, double top, double look, out double near)
+    /// <paramref name="most"/> (nearer than <paramref name="from"/> was looked at already).</summary>
+    private double Sidestep(Vec2 dir, double half, double top, double look, double from, double most, out double near)
     {
         double ground = GroundUnder();
         near = double.PositiveInfinity;
         if (_finder!.Blocked(_targetXY, ground, dir, half, top, look) is not double d) return 0;
         near = d;
         var left = new Vec2(-dir.Y, dir.X);
-        for (double off = 0.02; off <= MaxAside + 1e-9; off += 0.02)
+        for (double off = from + 0.02; off <= most + 1e-9; off += 0.02)
             foreach (int side in new[] { 1, -1 })
                 if (_finder.Blocked(_targetXY + left * (side * off), ground, dir, half, top, look) is null) return side * (off + 0.01);
         return 0;
     }
 
-    /// <summary>Farthest it steps aside by itself [m].</summary>
-    private const double MaxAside = 0.2;
+    /// <summary>Farthest it steps aside by itself, and where there is no other way at all [m].</summary>
+    private const double MaxAside = 0.28, FarAside = 0.6;
+    /// <summary>How fast it does that in a trot [m/s].</summary>
+    private const double AsidePace = 0.2;
 
     /// <summary>No trotting pair in the air: the narrow gait moves one foot at a time and would leave the pair hanging.</summary>
     private bool SwingsDone

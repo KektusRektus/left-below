@@ -69,12 +69,16 @@ public class QuadrupedMixerTests
         var q = Auto(t, new Vec2(-2.5, 0), 0.4);
         bool trotted = false;
         double crawlAt = double.NaN, speedAtEdge = double.NaN;
+        var x = new System.Collections.Generic.Queue<double>();
         for (int i = 0; i < 15000 && q.Position.X < 0.3; i++)
         {
             q.Step();
             if (q.Gait == WalkerGait.Trot) trotted = true;
             else if (trotted && double.IsNaN(crawlAt)) crawlAt = q.Position.X;
-            if (double.IsNaN(speedAtEdge) && q.Position.X > 0.1) speedAtEdge = q.Velocity.X;
+            // (over the last half second: a crawl goes by fits and starts, with every lean)
+            x.Enqueue(q.Position.X);
+            if (x.Count > 500) x.Dequeue();
+            if (double.IsNaN(speedAtEdge) && q.Position.X > 0.1) speedAtEdge = (q.Position.X - x.Peek()) / 0.5;
         }
         _out.WriteLine($"trotted {trotted}, crawling from x {crawlAt:F2}, speed near the step {speedAtEdge:F2} m/s, " +
                        $"at x {q.Position.X:F2} gait {q.Gait} mix {q.GaitMix:F2} ground {q.MixGround:F2}");
